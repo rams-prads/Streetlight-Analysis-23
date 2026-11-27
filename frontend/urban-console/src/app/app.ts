@@ -11,6 +11,7 @@ import { GlobalDialogsComponent } from './shared/components/dialogs/global-dialo
 import { GlobalLoaderComponent } from './shared/components/global-loader/global-loader.component';
 import { SuperAdminSidebarComponent } from './shared/components/super-admin-sidebar/super-admin-sidebar.component';
 import { TenantInfo } from './core/models/property.model';
+import { roleLabel } from './core/constants/role-labels';
 
 @Component({
   imports: [
@@ -51,6 +52,31 @@ export class App {
   public isSubmittingTenant = signal<boolean>(false);
   public isSuperAdminView = signal<boolean>(false);
   public isWaterRoute = signal<boolean>(false);
+
+  /** The person's name without the job title some accounts carry in brackets: "K. Srinivas (Water Section Officer)" -> "K. Srinivas". */
+  public displayName = computed(() => {
+    const p: any = this.authService.userProfile();
+    const raw = String(p?.name || p?.fullName || p?.username || '').replace(/\s*\(.*\)\s*$/, '').trim();
+    return raw || 'Signed in';
+  });
+  /** Two letters for the avatar. */
+  public initials = computed(() => {
+    const words = this.displayName().replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+    return ((words[0]?.[0] || '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase() || '·';
+  });
+  /** The role in plain words: "Water section officer", not "water_officer". */
+  public userRole = computed(() => roleLabel(this.authService.userProfile()?.role));
+  /** The city the person is working in, by name: "Greater Warangal Municipal Corporation", not "GWMC". */
+  public cityName = computed(() => {
+    const auth = this.authService;
+    const code = auth.activeSubTenant();
+    if (auth.activeSubTenantName() && auth.activeSubTenantName() !== 'Statewide Directorate') return auth.activeSubTenantName();
+    for (const st of auth.accessibleTenants()) {
+      const ulb = st.ulbs.find((u) => u.code === code);
+      if (ulb) return ulb.name;
+    }
+    return auth.availableTenants().find((t) => t.tenantId === code)?.name || auth.activeTenantName() || code || '';
+  });
 
   constructor() {
     if (
@@ -130,6 +156,11 @@ export class App {
 
   get isAuthPage(): boolean {
     return this.router.url.includes('/login');
+  }
+
+  /** The brand goes home: the person's own service (the dashboard route sends them there). */
+  goHome(): void {
+    this.router.navigate(['/dashboard']);
   }
 
   toggleSidebar(): void {

@@ -32,6 +32,9 @@ export interface AccessibleTenant {
   ulbs: AccessibleUlb[];
 }
 
+/** Modules that have their own screens today. Every other module is listed, but is not built yet. */
+export const MODULE_WORKSPACES: { [code: string]: string } = { PTX: '/modules/ptx', WTR: '/modules/wtr' };
+
 export interface ModuleMetadata {
   code: string;
   name: string;
@@ -298,7 +301,7 @@ export class KeycloakAuthService {
    */
   homeModuleRoute(): string | null {
     if (this.isSuperAdmin()) return null;
-    const workspaces: { [code: string]: string } = { PTX: '/modules/ptx', WTR: '/modules/wtr' };
+    const workspaces = MODULE_WORKSPACES;
     const profile: any = this.userProfile();
     const assigned: string[] = profile?.assignedModules || profile?.assigned_modules || [];
     let last: string | null = null;

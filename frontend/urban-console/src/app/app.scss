@@ -1648,3 +1648,113 @@
 }
 
 
+
+// =====================================================================================================================
+// Staff and citizen top bar. White like the module sidebars and the Super Admin bar, so the screen reads as one surface.
+// It says where you are (PUROJAS, your city, your service) and who you are; the service button is the one bold element.
+// Mobile first: on a phone it shows the menu, the mark, the service and your initials; words are added as room allows.
+// Touch targets are at least 44px.
+// =====================================================================================================================
+.app-header.pj-bar {
+  position: relative;
+  z-index: 1000;
+  height: 56px;
+  gap: 0.5rem;
+  padding: 0 0.5rem 0 0.25rem;
+  background: #ffffff;
+  color: #0f172a;
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: none;
+}
+
+.pj-start { display: flex; align-items: center; gap: 0.375rem; min-width: 0; flex: 1; }
+.pj-end { display: flex; align-items: center; flex-shrink: 0; }
+
+.pj-icon-btn {
+  width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: #334155; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  &:hover { background: #f1f5f9; color: #0f172a; }
+  &:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 0; }
+}
+
+.pj-brand {
+  display: flex; align-items: center; gap: 0.625rem; min-height: 44px; padding: 0 0.25rem; border-radius: 10px; flex-shrink: 0;
+  color: inherit; text-decoration: none; cursor: pointer;
+  &:hover .pj-name { color: #1d4ed8; }
+  &:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+}
+// the same "P" mark as the sign-in page
+.pj-mark {
+  width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: #1d4ed8; color: #ffffff; font-size: 1.15rem; font-weight: 800; line-height: 1;
+  box-shadow: inset 0 -3px 0 rgba(15, 23, 42, 0.18);
+}
+.pj-brand-text { display: none; }
+.pj-name { font-size: 1rem; font-weight: 800; letter-spacing: 0.06em; color: #0f172a; line-height: 1.2; transition: color 0.15s ease; }
+.pj-city { font-size: 0.75rem; color: #64748b; line-height: 1.3; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.pj-divider { display: none; width: 1px; height: 28px; background: #e2e8f0; flex-shrink: 0; margin: 0 0.25rem; }
+.pj-switcher { min-width: 0; flex: 0 1 auto; }
+
+.pj-user { position: relative; }
+.pj-user-btn {
+  display: flex; align-items: center; gap: 0.625rem; min-height: 44px; padding: 0 0.25rem; border: 0; border-radius: 12px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  &:hover, &.open { background: #f1f5f9; }
+  &:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 0; }
+}
+.pj-avatar {
+  width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: #dbeafe; color: #1d4ed8; font-size: 0.85rem; font-weight: 700;
+  &.lg { width: 48px; height: 48px; font-size: 1rem; }
+}
+.pj-user-text { display: none; }
+.pj-user-name { font-size: 0.875rem; font-weight: 600; color: #0f172a; line-height: 1.25; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pj-user-role { font-size: 0.75rem; color: #64748b; line-height: 1.3; }
+.pj-chevron { display: none; color: #64748b; transition: transform 0.15s ease; }
+.pj-user-btn.open .pj-chevron { transform: rotate(180deg); }
+
+// the account menu: who you are, where you work, and sign out
+.pj-account {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 1400; width: min(320px, calc(100vw - 16px)); box-sizing: border-box;
+  background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+  overflow: hidden; animation: pj-drop 0.15s ease-out;
+}
+.pj-account-head { display: flex; align-items: center; gap: 0.875rem; padding: 1.25rem; border-bottom: 1px solid #f1f5f9; }
+.pj-account-who { display: flex; flex-direction: column; min-width: 0;
+  strong { font-size: 1rem; font-weight: 700; line-height: 1.3; }
+  span { font-size: 0.8rem; color: #64748b; overflow-wrap: anywhere; } }
+.pj-account-facts { margin: 0; padding: 0.75rem 1.25rem; display: flex; flex-direction: column; gap: 0.625rem;
+  div { display: flex; flex-direction: column; gap: 0.125rem; }
+  dt { font-size: 0.75rem; color: #64748b; }
+  dd { margin: 0; font-size: 0.9rem; font-weight: 600; color: #0f172a; } }
+.pj-signout {
+  display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 52px; padding: 0 1.25rem; border: 0; border-top: 1px solid #f1f5f9;
+  background: #ffffff; color: #b91c1c; font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; text-align: left;
+  &:hover { background: #fef2f2; }
+  &:focus-visible { outline: 2px solid #b91c1c; outline-offset: -2px; }
+}
+
+@keyframes pj-drop { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .pj-account { animation: none; }
+  .pj-chevron, .pj-name { transition: none; }
+}
+
+@media (min-width: 768px) {
+  .app-header.pj-bar { height: 64px; gap: 1rem; padding: 0 0.75rem 0 0.5rem; }
+  .pj-start { gap: 0.5rem; }
+  .pj-brand-text { display: flex; flex-direction: column; min-width: 0; }
+  .pj-divider { display: block; }
+  .pj-user-btn { padding: 0 0.5rem 0 0.25rem; }
+  .pj-user-text { display: flex; flex-direction: column; min-width: 0; }
+  .pj-chevron { display: inline-flex; }
+}
+// from 992px the module sidebar is on screen (or has its own button), so the bar's menu button steps aside
+@media (min-width: 992px) {
+  .pj-menu { display: none; }
+  .pj-start { gap: 0.75rem; }
+}
+@media (min-width: 1024px) {
+  .app-header.pj-bar { padding: 0 1.25rem; }
+}

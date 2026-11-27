@@ -4,7 +4,7 @@
   <div class="app-layout">
     <!-- Top Navigation Header -->
     <!-- Top Navigation Header -->
-    <header class="app-header" [class.super-admin-header]="authService.isSuperAdmin()">
+    <header class="app-header" [class.super-admin-header]="authService.isSuperAdmin()" [class.pj-bar]="!authService.isSuperAdmin()">
       @if (authService.isSuperAdmin()) {
         <!-- Super Admin: Extej-style Brand Block (Left) -->
         <div class="header-left super-admin-left" [class.collapsed]="isSidebarCollapsed()">
@@ -138,8 +138,8 @@
           </div>
 
           <!-- Launcher Button (9-Dot App Switcher) on Right -->
-          <div class="waffle-container" title="Platform Municipal Modules (19 Services)">
-            <app-switcher></app-switcher>
+          <div class="waffle-container">
+            <app-switcher variant="icon"></app-switcher>
           </div>
 
           <!-- Profile Option with Toggle -->
@@ -206,130 +206,59 @@
           </div>
         </div>
       } @else {
-        <!-- Standard ULB Officer Header -->
-        <div class="header-left">
-          <!-- Mobile Sidebar Hamburger Toggle -->
-          <button
-            class="mobile-menu-btn"
-            (click)="toggleSidebar()"
-            [attr.aria-label]="
-              isMobileSidebarOpen() ? 'Close navigation drawer' : 'Open navigation drawer'
-            "
-            title="Toggle Navigation Menu"
-          >
-            <app-icon [name]="isMobileSidebarOpen() ? 'close' : 'menu'" [size]="20"></app-icon>
+        <!-- Staff and citizen top bar: where you are (city and service), who you are, and one clear way to change service -->
+        <div class="pj-start">
+          <button class="pj-icon-btn pj-menu" type="button" (click)="toggleSidebar()" aria-label="Open the menu" title="Menu">
+            <app-icon name="ri-menu-line" [size]="22"></app-icon>
           </button>
 
-          <!-- Multi-Tenant Municipal Jurisdiction Switcher -->
-          <div class="tenant-selector-container">
-            <button
-              class="tenant-selector-btn"
-              (click)="toggleTenantDropdown()"
-              [title]="'Active Municipal Authority: ' + authService.activeTenantName()"
-            >
-              <div class="logo-mark"><app-icon name="parcels" [size]="20"></app-icon></div>
-              <div class="brand-text">
-                <span class="app-name">URBAN MUNICIPAL ERP</span>
-                <span class="tenant-badge">{{ authService.activeTenant() }}</span>
-              </div>
-              <span class="tenant-chevron">▼</span>
+          <a class="pj-brand" (click)="goHome()" [attr.title]="'PUROJAS home' + (cityName() ? ' · ' + cityName() : '')">
+            <span class="pj-mark" aria-hidden="true">P</span>
+            <span class="pj-brand-text">
+              <span class="pj-name">PUROJAS</span>
+              @if (cityName()) { <span class="pj-city">{{ cityName() }}</span> }
+            </span>
+          </a>
+
+          <span class="pj-divider" aria-hidden="true"></span>
+
+          <app-switcher class="pj-switcher" variant="pill"></app-switcher>
+        </div>
+
+        <div class="pj-end">
+          <div class="pj-user">
+            <button class="pj-user-btn" type="button" (click)="toggleProfileMenu()" [class.open]="isProfileMenuOpen()" aria-haspopup="menu"
+              [attr.aria-expanded]="isProfileMenuOpen()" [attr.aria-label]="'Account: ' + displayName()">
+              <span class="pj-avatar" aria-hidden="true">{{ initials() }}</span>
+              <span class="pj-user-text">
+                <span class="pj-user-name">{{ displayName() }}</span>
+                <span class="pj-user-role">{{ userRole() }}</span>
+              </span>
+              <app-icon class="pj-chevron" name="ri-arrow-down-s-line" [size]="18"></app-icon>
             </button>
 
-            <!-- Tenant Dropdown Menu -->
-            @if (isTenantDropdownOpen()) {
-              <div class="tenant-dropdown-backdrop" (click)="closeTenantDropdown()"></div>
-              <div class="tenant-dropdown-card">
-                <div class="dropdown-header">
-                  <span class="dropdown-title">MUNICIPAL JURISDICTIONS (ULBs)</span>
-                  <span class="dropdown-subtitle"
-                    >Urban Local Body Administration & Field Operations</span
-                  >
+            @if (isProfileMenuOpen()) {
+              <div class="dropdown-backdrop" (click)="closeProfileMenu()"></div>
+              <div class="pj-account" role="menu">
+                <div class="pj-account-head">
+                  <span class="pj-avatar lg" aria-hidden="true">{{ initials() }}</span>
+                  <div class="pj-account-who">
+                    <strong>{{ displayName() }}</strong>
+                    @if (authService.userProfile()?.email) { <span>{{ authService.userProfile()?.email }}</span> }
+                  </div>
                 </div>
-                <div class="tenant-list">
-                  @for (t of authService.availableTenants(); track t.tenantId) {
-                    <div
-                      class="tenant-item"
-                      [class.active]="t.tenantId === authService.activeTenant()"
-                      (click)="selectTenant(t)"
-                    >
-                      <div class="tenant-item-badge">{{ t.tenantId }}</div>
-                      <div class="tenant-item-info">
-                        <div class="tenant-item-name">{{ t.name }}</div>
-                        <div class="tenant-item-meta">
-                          {{ t.district }}, {{ t.stateCode }} · Municipal Corporation
-                        </div>
-                      </div>
-                      @if (t.tenantId === authService.activeTenant()) {
-                        <span class="tenant-check">✓</span>
-                      }
-                    </div>
-                  }
-                </div>
-                <div class="dropdown-footer">
-                  <button class="btn-new-tenant" (click)="openNewTenantModal()">
-                    <span>+ Onboard Municipal Corporation (ULB)</span>
-                  </button>
-                </div>
+                <dl class="pj-account-facts">
+                  <div><dt>Role</dt><dd>{{ userRole() }}</dd></div>
+                  @if (cityName()) { <div><dt>Working in</dt><dd>{{ cityName() }}</dd></div> }
+                  <div><dt>Service</dt><dd>{{ authService.activeModule().name }}</dd></div>
+                </dl>
+                <button class="pj-signout" type="button" role="menuitem" (click)="logout(); closeProfileMenu()">
+                  <app-icon name="ri-logout-box-r-line" [size]="18"></app-icon>
+                  Sign out
+                </button>
               </div>
             }
           </div>
-
-          <div class="divider-v"></div>
-
-          <!-- Municipal Module Switcher -->
-          <div class="waffle-container" title="Platform Municipal Modules (19 Services)">
-            <app-switcher></app-switcher>
-          </div>
-
-          <!-- Active Municipal Service Context -->
-          <div class="active-module-pill">
-            <span class="active-mod-icon">
-              <app-icon [name]="authService.activeModule().icon" [size]="18"></app-icon>
-            </span>
-            <div class="active-mod-info">
-              <span class="active-mod-code">{{ authService.activeModule().code }}</span>
-              <span class="active-mod-name">{{ authService.activeModule().name }}</span>
-            </div>
-            <span class="domain-tag">{{ authService.activeModule().domain }}</span>
-          </div>
-        </div>
-
-        <div class="header-center">
-          <div
-            class="sso-chip"
-            title="Government Single Sign-On (MeriPehchan / Keycloak Federated Realm)"
-          >
-            <span class="dot"></span>
-            <span class="sso-label">National e-Gov SSO Active</span>
-          </div>
-        </div>
-
-        <div class="user-section">
-          <!-- Official Identity & Role -->
-          <div class="user-card">
-            <div class="user-avatar" [title]="authService.userProfile()?.name || 'Officer'">
-              {{ authService.userProfile()?.name?.charAt(0) || 'O' }}
-            </div>
-            <div class="user-meta">
-              <span class="user-name">{{ authService.userProfile()?.name || authService.userProfile()?.username || 'Officer' }}</span>
-              <span class="user-role">{{
-                authService.userProfile()?.role === 'super_admin'
-                  ? 'State Principal Secretary / Director'
-                  : authService.userProfile()?.role === 'revenue_officer'
-                    ? 'Municipal Revenue Officer'
-                    : (authService.userProfile()?.role || 'Municipal User')
-              }}</span>
-            </div>
-          </div>
-
-          <!-- Session Sign Out -->
-          <button
-            class="btn btn-sm btn-outline-light"
-            (click)="logout()"
-            title="Secure Session Logout"
-          >
-            Sign Out
-          </button>
         </div>
       }
     </header>

@@ -1,128 +1,98 @@
-<div class="app-switcher-wrapper">
-  <!-- Gmail-Style 9-Dot Launcher Button -->
-  <button
-    class="waffle-btn"
-    [class.active]="isOpen()"
-    (click)="toggleDropdown()"
-    title="Urban Integrated Suite (19 Modules)"
-  >
-    <div class="waffle-grid">
-      <span class="dot"></span>
-      <span class="dot"></span>
-      <span class="dot"></span>
-      <span class="dot"></span>
-      <span class="dot"></span>
-      <span class="dot"></span>
-      <span class="dot"></span>
-      <span class="dot"></span>
-      <span class="dot"></span>
-    </div>
-  </button>
+<div class="sw">
+  @if (variant === 'pill') {
+    <!-- staff and citizen top bar: says where you are, and that you can change it -->
+    <button class="sw-pill" type="button" (click)="toggle()" [class.open]="isOpen()" aria-haspopup="dialog" [attr.aria-expanded]="isOpen()"
+      [attr.aria-label]="'You are in ' + active().name + '. Change service'">
+      <span class="sw-icon" [ngClass]="'tone-' + active().code.toLowerCase()"><app-icon [name]="active().icon" [size]="18"></app-icon></span>
+      <span class="sw-pill-name">{{ active().name }}</span>
+      <span class="sw-pill-change">Change</span>
+      <app-icon class="sw-pill-chevron" name="ri-arrow-down-s-line" [size]="18"></app-icon>
+    </button>
+  } @else {
+    <!-- Super Admin bar: compact button, same panel -->
+    <button class="sw-icon-btn" type="button" (click)="toggle()" [class.open]="isOpen()" aria-haspopup="dialog" [attr.aria-expanded]="isOpen()"
+      aria-label="Switch service" title="Switch service">
+      <app-icon name="ri-apps-2-line" [size]="20"></app-icon>
+    </button>
+  }
 
-  <!-- Google Style Floating App Grid Popover -->
   @if (isOpen()) {
-    <div class="waffle-backdrop" (click)="closeDropdown()"></div>
-    <div class="waffle-popover">
-      <div class="popover-header">
-        <div class="header-main">
-          <div class="title-row">
-            <span class="suite-title">URBAN MUNICIPAL APPS</span>
-            <span class="role-pill">{{ authService.userProfile()?.role || 'Guest' }}</span>
-          </div>
-          <span class="suite-desc">SSO enabled across all 19 ERP modules</span>
+    <div class="sw-backdrop" (click)="close()"></div>
+    <section class="sw-panel" role="dialog" aria-modal="true" aria-labelledby="sw-title">
+      <header class="sw-head">
+        <div class="sw-head-text">
+          <h2 id="sw-title">Switch service</h2>
+          <p>You're in <strong>{{ active().name }}</strong></p>
         </div>
+        <button class="sw-close" type="button" (click)="close()" aria-label="Close"><app-icon name="close" [size]="20"></app-icon></button>
+      </header>
 
-        <div class="search-bar">
-          <span class="search-icon"><app-icon name="search" [size]="14"></app-icon></span>
-          <input
-            type="text"
-            [(ngModel)]="searchTerm"
-            placeholder="Search 19 municipal modules..."
-          />
-        </div>
-
-        <div class="domain-filters">
-          <button
-            class="domain-chip"
-            [class.active]="selectedDomain === 'ALL'"
-            (click)="selectedDomain = 'ALL'"
-          >
-            All (19)
-          </button>
-          <button
-            class="domain-chip"
-            [class.active]="selectedDomain === 'Revenue'"
-            (click)="selectedDomain = 'Revenue'"
-          >
-            Revenue & Billing
-          </button>
-          <button
-            class="domain-chip"
-            [class.active]="selectedDomain === 'Infrastructure'"
-            (click)="selectedDomain = 'Infrastructure'"
-          >
-            Infrastructure
-          </button>
-          <button
-            class="domain-chip"
-            [class.active]="selectedDomain === 'Planning'"
-            (click)="selectedDomain = 'Planning'"
-          >
-            Planning & Reg
-          </button>
-          <button
-            class="domain-chip"
-            [class.active]="selectedDomain === 'Finance'"
-            (click)="selectedDomain = 'Finance'"
-          >
-            Finance & Admin
-          </button>
-        </div>
+      <div class="sw-search">
+        <app-icon name="search" [size]="18"></app-icon>
+        <input #searchBox type="search" [value]="search()" (input)="onSearch($any($event.target).value)" placeholder="Search services, e.g. water, tax, licence"
+          aria-label="Search services" autocomplete="off" />
       </div>
 
-      <div class="modules-grid-container">
-        <div class="modules-grid">
-          @for (mod of filteredModules; track mod.code) {
-            <div
-              class="module-card"
-              [class.active-module]="authService.activeModule().code === mod.code"
-              [class.locked]="!(mod.hasAccess ?? mod.has_access)"
-              (click)="selectModule(mod)"
-            >
-              <div class="module-icon-wrap" [ngClass]="'icon-' + mod.code.toLowerCase()">
-                <app-icon [name]="mod.icon" [size]="20"></app-icon>
-                @if (!(mod.hasAccess ?? mod.has_access)) {
-                  <span class="lock-badge" title="Access Restricted">
-                    <app-icon name="lock" [size]="10"></app-icon>
-                  </span>
+      <div class="sw-body">
+        @if (nothingFound()) {
+          <p class="sw-empty">No service matches "{{ search() }}". Check the spelling, or clear the search to see them all.</p>
+        }
+
+        @if (ready().length) {
+          <h3 class="sw-section">Your services</h3>
+          <div class="sw-tiles">
+            @for (m of ready(); track m.code) {
+              <button class="sw-tile" type="button" [class.current]="isCurrent(m)" (click)="choose(m)" [attr.aria-current]="isCurrent(m) ? 'true' : null">
+                <span class="sw-icon lg" [ngClass]="'tone-' + m.code.toLowerCase()"><app-icon [name]="m.icon" [size]="22"></app-icon></span>
+                <span class="sw-tile-text">
+                  <span class="sw-tile-name">{{ m.name }}</span>
+                  <span class="sw-tile-desc">{{ m.description }}</span>
+                </span>
+                @if (isCurrent(m)) {
+                  <span class="sw-here"><app-icon name="ri-check-line" [size]="14"></app-icon> You're here</span>
+                } @else {
+                  <span class="sw-open">Open</span>
                 }
-              </div>
+              </button>
+            }
+          </div>
+        }
 
-              <div class="module-text">
-                <div class="code-row">
-                  <span class="mod-code">{{ mod.code }}</span>
-                  <span class="phase-tag">P{{ mod.phase }}</span>
-                </div>
-                <div class="mod-name" [title]="mod.name">{{ mod.name }}</div>
-                <div class="mod-domain">{{ mod.domain }}</div>
-              </div>
+        @if (comingSoon().length) {
+          <h3 class="sw-section">Coming soon</h3>
+          <p class="sw-note">You will have these once they are ready. Nothing to do for now.</p>
+          <ul class="sw-list">
+            @for (m of comingSoon(); track m.code) {
+              <li class="sw-row">
+                <span class="sw-icon sm muted" [ngClass]="'tone-' + m.code.toLowerCase()"><app-icon [name]="m.icon" [size]="16"></app-icon></span>
+                <span class="sw-row-name">{{ m.name }}</span>
+              </li>
+            }
+          </ul>
+        }
 
-              @if (authService.activeModule().code === mod.code) {
-                <div class="active-badge">Active</div>
-              }
-            </div>
+        @if (othersCount()) {
+          <button class="sw-others-toggle" type="button" (click)="showOthers.set(!showOthers())" [attr.aria-expanded]="showOthers()">
+            <app-icon [name]="showOthers() ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'" [size]="18"></app-icon>
+            Services you don't have ({{ othersCount() }})
+          </button>
+          @if (showOthers()) {
+            <p class="sw-note">To use one of these, ask your administrator to give you access.</p>
+            @for (g of others(); track g.domain) {
+              <h4 class="sw-group">{{ g.domain }}</h4>
+              <ul class="sw-list">
+                @for (m of g.modules; track m.code) {
+                  <li class="sw-row locked" [title]="'Ask your administrator for access to ' + m.name">
+                    <span class="sw-icon sm muted"><app-icon [name]="m.icon" [size]="16"></app-icon></span>
+                    <span class="sw-row-name">{{ m.name }}</span>
+                    <app-icon class="sw-lock" name="lock" [size]="14"></app-icon>
+                  </li>
+                }
+              </ul>
+            }
           }
-        </div>
+        }
       </div>
-
-      <div class="popover-footer">
-        <div class="footer-note">
-          <span
-            >Logged in as <strong>{{ authService.userProfile()?.username || 'Guest' }}</strong></span
-          >
-        </div>
-        <button class="close-link" (click)="closeDropdown()">Close</button>
-      </div>
-    </div>
+    </section>
   }
 </div>
