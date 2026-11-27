@@ -6,14 +6,16 @@ import { ConnectionDetail, ConnectionSummary, WaterAccess, WaterBill } from '../
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { PtxPagerComponent } from '../../property-tax/shared/ptx-pager.component';
 import { WaterDocumentComponent } from '../water-document.component';
-import { downloadCsv, dmy, errorText, todayIso } from '../water-utils';
+import { ClientPager, downloadCsv, dmy, errorText, todayIso } from '../water-utils';
 
 /** Connection register: search (WB-07), record, dues, bills, statement, readings, history (WB-08), meters (WB-10, WB-11). */
 @Component({
   selector: 'app-water-connections',
   standalone: true,
-  imports: [CommonModule, FormsModule, WaterDocumentComponent],
+  imports: [CommonModule, FormsModule, IconComponent, PtxPagerComponent, WaterDocumentComponent],
   templateUrl: './water-connections.component.html',
 })
 export class WaterConnectionsComponent implements OnInit {
@@ -26,7 +28,9 @@ export class WaterConnectionsComponent implements OnInit {
 
   filters = { q: '', wardId: '', status: '', category: '', paymentStatus: '', locationPending: '' };
   rows = signal<ConnectionSummary[]>([]);
+  pager = new ClientPager<ConnectionSummary>();
   loading = signal(false);
+  private searchTimer?: ReturnType<typeof setTimeout>;
 
   selected = signal<ConnectionDetail | null>(null);
   tab = signal<string>('details');
@@ -50,6 +54,12 @@ export class WaterConnectionsComponent implements OnInit {
     this.search();
   }
 
+  /** Two letters for the avatar beside a name. */
+  initials(name?: string | null): string {
+    const words = String(name || '').replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+    return ((words[0]?.[0] || '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase() || '·';
+  }
+
   can(p: string): boolean {
     return this.access.permissions.includes(p);
   }
@@ -63,6 +73,7 @@ export class WaterConnectionsComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.rows.set(r);
+          this.pager.restart(r);
           this.loading.set(false);
         },
         error: (e) => {
@@ -70,6 +81,12 @@ export class WaterConnectionsComponent implements OnInit {
           this.dialog.showToast(errorText(e), 'error');
         },
       });
+  }
+
+  /** Typing in the search box searches a moment after the last key. */
+  onSearchInput(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.search(), 350);
   }
 
   export(): void {

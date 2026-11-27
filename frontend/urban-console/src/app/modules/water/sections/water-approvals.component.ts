@@ -13,37 +13,37 @@ import { dmy, errorText } from '../water-utils';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="wtr-card">
-      <div class="wtr-row">
+    <div class="ptx-card">
+      <div class="ptx-row">
         <label>{{ i18n.t('status') }}
           <select [(ngModel)]="status" (change)="load()"><option value="PENDING">Waiting</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select>
         </label>
-        <span class="wtr-spacer"></span>
-        <button class="wtr-btn" (click)="load()">{{ i18n.t('refresh') }}</button>
+        <span class="ptx-spacer"></span>
+        <button class="ptx-btn" (click)="load()">{{ i18n.t('refresh') }}</button>
       </div>
-      <p class="wtr-muted">The person who raised a request can never decide it. Each role approves only up to its configured amount; larger amounts need the Commissioner (WB-46). Tariffs always need the Commissioner (WB-21).</p>
-      <div class="wtr-table-wrap">
-        <table class="wtr-table">
+      <p class="ptx-muted">The person who raised a request can never decide it. Each role approves only up to its configured amount; larger amounts need the Commissioner (WB-46). Tariffs always need the Commissioner (WB-21).</p>
+      <div class="ptx-table-wrap">
+        <table class="ptx-table">
           <thead><tr><th>Type</th><th>Reference</th><th class="num">{{ i18n.t('amount') }}</th><th>{{ i18n.t('reason') }}</th><th>{{ i18n.t('requestedBy') }}</th><th>{{ i18n.t('status') }}</th><th></th></tr></thead>
           <tbody>
             @for (a of rows(); track a.id) {
               <tr>
                 <td><b>{{ a.approvalType }}</b></td>
-                <td>{{ a.refNo }}{{ a.consumerNo && a.consumerNo !== a.refNo ? ' · ' + a.consumerNo : '' }}<br /><small class="wtr-muted">{{ summary(a) }}</small></td>
+                <td>{{ a.refNo }}{{ a.consumerNo && a.consumerNo !== a.refNo ? ' · ' + a.consumerNo : '' }}<br /><small class="ptx-muted">{{ summary(a) }}</small></td>
                 <td class="num">{{ a.amount !== null && a.amount !== undefined ? '₹' + (a.amount | number: '1.2-2') : '-' }}</td>
                 <td>{{ a.reason }}</td>
-                <td>{{ a.requestedBy }}<br /><small class="wtr-muted">{{ dmy(a.requestedAt) }}</small></td>
-                <td><span class="wtr-chip" [ngClass]="a.status">{{ a.status }}</span>@if (a.decidedBy) {<br /><small>{{ a.decidedBy }}: {{ a.decisionRemark }}</small>}</td>
+                <td>{{ a.requestedBy }}<br /><small class="ptx-muted">{{ dmy(a.requestedAt) }}</small></td>
+                <td><span class="ptx-chip" [ngClass]="a.status">{{ a.status }}</span>@if (a.decidedBy) {<br /><small>{{ a.decidedBy }}: {{ a.decisionRemark }}</small>}</td>
                 <td>
                   @if (a.canDecide) {
-                    <button class="wtr-btn sm teal" (click)="decide(a, 'APPROVE')">{{ i18n.t('approve') }}</button>
-                    <button class="wtr-btn sm danger" (click)="decide(a, 'REJECT')">{{ i18n.t('reject') }}</button>
+                    <button class="ptx-btn sm teal" (click)="decide(a, 'APPROVE')">{{ i18n.t('approve') }}</button>
+                    <button class="ptx-btn sm danger" (click)="decide(a, 'REJECT')">{{ i18n.t('reject') }}</button>
                   } @else if (a.status === 'PENDING') {
-                    <small class="wtr-muted">{{ a.requestedBy === access.username ? 'Your request' : 'Needs another authority' }}</small>
+                    <small class="ptx-muted">{{ a.requestedBy === access.username ? 'Your request' : 'Needs another authority' }}</small>
                   }
                 </td>
               </tr>
-            } @empty { <tr><td colspan="7" class="wtr-muted">{{ i18n.t('noRecords') }}</td></tr> }
+            } @empty { <tr><td colspan="7" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
           </tbody>
         </table>
       </div>

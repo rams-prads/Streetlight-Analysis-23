@@ -1,5 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { OfflineReading } from '../../core/models/water.model';
+import { computed, signal } from '@angular/core';
+import { Pager } from '../property-tax/ptx-utils';
 
 /** Unique key for idempotent requests (a payment is never recorded twice - WB-NF-32). */
 export function newKey(): string {
@@ -178,5 +180,27 @@ export class FieldQueue {
 
   static remove(clientRef: string): Promise<unknown> {
     return FieldQueue.run('readwrite', (s) => s.delete(clientRef));
+  }
+}
+
+/**
+ * Pages a list the screen already holds (the Water API returns plain lists), with the same standard bar as Property Tax:
+ * rows per page [5, 10, 20, 50], previous / next, "Showing X to Y of Z entries". Call `load()` whenever the full list changes.
+ */
+export class ClientPager<T = any> extends Pager {
+  private all = signal<T[]>([]);
+  /** The rows of the page on screen. */
+  rows = computed(() => this.all().slice(this.skip(), this.skip() + this.size()));
+
+  load(all: T[]): void {
+    this.all.set(all);
+    this.total.set(all.length);
+    if (this.page() > this.pages()) this.page.set(this.pages());
+  }
+
+  /** A new search starts again from the first page. */
+  restart(all: T[]): void {
+    this.page.set(1);
+    this.load(all);
   }
 }

@@ -1,0 +1,174 @@
+/**
+ * The Water & Utility Billing sidebar, laid out like the Property Tax one: every screen a member of staff can open, grouped
+ * by the kind of work, each shown only to the roles who do that work (by the permission that does it, WB-NF-10). A screen with
+ * parts (for example Collection) lists each part as its own item, so the sidebar is the only navigation. A label is either a
+ * key of the Water Telugu / English dictionary or plain English where the dictionary has no entry yet.
+ */
+export interface WaterNavItem {
+  section: string;
+  view?: string;
+  icon: string;
+  /** Key of the Water dictionary; when set it is the label in both languages. */
+  labelKey?: string;
+  /** English label, used when there is no dictionary key. */
+  en: string;
+  /** One line under the page title. */
+  hint: string;
+  anyOf: string[];
+  /** Hidden from anyone holding one of these permissions (staff have their own way in). */
+  hideWith?: string[];
+}
+
+export interface WaterNavGroup {
+  key: string;
+  en: string;
+  te: string;
+  items: WaterNavItem[];
+}
+
+export const WATER_HOME: WaterNavItem = {
+  section: 'overview', icon: 'ri-home-5-line', labelKey: 'overview', en: 'Overview', anyOf: ['reports.view'],
+  hint: 'Connections, billing and collection at a glance',
+};
+
+export const WATER_NAV: WaterNavGroup[] = [
+  {
+    key: 'work', en: 'Work', te: 'పని',
+    items: [
+      { section: 'applications', icon: 'ri-file-list-3-line', labelKey: 'applications', en: 'Applications', anyOf: ['application.view'],
+        hint: 'New connections, changes, reconnections and closures, step by step' },
+      { section: 'approvals', icon: 'ri-checkbox-circle-line', labelKey: 'approvals', en: 'Approvals', anyOf: ['approval.decide', 'approval.request', 'tariff.approve'],
+        hint: 'Waivers, adjustments and tariff changes that need a second person' },
+      { section: 'complaints', view: 'complaints', icon: 'ri-feedback-line', labelKey: 'complaints', en: 'Complaints', anyOf: ['complaint.work', 'reports.view'],
+        hint: 'Leaks, no supply and billing complaints, each with a time limit' },
+      { section: 'complaints', view: 'illegal', icon: 'ri-error-warning-line', labelKey: 'illegalConnections', en: 'Illegal connections', anyOf: ['complaint.work', 'reports.view'],
+        hint: 'Suspected illegal connections, from inspection to decision' },
+    ],
+  },
+  {
+    key: 'field', en: 'Field', te: 'క్షేత్రం',
+    items: [
+      { section: 'readings', icon: 'ri-dashboard-3-line', labelKey: 'readings', en: 'Meters & readings', anyOf: ['reading.capture', 'reading.review'],
+        hint: 'Routes, meter readings, the review queue and the meter register' },
+      { section: 'field', icon: 'ri-walk-line', labelKey: 'field', en: 'Field app', anyOf: ['reading.capture', 'field.execute'],
+        hint: 'Download your route, then read meters or log leaks, even with no signal' },
+    ],
+  },
+  {
+    key: 'records', en: 'Records', te: 'రికార్డులు',
+    items: [
+      { section: 'connections', icon: 'ri-drop-line', labelKey: 'connections', en: 'Connections', anyOf: ['connection.view'],
+        hint: 'Find any connection by number, name, mobile, address or UPIN' },
+      { section: 'map', icon: 'ri-map-2-line', labelKey: 'map', en: 'GIS map', anyOf: ['connection.view'], hint: 'Connections and collection on the city map' },
+    ],
+  },
+  {
+    key: 'billing', en: 'Billing', te: 'బిల్లింగ్',
+    items: [
+      { section: 'billing', view: 'bills', icon: 'ri-bill-line', labelKey: 'bills', en: 'Bills', anyOf: ['billing.view'], hint: 'Every bill raised, and its delivery' },
+      { section: 'billing', view: 'run', icon: 'ri-play-list-add-line', labelKey: 'runBilling', en: 'Bill runs', anyOf: ['billing.run'],
+        hint: 'Raise the bills for a cycle, route by route' },
+      { section: 'billing', view: 'tariffs', icon: 'ri-percent-line', labelKey: 'tariffs', en: 'Tariffs', anyOf: ['billing.view'],
+        hint: 'Water rates by category and slab, with their approvals' },
+    ],
+  },
+  {
+    key: 'collection', en: 'Collection', te: 'వసూలు',
+    items: [
+      { section: 'collection', view: 'counter', icon: 'ri-hand-coin-line', en: 'Take a payment', anyOf: ['payment.collect'],
+        hint: 'Cash, cheque, demand draft, UPI or card, with a printed receipt' },
+      { section: 'collection', view: 'receipts', icon: 'ri-file-paper-2-line', labelKey: 'receipts', en: 'Receipts', anyOf: ['payment.collect', 'payment.reconcile'],
+        hint: 'Every receipt, with reprints and cancellations' },
+      { section: 'collection', view: 'online', icon: 'ri-smartphone-line', en: 'Online payment', anyOf: ['payment.collect', 'payment.reconcile'],
+        hint: 'Pay a bill through the payment gateway (stand-in gateway in this release)' },
+      { section: 'collection', view: 'dayclose', icon: 'ri-calendar-check-line', en: 'Day-end closing', anyOf: ['dayclose.submit', 'dayclose.verify'],
+        hint: 'Count the cash at the end of the day and hand it over' },
+      { section: 'collection', view: 'reconcile', icon: 'ri-arrow-left-right-line', en: 'Reconciliation', anyOf: ['payment.reconcile'],
+        hint: 'Match gateway and bank payments with the bank statement' },
+    ],
+  },
+  {
+    key: 'arrears', en: 'Arrears', te: 'బకాయిలు',
+    items: [
+      { section: 'arrears', view: 'ageing', icon: 'ri-user-unfollow-line', en: 'Defaulters', anyOf: ['arrears.manage', 'reports.view'],
+        hint: 'Who owes what, and for how long' },
+      { section: 'arrears', view: 'orders', icon: 'ri-mail-send-line', en: 'Notices and disconnection', anyOf: ['arrears.manage', 'field.execute'],
+        hint: 'Notices, disconnection and reconnection orders, and their field proof' },
+    ],
+  },
+  {
+    key: 'reports', en: 'Reports', te: 'నివేదికలు',
+    items: [
+      { section: 'reports', view: 'dcb', icon: 'ri-table-line', en: 'Demand, collection, balance', anyOf: ['reports.view'], hint: 'Opening balance, demand, collection and closing balance for any period' },
+      { section: 'reports', view: 'billing', icon: 'ri-bill-line', en: 'Billing', anyOf: ['reports.view'], hint: 'Bills raised in a cycle' },
+      { section: 'reports', view: 'reading', icon: 'ri-dashboard-3-line', en: 'Reading completion', anyOf: ['reports.view'], hint: 'How many meters have been read, by reader and route' },
+      { section: 'reports', view: 'meter', icon: 'ri-tools-line', en: 'Meter status', anyOf: ['reports.view'], hint: 'Faulty meters and metered connections without a working meter' },
+      { section: 'reports', view: 'disconnections', icon: 'ri-plug-line', en: 'Disconnections', anyOf: ['reports.view'], hint: 'Disconnections and reconnections in a period' },
+      { section: 'reports', view: 'complaints', icon: 'ri-timer-line', en: 'Complaint time limits', anyOf: ['reports.view'], hint: 'Complaints resolved in time and past the limit' },
+      { section: 'reports', view: 'heads', icon: 'ri-book-2-line', en: 'Account heads', anyOf: ['reports.view'], hint: 'Collection split by account head, for Finance' },
+      { section: 'reports', view: 'analysis', icon: 'ri-line-chart-line', en: 'Consumption analysis', anyOf: ['reports.view'], hint: 'Zero, sudden-change and unusual consumption' },
+      { section: 'reports', view: 'register', icon: 'ri-download-2-line', en: 'Register export', anyOf: ['reports.view'], hint: 'Export the connection register, and schedule report emails' },
+    ],
+  },
+  {
+    key: 'admin', en: 'Administration', te: 'పరిపాలన',
+    items: [
+      { section: 'admin', view: 'settings', icon: 'ri-equalizer-line', en: 'Rates & settings', anyOf: ['settings.manage', 'audit.view'], hint: 'Every rule the city may change, with its history' },
+      { section: 'admin', view: 'categories', icon: 'ri-list-check-2', en: 'Categories', anyOf: ['settings.manage', 'audit.view'], hint: 'Consumer categories, in English and Telugu' },
+      { section: 'admin', view: 'links', icon: 'ri-plug-line', en: 'Integration links', anyOf: ['settings.manage', 'audit.view'], hint: 'Planned links to other modules and systems' },
+      { section: 'admin', view: 'audit', icon: 'ri-shield-check-line', en: 'Audit trail', anyOf: ['audit.view'], hint: 'Who changed what, and when' },
+      { section: 'admin', view: 'events', icon: 'ri-inbox-2-line', en: 'Event outbox', anyOf: ['audit.view'], hint: 'Events raised for other systems' },
+      { section: 'admin', view: 'api', icon: 'ri-code-s-slash-line', en: 'API call log', anyOf: ['audit.view'], hint: 'Calls made to the Water interface by other systems' },
+      { section: 'admin', view: 'notifications', icon: 'ri-message-2-line', en: 'SMS / WhatsApp log', anyOf: ['audit.view'], hint: 'Every message sent to consumers' },
+      { section: 'admin', view: 'migration', icon: 'ri-upload-cloud-2-line', en: 'Data migration', anyOf: ['migration.run'], hint: 'Load consumers from the old system' },
+    ],
+  },
+  {
+    key: 'services', en: 'Citizen services', te: 'పౌర సేవలు',
+    items: [
+      { section: 'citizen', view: 'connection', icon: 'ri-drop-line', en: 'My connection', anyOf: ['payment.online'],
+        hint: 'Find your connection with the consumer number on your bill and your registered mobile' },
+      { section: 'citizen', view: 'pay', icon: 'ri-hand-coin-line', en: 'Pay my bill', anyOf: ['payment.online'],
+        hint: 'Pay all or part of what you owe, by UPI, card or net banking' },
+      { section: 'citizen', view: 'bills', icon: 'ri-bill-line', en: 'Bills and receipts', anyOf: ['payment.online'],
+        hint: 'Your bills, as printed, and the receipts for what you have paid' },
+      { section: 'citizen', view: 'reading', icon: 'ri-dashboard-3-line', en: 'Send meter reading', anyOf: ['reading.self'],
+        hint: 'Send the reading shown on your meter, with a photo' },
+      { section: 'citizen', view: 'complaints', icon: 'ri-feedback-line', en: 'My complaints', anyOf: ['complaint.create'],
+        hint: 'Report a leak, no supply or a billing problem, and follow it up' },
+      { section: 'citizen', view: 'apply', icon: 'ri-file-add-line', en: 'Apply for a connection', anyOf: ['application.create'], hideWith: ['application.view'],
+        hint: 'Apply for a new water connection and get an application number' },
+    ],
+  },
+];
+
+export const WATER_ROLE_LABEL: { [role: string]: { en: string; te: string } } = {
+  super_admin: { en: 'Platform administrator', te: 'ప్లాట్‌ఫారమ్ నిర్వాహకులు' },
+  system_admin: { en: 'Administrator', te: 'నిర్వాహకులు' },
+  commissioner: { en: 'Commissioner', te: 'కమిషనర్' },
+  water_officer: { en: 'Water section officer', te: 'నీటి విభాగ అధికారి' },
+  revenue_officer: { en: 'Revenue officer', te: 'రెవెన్యూ అధికారి' },
+  meter_reader: { en: 'Meter reader', te: 'మీటర్ రీడర్' },
+  water_field_staff: { en: 'Water field staff', te: 'నీటి క్షేత్ర సిబ్బంది' },
+  cashier: { en: 'Cashier', te: 'క్యాషియర్' },
+  csc_operator: { en: 'Meeseva / CSC operator', te: 'మీసేవ / CSC ఆపరేటర్' },
+  citizen: { en: 'Citizen', te: 'పౌరులు' },
+};
+
+const ROLE_ORDER = [
+  'super_admin', 'system_admin', 'commissioner', 'water_officer', 'revenue_officer', 'water_field_staff', 'meter_reader', 'cashier', 'csc_operator', 'citizen',
+];
+
+/** The most senior role decides the label shown under the greeting. */
+export function waterMainRole(roles: string[]): string {
+  return ROLE_ORDER.find((r) => roles.includes(r)) || roles[0] || '';
+}
+
+export function waterAllowed(item: WaterNavItem, permissions: Set<string>): boolean {
+  if (item.hideWith?.some((p) => permissions.has(p))) return false;
+  return item.anyOf.length === 0 || item.anyOf.some((p) => permissions.has(p));
+}
+
+export function waterNavKey(item: WaterNavItem): string {
+  return item.view ? `${item.section}/${item.view}` : item.section;
+}

@@ -1,54 +1,153 @@
-import { ChangeDetectorRef, Component, Input, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { WaterAccess, WaterBill, WaterReceipt } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { WaterDocumentComponent } from '../water-document.component';
 import { currentPosition, dmy, errorText } from '../water-utils';
 
+const FOUND_KEY = 'urban_wtr_citizen';
+const PARTS = ['connection', 'pay', 'bills', 'reading', 'complaints', 'apply'];
+
 /**
- * Citizen self-service, mobile friendly: find connection and pay in three steps (SRS 3.1.1), own meter reading
- * (WB-18), complaints with photo and location (WB-50) and tracking. Login by mobile OTP is a platform service.
+ * Citizen self-service, mobile friendly, one part per sidebar item: find the connection (SRS 3.1.1), pay, bills and receipts,
+ * own meter reading (WB-18), complaints with photo and location (WB-50) and tracking, and applying for a new connection (WB-01). The connection found is kept while the
+ * citizen moves between the parts, and for the rest of the browser tab. Login by mobile OTP is a platform service.
  */
 @Component({
   selector: 'app-water-citizen',
   standalone: true,
-  imports: [CommonModule, FormsModule, WaterDocumentComponent],
+  imports: [CommonModule, FormsModule, IconComponent, WaterDocumentComponent],
   templateUrl: './water-citizen.component.html',
 })
-export class WaterCitizenComponent {
+export class WaterCitizenComponent implements OnInit {
   @Input() access!: WaterAccess;
+  /** The part chosen in the sidebar (the :view of the route). */
+  @Input() set part(v: string) {
+    this.view.set(PARTS.includes(v) ? v : 'connection');
+    this.receipt.set(null);
+    this.bill.set(null);
+  }
   private water = inject(WaterService);
   private dialog = inject(DialogService);
+  private router = inject(Router);
   private cdr = inject(ChangeDetectorRef);
   i18n = inject(WaterI18nService);
   dmy = dmy;
   types = ['LEAK', 'NO_SUPPLY', 'DIRTY_WATER', 'METER', 'BILLING', 'OTHER'];
 
+  view = signal<string>('connection');
   find = { consumerNo: '', mobile: '' };
   account = signal<any>(null);
-  step = signal(1);
   amount = 0;
   order = signal<any>(null);
   bill = signal<WaterBill | null>(null);
   receipt = signal<WaterReceipt | null>(null);
-  extra = signal<'none' | 'reading' | 'complaint'>('none');
   reading: any = { value: null, photoRef: '', latitude: null, longitude: null };
   complaint: any = { complaintType: 'NO_SUPPLY', description: '', photoRef: '', latitude: null, longitude: null };
+  /** A new-connection application; it needs no existing connection, so it works before one is found. */
+  application: any = {};
+  filed = signal<any>(null);
+  filing = signal(false);
 
-  lookup(): void {
+  ngOnInit(): void {
+    this.resetApplication();
+    // the connection found earlier in this tab is looked up again, so a refresh does not ask for it twice
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(FOUND_KEY) || 'null');
+      if (saved?.consumerNo && saved?.mobile) {
+        this.find = { consumerNo: saved.consumerNo, mobile: saved.mobile };
+        this.lookup(true);
+      }
+    } catch {
+      /* nothing saved, or storage blocked: the citizen enters it again */
+    }
+  }
+
+  lookup(quiet = false): void {
     this.water.get('/citizen/lookup', { consumerNo: this.find.consumerNo.trim().toUpperCase(), mobile: this.find.mobile }).subscribe({
       next: (a) => {
         this.account.set(a);
         this.amount = a.dues.netPayable;
-        this.step.set(2);
-        this.receipt.set(null);
-        this.bill.set(null);
+        this.order.set(null);
+        this.save();
+      },
+      error: (e) => {
+        if (quiet) this.forget();
+        else this.dialog.showToast(errorText(e), 'error');
+      },
+    });
+  }
+
+  resetApplication(): void {
+    this.application = { appType: 'NEW_CONNECTION', channel: 'PORTAL', applicantName: '', mobileNumber: '', email: '', aadhaarNumber: '', consent: false,
+      wardId: this.access?.wards[0]?.wardId || '', address: '', doorNo: '', locality: '', pincode: '', latitude: '', longitude: '',
+      oldAssessmentNo: '', upin: '', categoryCode: '', pipeSizeMm: 15, isMetered: true, supplyArea: '', documents: '' };
+  }
+
+  uploadDocument(ev: Event): void {
+    const file = (ev.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    this.water.upload(file, file.name).subscribe({
+      next: (r) => {
+        this.application.documents = [this.application.documents, r.ref].filter((x: string) => x).join(', ');
+        this.cdr.markForCheck();
       },
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
     });
+  }
+
+  submitApplication(): void {
+    const f = this.application;
+    const body = { ...f, pipeSizeMm: Number(f.pipeSizeMm), latitude: f.latitude === '' ? null : Number(f.latitude),
+      longitude: f.longitude === '' ? null : Number(f.longitude), aadhaarNumber: f.aadhaarNumber || null,
+      documents: (f.documents || '').split(',').map((d: string) => d.trim()).filter((d: string) => d) };
+    this.filing.set(true);
+    this.water.post('/applications', body).subscribe({
+      next: (a) => {
+        this.filing.set(false);
+        this.filed.set(a);
+        this.resetApplication();
+        this.dialog.showToast(`Application ${a.applicationNo} filed. You will get SMS updates.`, 'success');
+      },
+      error: (e) => {
+        this.filing.set(false);
+        this.dialog.showToast(errorText(e), 'error');
+      },
+    });
+  }
+
+  /** Another connection: asks for the consumer number and mobile again. */
+  change(): void {
+    this.forget();
+    this.account.set(null);
+    this.order.set(null);
+    this.receipt.set(null);
+    this.bill.set(null);
+  }
+
+  private save(): void {
+    try {
+      sessionStorage.setItem(FOUND_KEY, JSON.stringify({ consumerNo: this.account().consumerNo, mobile: this.find.mobile }));
+    } catch {
+      /* storage blocked: the citizen enters it again after a refresh */
+    }
+  }
+
+  private forget(): void {
+    try {
+      sessionStorage.removeItem(FOUND_KEY);
+    } catch {
+      /* nothing to clear */
+    }
+  }
+
+  go(part: string): void {
+    this.router.navigate(['/modules/wtr', 'citizen', part]);
   }
 
   showBill(b: any): void {
@@ -60,10 +159,7 @@ export class WaterCitizenComponent {
   pay(): void {
     const a = this.account();
     this.water.post('/payments/online/initiate', { consumerNo: a.consumerNo, amount: Number(this.amount), channel: 'PORTAL' }).subscribe({
-      next: (o) => {
-        this.order.set(o);
-        this.step.set(3);
-      },
+      next: (o) => this.order.set(o),
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
     });
   }
@@ -71,13 +167,13 @@ export class WaterCitizenComponent {
   confirm(outcome: 'SUCCESS' | 'FAILURE'): void {
     this.water.post('/payments/online/stub-gateway', { orderId: this.order().orderId, outcome }).subscribe({
       next: (r) => {
+        this.order.set(null);
         if (r.receipt) {
           this.receipt.set(r.receipt);
           this.dialog.showToast(`Paid. Receipt ${r.receipt.receiptNo} sent by SMS.`, 'success');
           this.refresh();
         } else {
           this.dialog.showToast('Payment did not go through. No money was taken; please try again.', 'warning');
-          this.step.set(2);
         }
       },
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
@@ -86,7 +182,10 @@ export class WaterCitizenComponent {
 
   refresh(): void {
     this.water.get('/citizen/lookup', { consumerNo: this.account().consumerNo, mobile: this.find.mobile }).subscribe({
-      next: (a) => this.account.set(a),
+      next: (a) => {
+        this.account.set(a);
+        this.amount = a.dues.netPayable;
+      },
     });
   }
 
@@ -113,7 +212,7 @@ export class WaterCitizenComponent {
       photoRef: this.reading.photoRef, latitude: this.reading.latitude, longitude: this.reading.longitude }).subscribe({
       next: (r) => {
         this.dialog.showToast(r.status === 'PENDING_REVIEW' ? 'Reading received. It is unusual, so an officer will check it before billing.' : 'Reading received. Thank you.', 'success');
-        this.extra.set('none');
+        this.reading = { value: null, photoRef: '', latitude: null, longitude: null };
       },
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
     });
@@ -125,7 +224,7 @@ export class WaterCitizenComponent {
       photoRef: this.complaint.photoRef || null }).subscribe({
       next: (c) => {
         this.dialog.showToast(`Complaint ${c.complaintNo} registered. You will get SMS updates.`, 'success');
-        this.extra.set('none');
+        this.complaint = { complaintType: 'NO_SUPPLY', description: '', photoRef: '', latitude: null, longitude: null };
         this.refresh();
       },
       error: (e) => this.dialog.showToast(errorText(e), 'error'),

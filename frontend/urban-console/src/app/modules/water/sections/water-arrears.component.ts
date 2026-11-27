@@ -5,17 +5,21 @@ import { WaterAccess, WaterOrder } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
-import { currentPosition, downloadCsv, dmy, errorText, todayIso } from '../water-utils';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { PtxPagerComponent } from '../../property-tax/shared/ptx-pager.component';
+import { ClientPager, currentPosition, downloadCsv, dmy, errorText, todayIso } from '../water-utils';
 
 /** Arrears ageing and defaulters (WB-41), penalty (WB-40), reminders (WB-42), disconnection / reconnection (WB-43..45), waivers (WB-46). */
 @Component({
   selector: 'app-water-arrears',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, IconComponent, PtxPagerComponent],
   templateUrl: './water-arrears.component.html',
 })
 export class WaterArrearsComponent implements OnInit {
   @Input() access!: WaterAccess;
+  /** The part of the screen chosen in the sidebar (the :view of the route). */
+  @Input() part = '';
   private water = inject(WaterService);
   private dialog = inject(DialogService);
   private cdr = inject(ChangeDetectorRef);
@@ -29,12 +33,15 @@ export class WaterArrearsComponent implements OnInit {
   orderType = 'DISCONNECTION';
   orderStatus = 'PENDING';
   orders = signal<WaterOrder[]>([]);
+  defaulterPager = new ClientPager<any>();
+  orderPager = new ClientPager<WaterOrder>();
   proof: any = { orderNo: '', photoRef: '', latitude: null, longitude: null, remark: '' };
   reconNo = '';
   lastRun = signal<any>(null);
 
   ngOnInit(): void {
     if (!this.can('arrears.manage') && !this.can('reports.view')) this.view.set('orders');
+    else if (this.part === 'orders' || this.part === 'ageing') this.view.set(this.part);
     if (this.view() === 'ageing') this.loadAgeing();
     this.loadOrders();
   }
@@ -45,7 +52,10 @@ export class WaterArrearsComponent implements OnInit {
 
   loadAgeing(): void {
     this.water.get('/arrears/ageing', { wardId: this.wardId, minDue: this.minDue }).subscribe({
-      next: (a) => this.ageing.set(a),
+      next: (a) => {
+        this.ageing.set(a);
+        this.defaulterPager.restart(a?.defaulters || []);
+      },
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
     });
   }
@@ -79,7 +89,10 @@ export class WaterArrearsComponent implements OnInit {
 
   loadOrders(): void {
     this.water.orders({ type: this.orderType, status: this.orderStatus }).subscribe({
-      next: (o) => this.orders.set(o),
+      next: (o) => {
+        this.orders.set(o);
+        this.orderPager.restart(o);
+      },
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
     });
   }

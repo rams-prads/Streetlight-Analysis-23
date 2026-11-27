@@ -135,7 +135,8 @@ export class PtxShellComponent implements OnInit, OnDestroy {
   private activity = () => this.resetIdle();
 
   ngOnInit(): void {
-    // a page reload lands here directly: make PTX the active module in the shared header
+    // a page reload lands here directly: make PTX the active module in the shared header, and remember it as the one in use
+    this.auth.rememberModule('PTX');
     const ptxModule = this.auth.userModules().find((m) => m.code === 'PTX');
     if (this.auth.activeModule().code !== 'PTX') {
       this.auth.activeModule.set(

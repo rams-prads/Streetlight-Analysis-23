@@ -5,10 +5,17 @@ import { DashboardComponent } from './modules/dashboard/dashboard.component';
 import { AuthComponent } from './modules/auth/auth.component';
 import { AdminDashboardComponent } from './modules/admin/admin-dashboard.component';
 
-/** Property Tax (Module 1) has its own screens: the old landing page is shown only while another module is active. */
+/**
+ * Property Tax (Module 1) and Water (Module 2) have their own screens, so the old landing page is not where staff and citizens
+ * start: everyone except the Super Admin is sent to their own module (the one they used last, else the first they are assigned),
+ * and a Water officer therefore opens Water without switching to it.
+ */
 const ptxHome = () => {
   const auth = inject(KeycloakAuthService);
-  return auth.activeModule().code === 'PTX' && !auth.isSuperAdmin() ? inject(Router).createUrlTree(['/modules/ptx']) : true;
+  if (auth.isSuperAdmin()) return true;
+  const home = auth.homeModuleRoute();
+  if (home) return inject(Router).createUrlTree([home]);
+  return auth.activeModule().code === 'PTX' ? inject(Router).createUrlTree(['/modules/ptx']) : true;
 };
 
 /** Every workspace route needs a real sign-in for this tab: the session (token) lives per-tab, not shared across the browser. */
@@ -26,6 +33,14 @@ const superAdminGuard = () => {
 /** Property Tax pages: modules/ptx/:section with an optional :view (a part of the section chosen in the sidebar). */
 export function ptxPage(segments: UrlSegment[]): UrlMatchResult | null {
   if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'ptx') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
+/** Water pages: modules/wtr/:section with an optional :view (a part of the section chosen in the sidebar). */
+export function waterPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'wtr') return null;
   const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
   if (segments.length === 4) posParams['view'] = segments[3];
   return { consumed: segments, posParams };
@@ -49,7 +64,8 @@ export const routes: Routes = [
   // Module 2 - Water & Utility Billing (lazy loaded)
   { path: 'modules/wtr', redirectTo: 'modules/wtr/overview', pathMatch: 'full' },
   {
-    path: 'modules/wtr/:section',
+    // one route for /modules/wtr/:section and /modules/wtr/:section/:view, so the shell and its sidebar stay put between pages
+    matcher: waterPage,
     canActivate: [authGuard],
     loadComponent: () => import('./modules/water/water-shell.component').then((m) => m.WaterShellComponent),
   },

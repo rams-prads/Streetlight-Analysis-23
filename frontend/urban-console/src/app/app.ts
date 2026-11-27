@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterOutlet, RouterModule, Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -36,6 +36,10 @@ export class App {
   public isMobileSidebarOpen = signal<boolean>(false);
   /** Property Tax pages have their own sidebar, so the platform sidebar is left out there. */
   public isPtxRoute = signal<boolean>(false);
+  /** Water & Utility Billing pages have their own sidebar too. */
+  public isWtrRoute = signal<boolean>(false);
+  /** True on any module workspace that brings its own sidebar and page area (Property Tax, Water). */
+  public hasOwnShell = computed(() => this.isPtxRoute() || this.isWtrRoute());
   /** The Super Admin console's content area matches the module shells' background, not the platform default. */
   public isAdminRoute = signal<boolean>(false);
   public isSidebarCollapsed = signal<boolean>(false);
@@ -61,6 +65,7 @@ export class App {
       .subscribe((e) => {
         this.isWaterRoute.set(e.urlAfterRedirects.startsWith('/modules/wtr') || e.urlAfterRedirects.startsWith('/modules/ptx'));
         this.isPtxRoute.set(e.urlAfterRedirects.startsWith('/modules/ptx'));
+        this.isWtrRoute.set(e.urlAfterRedirects.startsWith('/modules/wtr'));
         this.isAdminRoute.set(e.urlAfterRedirects.startsWith('/admin'));
       });
 
@@ -128,8 +133,9 @@ export class App {
   }
 
   toggleSidebar(): void {
-    if (this.isPtxRoute()) {
-      window.dispatchEvent(new CustomEvent('urban:ptx-nav'));
+    if (this.hasOwnShell()) {
+      // the module's own sidebar listens: Property Tax on urban:ptx-nav, Water on urban:wtr-nav
+      window.dispatchEvent(new CustomEvent(this.isWtrRoute() ? 'urban:wtr-nav' : 'urban:ptx-nav'));
       return;
     }
     this.isMobileSidebarOpen.update((v) => !v);

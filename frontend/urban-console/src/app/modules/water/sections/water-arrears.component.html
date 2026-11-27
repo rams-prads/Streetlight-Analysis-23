@@ -1,105 +1,133 @@
-<div class="wtr-subtabs">
-  @if (can('arrears.manage') || can('reports.view')) { <button [class.active]="view() === 'ageing'" (click)="view.set('ageing'); loadAgeing()">Arrears ageing & defaulters</button> }
-  <button [class.active]="view() === 'orders'" (click)="view.set('orders'); loadOrders()">Notices, disconnection & reconnection</button>
-</div>
-
 @if (can('arrears.manage')) {
-  <div class="wtr-card">
-    <div class="wtr-row">
-      <button class="wtr-btn" (click)="runJob('/arrears/penalty-run', 'Add late payment penalty')">Add late payment penalty</button>
-      <button class="wtr-btn" (click)="runJob('/arrears/reminders-run', 'Send due-date reminders')">Send reminders</button>
-      <button class="wtr-btn" (click)="runJob('/arrears/disconnection-run', 'Issue disconnection notices')">Issue notices / list for disconnection</button>
-      <button class="wtr-btn primary" (click)="runJob('/jobs/daily', 'Run all daily jobs')">Run all daily jobs</button>
-      @if (can('approval.request')) { <button class="wtr-btn" (click)="refund()">Request refund…</button> }
+  <div class="ptx-card">
+    <h2>Daily jobs</h2>
+    <div class="ptx-row">
+      <button class="ptx-btn" (click)="runJob('/arrears/penalty-run', 'Add late payment penalty')">Add late payment penalty</button>
+      <button class="ptx-btn" (click)="runJob('/arrears/reminders-run', 'Send due-date reminders')">Send reminders</button>
+      <button class="ptx-btn" (click)="runJob('/arrears/disconnection-run', 'Issue disconnection notices')">Issue notices / list for disconnection</button>
+      <button class="ptx-btn primary" (click)="runJob('/jobs/daily', 'Run all daily jobs')">Run all daily jobs</button>
+      @if (can('approval.request')) { <button class="ptx-btn" (click)="refund()">Request refund…</button> }
     </div>
-    <p class="wtr-muted">In production a scheduler runs the daily jobs; penalty is added once per overdue bill at the notified rate (WB-40), reminders go before and after the due date (WB-42), notices go out when dues cross the configured amount or age (WB-43).</p>
+    <p class="ptx-muted">In production a scheduler runs the daily jobs; penalty is added once per overdue bill at the notified rate (WB-40), reminders go before and after the due date (WB-42), notices go out when dues cross the configured amount or age (WB-43).</p>
     @if (lastRun(); as l) { <details><summary>{{ l.label }} - result</summary><pre style="white-space: pre-wrap; font-size: 0.72rem">{{ json(l.result) }}</pre></details> }
   </div>
 }
 
 @if (view() === 'ageing') {
-  <div class="wtr-card">
-    <div class="wtr-row">
-      <label>{{ i18n.t('ward') }}
-        <select [(ngModel)]="wardId" (change)="loadAgeing()"><option value="">{{ i18n.t('all') }}</option>@for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }</select>
-      </label>
-      <label>Minimum due (₹) <input type="number" [(ngModel)]="minDue" (change)="loadAgeing()" style="width: 110px" /></label>
-      <span class="wtr-spacer"></span>
-      <button class="wtr-btn" (click)="exportDefaulters()" [disabled]="!ageing()?.defaulters?.length">{{ i18n.t('exportCsv') }}</button>
+  @if (ageing(); as a) {
+    <div class="ptx-kpis">
+      @for (b of a.bands; track b) { <div class="ptx-kpi" [class.warn]="b === '365+' || b === '181-365'"><span>{{ b }} days</span><b>₹{{ a.totals[b] | number: '1.0-0' }}</b></div> }
     </div>
-    @if (ageing(); as a) {
-      <div class="wtr-kpis">
-        @for (b of a.bands; track b) { <div class="wtr-kpi" [class.warn]="b === '365+' || b === '181-365'"><span>{{ b }} days</span><b>₹{{ a.totals[b] | number: '1.0-0' }}</b></div> }
+
+    <div class="ptx-card flush">
+      <div class="ptx-card-head">
+        <div>
+          <h2>By ward</h2>
+          <p class="ptx-muted">Dues by how old they are, ward by ward.</p>
+        </div>
       </div>
-      <h3 style="margin-top: 0.8rem">By ward</h3>
-      <div class="wtr-table-wrap">
-        <table class="wtr-table compact">
+      <div class="ptx-table-wrap">
+        <table class="ptx-table compact">
           <thead><tr><th>{{ i18n.t('ward') }}</th><th class="num">Defaulters</th>@for (b of a.bands; track b) { <th class="num">{{ b }}</th> }<th class="num">{{ i18n.t('totalDue') }}</th></tr></thead>
           <tbody>@for (w of a.byWard; track w.wardId) { <tr><td>{{ w.wardNumber }} · {{ w.wardName }}</td><td class="num">{{ w.defaulters }}</td>@for (b of a.bands; track b) { <td class="num">{{ w[b] | number: '1.0-0' }}</td> }<td class="num">₹{{ w.totalDue | number: '1.2-2' }}</td></tr> }</tbody>
         </table>
       </div>
-      <h3 style="margin-top: 0.8rem">Defaulters by amount</h3>
-      <div class="wtr-table-wrap">
-        <table class="wtr-table">
+    </div>
+  }
+
+  <div class="ptx-card flush">
+    <div class="ptx-card-head">
+      <div>
+        <h2>Defaulters by amount</h2>
+        <p class="ptx-muted">Who owes what, and for how long.</p>
+      </div>
+      <div class="ptx-row">
+        <button class="ptx-btn" (click)="loadAgeing()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
+        <button class="ptx-btn" (click)="exportDefaulters()" [disabled]="!ageing()?.defaulters?.length">{{ i18n.t('exportCsv') }}</button>
+      </div>
+    </div>
+    <div class="ptx-filter-bar">
+      <div class="ptx-filters">
+        <select [(ngModel)]="wardId" (change)="loadAgeing()" aria-label="Ward">
+          <option value="">{{ i18n.t('ward') }}: {{ i18n.t('all') }}</option>@for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
+        </select>
+        <label class="inline">Minimum due (₹) <input type="number" [(ngModel)]="minDue" (change)="loadAgeing()" style="width: 110px" /></label>
+      </div>
+    </div>
+    @if (ageing(); as a) {
+      <div class="ptx-table-wrap">
+        <table class="ptx-table">
           <thead><tr><th>{{ i18n.t('consumerNo') }}</th><th>{{ i18n.t('consumerName') }}</th><th>{{ i18n.t('ward') }}</th><th>{{ i18n.t('status') }}</th><th class="num">{{ i18n.t('penalty') }}</th><th class="num">{{ i18n.t('arrearsLabel') }}</th><th class="num">{{ i18n.t('current') }}</th><th class="num">{{ i18n.t('totalDue') }}</th><th>Oldest</th><th></th></tr></thead>
           <tbody>
-            @for (d of a.defaulters; track d.consumerNo) {
+            @for (d of defaulterPager.rows(); track d.consumerNo) {
               <tr>
-                <td><b>{{ d.consumerNo }}</b></td><td>{{ d.consumerName }}</td><td>{{ d.wardNumber }}</td><td><span class="wtr-chip" [ngClass]="d.status">{{ d.status }}</span></td>
+                <td><span class="ptx-mono">{{ d.consumerNo }}</span></td><td>{{ d.consumerName }}</td><td>{{ d.wardNumber }}</td><td><span class="ptx-chip" [ngClass]="d.status">{{ d.status }}</span></td>
                 <td class="num">{{ d.penalty | number: '1.2-2' }}</td><td class="num">{{ d.arrears | number: '1.2-2' }}</td><td class="num">{{ d.current | number: '1.2-2' }}</td>
-                <td class="num"><b>₹{{ d.totalDue | number: '1.2-2' }}</b></td><td><span class="wtr-chip" [class.ARREARS]="d.oldestAgeDays > 90">{{ d.oldestAgeDays }} d</span></td>
-                <td>@if (can('approval.request')) { <button class="wtr-btn sm" (click)="waiver(d)">Waiver / write-off…</button> }</td>
+                <td class="num"><b>₹{{ d.totalDue | number: '1.2-2' }}</b></td><td><span class="ptx-chip" [class.ARREARS]="d.oldestAgeDays > 90">{{ d.oldestAgeDays }} d</span></td>
+                <td>@if (can('approval.request')) { <button class="ptx-btn sm" (click)="waiver(d)">Waiver / write-off…</button> }</td>
               </tr>
-            } @empty { <tr><td colspan="10" class="wtr-muted">{{ i18n.t('noRecords') }}</td></tr> }
+            } @empty { <tr><td colspan="10" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
           </tbody>
         </table>
       </div>
-      <p class="wtr-muted">{{ a.note }}</p>
+      <app-ptx-pager [pager]="defaulterPager"></app-ptx-pager>
+      <p class="ptx-muted ptx-pad">{{ a.note }}</p>
     }
   </div>
 }
 
 @if (view() === 'orders') {
-  <div class="wtr-card">
-    <div class="wtr-row">
-      <label>Type <select [(ngModel)]="orderType" (change)="loadOrders()"><option value="NOTICE">Disconnection notices</option><option value="DISCONNECTION">Disconnection list</option><option value="RECONNECTION">Reconnection work orders</option></select></label>
-      <label>{{ i18n.t('status') }} <select [(ngModel)]="orderStatus" (change)="loadOrders()"><option value="">{{ i18n.t('all') }}</option><option>OPEN</option><option>LISTED</option><option>PENDING</option><option>AWAITING_PAYMENT</option><option>EXECUTED</option><option>COMPLETED</option><option>WITHDRAWN</option><option>CANCELLED</option></select></label>
-      <span class="wtr-spacer"></span>
-      @if (can('payment.collect') || can('connection.edit')) {
-        <label>Reconnect (consumer no.) <input [(ngModel)]="reconNo" placeholder="GWMC-W-…" /></label>
-        <button class="wtr-btn" (click)="requestReconnection()" [disabled]="!reconNo">Request reconnection</button>
-      }
+  <div class="ptx-card flush">
+    <div class="ptx-card-head">
+      <div>
+        <h2>Notices, disconnection and reconnection</h2>
+        <p class="ptx-muted">Orders raised when dues cross the notified amount or age, and the field proof that they were carried out.</p>
+      </div>
+      <div class="ptx-row">
+        <button class="ptx-btn" (click)="loadOrders()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
+        @if (can('payment.collect') || can('connection.edit')) {
+          <input [(ngModel)]="reconNo" placeholder="Reconnect: GWMC-W-…" aria-label="Consumer number to reconnect" />
+          <button class="ptx-btn primary" (click)="requestReconnection()" [disabled]="!reconNo">Request reconnection</button>
+        }
+      </div>
     </div>
-    <div class="wtr-table-wrap">
-      <table class="wtr-table">
+    <div class="ptx-filter-bar">
+      <div class="ptx-filters">
+        <select [(ngModel)]="orderType" (change)="loadOrders()" aria-label="Type"><option value="NOTICE">Disconnection notices</option><option value="DISCONNECTION">Disconnection list</option><option value="RECONNECTION">Reconnection work orders</option></select>
+        <select [(ngModel)]="orderStatus" (change)="loadOrders()" aria-label="Status"><option value="">{{ i18n.t('status') }}: {{ i18n.t('all') }}</option><option>OPEN</option><option>LISTED</option><option>PENDING</option><option>AWAITING_PAYMENT</option><option>EXECUTED</option><option>COMPLETED</option><option>WITHDRAWN</option><option>CANCELLED</option></select>
+      </div>
+    </div>
+    <div class="ptx-table-wrap">
+      <table class="ptx-table">
         <thead><tr><th>Order</th><th>{{ i18n.t('consumerNo') }}</th><th>{{ i18n.t('address') }}</th><th>{{ i18n.t('ward') }}</th><th class="num">Dues at issue</th><th>Notice until / SLA</th><th>{{ i18n.t('status') }}</th><th></th></tr></thead>
         <tbody>
-          @for (o of orders(); track o.id) {
+          @for (o of orderPager.rows(); track o.id) {
             <tr>
-              <td><b>{{ o.orderNo }}</b><br /><small class="wtr-muted">{{ dmy(o.createdAt) }}</small></td><td>{{ o.consumerNo }}<br /><small>{{ o.consumerName }}</small></td>
+              <td><span class="ptx-mono">{{ o.orderNo }}</span><br /><small class="ptx-muted">{{ dmy(o.createdAt) }}</small></td><td>{{ o.consumerNo }}<br /><small>{{ o.consumerName }}</small></td>
               <td>{{ o.address }}</td><td>{{ o.wardNumber }}</td><td class="num">{{ o.duesAtIssue !== null && o.duesAtIssue !== undefined ? '₹' + o.duesAtIssue : '-' }}</td>
-              <td>{{ o.noticeUntil ? dmy(o.noticeUntil) : (o.slaDueAt ? dmy(o.slaDueAt) : '-') }} @if (o.slaBreached) { <span class="wtr-chip overdue">SLA passed</span> }</td>
-              <td><span class="wtr-chip" [ngClass]="o.status">{{ o.status }}</span></td>
-              <td>@if (o.status === 'PENDING' && o.orderType !== 'NOTICE' && can('field.execute')) { <button class="wtr-btn sm teal" (click)="startProof(o)">{{ o.orderType === 'DISCONNECTION' ? 'Record disconnection' : 'Record reconnection' }}</button> }</td>
+              <td>{{ o.noticeUntil ? dmy(o.noticeUntil) : (o.slaDueAt ? dmy(o.slaDueAt) : '-') }} @if (o.slaBreached) { <span class="ptx-chip overdue">SLA passed</span> }</td>
+              <td><span class="ptx-chip" [ngClass]="o.status">{{ o.status }}</span></td>
+              <td>@if (o.status === 'PENDING' && o.orderType !== 'NOTICE' && can('field.execute')) { <button class="ptx-btn sm teal" (click)="startProof(o)">{{ o.orderType === 'DISCONNECTION' ? 'Record disconnection' : 'Record reconnection' }}</button> }</td>
             </tr>
-          } @empty { <tr><td colspan="8" class="wtr-muted">{{ i18n.t('noRecords') }}</td></tr> }
+          } @empty { <tr><td colspan="8" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
         </tbody>
       </table>
     </div>
-
-    @if (proof.orderNo) {
-      <div class="wtr-card" style="margin-top: 0.6rem">
-        <h3>Field proof for {{ proof.orderNo }} (photo, GPS and time are required)</h3>
-        <div class="wtr-form">
-          <label>Photo * <input type="file" accept="image/*" capture="environment" (change)="photo($event)" /><small>{{ proof.photoRef }}</small></label>
-          <label>GPS * <button class="wtr-btn sm" (click)="locate()">Capture location</button><small>{{ proof.latitude }} {{ proof.longitude }}</small></label>
-          <label>{{ i18n.t('remark') }} <input [(ngModel)]="proof.remark" /></label>
-        </div>
-        <div class="wtr-row">
-          <button class="wtr-btn primary" (click)="execute()" [disabled]="!proof.photoRef || proof.latitude === null">{{ i18n.t('submit') }}</button>
-          <button class="wtr-btn" (click)="proof.orderNo = ''">{{ i18n.t('cancel') }}</button>
-        </div>
-      </div>
-    }
+    <app-ptx-pager [pager]="orderPager"></app-ptx-pager>
   </div>
+
+  @if (proof.orderNo) {
+    <div class="ptx-card">
+      <h2>Field proof for {{ proof.orderNo }} (photo, GPS and time are required)</h2>
+      <div class="ptx-form">
+        <label>Photo * <input type="file" accept="image/*" capture="environment" (change)="photo($event)" /><small>{{ proof.photoRef }}</small></label>
+        <label>GPS * <button class="ptx-btn sm" (click)="locate()">Capture location</button><small>{{ proof.latitude }} {{ proof.longitude }}</small></label>
+        <label>{{ i18n.t('remark') }} <input [(ngModel)]="proof.remark" /></label>
+      </div>
+      <div class="ptx-row">
+        <button class="ptx-btn primary" (click)="execute()" [disabled]="!proof.photoRef || proof.latitude === null">{{ i18n.t('submit') }}</button>
+        <button class="ptx-btn" (click)="proof.orderNo = ''">{{ i18n.t('cancel') }}</button>
+      </div>
+    </div>
+  }
 }

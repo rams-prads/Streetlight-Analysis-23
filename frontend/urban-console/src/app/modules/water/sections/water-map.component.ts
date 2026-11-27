@@ -29,8 +29,8 @@ const PALETTE: { [by: string]: { [value: string]: string } } = {
   imports: [CommonModule, FormsModule],
   styleUrl: './water-map.scss',
   template: `
-    <div class="wtr-card">
-      <div class="wtr-row">
+    <div class="ptx-card">
+      <div class="ptx-row">
         <label>Colour connections by
           <select [(ngModel)]="colourBy" (change)="draw()">
             <option value="paymentStatus">Payment status</option>
@@ -42,18 +42,18 @@ const PALETTE: { [by: string]: { [value: string]: string } } = {
         <label style="flex-direction: row; align-items: center; gap: 0.3rem"><input type="checkbox" [(ngModel)]="show.hotspots" (change)="draw()" /> Complaint / leak hotspots</label>
         <label style="flex-direction: row; align-items: center; gap: 0.3rem"><input type="checkbox" [(ngModel)]="show.complaints" (change)="draw()" /> {{ i18n.t('complaints') }}</label>
         <label style="flex-direction: row; align-items: center; gap: 0.3rem"><input type="checkbox" [(ngModel)]="show.illegal" (change)="draw()" /> {{ i18n.t('illegalConnections') }}</label>
-        <span class="wtr-spacer"></span>
-        <button class="wtr-btn" (click)="load()">{{ i18n.t('refresh') }}</button>
+        <span class="ptx-spacer"></span>
+        <button class="ptx-btn" (click)="load()">{{ i18n.t('refresh') }}</button>
       </div>
-      <div class="wtr-legend">
+      <div class="ptx-legend">
         @for (k of legend(); track k.label) { <span><i [style.background]="k.colour"></i>{{ k.label }}</span> }
         <span><i style="background: #6f42c1"></i>Complaint</span>
         <span><i style="background: #000"></i>Illegal case</span>
-        @if (missing()) { <span class="wtr-chip DUE">{{ missing() }} connection(s) have no location yet</span> }
+        @if (missing()) { <span class="ptx-chip DUE">{{ missing() }} connection(s) have no location yet</span> }
       </div>
     </div>
-    <div #mapEl class="wtr-map"></div>
-    <p class="wtr-muted">Base map © OpenStreetMap contributors (stand-in until the GWMC GIS base map with ward boundaries and water network layers is provided).</p>
+    <div #mapEl class="ptx-map"></div>
+    <p class="ptx-muted">Base map © OpenStreetMap contributors (stand-in until the GWMC GIS base map with ward boundaries and water network layers is provided).</p>
   `,
 })
 export class WaterMapComponent implements AfterViewInit, OnDestroy {

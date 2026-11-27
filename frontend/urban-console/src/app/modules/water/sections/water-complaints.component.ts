@@ -5,17 +5,21 @@ import { WaterAccess, WaterComplaint } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
-import { currentPosition, dmy, errorText } from '../water-utils';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { PtxPagerComponent } from '../../property-tax/shared/ptx-pager.component';
+import { ClientPager, currentPosition, dmy, errorText } from '../water-utils';
 
 /** Complaints with SLA, auto-assignment and closing proof (WB-50..WB-52) and illegal connection cases (WB-53). */
 @Component({
   selector: 'app-water-complaints',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, IconComponent, PtxPagerComponent],
   templateUrl: './water-complaints.component.html',
 })
 export class WaterComplaintsComponent implements OnInit {
   @Input() access!: WaterAccess;
+  /** The part of the screen chosen in the sidebar (the :view of the route). */
+  @Input() part = '';
   private water = inject(WaterService);
   private dialog = inject(DialogService);
   private cdr = inject(ChangeDetectorRef);
@@ -26,6 +30,10 @@ export class WaterComplaintsComponent implements OnInit {
   view = signal<'complaints' | 'illegal'>('complaints');
   filters = { status: 'OPEN,IN_PROGRESS', type: '', overdue: false, mine: false, q: '' };
   rows = signal<WaterComplaint[]>([]);
+  pager = new ClientPager<WaterComplaint>();
+  casePager = new ClientPager<any>();
+  /** The form to log a complaint or report a case is shown on request, above the register. */
+  showForm = signal(false);
   selected = signal<WaterComplaint | null>(null);
   form: any = {};
   act: any = { remark: '', photoRef: '', assignTo: '' };
@@ -39,6 +47,10 @@ export class WaterComplaintsComponent implements OnInit {
   ngOnInit(): void {
     this.resetForm();
     this.load();
+    if (this.part === 'illegal') {
+      this.view.set('illegal');
+      this.loadCases();
+    }
   }
 
   can(p: string): boolean {
@@ -52,7 +64,13 @@ export class WaterComplaintsComponent implements OnInit {
   }
 
   load(): void {
-    this.water.complaints(this.filters).subscribe({ next: (r) => this.rows.set(r), error: (e) => this.dialog.showToast(errorText(e), 'error') });
+    this.water.complaints(this.filters).subscribe({
+      next: (r) => {
+        this.rows.set(r);
+        this.pager.restart(r);
+      },
+      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+    });
   }
 
   async locate(target: any): Promise<void> {
@@ -115,7 +133,13 @@ export class WaterComplaintsComponent implements OnInit {
   }
 
   loadCases(): void {
-    this.water.get('/illegal-cases').subscribe({ next: (r) => this.cases.set(r), error: (e) => this.dialog.showToast(errorText(e), 'error') });
+    this.water.get('/illegal-cases').subscribe({
+      next: (r) => {
+        this.cases.set(r);
+        this.casePager.restart(r);
+      },
+      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+    });
   }
 
   reportCase(): void {

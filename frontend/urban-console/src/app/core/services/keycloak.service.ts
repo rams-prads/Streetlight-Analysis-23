@@ -46,6 +46,8 @@ export interface ModuleMetadata {
 
 import { environment } from '../../../environments/environment';
 
+const MODULE_KEY = 'urban_active_module';
+
 @Injectable({
   providedIn: 'root',
 })
@@ -289,9 +291,40 @@ export class KeycloakAuthService {
     );
   }
 
+  /**
+   * The workspace a signed-in user opens first, so nobody has to switch to their own module: the module they used last in this
+   * tab if they still hold it, otherwise the first of their assigned modules that has a workspace of its own. A Water officer
+   * (assigned WTR) opens Water, a Property Tax inspector (assigned PTX) opens Property Tax. Null when none applies.
+   */
+  homeModuleRoute(): string | null {
+    if (this.isSuperAdmin()) return null;
+    const workspaces: { [code: string]: string } = { PTX: '/modules/ptx', WTR: '/modules/wtr' };
+    const profile: any = this.userProfile();
+    const assigned: string[] = profile?.assignedModules || profile?.assigned_modules || [];
+    let last: string | null = null;
+    try {
+      last = sessionStorage.getItem(MODULE_KEY);
+    } catch {
+      /* storage blocked: the assignment decides */
+    }
+    if (last && workspaces[last] && assigned.includes(last)) return workspaces[last];
+    const first = assigned.find((code) => workspaces[code]);
+    return first ? workspaces[first] : null;
+  }
+
+  /** Remembers the module in use, so signing in again in this tab, or opening the dashboard, returns to it. */
+  rememberModule(code: string): void {
+    try {
+      sessionStorage.setItem(MODULE_KEY, code);
+    } catch {
+      /* storage blocked: the choice lasts for this visit only */
+    }
+  }
+
   logout(): void {
     sessionStorage.removeItem('urban_token');
     sessionStorage.removeItem('urban_user');
+    sessionStorage.removeItem(MODULE_KEY);
     this.isAuthenticated.set(false);
     this.userProfile.set(null);
   }
@@ -323,6 +356,7 @@ export class KeycloakAuthService {
       return false;
     }
     this.activeModule.set(module);
+    this.rememberModule(module.code);
     return true;
   }
 

@@ -6,17 +6,21 @@ import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
 import { WaterDocumentComponent } from '../water-document.component';
-import { downloadCsv, dmy, errorText } from '../water-utils';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { PtxPagerComponent } from '../../property-tax/shared/ptx-pager.component';
+import { ClientPager, downloadCsv, dmy, errorText } from '../water-utils';
 
 /** Bill generation (WB-23), printable bills (WB-24, WB-25), corrections (WB-26), tariffs (WB-20, WB-21, WB-22). */
 @Component({
   selector: 'app-water-billing',
   standalone: true,
-  imports: [CommonModule, FormsModule, WaterDocumentComponent],
+  imports: [CommonModule, FormsModule, IconComponent, PtxPagerComponent, WaterDocumentComponent],
   templateUrl: './water-billing.component.html',
 })
 export class WaterBillingComponent implements OnInit {
   @Input() access!: WaterAccess;
+  /** The part of the screen chosen in the sidebar (the :view of the route). */
+  @Input() part = '';
   private water = inject(WaterService);
   private dialog = inject(DialogService);
   private cdr = inject(ChangeDetectorRef);
@@ -34,6 +38,8 @@ export class WaterBillingComponent implements OnInit {
 
   billQuery = { cycle: '', q: '' };
   bills = signal<WaterBill[]>([]);
+  billPager = new ClientPager<WaterBill>();
+  runPager = new ClientPager<any>();
   doc = signal<WaterBill | null>(null);
 
   tariffs = signal<any[]>([]);
@@ -42,6 +48,7 @@ export class WaterBillingComponent implements OnInit {
   calcResult = signal<any>(null);
 
   ngOnInit(): void {
+    if (this.part === 'tariffs' || (this.part === 'run' && this.can('billing.run'))) this.view.set(this.part);
     this.resetProposal();
     this.water.get('/cycles/current').subscribe((c) => {
       this.cycle = c.cycle;
@@ -59,7 +66,16 @@ export class WaterBillingComponent implements OnInit {
   }
 
   loadRuns(): void {
-    this.water.get('/billing/runs').subscribe({ next: (r) => this.runs.set(r), error: () => this.runs.set([]) });
+    this.water.get('/billing/runs').subscribe({
+      next: (r) => {
+        this.runs.set(r);
+        this.runPager.restart(r);
+      },
+      error: () => {
+        this.runs.set([]);
+        this.runPager.restart([]);
+      },
+    });
   }
 
   async run(): Promise<void> {
@@ -89,7 +105,10 @@ export class WaterBillingComponent implements OnInit {
 
   loadBills(): void {
     this.water.get<WaterBill[]>('/bills', { cycle: this.billQuery.cycle, q: this.billQuery.q, limit: 500 }).subscribe({
-      next: (b) => this.bills.set(b),
+      next: (b) => {
+        this.bills.set(b);
+        this.billPager.restart(b);
+      },
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
     });
   }

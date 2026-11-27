@@ -5,13 +5,15 @@ import { WaterAccess, WaterApplication } from '../../../core/models/water.model'
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
-import { currentPosition, dmy, errorText, newKey, todayIso } from '../water-utils';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { PtxPagerComponent } from '../../property-tax/shared/ptx-pager.component';
+import { ClientPager, currentPosition, dmy, errorText, newKey, todayIso } from '../water-utils';
 
 /** New connection and change-request workflow with SLA per step (WB-04, WB-05, WB-06). */
 @Component({
   selector: 'app-water-applications',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, IconComponent, PtxPagerComponent],
   templateUrl: './water-applications.component.html',
 })
 export class WaterApplicationsComponent implements OnInit {
@@ -24,6 +26,8 @@ export class WaterApplicationsComponent implements OnInit {
 
   filters = { status: 'IN_PROGRESS', appType: '', q: '' };
   rows = signal<WaterApplication[]>([]);
+  pager = new ClientPager<WaterApplication>();
+  private searchTimer?: ReturnType<typeof setTimeout>;
   selected = signal<WaterApplication | null>(null);
   showNew = signal(false);
   warnings = signal<any[]>([]);
@@ -48,9 +52,18 @@ export class WaterApplicationsComponent implements OnInit {
     this.warnings.set([]);
   }
 
+  /** Typing in the search box searches a moment after the last key. */
+  onSearchInput(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.load(), 350);
+  }
+
   load(): void {
     this.water.applications(this.filters).subscribe({
-      next: (r) => this.rows.set(r),
+      next: (r) => {
+        this.rows.set(r);
+        this.pager.restart(r);
+      },
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
     });
   }

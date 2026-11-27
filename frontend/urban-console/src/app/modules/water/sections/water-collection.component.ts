@@ -6,17 +6,21 @@ import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
 import { WaterDocumentComponent } from '../water-document.component';
-import { downloadCsv, dmy, errorText, newKey, todayIso } from '../water-utils';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { PtxPagerComponent } from '../../property-tax/shared/ptx-pager.component';
+import { ClientPager, downloadCsv, dmy, errorText, newKey, todayIso } from '../water-utils';
 
 /** Counter / field collection, receipts, cheque returns, day-end closing, online payment and reconciliation (WB-30..WB-37). */
 @Component({
   selector: 'app-water-collection',
   standalone: true,
-  imports: [CommonModule, FormsModule, WaterDocumentComponent],
+  imports: [CommonModule, FormsModule, IconComponent, PtxPagerComponent, WaterDocumentComponent],
   templateUrl: './water-collection.component.html',
 })
 export class WaterCollectionComponent implements OnInit {
   @Input() access!: WaterAccess;
+  /** The part of the screen chosen in the sidebar (the :view of the route). */
+  @Input() part = '';
   private water = inject(WaterService);
   private dialog = inject(DialogService);
   private cdr = inject(ChangeDetectorRef);
@@ -32,6 +36,7 @@ export class WaterCollectionComponent implements OnInit {
 
   rq = { from: todayIso(), to: todayIso(), q: '', mode: '' };
   receipts = signal<WaterReceipt[]>([]);
+  receiptPager = new ClientPager<WaterReceipt>();
 
   online: any = { consumerNo: '', amount: 0 };
   order = signal<any>(null);
@@ -49,6 +54,11 @@ export class WaterCollectionComponent implements OnInit {
     if (this.can('payment.collect')) this.view.set('counter');
     else this.view.set('receipts');
     this.loadReceipts();
+    const ok: { [k: string]: boolean } = {
+      counter: this.can('payment.collect'), receipts: true, online: true,
+      dayclose: this.can('dayclose.submit') || this.can('dayclose.verify'), reconcile: this.can('payment.reconcile'),
+    };
+    if (ok[this.part]) this.setView(this.part as 'counter' | 'receipts' | 'online' | 'dayclose' | 'reconcile');
   }
 
   can(p: string): boolean {
@@ -99,8 +109,14 @@ export class WaterCollectionComponent implements OnInit {
 
   loadReceipts(): void {
     this.water.get<WaterReceipt[]>('/receipts', { from: this.rq.from, to: this.rq.to, q: this.rq.q, mode: this.rq.mode }).subscribe({
-      next: (r) => this.receipts.set(r),
-      error: () => this.receipts.set([]),
+      next: (r) => {
+        this.receipts.set(r);
+        this.receiptPager.restart(r);
+      },
+      error: () => {
+        this.receipts.set([]);
+        this.receiptPager.restart([]);
+      },
     });
   }
 

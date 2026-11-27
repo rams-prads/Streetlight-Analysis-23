@@ -19,7 +19,7 @@ exchanges no data with Property Tax or any other module.
 | Start-up data | `backend/services/core_service/app/db/water_seed.py` |
 | End-to-end test | `backend/services/core_service/tests/water/test_water_e2e.py` |
 | Frontend service, models, Telugu/English | `frontend/urban-console/src/app/core/services/water.service.ts`, `water-i18n.service.ts`, `core/models/water.model.ts` |
-| Frontend screens (lazy loaded at `/modules/wtr/:section`) | `frontend/urban-console/src/app/modules/water/` |
+| Frontend screens (lazy loaded at `/modules/wtr/:section` with an optional `/:view`; the shell and its sidebar reuse the Property Tax layout and stylesheet) | `frontend/urban-console/src/app/modules/water/` |
 
 Edits to shared files are limited to hook-up lines:
 - `app/main.py`: include the water router and run the water seed in its own session.
