@@ -85,6 +85,8 @@ async def gis_config(gctx: GisContext = Depends(gis_context), db: AsyncSession =
         "basemaps": [
             {"id": "light", "title": "Light", "tiles": _tiles(settings.GIS_LIGHT_TILES), "attribution": settings.GIS_LIGHT_ATTRIBUTION,
              "maxZoom": 19, "muted": settings.GIS_LIGHT_MUTED},
+            {"id": "dark", "title": "Dark", "tiles": _tiles(settings.GIS_DARK_TILES), "attribution": settings.GIS_DARK_ATTRIBUTION,
+             "maxZoom": 19, "invert": settings.GIS_DARK_INVERT, "theme": "dark"},
             {"id": "streets", "title": "Streets", "tiles": _tiles(settings.GIS_STREETS_TILES), "attribution": settings.GIS_STREETS_ATTRIBUTION,
              "maxZoom": 19},
             {"id": "satellite", "title": "Satellite", "tiles": _tiles(settings.GIS_SATELLITE_TILES),

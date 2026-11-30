@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     GIS_LIGHT_TILES: str = os.getenv("GIS_LIGHT_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
     GIS_LIGHT_ATTRIBUTION: str = os.getenv("GIS_LIGHT_ATTRIBUTION", "© OpenStreetMap contributors")
     GIS_LIGHT_MUTED: bool = os.getenv("GIS_LIGHT_MUTED", "true").lower() == "true"
+    # The dark map (City Map's dark mode): by default the street map drawn inverted, so it needs no extra provider or key; point
+    # it at a dark base map service if the state has one (then set GIS_DARK_INVERT=false).
+    GIS_DARK_TILES: str = os.getenv("GIS_DARK_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+    GIS_DARK_ATTRIBUTION: str = os.getenv("GIS_DARK_ATTRIBUTION", "© OpenStreetMap contributors")
+    GIS_DARK_INVERT: bool = os.getenv("GIS_DARK_INVERT", "true").lower() == "true"
     GIS_STREETS_TILES: str = os.getenv("GIS_STREETS_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
     GIS_STREETS_ATTRIBUTION: str = os.getenv("GIS_STREETS_ATTRIBUTION", "© OpenStreetMap contributors")
     GIS_SATELLITE_TILES: str = os.getenv(

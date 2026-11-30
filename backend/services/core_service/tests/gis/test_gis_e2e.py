@@ -76,7 +76,7 @@ async def scenario():
             # ---- the city's whole picture for the Commissioner: both modules, approximate outlines, its own extent ---------
             cfg = await api.get("/config", COMMISSIONER)
             assert cfg["audience"] == "staff" and cfg["modules"] == ["PTX", "WTR"] and cfg["hasApproximateOutlines"]
-            assert cfg["extent"] and [b["id"] for b in cfg["basemaps"]] == ["light", "streets", "satellite"] and cfg["cityName"]
+            assert cfg["extent"] and [b["id"] for b in cfg["basemaps"]] == ["light", "dark", "streets", "satellite"] and cfg["cityName"]
             views = {v["id"]: v["layers"] for v in cfg["views"]}
             assert {"tax", "water", "issues", "everything"} <= set(views) and "ptx-parcels" in views["tax"]
             ids = await api.layer_ids(COMMISSIONER)

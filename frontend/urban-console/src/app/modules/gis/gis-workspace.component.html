@@ -1,4 +1,4 @@
-<div class="gis" [attr.lang]="i18n.code" [class.panel-open]="!!panel()" [class.card-open]="cardOpen()" [class.citizen]="isCitizen()">
+<div class="gis" [attr.lang]="i18n.code" [class.dark]="dark()" [class.panel-open]="!!panel()" [class.card-open]="cardOpen()" [class.citizen]="isCitizen()">
   <div class="gis-stage">
     @if (loading()) { <div class="gis-progress" aria-hidden="true"></div> }
 
@@ -88,14 +88,14 @@
         @if (currentBasemap(); as b) {
           <button type="button" class="gis-bm current" [class.on]="basemapOpen()" (click)="basemapOpen.set(!basemapOpen())" [attr.aria-expanded]="basemapOpen()"
             [attr.aria-label]="'Base map: ' + basemapLabel(b) + '. Change'">
-            <img [src]="preview(b)" alt="" [class.muted]="b.muted" /><span><app-icon name="ri-stack-line" [size]="13"></app-icon> {{ basemapLabel(b) }}</span>
+            <img [src]="preview(b)" alt="" [class.muted]="b.muted" [class.inverted]="b.invert" /><span><app-icon name="ri-stack-line" [size]="13"></app-icon> {{ basemapLabel(b) }}</span>
           </button>
         }
         @if (basemapOpen()) {
           <div class="gis-bm-menu" role="group" aria-label="Base map">
             @for (b of config()?.basemaps || []; track b.id) {
               <button type="button" class="gis-bm" [class.on]="basemap() === b.id" (click)="setBasemap(b.id)" [attr.aria-pressed]="basemap() === b.id">
-                <img [src]="preview(b)" alt="" loading="lazy" [class.muted]="b.muted" /><span>{{ basemapLabel(b) }}</span>
+                <img [src]="preview(b)" alt="" loading="lazy" [class.muted]="b.muted" [class.inverted]="b.invert" /><span>{{ basemapLabel(b) }}</span>
               </button>
             }
           </div>
@@ -111,6 +111,9 @@
         <button type="button" class="gis-ctl" (click)="toggle3d()" [class.on]="is3d()" [attr.aria-pressed]="is3d()"
           [attr.data-tip]="is3d() ? i18n.t('flat') : i18n.t('tilt')" [attr.aria-label]="is3d() ? i18n.t('flat') : i18n.t('tilt')">
           <span class="gis-ctl-tag">{{ is3d() ? '2D' : '3D' }}</span></button>
+        <button type="button" class="gis-ctl" (click)="toggleTheme()" [attr.aria-pressed]="dark()"
+          [attr.data-tip]="dark() ? i18n.t('lightMode') : i18n.t('darkMode')" [attr.aria-label]="dark() ? i18n.t('lightMode') : i18n.t('darkMode')">
+          <app-icon [name]="dark() ? 'ri-sun-line' : 'ri-moon-line'" [size]="19"></app-icon></button>
         <button type="button" class="gis-ctl" (click)="home()" [attr.data-tip]="i18n.t('home')" [attr.aria-label]="i18n.t('home')">
           <app-icon name="ri-fullscreen-exit-line" [size]="19"></app-icon></button>
         <button type="button" class="gis-ctl" (click)="locate()" [attr.data-tip]="i18n.t('locate')" [attr.aria-label]="i18n.t('locate')">

@@ -10,6 +10,10 @@ export interface GisBasemap {
   maxZoom: number;
   /** Drawn faded and without colour, so the city's own data stands out. */
   muted?: boolean;
+  /** Drawn with light and dark swapped (a dark map made from a light one). */
+  invert?: boolean;
+  /** The map's look this base map belongs to: dark for the dark mode. */
+  theme?: 'light' | 'dark';
 }
 
 export interface GisConfig {

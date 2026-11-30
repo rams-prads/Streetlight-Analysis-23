@@ -60,6 +60,9 @@ export class GisMapEngine {
   private pulseFrame = 0;
   private ready = false;
   private insets = { left: 0, right: 0 };
+  /** Lines and fills drawn in a dark colour, which a dark map would swallow: their colour for each look. */
+  private darkable = new globalThis.Map<string, { prop: 'line-color' | 'fill-color'; light: string }>();
+  private dark = false;
 
   constructor(
     container: HTMLElement,
@@ -73,7 +76,10 @@ export class GisMapEngine {
       style.sources[`bm-${b.id}`] = { type: 'raster', tiles: b.tiles, tileSize: 256, attribution: b.attribution, maxzoom: b.maxZoom };
       style.layers.push({ id: `bm-${b.id}`, type: 'raster', source: `bm-${b.id}`, layout: { visibility: i === 0 ? 'visible' : 'none' },
         // a muted map: little colour, lifted shadows, softer contrast
-        ...(b.muted ? { paint: { 'raster-saturation': -0.88, 'raster-brightness-min': 0.22, 'raster-contrast': -0.18 } } : {}) });
+        ...(b.muted ? { paint: { 'raster-saturation': -0.88, 'raster-brightness-min': 0.22, 'raster-contrast': -0.18 } } : {}),
+        // a dark map from a light one: light and dark swapped, the colours turned back round (water stays blue), toned down
+        ...(b.invert ? { paint: { 'raster-brightness-min': 0.92, 'raster-brightness-max': 0.06, 'raster-hue-rotate': 180,
+          'raster-saturation': -0.65, 'raster-contrast': 0.08 } } : {}) });
     });
     style.sources[SELECT_SRC] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     this.map = new MlMap({
@@ -273,6 +279,21 @@ export class GisMapEngine {
   private track(layer: GisLayer, ids: string[]): void {
     this.layerIds.set(layer.id, ids);
     ids.forEach((id) => this.layerOf.set(id, layer.id));
+    for (const id of ids) {
+      const l = this.map.getLayer(id);
+      const prop: 'line-color' | 'fill-color' | null = l?.type === 'line' ? 'line-color' : l?.type === 'fill' ? 'fill-color' : null;
+      const colour = prop ? this.map.getPaintProperty(id, prop) : null;
+      if (prop && typeof colour === 'string' && isDark(colour)) this.darkable.set(id, { prop, light: colour });
+    }
+    if (this.dark) this.setTheme(true);
+  }
+
+  /** The dark look: dark outlines (ward and zone boundaries) turn light so they still show on the dark map. */
+  setTheme(dark: boolean): void {
+    this.dark = dark;
+    for (const [id, c] of this.darkable) {
+      if (this.map.getLayer(id)) this.map.setPaintProperty(id, c.prop, dark ? '#c7d2fe' : c.light);
+    }
   }
 
   private addDrawing(layer: GisLayer, src: string): void {
@@ -455,6 +476,15 @@ export class GisMapEngine {
     }
     this.labelMarkers.set(layer.id, markers);
   }
+}
+
+/** True for a colour too dark to see on a dark map (navy outlines and the like). */
+function isDark(hex: string): boolean {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  const lum = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  return lum < 0.35;
 }
 
 /** A map pin: a round head in the state's colour with a white symbol, on a short point. Drawn at twice the size for sharp screens. */

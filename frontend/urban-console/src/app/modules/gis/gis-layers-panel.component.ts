@@ -75,7 +75,7 @@ export const MODULE_LOOK: { [code: string]: { icon: string; tone: string } } = {
                 <div class="gis-lcard-foot">
                   <ul class="gis-keys">
                     @for (k of l.legend; track k.label) {
-                      <li><span class="gis-key" [class]="'gis-key ' + k.shape" [style.--key]="k.color"></span>{{ k.label }}</li>
+                      <li><span class="gis-key" [class]="'gis-key ' + k.shape" [style.--key]="k.color" [attr.data-dark]="k.shape === 'line' && isDarkColour(k.color) ? '1' : null"></span>{{ k.label }}</li>
                     }
                   </ul>
                   @if (l.count) {
@@ -136,6 +136,14 @@ export class GisLayersPanelComponent {
     }
     return [...map.values()];
   });
+
+  /** A key colour too dark to see in dark mode (the navy ward outline); the dark look lightens it, as the map does. */
+  isDarkColour(hex: string): boolean {
+    const m = /^#([0-9a-f]{6})$/i.exec((hex || '').trim());
+    if (!m) return false;
+    const n = parseInt(m[1], 16);
+    return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 < 0.35;
+  }
 
   look(module: string) {
     return MODULE_LOOK[module] || MODULE_LOOK['PLT'];
