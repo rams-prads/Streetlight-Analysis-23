@@ -8,6 +8,8 @@ export interface GisBasemap {
   tiles: string[];
   attribution: string;
   maxZoom: number;
+  /** Drawn faded and without colour, so the city's own data stands out. */
+  muted?: boolean;
 }
 
 export interface GisConfig {
@@ -20,6 +22,29 @@ export interface GisConfig {
   hasApproximateOutlines: boolean;
   /** Platform administrators load surveyed shapes. */
   canManageShapes: boolean;
+  /** The city's name, the first step of the map's breadcrumb. */
+  cityName: string | null;
+  /** Quick views: one tap sets the layers for a job. */
+  views: GisView[];
+}
+
+export interface GisView {
+  id: string;
+  title: string;
+  icon: string;
+  layers: string[];
+}
+
+export interface GisWardSummary {
+  wardId: string;
+  wardNumber: number;
+  wardName: string;
+  zoneName: string | null;
+  councillor: string | null;
+  bbox: GisBBox | null;
+  approximate: boolean;
+  tax: { properties: number; paid: number; due: number; arrears: number; totalDue: number } | null;
+  water: { connections: number; withDues: number; totalDue: number; openComplaints: number; overdueComplaints: number } | null;
 }
 
 export type GisShapeKindCode = 'WARD' | 'ZONE' | 'LOCALITY' | 'PARCEL' | 'FOOTPRINT';
@@ -70,6 +95,12 @@ export interface GisLayerStyle {
   labels?: boolean;
   /** Feature property holding a height in metres (3D buildings). */
   height?: string;
+  /** Pin symbol for points: house, drop, alert, flag, square. */
+  icon?: string;
+  /** Colour of the numbered bubble points gather into when zoomed out. */
+  cluster?: string;
+  /** Value of `by` whose pins pulse (for example OVERDUE). */
+  pulse?: string;
 }
 
 export interface GisLayer {
@@ -101,6 +132,9 @@ export interface GisSearchItem {
   lng: number | null;
   lat: number | null;
   bbox: GisBBox | null;
+  /** What is owed on a property or connection, and its payment state. */
+  due?: number;
+  status?: string;
 }
 
 export interface GisDues {

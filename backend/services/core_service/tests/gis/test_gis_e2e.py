@@ -76,7 +76,9 @@ async def scenario():
             # ---- the city's whole picture for the Commissioner: both modules, approximate outlines, its own extent ---------
             cfg = await api.get("/config", COMMISSIONER)
             assert cfg["audience"] == "staff" and cfg["modules"] == ["PTX", "WTR"] and cfg["hasApproximateOutlines"]
-            assert cfg["extent"] and len(cfg["basemaps"]) == 2
+            assert cfg["extent"] and [b["id"] for b in cfg["basemaps"]] == ["light", "streets", "satellite"] and cfg["cityName"]
+            views = {v["id"]: v["layers"] for v in cfg["views"]}
+            assert {"tax", "water", "issues", "everything"} <= set(views) and "ptx-parcels" in views["tax"]
             ids = await api.layer_ids(COMMISSIONER)
             assert {"wards", "ptx-parcels", "ptx-properties", "wtr-connections", "wtr-complaints"} <= ids
             assert not any(i.startswith("my-") for i in ids)
@@ -112,6 +114,15 @@ async def scenario():
             assert here["property"]["upin"] == MY_UPIN and "netPayable" in here["property"]["dues"]
             assert MY_CONSUMER in [c["consumerNo"] for c in here["connections"]]
             assert here["ward"] and here["ward"]["wardNumber"] == 14
+            # the ward at a glance: tax and water for the Commissioner, Water only for the meter reader, just the name for a citizen
+            summary = await api.get(f"/wards/{ward_id[14]}/summary", COMMISSIONER)
+            assert summary["tax"]["properties"] > 0 and summary["water"]["connections"] > 0 and summary["bbox"]
+            assert summary["tax"]["paid"] + summary["tax"]["due"] + summary["tax"]["arrears"] == summary["tax"]["properties"]
+            only_water = await api.get(f"/wards/{ward_id[14]}/summary", READER)
+            assert only_water["tax"] is None and only_water["water"]["connections"] > 0
+            outside = await api.get(f"/wards/{ward_id[35]}/summary", READER)
+            assert outside["water"] is None  # Ward 35 is not the meter reader's area
+            await api.get("/wards/no-such-ward/summary", COMMISSIONER, expect=404)
             # the meter reader clicking the same place sees the water side only
             here = await api.get("/identify", READER, lat=lat, lng=lng)
             assert here["property"] is None and MY_CONSUMER in [c["consumerNo"] for c in here["connections"]]
@@ -123,10 +134,13 @@ async def scenario():
             assert {i["ref"] for i in first["items"]}.isdisjoint({i["ref"] for i in second["items"]})
             kinds = {i["kind"] for i in (await api.get("/search", COMMISSIONER, search="GWMC", limit=100))["items"]}
             assert {"property", "connection"} <= kinds
+            assert all("due" in i and "status" in i for i in first["items"] if i["kind"] in ("property", "connection"))
 
             # ---- a citizen: public boundaries and their own places, nothing of anyone else's ---------------------------------
             cfg = await api.get("/config", CITIZEN)
-            assert cfg["audience"] == "citizen" and cfg["focus"]
+            assert cfg["audience"] == "citizen" and cfg["focus"] and cfg["views"] == []
+            citizen_ward = await api.get(f"/wards/{ward_id[14]}/summary", CITIZEN)
+            assert citizen_ward["wardNumber"] == 14 and citizen_ward["tax"] is None and citizen_ward["water"] is None
             ids = await api.layer_ids(CITIZEN)
             assert ids == {"zones", "wards", "localities", "my-properties", "my-connections", "my-complaints"}
             for layer in ("ptx-parcels", "ptx-properties", "wtr-connections", "wtr-complaints"):

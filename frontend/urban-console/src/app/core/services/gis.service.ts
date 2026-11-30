@@ -5,7 +5,7 @@ import { finalize } from 'rxjs/operators';
 import { KeycloakAuthService } from './keycloak.service';
 import { environment } from '../../../environments/environment';
 import {
-  GisConfig, GisFeatureCollection, GisIdentify, GisImportResult, GisLayer, GisPlaces, GisSearchItem, GisShapeKind, GisShapeKindCode,
+  GisConfig, GisFeatureCollection, GisIdentify, GisImportResult, GisLayer, GisPlaces, GisSearchItem, GisShapeKind, GisShapeKindCode, GisWardSummary,
 } from '../models/gis.model';
 
 /**
@@ -64,6 +64,10 @@ export class GisService {
 
   identify(lat: number, lng: number): Observable<GisIdentify> {
     return this.get<GisIdentify>('/identify', { lat, lng });
+  }
+
+  wardSummary(wardId: string): Observable<GisWardSummary> {
+    return this.get<GisWardSummary>(`/wards/${encodeURIComponent(wardId)}/summary`);
   }
 
   places(): Observable<GisPlaces> {

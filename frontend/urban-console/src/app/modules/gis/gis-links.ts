@@ -11,9 +11,3 @@ export const citizenLinks = {
     router.navigate(['/modules/wtr', 'citizen', 'complaints'], { queryParams: { consumerNo } }),
   applyWater: (router: Router) => router.navigate(['/modules/wtr', 'citizen', 'apply']),
 };
-
-/** ₹ with paise, Indian grouping; "Nothing due" for zero or credit. */
-export function rupees(amount: number | null | undefined, nothing: string): string {
-  const v = Number(amount || 0);
-  return v > 0 ? `₹${v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : nothing;
-}

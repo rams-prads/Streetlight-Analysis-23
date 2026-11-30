@@ -35,6 +35,11 @@ class Settings(BaseSettings):
 
     # City Map base maps (raster tile URL templates). Defaults are public stand-ins until the state's own GIS base map is
     # connected (PT-IR-10); set these per deployment to point at it.
+    # The light map is the default view: quiet, so the city's own data stands out. By default it is the street map drawn muted
+    # (no extra provider or key); point it at a light base map service if the state has one. Several URLs may be comma separated.
+    GIS_LIGHT_TILES: str = os.getenv("GIS_LIGHT_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+    GIS_LIGHT_ATTRIBUTION: str = os.getenv("GIS_LIGHT_ATTRIBUTION", "© OpenStreetMap contributors")
+    GIS_LIGHT_MUTED: bool = os.getenv("GIS_LIGHT_MUTED", "true").lower() == "true"
     GIS_STREETS_TILES: str = os.getenv("GIS_STREETS_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
     GIS_STREETS_ATTRIBUTION: str = os.getenv("GIS_STREETS_ATTRIBUTION", "© OpenStreetMap contributors")
     GIS_SATELLITE_TILES: str = os.getenv(

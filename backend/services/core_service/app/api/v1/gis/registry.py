@@ -70,33 +70,36 @@ LAYERS: List[LayerDef] = [
              {"type": "fill", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "opacity": 0.45, "outline": "#ffffff", "width": 1},
              _legend(PAYMENT_LEGEND, "fill"), "Every assessed property's plot, coloured by tax payment", min_zoom=15),
     LayerDef("ptx-properties", "Properties by payment", "Property Tax", "PTX", "point", STAFF, "gis.view", p.ptx_properties,
-             {"type": "circle", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "radius": 6, "outline": "#ffffff"},
-             _legend(PAYMENT_LEGEND, "circle"), "Assessed properties as points, coloured by tax payment"),
+             {"type": "circle", "icon": "house", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "radius": 6, "outline": "#ffffff",
+              "cluster": "#3D8D51"},
+             _legend(PAYMENT_LEGEND, "circle"), "Assessed properties, coloured by tax payment"),
     LayerDef("ptx-footprints", "Buildings", "Property Tax", "PTX", "polygon", STAFF, "gis.view", p.ptx_footprints,
              {"type": "extrusion", "by": "state", "colors": {"ASSESSED": "#8AA1B8", "UNASSESSED": ARREARS, "MISMATCH": DUE},
               "height": "heightM", "opacity": 0.8},
              _legend([("Assessed", "#8AA1B8"), ("Not on the tax roll", ARREARS), ("Bigger than on record", DUE)], "fill"),
              "Building footprints from the base map; raised by floors in 3D", min_zoom=15, default_on=False),
     LayerDef("ptx-unassessed", "Buildings not on the tax roll", "Property Tax", "PTX", "point", STAFF, "gis.view", p.ptx_unassessed,
-             {"type": "circle", "color": ARREARS, "radius": 7, "outline": "#ffffff", "ring": True},
+             {"type": "circle", "icon": "square", "color": ARREARS, "radius": 7, "outline": "#ffffff", "ring": True},
              _legend([("No property number yet", ARREARS)], "circle"), "Buildings on the map that have no UPIN (PT-50)",
              default_on=False),
     LayerDef("ptx-mismatch", "Bigger on the map than on record", "Property Tax", "PTX", "point", STAFF, "gis.view", p.ptx_mismatch,
-             {"type": "circle", "color": DUE, "radius": 7, "outline": "#ffffff", "ring": True},
+             {"type": "circle", "icon": "square", "color": DUE, "radius": 7, "outline": "#ffffff", "ring": True},
              _legend([("Area larger than assessed", DUE)], "circle"), "Assessed buildings whose mapped area is larger (PT-51)",
              default_on=False),
 
     # ---- Water & Sewerage (Module 2) ----
     LayerDef("wtr-connections", "Water connections", "Water & Sewerage", "WTR", "point", STAFF, "connection.view", p.wtr_connections,
-             {"type": "circle", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "radius": 5, "outline": "#1565C0", "width": 2},
+             {"type": "circle", "icon": "drop", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "radius": 5, "outline": "#1565C0", "width": 2,
+              "cluster": "#1565C0"},
              _legend([("Paid", PAID), ("Bill due", DUE), ("Arrears", ARREARS)], "circle"),
              "Every water connection, coloured by bill payment (WB-60)"),
     LayerDef("wtr-complaints", "Water complaints", "Water & Sewerage", "WTR", "point", STAFF, "connection.view", p.wtr_complaints,
-             {"type": "circle", "by": "state", "colors": COMPLAINT_COLOURS, "radius": 6, "outline": "#ffffff", "ring": True},
+             {"type": "circle", "icon": "alert", "pulse": "OVERDUE", "by": "state", "colors": COMPLAINT_COLOURS, "radius": 6, "outline": "#ffffff",
+              "ring": True, "cluster": "#B23A2E"},
              _legend([("Open", DUE), ("Past its deadline", ARREARS), ("Closed recently", "#80A0AF")], "circle"),
              "Open complaints and those closed in the last 90 days (WB-61)"),
     LayerDef("wtr-illegal", "Illegal connection cases", "Water & Sewerage", "WTR", "point", STAFF, "connection.view", p.wtr_illegal,
-             {"type": "circle", "color": "#7A2E8E", "radius": 6, "outline": "#ffffff", "ring": True},
+             {"type": "circle", "icon": "flag", "color": "#7A2E8E", "radius": 6, "outline": "#ffffff", "ring": True},
              _legend([("Reported case", "#7A2E8E")], "circle"), "Reported illegal connections and their status", default_on=False),
 
     # ---- The citizen's own places ----
@@ -106,11 +109,12 @@ LAYERS: List[LayerDef] = [
              _legend([("Tax paid", PAID), ("Tax due", DUE), ("Tax arrears", ARREARS)], "fill"),
              "Properties under your Property Tax account"),
     LayerDef("my-connections", "My water connections", "My places", "WTR", "point", CITIZEN, None, p.my_connections,
-             {"type": "circle", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "radius": 7, "outline": "#1565C0", "width": 2.5},
+             {"type": "circle", "icon": "drop", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "radius": 7, "outline": "#1565C0", "width": 2.5},
              _legend([("Bill paid", PAID), ("Bill due", DUE), ("Bill overdue", ARREARS)], "circle"),
              "Water connections on your properties"),
     LayerDef("my-complaints", "My complaints", "My places", "WTR", "point", CITIZEN, None, p.my_complaints,
-             {"type": "circle", "by": "state", "colors": COMPLAINT_COLOURS, "radius": 6, "outline": "#ffffff", "ring": True},
+             {"type": "circle", "icon": "alert", "pulse": "OVERDUE", "by": "state", "colors": COMPLAINT_COLOURS, "radius": 6, "outline": "#ffffff",
+              "ring": True},
              _legend([("Being worked on", DUE), ("Past its deadline", ARREARS), ("Closed", "#80A0AF")], "circle"),
              "Complaints you raised about your connections"),
 ]
@@ -120,3 +124,27 @@ BY_ID: Dict[str, LayerDef] = {layer.id: layer for layer in LAYERS}
 
 def visible_layers(gctx: GisContext) -> List[LayerDef]:
     return [layer for layer in LAYERS if layer.visible_to(gctx)]
+
+
+# Quick views: one tap sets the layers for a job. A view lists only layers the user may see, and is offered only when it has
+# something of its own to show (beyond the ward boundaries).
+VIEWS = [
+    ("tax", "Tax collection", "ri-government-line", ["wards", "ptx-parcels", "ptx-properties"]),
+    ("water", "Water network", "ri-drop-line", ["wards", "wtr-connections", "wtr-complaints"]),
+    ("issues", "Complaints", "ri-alarm-warning-line", ["wards", "wtr-complaints", "wtr-illegal", "ptx-unassessed", "ptx-mismatch"]),
+    ("buildings", "Buildings", "ri-building-2-line", ["wards", "ptx-footprints", "ptx-unassessed", "ptx-mismatch"]),
+]
+
+
+def visible_views(gctx: GisContext) -> List[Dict[str, Any]]:
+    if gctx.is_citizen:
+        return []
+    mine = {layer.id for layer in visible_layers(gctx)}
+    out = []
+    for vid, title, icon, ids in VIEWS:
+        layers = [i for i in ids if i in mine]
+        if any(i not in ("wards", "zones", "localities") for i in layers):
+            out.append({"id": vid, "title": title, "icon": icon, "layers": layers})
+    if len(out) > 1:
+        out.append({"id": "everything", "title": "Everything", "icon": "ri-stack-line", "layers": sorted(mine - {"zones", "localities"})})
+    return out
