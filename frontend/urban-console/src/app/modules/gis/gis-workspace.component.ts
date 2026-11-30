@@ -129,7 +129,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
 
   private applyInsets(): void {
     const wide = window.matchMedia?.('(min-width: 768px)').matches;
-    this.engine?.setInsets(wide && this.panel() ? 400 : 0, wide && this.cardOpen() ? 440 : 0, wide ? 0 : this.cardOpen() || this.panel() ? 260 : 0);
+    this.engine?.setInsets(wide && this.panel() ? 400 : 0, wide && this.cardOpen() ? 460 : 0, wide ? 0 : this.cardOpen() || this.panel() ? 260 : 0);
   }
 
   /** The top bar's menu button opens and closes the panel here, as it opens the sidebar in the modules. */
@@ -335,6 +335,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     const rank = (f: any) => (f.geometry?.type === 'Point' ? 0 : /parcel|footprint|my-property/.test(String(f.id)) ? 1 : 2);
     const hit = [...hits].sort((a, b) => rank(a) - rank(b))[0];
     this.searchOpen.set(false);
+    this.basemapOpen.set(false);
     let at: [number, number] = [lng, lat];
     if (hit && hit.geometry?.type === 'Point') at = hit.geometry.coordinates as [number, number];
     this.engine?.select(hit && rank(hit) < 2 ? hit.geometry : { type: 'Point', coordinates: at });
@@ -538,6 +539,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   @HostListener('document:keydown.escape')
   onEscape(): void {
     if (this.searchOpen()) this.searchOpen.set(false);
+    else if (this.basemapOpen()) this.basemapOpen.set(false);
     else if (this.cardOpen()) this.closeCard();
   }
 

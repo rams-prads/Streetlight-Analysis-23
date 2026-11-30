@@ -83,6 +83,24 @@
 
     <!-- map controls -->
     <div class="gis-controls">
+      <!-- base map picker, top right: a preview of the current map; opening it shows every map to its left -->
+      <div class="gis-basemaps">
+        @if (currentBasemap(); as b) {
+          <button type="button" class="gis-bm current" [class.on]="basemapOpen()" (click)="basemapOpen.set(!basemapOpen())" [attr.aria-expanded]="basemapOpen()"
+            [attr.aria-label]="'Base map: ' + basemapLabel(b) + '. Change'">
+            <img [src]="preview(b)" alt="" [class.muted]="b.muted" /><span><app-icon name="ri-stack-line" [size]="13"></app-icon> {{ basemapLabel(b) }}</span>
+          </button>
+        }
+        @if (basemapOpen()) {
+          <div class="gis-bm-menu" role="group" aria-label="Base map">
+            @for (b of config()?.basemaps || []; track b.id) {
+              <button type="button" class="gis-bm" [class.on]="basemap() === b.id" (click)="setBasemap(b.id)" [attr.aria-pressed]="basemap() === b.id">
+                <img [src]="preview(b)" alt="" loading="lazy" [class.muted]="b.muted" /><span>{{ basemapLabel(b) }}</span>
+              </button>
+            }
+          </div>
+        }
+      </div>
       <div class="gis-ctl-group">
         <button type="button" class="gis-ctl" (click)="zoomBy(1)" [attr.data-tip]="i18n.t('zoomInBtn')" [attr.aria-label]="i18n.t('zoomInBtn')">
           <app-icon name="ri-add-line" [size]="20"></app-icon></button>
@@ -102,20 +120,6 @@
       </div>
     </div>
 
-    <!-- base map picker: real previews of each map -->
-    <div class="gis-basemaps" [class.open]="basemapOpen()">
-      @if (basemapOpen()) {
-        @for (b of config()?.basemaps || []; track b.id) {
-          <button type="button" class="gis-bm" [class.on]="basemap() === b.id" (click)="setBasemap(b.id)" [attr.aria-pressed]="basemap() === b.id">
-            <img [src]="preview(b)" alt="" loading="lazy" [class.muted]="b.muted" /><span>{{ basemapLabel(b) }}</span>
-          </button>
-        }
-      } @else if (currentBasemap(); as b) {
-        <button type="button" class="gis-bm current" (click)="basemapOpen.set(true)" [attr.aria-label]="'Base map: ' + basemapLabel(b) + '. Change'">
-          <img [src]="preview(b)" alt="" [class.muted]="b.muted" /><span><app-icon name="ri-stack-line" [size]="13"></app-icon> {{ basemapLabel(b) }}</span>
-        </button>
-      }
-    </div>
 
     <!-- the place clicked (a sheet on a phone) -->
     @if (cardOpen() || identifying()) {
