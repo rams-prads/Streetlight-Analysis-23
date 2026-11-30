@@ -44,7 +44,7 @@
           <button
             class="brand-collapse-btn"
             (click)="toggleSidebarCollapse()"
-            [title]="isSidebarCollapsed() ? 'Expand Navigation' : 'Minimize Navigation'"
+            [title]="isSidebarCollapsed() ? 'Keep the menu open' : 'Collapse the menu to icons (it opens when you point at it)'"
           >
             <app-icon
               [name]="isSidebarCollapsed() ? 'chevron-right' : 'chevron-left'"
@@ -292,10 +292,15 @@
         class="app-sidebar"
         [class.super-admin-sidebar-aside]="authService.isSuperAdmin()"
         [class.collapsed]="authService.isSuperAdmin() && isSidebarCollapsed()"
+        [class.peek]="authService.isSuperAdmin() && isSidebarCollapsed() && sidebarPeek()"
+        (mouseenter)="peekSidebar(true)"
+        (mouseleave)="peekSidebar(false)"
+        (focusin)="peekSidebar(true)"
+        (focusout)="peekSidebar(false)"
         [class.mobile-open]="isMobileSidebarOpen()"
       >
         @if (authService.isSuperAdmin()) {
-          <app-super-admin-sidebar [collapsed]="isSidebarCollapsed()"></app-super-admin-sidebar>
+          <app-super-admin-sidebar [collapsed]="sidebarShowsIcons()"></app-super-admin-sidebar>
         } @else {
           <!-- Mobile Sidebar Close Header -->
           <div class="sidebar-mobile-header">

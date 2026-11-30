@@ -47,7 +47,12 @@ export class App {
   public hasOwnShell = computed(() => this.isPtxRoute() || this.isWtrRoute() || this.isGisRoute());
   /** The Super Admin console's content area matches the module shells' background, not the platform default. */
   public isAdminRoute = signal<boolean>(false);
-  public isSidebarCollapsed = signal<boolean>(false);
+  /** The Super Admin menu rests as icons (unless pinned open) and opens over the page while the pointer is on it. */
+  public isSidebarCollapsed = signal<boolean>(App.storedPin() !== '1');
+  public sidebarPeek = signal<boolean>(false);
+  /** What the menu shows right now: icons only, or its full labels (collapsed but pointed at counts as open). */
+  public sidebarShowsIcons = computed(() => this.isSidebarCollapsed() && !this.sidebarPeek());
+  private peekTimer: ReturnType<typeof setTimeout> | undefined;
   public isTenantDropdownOpen = signal<boolean>(false);
   public isProfileMenuOpen = signal<boolean>(false);
   public isNotificationMenuOpen = signal<boolean>(false);
@@ -143,6 +148,27 @@ export class App {
 
   toggleSidebarCollapse(): void {
     this.isSidebarCollapsed.update((v) => !v);
+    this.sidebarPeek.set(false);
+    try {
+      localStorage.setItem('urban_nav_pinned', this.isSidebarCollapsed() ? '0' : '1');
+    } catch {
+      /* storage blocked: the choice lasts for this visit */
+    }
+  }
+
+  /** Opens the collapsed menu while the pointer rests on it (a short delay so passing over it does not flash it open). */
+  peekSidebar(open: boolean): void {
+    clearTimeout(this.peekTimer);
+    if (!this.isSidebarCollapsed()) return;
+    this.peekTimer = setTimeout(() => this.sidebarPeek.set(open), open ? 120 : 60);
+  }
+
+  private static storedPin(): string | null {
+    try {
+      return localStorage.getItem('urban_nav_pinned');
+    } catch {
+      return null;
+    }
   }
 
   toggleNotificationMenu(): void {

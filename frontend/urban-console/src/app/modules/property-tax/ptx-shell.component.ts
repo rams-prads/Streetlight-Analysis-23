@@ -26,7 +26,8 @@ import { PtxConnectionsComponent } from './admin/ptx-connections.component';
 import { PtxCitizenComponent } from './citizen/ptx-citizen.component';
 import { PtxFieldComponent } from './field/ptx-field.component';
 
-const RAIL_KEY = 'urban_ptx_rail';
+/** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
+const PIN_KEY = 'urban_nav_pinned';
 
 /**
  * Module 1 shell. Staff get a Property Tax sidebar (grouped by kind of work, filtered by their permissions, PT-NF-10) and one
@@ -64,7 +65,8 @@ export class PtxShellComponent implements OnInit, OnDestroy {
   section = signal<string>('');
   view = signal<string>('');
   loadError = signal<string>('');
-  rail = signal<boolean>(this.stored(RAIL_KEY) === '1');
+  /** True (the default) while the menu is icons that open on hover; false when pinned open. */
+  rail = signal<boolean>(this.stored(PIN_KEY) !== '1');
   drawerOpen = signal(false);
   badges = signal<{ [k: string]: number }>({});
   /** Groups opened in the sidebar; opening a page keeps just its own group open. */
@@ -268,12 +270,6 @@ export class PtxShellComponent implements OnInit, OnDestroy {
   }
 
   toggleGroup(key: string): void {
-    if (this.rail()) {
-      this.rail.set(false);
-      this.store(RAIL_KEY, '0');
-      this.setOpen(key, true);
-      return;
-    }
     this.setOpen(key, !this.openGroups().has(key));
   }
 
@@ -297,7 +293,7 @@ export class PtxShellComponent implements OnInit, OnDestroy {
 
   toggleRail(): void {
     this.rail.update((v) => !v);
-    this.store(RAIL_KEY, this.rail() ? '1' : '0');
+    this.store(PIN_KEY, this.rail() ? '0' : '1');
   }
 
   open(i: NavItem): void {

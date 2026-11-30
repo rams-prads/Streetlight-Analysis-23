@@ -30,7 +30,7 @@
           <nav class="ptx-nav-list">
             <div class="ptx-nav-group">
               <div class="ptx-nav-title" [attr.title]="i18n.t('moduleTitle')">{{ i18n.t('moduleTitle') }}</div>
-              <a class="ptx-nav-item" [class.active]="isActive(home)" (click)="open(home)" [attr.title]="rail() ? label(home) : null">
+              <a class="ptx-nav-item" [class.active]="isActive(home)" (click)="open(home)">
                 <app-icon [name]="home.icon" [size]="20"></app-icon><span class="ptx-nav-text">{{ label(home) }}</span>
               </a>
             </div>
@@ -39,7 +39,7 @@
               <div class="ptx-nav-group">
                 <div class="ptx-nav-title" [attr.title]="label(g)">{{ label(g) }}</div>
                 @for (it of g.items; track key(it)) {
-                  <a class="ptx-nav-item" [class.active]="isActive(it)" (click)="open(it)" [attr.title]="rail() ? label(it) : null">
+                  <a class="ptx-nav-item" [class.active]="isActive(it)" (click)="open(it)">
                     <app-icon [name]="it.icon" [size]="20"></app-icon><span class="ptx-nav-text">{{ label(it) }}</span>
                     @if (badgeFor(it); as n) { <span class="ptx-nav-badge">{{ n }}</span> }
                   </a>
@@ -49,13 +49,13 @@
           </nav>
 
           <div class="ptx-nav-foot">
-            <button class="ptx-nav-item" (click)="i18n.toggle()" [attr.title]="rail() ? i18n.t('language') : null" aria-label="Switch language">
+            <button class="ptx-nav-item" (click)="i18n.toggle()" aria-label="Switch language">
               <app-icon name="ri-translate-2" [size]="20"></app-icon><span class="ptx-nav-text">{{ i18n.t('language') }}</span>
             </button>
-            <button class="ptx-nav-item ptx-rail-toggle" (click)="toggleRail()" [attr.aria-label]="rail() ? 'Expand menu' : 'Collapse menu'"
-              [attr.title]="rail() ? 'Expand menu' : 'Collapse menu'">
-              <app-icon [name]="rail() ? 'ri-menu-unfold-line' : 'ri-menu-fold-line'" [size]="20"></app-icon><span class="ptx-nav-text">Collapse menu</span>
-            </button>
+            <button class="ptx-nav-item ptx-rail-toggle" (click)="toggleRail()" [attr.aria-pressed]="!rail()"
+            [attr.aria-label]="rail() ? 'Keep the menu open' : 'Collapse the menu to icons'">
+            <app-icon [name]="rail() ? 'ri-pushpin-line' : 'ri-unpin-line'" [size]="20"></app-icon><span class="ptx-nav-text">{{ rail() ? 'Keep menu open' : 'Collapse to icons' }}</span>
+          </button>
             <div class="ptx-nav-version" [attr.title]="appVersion.name + ' v' + appVersion.version + ' (Build ' + appVersion.versionCode + ')'">
               <span class="ptx-nav-version-badge">v{{ appVersion.version }}</span>
               <span class="ptx-nav-version-code">Build {{ appVersion.versionCode }}</span>

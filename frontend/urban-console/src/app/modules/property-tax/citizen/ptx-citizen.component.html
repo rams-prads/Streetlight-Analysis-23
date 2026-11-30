@@ -11,16 +11,16 @@
     <nav class="ptx-nav-list">
       <div class="ptx-nav-group">
         <div class="ptx-nav-title">{{ L('Your services', 'మీ సేవలు') }}</div>
-        <a class="ptx-nav-item" [class.active]="isPage('home')" (click)="goHome()" [attr.title]="rail() ? L('Your properties', 'మీ ఆస్తులు') : null">
+        <a class="ptx-nav-item" [class.active]="isPage('home')" (click)="goHome()">
           <app-icon name="ri-home-4-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Your properties', 'మీ ఆస్తులు') }}</span>
         </a>
-        <a class="ptx-nav-item" (click)="openMap()" [attr.title]="rail() ? L('See on the City Map', 'నగర పటంలో చూడండి') : null">
+        <a class="ptx-nav-item" (click)="openMap()">
           <app-icon name="ri-map-2-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('See on the City Map', 'నగర పటంలో చూడండి') }}</span>
         </a>
-        <a class="ptx-nav-item" [class.active]="isPage('find')" (click)="show('find')" [attr.title]="rail() ? L('Pay for another property', 'మరో ఆస్తికి చెల్లించండి') : null">
+        <a class="ptx-nav-item" [class.active]="isPage('find')" (click)="show('find')">
           <app-icon name="ri-search-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Pay for another property', 'మరో ఆస్తికి చెల్లించండి') }}</span>
         </a>
-        <a class="ptx-nav-item" [class.active]="isPage('track')" (click)="show('track')" [attr.title]="rail() ? i18n.t('citizenTrack') : null">
+        <a class="ptx-nav-item" [class.active]="isPage('track')" (click)="show('track')">
           <app-icon name="ri-route-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ i18n.t('citizenTrack') }}</span>
         </a>
       </div>
@@ -29,39 +29,37 @@
         <!-- The property that is open -->
         <div class="ptx-nav-group">
           <div class="ptx-nav-title">{{ L('This property', 'ఈ ఆస్తి') }}</div>
-          <a class="ptx-nav-item" [class.active]="isPage('property')" (click)="show('property')" [attr.title]="rail() ? (a.property.doorNo || a.property.upin) : null">
+          <a class="ptx-nav-item" [class.active]="isPage('property')" (click)="show('property')">
             <app-icon name="ri-building-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ a.property.doorNo || a.property.upin }}</span>
             @if (!a.noDues) { <span class="ptx-nav-badge">₹</span> }
           </a>
-          <a class="ptx-nav-item" (click)="openMap(a.property.upin)" [attr.title]="rail() ? L('See it on the map', 'పటంలో చూడండి') : null">
+          <a class="ptx-nav-item" (click)="openMap(a.property.upin)">
             <app-icon name="ri-map-pin-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('See it on the map', 'పటంలో చూడండి') }}</span>
           </a>
-          <a class="ptx-nav-item" [class.active]="isPage('bills')" (click)="show('bills')" [attr.title]="rail() ? L('Bills and receipts', 'బిల్లులు, రసీదులు') : null">
+          <a class="ptx-nav-item" [class.active]="isPage('bills')" (click)="show('bills')">
             <app-icon name="ri-file-paper-2-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Bills and receipts', 'బిల్లులు, రసీదులు') }}</span>
           </a>
-          <a class="ptx-nav-item" [class.active]="isPage('tax')" (click)="showTax()" [attr.title]="rail() ? i18n.t('howCalculated') : null">
+          <a class="ptx-nav-item" [class.active]="isPage('tax')" (click)="showTax()">
             <app-icon name="ri-calculator-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ i18n.t('howCalculated') }}</span>
           </a>
-          <a class="ptx-nav-item" [class.active]="isPage('certs')" (click)="show('certs')" [attr.title]="rail() ? L('Certificates', 'ధ్రువపత్రాలు') : null">
+          <a class="ptx-nav-item" [class.active]="isPage('certs')" (click)="show('certs')">
             <app-icon name="ri-award-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Certificates', 'ధ్రువపత్రాలు') }}</span>
           </a>
-          <a class="ptx-nav-item" [class.active]="isPage('utility') && utilityBill()?.kind === 'ELECTRICITY'" (click)="showUtility('ELECTRICITY')"
-            [attr.title]="rail() ? L('Electricity bill', 'విద్యుత్ బిల్లు') : null">
+          <a class="ptx-nav-item" [class.active]="isPage('utility') && utilityBill()?.kind === 'ELECTRICITY'" (click)="showUtility('ELECTRICITY')">
             <app-icon name="ri-flashlight-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Electricity bill', 'విద్యుత్ బిల్లు') }}</span>
             <span class="ptx-nav-badge">{{ L('Soon', 'త్వరలో') }}</span>
           </a>
-          <a class="ptx-nav-item" [class.active]="isPage('utility') && utilityBill()?.kind === 'WATER'" (click)="showUtility('WATER')"
-            [attr.title]="rail() ? L('Water bill', 'నీటి బిల్లు') : null">
+          <a class="ptx-nav-item" [class.active]="isPage('utility') && utilityBill()?.kind === 'WATER'" (click)="showUtility('WATER')">
             <app-icon name="ri-drop-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Water bill', 'నీటి బిల్లు') }}</span>
             <span class="ptx-nav-badge">{{ L('Soon', 'త్వరలో') }}</span>
           </a>
-          <a class="ptx-nav-item" (click)="openApply()" [attr.title]="rail() ? i18n.t('citizenApply') : null">
+          <a class="ptx-nav-item" (click)="openApply()">
             <app-icon name="ri-edit-2-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ i18n.t('citizenApply') }}</span>
           </a>
-          <a class="ptx-nav-item" [class.active]="isPage('complaint')" (click)="show('complaint')" [attr.title]="rail() ? L('Raise a complaint', 'ఫిర్యాదు చేయండి') : null">
+          <a class="ptx-nav-item" [class.active]="isPage('complaint')" (click)="show('complaint')">
             <app-icon name="ri-chat-new-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Raise a complaint', 'ఫిర్యాదు చేయండి') }}</span>
           </a>
-          <a class="ptx-nav-item" [class.active]="isPage('requests')" (click)="show('requests')" [attr.title]="rail() ? L('Your requests', 'మీ అభ్యర్థనలు') : null">
+          <a class="ptx-nav-item" [class.active]="isPage('requests')" (click)="show('requests')">
             <app-icon name="ri-folder-open-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Your requests', 'మీ అభ్యర్థనలు') }}</span>
             @if (requestCount(a); as n) { <span class="ptx-nav-badge">{{ n }}</span> }
           </a>
@@ -71,13 +69,13 @@
     </nav>
 
     <div class="ptx-nav-foot">
-      <button class="ptx-nav-item" (click)="i18n.toggle()" [attr.title]="rail() ? i18n.t('language') : null" aria-label="Switch language">
+      <button class="ptx-nav-item" (click)="i18n.toggle()" aria-label="Switch language">
         <app-icon name="ri-translate-2" [size]="20"></app-icon><span class="ptx-nav-text">{{ i18n.t('language') }}</span>
       </button>
-      <button class="ptx-nav-item ptx-rail-toggle" (click)="toggleRail()" [attr.aria-label]="rail() ? 'Expand menu' : 'Collapse menu'"
-        [attr.title]="rail() ? 'Expand menu' : 'Collapse menu'">
-        <app-icon [name]="rail() ? 'ri-menu-unfold-line' : 'ri-menu-fold-line'" [size]="20"></app-icon><span class="ptx-nav-text">Collapse menu</span>
-      </button>
+      <button class="ptx-nav-item ptx-rail-toggle" (click)="toggleRail()" [attr.aria-pressed]="!rail()"
+            [attr.aria-label]="rail() ? 'Keep the menu open' : 'Collapse the menu to icons'">
+            <app-icon [name]="rail() ? 'ri-pushpin-line' : 'ri-unpin-line'" [size]="20"></app-icon><span class="ptx-nav-text">{{ rail() ? 'Keep menu open' : 'Collapse to icons' }}</span>
+          </button>
       <div class="ptx-nav-version" [attr.title]="appVersion.name + ' v' + appVersion.version + ' (Build ' + appVersion.versionCode + ')'">
         <span class="ptx-nav-version-badge">v{{ appVersion.version }}</span>
         <span class="ptx-nav-version-code">Build {{ appVersion.versionCode }}</span>

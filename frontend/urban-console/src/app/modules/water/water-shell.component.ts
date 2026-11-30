@@ -28,7 +28,8 @@ import { WaterAdminComponent } from './sections/water-admin.component';
 import { WaterCitizenComponent } from './sections/water-citizen.component';
 import { WaterFieldComponent } from './sections/water-field.component';
 
-const RAIL_KEY = 'urban_wtr_rail';
+/** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
+const PIN_KEY = 'urban_nav_pinned';
 
 /**
  * Module 2 shell, laid out exactly like Property Tax: a sidebar grouped by kind of work and filtered by the user's water
@@ -70,7 +71,8 @@ export class WaterShellComponent implements OnInit, OnDestroy {
   loadError = signal<string>('');
   /** Billing cycle in progress, shown beside the refresh button. */
   cycle = signal<string>('');
-  rail = signal<boolean>(this.stored(RAIL_KEY) === '1');
+  /** True (the default) while the menu is icons that open on hover; false when pinned open. */
+  rail = signal<boolean>(this.stored(PIN_KEY) !== '1');
   drawerOpen = signal(false);
 
   /** A page is rebuilt when this changes. The citizen services keep one page across their parts, so the connection found stays. */
@@ -226,7 +228,7 @@ export class WaterShellComponent implements OnInit, OnDestroy {
 
   toggleRail(): void {
     this.rail.update((v) => !v);
-    this.store(RAIL_KEY, this.rail() ? '1' : '0');
+    this.store(PIN_KEY, this.rail() ? '0' : '1');
   }
 
   open(i: WaterNavItem): void {

@@ -35,7 +35,8 @@ interface UtilityBill {
 }
 
 /** Same key as the staff menu, so the collapsed / expanded choice is shared. */
-const RAIL_KEY = 'urban_ptx_rail';
+/** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
+const PIN_KEY = 'urban_nav_pinned';
 
 interface MyProperty {
   upin: string;
@@ -106,7 +107,8 @@ export class PtxCitizenComponent implements OnInit, OnDestroy {
   busy = signal(false);
   /** Left menu: a slide-over drawer below 1024px, beside the page above it (where it can shrink to icons). */
   drawerOpen = signal(false);
-  rail = signal<boolean>(this.stored(RAIL_KEY) === '1');
+  /** True (the default) while the menu is icons that open on hover; false when pinned open. */
+  rail = signal<boolean>(this.stored(PIN_KEY) !== '1');
 
   number = '';
   mobile = '';
@@ -135,7 +137,7 @@ export class PtxCitizenComponent implements OnInit, OnDestroy {
 
   toggleRail(): void {
     this.rail.update((v) => !v);
-    this.store(RAIL_KEY, this.rail() ? '1' : '0');
+    this.store(PIN_KEY, this.rail() ? '0' : '1');
   }
 
   /** The menu entry to light up: a bill, receipt or certificate belongs to the page it was opened from, a new receipt to the property. */

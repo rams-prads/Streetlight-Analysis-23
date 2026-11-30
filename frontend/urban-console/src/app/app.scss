@@ -1316,6 +1316,34 @@
     width: 72px;
     flex: 0 0 72px;
   }
+
+  // pointed at while collapsed: the menu opens over the page at full width; the page itself does not move
+  &.collapsed.peek {
+    position: relative;
+    overflow: visible;
+    z-index: 60;
+
+    app-super-admin-sidebar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 260px;
+      background: #ffffff;
+      border-right: 1px solid #edf2f7;
+      box-shadow: 10px 0 32px rgba(15, 23, 42, 0.14);
+      animation: sidebar-peek 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+  }
+}
+
+@keyframes sidebar-peek {
+  from {
+    width: 72px;
+  }
+  to {
+    width: 260px;
+  }
 }
 
 /* Profile Dropdown Component */
@@ -1780,4 +1808,29 @@
 @media (min-width: 1024px) {
   .pj-strip { padding: 0 1.75rem; }
   .pj-main { padding: 0 1.75rem; gap: 0.75rem; }
+}
+
+// The standard platform sidebar (the dashboard of services without their own screens) also rests as icons on a desktop and
+// opens over the page while pointed at. A negative margin keeps its 72px in the layout, so the page does not move.
+@media (min-width: 1024px) {
+  .app-sidebar:not(.super-admin-sidebar-aside) {
+    width: 72px;
+    flex-shrink: 0;
+    overflow-x: hidden;
+    position: relative;
+    z-index: 60;
+    transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s, margin-right 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s, box-shadow 0.22s ease 0.06s;
+
+    &:not(:hover):not(:has(:focus-visible)) {
+      .sidebar-module-banner, .group-title, .sidebar-footer, .code-span, .name-span { display: none; }
+      .nav-item { font-size: 0; justify-content: center; white-space: nowrap; }
+    }
+
+    &:hover, &:has(:focus-visible) {
+      width: 270px;
+      margin-right: -198px;
+      box-shadow: 10px 0 32px rgba(15, 23, 42, 0.14);
+      transition-delay: 0.12s;
+    }
+  }
 }

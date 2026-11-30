@@ -676,15 +676,24 @@ button.ptx-kpi { cursor: pointer; transition: transform 0.15s ease, box-shadow 0
   .ptx-nav-mobile-head, .ptx-nav-backdrop, .ptx-menu-btn { display: none; }
   .ptx-rail-toggle { display: flex; }
   .ptx-main { padding: 1.75rem 2rem; }
+  // The menu rests as a 72px strip of icons, giving the page the room. Pointing at it (or tabbing into it) slides it open over
+  // the page, without moving the page; it closes again when the pointer leaves. Pinned (no .rail), it stays open beside the page.
   .ptx-ws.rail {
-    .ptx-nav { width: 72px; }
-    .ptx-nav-list { padding: 0.75rem 0.35rem; }
-    .ptx-nav-foot { padding: 0.6rem 0.35rem 0.75rem; align-items: center; }
-    .ptx-nav-title { font-size: 0; height: 1px; width: 32px; padding: 0; margin: 0.5rem auto; background: #e2e8f0; }
-    .ptx-nav-item { width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0 auto; justify-content: center; border-radius: 10px;
-      &.active { box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4); } }
-    .ptx-nav-text, .ptx-nav-badge, .ptx-nav-credit, .ptx-nav-version-code { display: none; }
-    .ptx-nav-version { justify-content: center; padding: 0.4rem 0 0; }
+    padding-left: 72px;
+    .ptx-nav {
+      position: absolute; top: 0; bottom: 0; left: 0; z-index: 60; width: 72px;
+      transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s, box-shadow 0.22s ease 0.06s;
+      &:hover, &:has(:focus-visible) { width: 260px; box-shadow: 10px 0 32px rgba(15, 23, 42, 0.14); transition-delay: 0.12s; }
+    }
+    .ptx-nav:not(:hover):not(:has(:focus-visible)) {
+      .ptx-nav-list { padding: 0.75rem 0.35rem; overflow-x: hidden; }
+      .ptx-nav-foot { padding: 0.6rem 0.35rem 0.75rem; align-items: center; }
+      .ptx-nav-title { font-size: 0; height: 1px; width: 32px; padding: 0; margin: 0.5rem auto; background: #e2e8f0; }
+      .ptx-nav-item { width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0 auto; justify-content: center; border-radius: 10px;
+        &.active { box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4); } }
+      .ptx-nav-text, .ptx-nav-badge, .ptx-nav-credit, .ptx-nav-version-code { display: none; }
+      .ptx-nav-version { justify-content: center; padding: 0.4rem 0 0; }
+    }
   }
   .ptx-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ptx-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
