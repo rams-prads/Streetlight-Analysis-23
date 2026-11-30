@@ -229,7 +229,7 @@ class ReadingReview(CamelModel):
 
 class ConsumerReading(CamelModel):
     consumer_no: str
-    mobile_number: str
+    mobile_number: Optional[str] = None  # not needed when the connection is on a property under the citizen's own account
     reading_value: float = Field(ge=0)
     photo_ref: str
     latitude: Optional[float] = None

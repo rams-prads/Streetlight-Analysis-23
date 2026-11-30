@@ -230,6 +230,10 @@ export class WaterShellComponent implements OnInit, OnDestroy {
   }
 
   open(i: WaterNavItem): void {
+    if (i.route) {
+      this.router.navigateByUrl(i.route);
+      return;
+    }
     this.router.navigate(['/modules/wtr', i.section, ...(i.view ? [i.view] : [])]);
   }
 

@@ -83,6 +83,9 @@
         <span class="ptx-chip muted">{{ c.source }}</span>
       </div>
       <span class="ptx-spacer"></span>
+      @if (c.latitude != null) {
+        <button class="ptx-btn" (click)="viewOnMap(c.consumerNo)"><app-icon name="ri-map-pin-line" [size]="16"></app-icon> View on map</button>
+      }
       <button class="ptx-btn" (click)="close()">{{ i18n.t('close') }}</button>
     </div>
 

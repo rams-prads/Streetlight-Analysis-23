@@ -2,6 +2,9 @@
 <section class="ptx-modal" role="dialog" aria-modal="true" [attr.aria-label]="upin">
   <div class="ptx-modal-head">
     <h2>{{ upin }}@if (p(); as x) { · {{ x.ownerNames }} }</h2>
+    @if (p()?.latitude != null) {
+      <button class="ptx-btn" (click)="viewOnMap()">View on map</button>
+    }
     <button class="ptx-btn" (click)="close()">{{ i18n.t('close') }}</button>
   </div>
 

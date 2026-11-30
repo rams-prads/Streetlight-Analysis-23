@@ -1,5 +1,8 @@
 import { Component, ElementRef, HostListener, Input, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { NavigationEnd, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter } from 'rxjs/operators';
 import { KeycloakAuthService, MODULE_WORKSPACES, ModuleMetadata } from '../../../core/services/keycloak.service';
 import { IconComponent } from '../icon/icon.component';
 
@@ -29,6 +32,16 @@ export class AppSwitcherComponent {
 
   authService = inject(KeycloakAuthService);
   private host = inject(ElementRef<HTMLElement>);
+  private router = inject(Router);
+
+  /** True on the City Map, which is for everyone and sits above the services rather than being one of them. */
+  onMap = signal(this.router.url.startsWith('/gis'));
+
+  constructor() {
+    this.router.events
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), takeUntilDestroyed())
+      .subscribe((e) => this.onMap.set(e.urlAfterRedirects.startsWith('/gis')));
+  }
 
   isOpen = signal(false);
   search = signal('');
@@ -58,7 +71,7 @@ export class AppSwitcherComponent {
     return [...groups.entries()].map(([domain, modules]) => ({ domain, modules }));
   });
   othersCount = computed(() => this.others().reduce((n, g) => n + g.modules.length, 0));
-  nothingFound = computed(() => !!this.search().trim() && !this.visible().length);
+  nothingFound = computed(() => !!this.search().trim() && !this.visible().length && !this.mapMatches());
 
   canUse(m: ModuleMetadata): boolean {
     return !!(m.hasAccess ?? m.has_access) || this.authService.isSuperAdmin();
@@ -69,7 +82,18 @@ export class AppSwitcherComponent {
   }
 
   isCurrent(m: ModuleMetadata): boolean {
-    return this.active().code === m.code;
+    return !this.onMap() && this.active().code === m.code;
+  }
+
+  /** The City Map shows every service's places on one map; the search finds it by the usual words. */
+  mapMatches = computed(() => {
+    const q = this.search().trim().toLowerCase();
+    return !q || ['city map', 'map', 'gis', 'ward', 'location', 'పటం'].some((w) => w.includes(q) || q.includes(w));
+  });
+
+  openMap(): void {
+    this.close();
+    if (!this.onMap()) this.router.navigate(['/gis']);
   }
 
   toggle(): void {
@@ -95,7 +119,12 @@ export class AppSwitcherComponent {
 
   choose(m: ModuleMetadata): void {
     if (!this.canUse(m) || !this.isBuilt(m)) return;
-    if (this.authService.switchModule(m)) this.close();
+    const same = this.active().code === m.code;
+    if (this.authService.switchModule(m)) {
+      this.close();
+      // from the City Map, choosing the service you were last in goes back to it (a new one opens by itself)
+      if (this.onMap() && same) this.router.navigate([MODULE_WORKSPACES[m.code]]);
+    }
   }
 
   @HostListener('document:keydown.escape')

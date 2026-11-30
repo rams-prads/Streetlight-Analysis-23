@@ -280,6 +280,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "collection.annualTarget": 2500000,
     "upi": {"vpa": "gwmc.water@placeholder", "payeeName": "GWMC Water Supply"},
     "integrationLinks": {
+        "PTX-CITIZEN": {"module": "Property Tax & Revenue (Module 1): a citizen's properties and their water connections", "direction": "To Module 2", "enabled": True},
         "I-05": {"module": "Property Tax & Revenue (Module 1)", "direction": "To Module 2", "enabled": False},
         "I-09": {"module": "Finance & Accounting (Module 4)", "direction": "From Module 2", "enabled": False},
         "GRV": {"module": "Citizen Grievance (Module 3)", "direction": "From Module 2", "enabled": False},

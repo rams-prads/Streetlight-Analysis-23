@@ -387,12 +387,25 @@ async def _seed_demo_accounts(db: AsyncSession) -> None:
     await db.commit()
 
 
+async def _link_water_connections(db: AsyncSession) -> None:
+    """The Water demo connections stand on Property Tax's demo properties: put each property's UPIN on its connection, the same job
+    staff run once when the two registers meet (api/v1/water/property_link.py). Safe to run on every start."""
+    try:
+        from app.api.v1.water.property_link import link_connections_to_properties
+        result = await link_connections_to_properties(db, TENANT)
+        if result["linked"]:
+            logger.info("Water connections linked to their properties: %s", result)
+    except Exception:
+        logger.exception("Linking water connections to properties failed; the rest of the service continues.")
+
+
 async def seed_ptx_data(db: AsyncSession) -> None:
     if settings.ENVIRONMENT == "development":
         try:
             await _seed_reference_then_demo(db)
         finally:
             await _seed_demo_accounts(db)
+        await _link_water_connections(db)
         return
     await _seed_reference_then_demo(db)
 

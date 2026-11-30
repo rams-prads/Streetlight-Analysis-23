@@ -17,6 +17,7 @@
       </label>
     }
     <button class="ptx-btn" (click)="view === 'heat' ? loadHeat() : load()">{{ i18n.t('refresh') }}</button>
+    <button class="ptx-btn teal" (click)="openCityMap()" title="Every service on one map: wards, properties, water connections and complaints">Open in City Map</button>
   </div>
   <div class="ptx-legend">
     @if (view === 'properties') {

@@ -57,6 +57,11 @@ export class PtxMapComponent implements AfterViewInit, OnDestroy {
     this.map?.remove();
   }
 
+  /** The platform's City Map: these layers together with Water's and the boundaries, in 2D or 3D. */
+  openCityMap(): void {
+    this.router.navigate(['/gis']);
+  }
+
   can(p: string): boolean {
     return this.access.permissions.includes(p);
   }

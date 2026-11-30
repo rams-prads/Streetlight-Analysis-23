@@ -2,10 +2,14 @@
   @if (variant === 'pill') {
     <!-- staff and citizen top bar: says where you are, and that you can change it -->
     <button class="sw-pill" type="button" (click)="toggle()" [class.open]="isOpen()" aria-haspopup="dialog" [attr.aria-expanded]="isOpen()"
-      [attr.aria-label]="'You are in ' + active().name + '. Change service'">
-      <span class="sw-icon" [ngClass]="'tone-' + active().code.toLowerCase()"><app-icon [name]="active().icon" [size]="18"></app-icon></span>
-      <span class="sw-pill-name">{{ active().name }}</span>
-      <span class="sw-pill-change">Change</span>
+      [attr.aria-label]="'You are in ' + (onMap() ? 'City Map' : active().name) + '. Change service'" title="Change service">
+      @if (onMap()) {
+        <span class="sw-icon md tone-map"><app-icon name="ri-map-2-line" [size]="20"></app-icon></span>
+        <span class="sw-pill-name">City Map</span>
+      } @else {
+        <span class="sw-icon md" [ngClass]="'tone-' + active().code.toLowerCase()"><app-icon [name]="active().icon" [size]="20"></app-icon></span>
+        <span class="sw-pill-name">{{ active().name }}</span>
+      }
       <app-icon class="sw-pill-chevron" name="ri-arrow-down-s-line" [size]="18"></app-icon>
     </button>
   } @else {
@@ -22,7 +26,7 @@
       <header class="sw-head">
         <div class="sw-head-text">
           <h2 id="sw-title">Switch service</h2>
-          <p>You're in <strong>{{ active().name }}</strong></p>
+          <p>You're in <strong>{{ onMap() ? 'City Map' : active().name }}</strong></p>
         </div>
         <button class="sw-close" type="button" (click)="close()" aria-label="Close"><app-icon name="close" [size]="20"></app-icon></button>
       </header>
@@ -38,9 +42,24 @@
           <p class="sw-empty">No service matches "{{ search() }}". Check the spelling, or clear the search to see them all.</p>
         }
 
-        @if (ready().length) {
+        @if (ready().length || mapMatches()) {
           <h3 class="sw-section">Your services</h3>
           <div class="sw-tiles">
+            @if (mapMatches()) {
+              <!-- the City Map: every service's places on one map -->
+              <button class="sw-tile" type="button" [class.current]="onMap()" (click)="openMap()" [attr.aria-current]="onMap() ? 'true' : null">
+                <span class="sw-icon lg tone-map"><app-icon name="ri-map-2-line" [size]="22"></app-icon></span>
+                <span class="sw-tile-text">
+                  <span class="sw-tile-name">City Map</span>
+                  <span class="sw-tile-desc">Wards, properties, water connections and complaints on one map</span>
+                </span>
+                @if (onMap()) {
+                  <span class="sw-here"><app-icon name="ri-check-line" [size]="14"></app-icon> You're here</span>
+                } @else {
+                  <span class="sw-open">Open</span>
+                }
+              </button>
+            }
             @for (m of ready(); track m.code) {
               <button class="sw-tile" type="button" [class.current]="isCurrent(m)" (click)="choose(m)" [attr.aria-current]="isCurrent(m) ? 'true' : null">
                 <span class="sw-icon lg" [ngClass]="'tone-' + m.code.toLowerCase()"><app-icon [name]="m.icon" [size]="22"></app-icon></span>

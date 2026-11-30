@@ -26,6 +26,19 @@ app-water-shell { display: flex; flex-direction: column; flex: 1; min-height: 0;
 .wtr-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); min-width: 0; }
 .wtr-grid.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
 
+// the citizen's own properties, each with its water connection (the Property Tax link)
+.wtr-mine { list-style: none; margin: 0; padding: 0; }
+.wtr-mine li { display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem 1.25rem; border-top: 1px solid var(--p-line-soft); }
+.wtr-mine-prop { display: flex; align-items: flex-start; gap: 0.75rem; min-width: 0; flex: 1 1 0;
+  div { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; overflow-wrap: anywhere; }
+  b { font-weight: 600; color: var(--p-title); } small { font-size: 0.8rem; } }
+.wtr-mine-conn { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding-left: 0; }
+.wtr-linked { display: flex; align-items: center; gap: 0.375rem; margin: 0.35rem 0 0; font-size: 0.8rem; color: var(--p-green); }
+@media (min-width: 768px) {
+  .wtr-mine li { flex-direction: row; align-items: center; justify-content: space-between; gap: 1rem; }
+  .wtr-mine-conn { justify-content: flex-end; flex-shrink: 0; }
+}
+
 // the side drawer a record opens in, dressed like Property Tax's dialogs
 .wtr-drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 1300; animation: ptx-fade 0.2s ease-out; }
 .wtr-drawer {

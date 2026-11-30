@@ -1,0 +1,122 @@
+"""
+The City Map layer registry (SRS v2 4.2): every layer is declared once, with the module that owns it, who may see it, how it is
+drawn and the function that supplies its features.
+
+Adding a module's layers to the map is adding entries here: no new screen and no new endpoint. Modules that are not built yet
+(streetlights, solid waste, parks, roads and the rest) are simply not listed, so the map shows nothing that is not real.
+"""
+from dataclasses import dataclass
+from typing import Any, Awaitable, Callable, Dict, List, Optional
+
+from . import providers as p
+from .context import GisContext
+
+PAID, DUE, ARREARS = "#3D8D51", "#D98A2B", "#B23A2E"
+PAYMENT_COLOURS = {"PAID": PAID, "DUE": DUE, "ARREARS": ARREARS}
+PAYMENT_LEGEND = [("Paid", PAID), ("Due this period", DUE), ("Arrears", ARREARS)]
+COMPLAINT_COLOURS = {"OPEN": DUE, "OVERDUE": ARREARS, "CLOSED": "#80A0AF"}
+
+# who may see a layer
+EVERYONE, STAFF, CITIZEN = "everyone", "staff", "citizen"
+
+
+@dataclass(frozen=True)
+class LayerDef:
+    id: str
+    title: str
+    group: str
+    module: str  # owner module code (PLT = the platform itself)
+    geometry: str  # point, polygon
+    audience: str
+    permission: Optional[str]  # the owner module's permission key
+    provider: Callable[[Any, GisContext], Awaitable[List[Dict]]]
+    style: Dict[str, Any]
+    legend: List[Dict[str, str]]
+    description: str
+    min_zoom: float = 0
+    default_on: bool = True
+
+    def visible_to(self, gctx: GisContext) -> bool:
+        if self.audience == EVERYONE:
+            return True
+        if self.audience == CITIZEN:
+            return gctx.is_citizen and (gctx.ptx is not None or gctx.water is not None)
+        return not gctx.is_citizen and self.module in gctx.modules and gctx.can(self.module, self.permission)
+
+    def describe(self) -> Dict[str, Any]:
+        return {"id": self.id, "title": self.title, "group": self.group, "module": self.module, "geometry": self.geometry,
+                "style": self.style, "legend": self.legend, "description": self.description, "minZoom": self.min_zoom,
+                "defaultOn": self.default_on}
+
+
+def _legend(items, shape: str) -> List[Dict[str, str]]:
+    return [{"label": label, "color": colour, "shape": shape} for label, colour in items]
+
+
+LAYERS: List[LayerDef] = [
+    # ---- Boundaries (Town Planning, Module 13, will own these; until then the platform keeps them) ----
+    LayerDef("zones", "Zones", "Boundaries", "PLT", "polygon", EVERYONE, None, p.zones,
+             {"type": "line", "color": "#6B4FA0", "width": 2.5, "dash": [3, 2]}, _legend([("Zone boundary", "#6B4FA0")], "line"),
+             "Administrative zones of the city", default_on=False),
+    LayerDef("wards", "Wards", "Boundaries", "PLT", "polygon", EVERYONE, None, p.wards,
+             {"type": "fill", "color": "#0B2A5B", "opacity": 0.04, "outline": "#0B2A5B", "width": 1.6, "labels": True},
+             _legend([("Ward boundary", "#0B2A5B")], "line"), "Ward boundaries with their numbers and names"),
+    LayerDef("localities", "Localities", "Boundaries", "PLT", "polygon", EVERYONE, None, p.localities,
+             {"type": "line", "color": "#1F8A8A", "width": 1.2, "dash": [2, 2]}, _legend([("Locality", "#1F8A8A")], "line"),
+             "Colonies and localities inside each ward", min_zoom=13, default_on=False),
+
+    # ---- Property Tax (Module 1) ----
+    LayerDef("ptx-parcels", "Land parcels", "Property Tax", "PTX", "polygon", STAFF, "gis.view", p.ptx_parcels,
+             {"type": "fill", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "opacity": 0.45, "outline": "#ffffff", "width": 1},
+             _legend(PAYMENT_LEGEND, "fill"), "Every assessed property's plot, coloured by tax payment", min_zoom=15),
+    LayerDef("ptx-properties", "Properties by payment", "Property Tax", "PTX", "point", STAFF, "gis.view", p.ptx_properties,
+             {"type": "circle", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "radius": 6, "outline": "#ffffff"},
+             _legend(PAYMENT_LEGEND, "circle"), "Assessed properties as points, coloured by tax payment"),
+    LayerDef("ptx-footprints", "Buildings", "Property Tax", "PTX", "polygon", STAFF, "gis.view", p.ptx_footprints,
+             {"type": "extrusion", "by": "state", "colors": {"ASSESSED": "#8AA1B8", "UNASSESSED": ARREARS, "MISMATCH": DUE},
+              "height": "heightM", "opacity": 0.8},
+             _legend([("Assessed", "#8AA1B8"), ("Not on the tax roll", ARREARS), ("Bigger than on record", DUE)], "fill"),
+             "Building footprints from the base map; raised by floors in 3D", min_zoom=15, default_on=False),
+    LayerDef("ptx-unassessed", "Buildings not on the tax roll", "Property Tax", "PTX", "point", STAFF, "gis.view", p.ptx_unassessed,
+             {"type": "circle", "color": ARREARS, "radius": 7, "outline": "#ffffff", "ring": True},
+             _legend([("No property number yet", ARREARS)], "circle"), "Buildings on the map that have no UPIN (PT-50)",
+             default_on=False),
+    LayerDef("ptx-mismatch", "Bigger on the map than on record", "Property Tax", "PTX", "point", STAFF, "gis.view", p.ptx_mismatch,
+             {"type": "circle", "color": DUE, "radius": 7, "outline": "#ffffff", "ring": True},
+             _legend([("Area larger than assessed", DUE)], "circle"), "Assessed buildings whose mapped area is larger (PT-51)",
+             default_on=False),
+
+    # ---- Water & Sewerage (Module 2) ----
+    LayerDef("wtr-connections", "Water connections", "Water & Sewerage", "WTR", "point", STAFF, "connection.view", p.wtr_connections,
+             {"type": "circle", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "radius": 5, "outline": "#1565C0", "width": 2},
+             _legend([("Paid", PAID), ("Bill due", DUE), ("Arrears", ARREARS)], "circle"),
+             "Every water connection, coloured by bill payment (WB-60)"),
+    LayerDef("wtr-complaints", "Water complaints", "Water & Sewerage", "WTR", "point", STAFF, "connection.view", p.wtr_complaints,
+             {"type": "circle", "by": "state", "colors": COMPLAINT_COLOURS, "radius": 6, "outline": "#ffffff", "ring": True},
+             _legend([("Open", DUE), ("Past its deadline", ARREARS), ("Closed recently", "#80A0AF")], "circle"),
+             "Open complaints and those closed in the last 90 days (WB-61)"),
+    LayerDef("wtr-illegal", "Illegal connection cases", "Water & Sewerage", "WTR", "point", STAFF, "connection.view", p.wtr_illegal,
+             {"type": "circle", "color": "#7A2E8E", "radius": 6, "outline": "#ffffff", "ring": True},
+             _legend([("Reported case", "#7A2E8E")], "circle"), "Reported illegal connections and their status", default_on=False),
+
+    # ---- The citizen's own places ----
+    LayerDef("my-properties", "My properties", "My places", "PTX", "polygon", CITIZEN, None, p.my_properties,
+             {"type": "fill", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "opacity": 0.5, "outline": "#0B2A5B", "width": 2.5,
+              "radius": 8, "labels": True},
+             _legend([("Tax paid", PAID), ("Tax due", DUE), ("Tax arrears", ARREARS)], "fill"),
+             "Properties under your Property Tax account"),
+    LayerDef("my-connections", "My water connections", "My places", "WTR", "point", CITIZEN, None, p.my_connections,
+             {"type": "circle", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "radius": 7, "outline": "#1565C0", "width": 2.5},
+             _legend([("Bill paid", PAID), ("Bill due", DUE), ("Bill overdue", ARREARS)], "circle"),
+             "Water connections on your properties"),
+    LayerDef("my-complaints", "My complaints", "My places", "WTR", "point", CITIZEN, None, p.my_complaints,
+             {"type": "circle", "by": "state", "colors": COMPLAINT_COLOURS, "radius": 6, "outline": "#ffffff", "ring": True},
+             _legend([("Being worked on", DUE), ("Past its deadline", ARREARS), ("Closed", "#80A0AF")], "circle"),
+             "Complaints you raised about your connections"),
+]
+
+BY_ID: Dict[str, LayerDef] = {layer.id: layer for layer in LAYERS}
+
+
+def visible_layers(gctx: GisContext) -> List[LayerDef]:
+    return [layer for layer in LAYERS if layer.visible_to(gctx)]

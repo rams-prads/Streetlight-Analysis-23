@@ -1,6 +1,7 @@
 import { Component, ElementRef, Input, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { APP_VERSION } from '../../../core/constants/version';
 import { Certificate, CitizenAccount, DemandNotice, PtxAccess, PtxCase, Receipt } from '../../../core/models/ptx.model';
 import { PtxService } from '../../../core/services/ptx.service';
@@ -72,6 +73,10 @@ export class PtxCitizenComponent implements OnInit, OnDestroy {
   private ptx = inject(PtxService);
   private dialog = inject(DialogService);
   private host = inject(ElementRef<HTMLElement>);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  /** A property to open as soon as the list loads: ?upin= from the City Map's Pay button. */
+  private openUpin: string | null = null;
   i18n = inject(PtxI18nService);
   /** Version and build shown at the foot of the menu, as in the platform's admin sidebar. */
   readonly appVersion = APP_VERSION;
@@ -120,6 +125,7 @@ export class PtxCitizenComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     window.addEventListener('urban:ptx-nav', this.drawerHandler);
+    this.openUpin = this.route.snapshot.queryParamMap.get('upin');
     this.loadMine();
   }
 
@@ -191,7 +197,21 @@ export class PtxCitizenComponent implements OnInit, OnDestroy {
 
   // ---- your properties ----
   loadMine(): void {
-    this.ptx.get<MyProperty[]>('/citizen/my-properties').subscribe({ next: (r) => this.mine.set(r), error: (e) => { this.mine.set([]); this.fail(e); } });
+    this.ptx.get<MyProperty[]>('/citizen/my-properties').subscribe({
+      next: (r) => {
+        this.mine.set(r);
+        const wanted = this.openUpin && r.find((p) => p.upin === this.openUpin);
+        this.openUpin = null;
+        if (wanted) this.openMine(wanted);
+      },
+      error: (e) => { this.mine.set([]); this.fail(e); },
+    });
+  }
+
+  /** The City Map, opened on the property being looked at, or on all of the citizen's places. */
+  openMap(upin?: string): void {
+    this.drawerOpen.set(false);
+    this.router.navigate(['/gis'], upin ? { queryParams: { focus: `property:${upin}` } } : {});
   }
 
   totalDue(): number {

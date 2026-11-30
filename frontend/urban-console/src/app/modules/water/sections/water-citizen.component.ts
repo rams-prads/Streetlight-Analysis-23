@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, Input, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { WaterAccess, WaterBill, WaterReceipt } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
@@ -35,6 +35,7 @@ export class WaterCitizenComponent implements OnInit {
   private water = inject(WaterService);
   private dialog = inject(DialogService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
   private cdr = inject(ChangeDetectorRef);
   i18n = inject(WaterI18nService);
   dmy = dmy;
@@ -54,18 +55,83 @@ export class WaterCitizenComponent implements OnInit {
   filed = signal<any>(null);
   filing = signal(false);
 
+  /** The citizen's properties (from Property Tax) and the water connection on each, loaded as soon as the portal opens. */
+  mine = signal<{ enabled: boolean; properties: any[]; connections: any[] } | null>(null);
+  /** The property whose details filled in the application form, so the form can say where they came from. */
+  prefilled = signal<any>(null);
+
   ngOnInit(): void {
     this.resetApplication();
+    // ?consumerNo= (the City Map's Pay button) opens that connection; the server lets a citizen open it only when it is on
+    // one of their own properties, else the portal asks for the registered mobile as usual
+    const linked = this.route.snapshot.queryParamMap.get('consumerNo');
+    if (linked) {
+      this.find = { consumerNo: linked, mobile: '' };
+      this.lookup();
+      this.loadMine(false);
+      return;
+    }
     // the connection found earlier in this tab is looked up again, so a refresh does not ask for it twice
+    let restored = false;
     try {
       const saved = JSON.parse(sessionStorage.getItem(FOUND_KEY) || 'null');
-      if (saved?.consumerNo && saved?.mobile) {
-        this.find = { consumerNo: saved.consumerNo, mobile: saved.mobile };
+      if (saved?.consumerNo) {
+        this.find = { consumerNo: saved.consumerNo, mobile: saved.mobile || '' };
         this.lookup(true);
+        restored = true;
       }
     } catch {
       /* nothing saved, or storage blocked: the citizen enters it again */
     }
+    this.loadMine(!restored);
+  }
+
+  /**
+   * The properties this citizen has in Property Tax, and the water connection on each. When nothing was chosen yet and a
+   * connection is found, it opens by itself: the citizen does not type a consumer number or a mobile.
+   */
+  loadMine(openFirst: boolean): void {
+    this.water.get('/citizen/my-connections').subscribe({
+      next: (m) => {
+        this.mine.set(m);
+        if (openFirst && !this.account() && m.connections?.length) this.openLinked(m.connections[0]);
+      },
+      error: () => this.mine.set({ enabled: false, properties: [], connections: [] }),
+    });
+  }
+
+  /** Opens a connection that is on one of the citizen's own properties. The mobile is the citizen's own, from Property Tax. */
+  openLinked(c: any): void {
+    this.find = { consumerNo: c.consumerNo, mobile: c.contactMobile || '' };
+    this.lookup();
+  }
+
+  /** True when the connection on screen is on one of the citizen's properties (so the portal can say so). */
+  linkedProperty(consumerNo?: string): any {
+    return (this.mine()?.properties || []).find((p) => (p.consumerNos || []).includes(consumerNo)) || null;
+  }
+
+  /** The connections listed for a property. */
+  connectionsOn(property: any): any[] {
+    return (this.mine()?.connections || []).filter((c) => (property.consumerNos || []).includes(c.consumerNo));
+  }
+
+  /** Properties of this citizen that have no water connection yet. */
+  get withoutConnection(): any[] {
+    return (this.mine()?.properties || []).filter((p) => !(p.consumerNos || []).length);
+  }
+
+  /** Opens the application form with the property's details already filled in. */
+  applyFor(property: any): void {
+    this.resetApplication();
+    Object.assign(this.application, {
+      applicantName: property.ownerNames || '', mobileNumber: property.contactMobile || '', wardId: property.wardId || this.application.wardId,
+      doorNo: property.doorNo || '', address: property.address || '', pincode: property.pincode || '', upin: property.upin,
+      oldAssessmentNo: property.oldAssessmentNo || '', latitude: property.latitude ?? '', longitude: property.longitude ?? '',
+    });
+    this.filed.set(null);
+    this.prefilled.set(property);
+    this.go('apply');
   }
 
   lookup(quiet = false): void {
@@ -84,6 +150,7 @@ export class WaterCitizenComponent implements OnInit {
   }
 
   resetApplication(): void {
+    this.prefilled.set(null);
     this.application = { appType: 'NEW_CONNECTION', channel: 'PORTAL', applicantName: '', mobileNumber: '', email: '', aadhaarNumber: '', consent: false,
       wardId: this.access?.wards[0]?.wardId || '', address: '', doorNo: '', locality: '', pincode: '', latitude: '', longitude: '',
       oldAssessmentNo: '', upin: '', categoryCode: '', pipeSizeMm: 15, isMetered: true, supplyArea: '', documents: '' };
@@ -121,7 +188,7 @@ export class WaterCitizenComponent implements OnInit {
     });
   }
 
-  /** Another connection: asks for the consumer number and mobile again. */
+  /** Another connection: lists the citizen's own properties and asks for a consumer number and mobile for any other. */
   change(): void {
     this.forget();
     this.account.set(null);

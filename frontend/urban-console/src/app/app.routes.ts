@@ -69,5 +69,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./modules/water/water-shell.component').then((m) => m.WaterShellComponent),
   },
+  // City Map: one map every module publishes its layers to (SRS v2 4.2), for staff and citizens (lazy loaded with the map library)
+  {
+    path: 'gis',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/gis/gis-workspace.component').then((m) => m.GisWorkspaceComponent),
+  },
   { path: '**', redirectTo: 'dashboard' }
 ];

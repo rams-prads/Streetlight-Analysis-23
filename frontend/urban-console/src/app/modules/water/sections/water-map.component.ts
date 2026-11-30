@@ -44,6 +44,7 @@ const PALETTE: { [by: string]: { [value: string]: string } } = {
         <label style="flex-direction: row; align-items: center; gap: 0.3rem"><input type="checkbox" [(ngModel)]="show.illegal" (change)="draw()" /> {{ i18n.t('illegalConnections') }}</label>
         <span class="ptx-spacer"></span>
         <button class="ptx-btn" (click)="load()">{{ i18n.t('refresh') }}</button>
+        <button class="ptx-btn teal" (click)="router.navigate(['/gis'])" title="Every service on one map: wards, properties, water connections and complaints">Open in City Map</button>
       </div>
       <div class="ptx-legend">
         @for (k of legend(); track k.label) { <span><i [style.background]="k.colour"></i>{{ k.label }}</span> }
@@ -61,7 +62,7 @@ export class WaterMapComponent implements AfterViewInit, OnDestroy {
   @ViewChild('mapEl') mapEl!: ElementRef<HTMLDivElement>;
   private water = inject(WaterService);
   private dialog = inject(DialogService);
-  private router = inject(Router);
+  router = inject(Router);
   i18n = inject(WaterI18nService);
 
   colourBy: ColourBy = 'paymentStatus';

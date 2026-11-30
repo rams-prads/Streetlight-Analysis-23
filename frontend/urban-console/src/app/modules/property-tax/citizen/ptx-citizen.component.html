@@ -14,6 +14,9 @@
         <a class="ptx-nav-item" [class.active]="isPage('home')" (click)="goHome()" [attr.title]="rail() ? L('Your properties', 'మీ ఆస్తులు') : null">
           <app-icon name="ri-home-4-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Your properties', 'మీ ఆస్తులు') }}</span>
         </a>
+        <a class="ptx-nav-item" (click)="openMap()" [attr.title]="rail() ? L('See on the City Map', 'నగర పటంలో చూడండి') : null">
+          <app-icon name="ri-map-2-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('See on the City Map', 'నగర పటంలో చూడండి') }}</span>
+        </a>
         <a class="ptx-nav-item" [class.active]="isPage('find')" (click)="show('find')" [attr.title]="rail() ? L('Pay for another property', 'మరో ఆస్తికి చెల్లించండి') : null">
           <app-icon name="ri-search-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Pay for another property', 'మరో ఆస్తికి చెల్లించండి') }}</span>
         </a>
@@ -29,6 +32,9 @@
           <a class="ptx-nav-item" [class.active]="isPage('property')" (click)="show('property')" [attr.title]="rail() ? (a.property.doorNo || a.property.upin) : null">
             <app-icon name="ri-building-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ a.property.doorNo || a.property.upin }}</span>
             @if (!a.noDues) { <span class="ptx-nav-badge">₹</span> }
+          </a>
+          <a class="ptx-nav-item" (click)="openMap(a.property.upin)" [attr.title]="rail() ? L('See it on the map', 'పటంలో చూడండి') : null">
+            <app-icon name="ri-map-pin-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('See it on the map', 'పటంలో చూడండి') }}</span>
           </a>
           <a class="ptx-nav-item" [class.active]="isPage('bills')" (click)="show('bills')" [attr.title]="rail() ? L('Bills and receipts', 'బిల్లులు, రసీదులు') : null">
             <app-icon name="ri-file-paper-2-line" [size]="20"></app-icon><span class="ptx-nav-text">{{ L('Bills and receipts', 'బిల్లులు, రసీదులు') }}</span>

@@ -1,0 +1,128 @@
+/** City Map (platform GIS) API shapes: /api/v1/gis. */
+
+export type GisBBox = [number, number, number, number]; // minLng, minLat, maxLng, maxLat
+
+export interface GisBasemap {
+  id: string;
+  title: string;
+  tiles: string[];
+  attribution: string;
+  maxZoom: number;
+}
+
+export interface GisConfig {
+  basemaps: GisBasemap[];
+  extent: GisBBox | null;
+  /** A citizen's own places, so the map opens on them. */
+  focus: GisBBox | null;
+  audience: 'staff' | 'citizen';
+  modules: string[];
+  hasApproximateOutlines: boolean;
+  /** Platform administrators load surveyed shapes. */
+  canManageShapes: boolean;
+}
+
+export type GisShapeKindCode = 'WARD' | 'ZONE' | 'LOCALITY' | 'PARCEL' | 'FOOTPRINT';
+
+export interface GisShapeKind {
+  kind: GisShapeKindCode;
+  title: string;
+  layerId: string;
+  /** The feature property a shape names its record by. */
+  matchBy: string;
+  records: number;
+  surveyed: number;
+  approximate: number;
+  missing: number;
+  lastLoadedBy: string | null;
+  lastLoadedAt: string | null;
+}
+
+export interface GisImportResult {
+  kind: GisShapeKindCode;
+  received: number;
+  created: number;
+  replaced: number;
+  unmatched: string[];
+  unmatchedCount: number;
+  invalid: string[];
+  invalidCount: number;
+}
+
+export interface GisLegendItem {
+  label: string;
+  color: string;
+  shape: 'fill' | 'line' | 'circle';
+}
+
+export interface GisLayerStyle {
+  type: 'fill' | 'line' | 'circle' | 'extrusion';
+  color?: string;
+  /** Feature property the colour follows, with a colour per value. */
+  by?: string;
+  colors?: { [value: string]: string };
+  opacity?: number;
+  outline?: string;
+  width?: number;
+  radius?: number;
+  dash?: number[];
+  ring?: boolean;
+  labels?: boolean;
+  /** Feature property holding a height in metres (3D buildings). */
+  height?: string;
+}
+
+export interface GisLayer {
+  id: string;
+  title: string;
+  group: string;
+  module: string;
+  geometry: 'point' | 'polygon';
+  style: GisLayerStyle;
+  legend: GisLegendItem[];
+  description: string;
+  minZoom: number;
+  defaultOn: boolean;
+  count: number;
+  approximate: boolean;
+}
+
+export interface GisFeatureCollection {
+  type: 'FeatureCollection';
+  features: any[];
+  count: number;
+}
+
+export interface GisSearchItem {
+  kind: 'ward' | 'property' | 'connection';
+  ref: string;
+  label: string;
+  subLabel: string;
+  lng: number | null;
+  lat: number | null;
+  bbox: GisBBox | null;
+}
+
+export interface GisDues {
+  totalDue: number;
+  netPayable: number;
+  arrears: number;
+  current: number;
+  advanceHeld: number;
+}
+
+export interface GisIdentify {
+  lat: number;
+  lng: number;
+  ward: { wardId: string; wardNumber: number; wardName: string; zoneName: string } | null;
+  property: any | null;
+  connections: any[];
+  complaints: any[];
+  own: boolean;
+}
+
+export interface GisPlaces {
+  linkEnabled: boolean;
+  properties: any[];
+  focus: GisBBox | null;
+}

@@ -12,6 +12,8 @@ import { GlobalLoaderComponent } from './shared/components/global-loader/global-
 import { SuperAdminSidebarComponent } from './shared/components/super-admin-sidebar/super-admin-sidebar.component';
 import { TenantInfo } from './core/models/property.model';
 import { roleLabel } from './core/constants/role-labels';
+import { PtxI18nService } from './core/services/ptx-i18n.service';
+import { WaterI18nService } from './core/services/water-i18n.service';
 
 @Component({
   imports: [
@@ -39,8 +41,10 @@ export class App {
   public isPtxRoute = signal<boolean>(false);
   /** Water & Utility Billing pages have their own sidebar too. */
   public isWtrRoute = signal<boolean>(false);
-  /** True on any module workspace that brings its own sidebar and page area (Property Tax, Water). */
-  public hasOwnShell = computed(() => this.isPtxRoute() || this.isWtrRoute());
+  /** The City Map (/gis): a full-screen map with its own rail and panels. */
+  public isGisRoute = signal<boolean>(false);
+  /** True on any workspace that brings its own sidebar and page area (Property Tax, Water, City Map). */
+  public hasOwnShell = computed(() => this.isPtxRoute() || this.isWtrRoute() || this.isGisRoute());
   /** The Super Admin console's content area matches the module shells' background, not the platform default. */
   public isAdminRoute = signal<boolean>(false);
   public isSidebarCollapsed = signal<boolean>(false);
@@ -66,6 +70,30 @@ export class App {
   });
   /** The role in plain words: "Water section officer", not "water_officer". */
   public userRole = computed(() => roleLabel(this.authService.userProfile()?.role));
+  private ptxI18n = inject(PtxI18nService);
+  private waterI18n = inject(WaterI18nService);
+  /** Today, as people write it: "Thu, 27 Nov 2026". */
+  public readonly today = (() => {
+    const parts = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).formatToParts(new Date());
+    const part = (type: string) => parts.find((p) => p.type === type)?.value || '';
+    return `${part('weekday')}, ${part('day')} ${part('month')} ${part('year')}`;
+  })();
+  /** The language of the service on screen; the strip's switch changes every service to match. */
+  public language = computed(() => (this.authService.activeModule().code === 'WTR' ? this.waterI18n.lang() : this.ptxI18n.lang()));
+  /** The state whose government runs this service: "Telangana". Kept for the tab, as it is only in the sign-in reply. */
+  public stateName = computed(() => {
+    const auth = this.authService;
+    const city = auth.activeSubTenant();
+    const state = auth.accessibleTenants().find((st) => st.stateCode === auth.activeTenant() || st.ulbs.some((u) => u.code === city));
+    let name = state?.stateName || (auth.activeTenantName() && auth.activeTenantName() !== auth.activeTenant() ? auth.activeTenantName() : '');
+    try {
+      if (name) sessionStorage.setItem('urban_state_name', name);
+      else name = sessionStorage.getItem('urban_state_name') || '';
+    } catch {
+      /* storage blocked: the strip shows the city alone */
+    }
+    return name;
+  });
   /** The city the person is working in, by name: "Greater Warangal Municipal Corporation", not "GWMC". */
   public cityName = computed(() => {
     const auth = this.authService;
@@ -92,6 +120,7 @@ export class App {
         this.isWaterRoute.set(e.urlAfterRedirects.startsWith('/modules/wtr') || e.urlAfterRedirects.startsWith('/modules/ptx'));
         this.isPtxRoute.set(e.urlAfterRedirects.startsWith('/modules/ptx'));
         this.isWtrRoute.set(e.urlAfterRedirects.startsWith('/modules/wtr'));
+        this.isGisRoute.set(e.urlAfterRedirects.startsWith('/gis'));
         this.isAdminRoute.set(e.urlAfterRedirects.startsWith('/admin'));
       });
 
@@ -158,6 +187,13 @@ export class App {
     return this.router.url.includes('/login');
   }
 
+  /** One switch for the whole screen: every service changes to the same language. */
+  toggleLanguage(): void {
+    const next = this.language() === 'te' ? 'en' : 'te';
+    if (this.ptxI18n.lang() !== next) this.ptxI18n.toggle();
+    if (this.waterI18n.lang() !== next) this.waterI18n.toggle();
+  }
+
   /** The brand goes home: the person's own service (the dashboard route sends them there). */
   goHome(): void {
     this.router.navigate(['/dashboard']);
@@ -165,8 +201,9 @@ export class App {
 
   toggleSidebar(): void {
     if (this.hasOwnShell()) {
-      // the module's own sidebar listens: Property Tax on urban:ptx-nav, Water on urban:wtr-nav
-      window.dispatchEvent(new CustomEvent(this.isWtrRoute() ? 'urban:wtr-nav' : 'urban:ptx-nav'));
+      // the workspace's own sidebar listens: Property Tax on urban:ptx-nav, Water on urban:wtr-nav, the City Map on urban:gis-nav
+      const event = this.isGisRoute() ? 'urban:gis-nav' : this.isWtrRoute() ? 'urban:wtr-nav' : 'urban:ptx-nav';
+      window.dispatchEvent(new CustomEvent(event));
       return;
     }
     this.isMobileSidebarOpen.update((v) => !v);

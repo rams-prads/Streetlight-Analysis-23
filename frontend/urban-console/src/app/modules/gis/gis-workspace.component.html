@@ -1,0 +1,141 @@
+<div class="gis" [attr.lang]="i18n.code" [class.panel-open]="!!panel()" [class.card-open]="!!selection()">
+  <!-- left rail (a bottom bar on a phone) -->
+  <nav class="gis-rail" aria-label="City Map tools">
+    @if (isCitizen()) {
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'places'" (click)="togglePanel('places')"
+        [attr.aria-pressed]="panel() === 'places'" [title]="i18n.t('myPlaces')">
+        <app-icon name="ri-home-heart-line" [size]="22"></app-icon><span>{{ i18n.t('myPlacesShort') }}</span>
+      </button>
+    }
+    <button type="button" class="gis-rail-btn" [class.active]="panel() === 'layers'" (click)="togglePanel('layers')"
+      [attr.aria-pressed]="panel() === 'layers'" [title]="i18n.t('layers')">
+      <app-icon name="ri-stack-line" [size]="22"></app-icon><span>{{ i18n.t('layers') }}</span>
+    </button>
+    <button type="button" class="gis-rail-btn" [class.active]="panel() === 'legend'" (click)="togglePanel('legend')"
+      [attr.aria-pressed]="panel() === 'legend'" [title]="i18n.t('legend')">
+      <app-icon name="ri-list-check-2" [size]="22"></app-icon><span>{{ i18n.t('legend') }}</span>
+    </button>
+    <button type="button" class="gis-rail-btn" (click)="searchInput.focus()" [title]="i18n.t('search')">
+      <app-icon name="ri-search-line" [size]="22"></app-icon><span>{{ i18n.t('search') }}</span>
+    </button>
+    @if (config()?.canManageShapes) {
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'data'" (click)="togglePanel('data')"
+        [attr.aria-pressed]="panel() === 'data'" title="Map data">
+        <app-icon name="ri-database-2-line" [size]="22"></app-icon><span>Data</span>
+      </button>
+    }
+    <button type="button" class="gis-rail-btn" (click)="home()" [title]="i18n.t('home')">
+      <app-icon name="ri-home-4-line" [size]="22"></app-icon><span>{{ i18n.t('homeShort') }}</span>
+    </button>
+  </nav>
+
+  <div class="gis-stage">
+    @if (loading()) { <div class="gis-progress" aria-hidden="true"></div> }
+
+    <div class="gis-map" #mapEl></div>
+
+    <!-- search over the map -->
+    <div class="gis-search" [class.open]="searchOpen() && query().length >= 2">
+      <label class="gis-search-box">
+        <app-icon name="search" [size]="18"></app-icon>
+        <input #searchInput type="search" [value]="query()" (input)="onSearch($any($event.target).value)" (focus)="searchOpen.set(true)"
+          [placeholder]="i18n.t('searchPlaceholder')" [attr.aria-label]="i18n.t('search')" autocomplete="off" />
+        @if (query()) {
+          <button type="button" class="gis-icon-btn sm" (click)="clearSearch()" [attr.aria-label]="i18n.t('close')">
+            <app-icon name="close" [size]="16"></app-icon></button>
+        }
+      </label>
+      @if (searchOpen() && query().length >= 2) {
+        <ul class="gis-results" role="listbox">
+          @for (r of results(); track r.kind + r.ref) {
+            <li>
+              <button type="button" class="gis-result" (click)="choose(r)" [disabled]="r.lng == null && !r.bbox">
+                <span class="gis-result-icon" [class]="'gis-result-icon ' + r.kind">
+                  <app-icon [name]="r.kind === 'ward' ? 'ri-map-pin-range-line' : r.kind === 'property' ? 'ptx' : 'wtr'" [size]="16"></app-icon>
+                </span>
+                <span class="gis-result-text"><b>{{ r.label }}</b><small>{{ r.subLabel }}</small></span>
+              </button>
+            </li>
+          } @empty {
+            <li class="gis-empty">{{ i18n.t('noResults') }}</li>
+          }
+        </ul>
+      }
+    </div>
+
+    <!-- floating panel: layers or legend -->
+    @if (panel()) {
+      <aside class="gis-panel" [attr.aria-label]="panel() === 'places' ? i18n.t('myPlaces') : panel() === 'layers' ? i18n.t('layers') : i18n.t('legend')">
+        <button type="button" class="gis-sheet-grip" (click)="panel.set(null)" [attr.aria-label]="i18n.t('close')"></button>
+        <button type="button" class="gis-icon-btn gis-panel-close" (click)="panel.set(null)" [attr.aria-label]="i18n.t('close')" [title]="i18n.t('close')">
+          <app-icon name="close" [size]="18"></app-icon>
+        </button>
+        @if (panel() === 'places') {
+          <app-gis-places-panel [places]="places()" (focus)="focusPlace($event)"></app-gis-places-panel>
+        } @else if (panel() === 'data') {
+          <app-gis-data-panel [refreshKey]="dataVersion()" (importKind)="importing.set($event)"></app-gis-data-panel>
+        } @else if (panel() === 'layers') {
+          <app-gis-layers-panel [layers]="layers()" [visibleMap]="visible()" [zoom]="zoom()" (toggle)="toggleLayer($event)"
+            (all)="setAll($event)" (zoomTo)="zoomToLayer($event)"></app-gis-layers-panel>
+        } @else {
+          <app-gis-legend [layers]="layers()" [visible]="visible()" [approximate]="!!config()?.hasApproximateOutlines"></app-gis-legend>
+        }
+      </aside>
+    }
+
+    <!-- map controls -->
+    <div class="gis-seg gis-basemaps" role="group" aria-label="Base map">
+      @for (b of config()?.basemaps || []; track b.id) {
+        <button type="button" [class.on]="basemap() === b.id" (click)="setBasemap(b.id)" [attr.aria-pressed]="basemap() === b.id">
+          <app-icon [name]="b.id === 'satellite' ? 'ri-earth-line' : 'ri-road-map-line'" [size]="16"></app-icon>
+          {{ b.id === 'satellite' ? i18n.t('satellite') : b.id === 'streets' ? i18n.t('streets') : b.title }}
+        </button>
+      }
+    </div>
+    <div class="gis-controls">
+      <div class="gis-ctl-stack">
+        <button type="button" class="gis-ctl" (click)="toggle3d()" [class.on]="is3d()" [attr.aria-pressed]="is3d()"
+          [title]="is3d() ? i18n.t('view2d') : i18n.t('view3d')">{{ is3d() ? '2D' : '3D' }}</button>
+        <button type="button" class="gis-ctl" (click)="zoomBy(1)" [title]="i18n.t('zoomInBtn')" [attr.aria-label]="i18n.t('zoomInBtn')">
+          <app-icon name="ri-add-line" [size]="20"></app-icon></button>
+        <button type="button" class="gis-ctl" (click)="zoomBy(-1)" [title]="i18n.t('zoomOutBtn')" [attr.aria-label]="i18n.t('zoomOutBtn')">
+          <app-icon name="ri-subtract-line" [size]="20"></app-icon></button>
+        <button type="button" class="gis-ctl" (click)="home()" [title]="i18n.t('home')" [attr.aria-label]="i18n.t('home')">
+          <app-icon name="ri-home-4-line" [size]="19"></app-icon></button>
+        <button type="button" class="gis-ctl" (click)="locate()" [title]="i18n.t('locate')" [attr.aria-label]="i18n.t('locate')">
+          <app-icon name="ri-focus-3-line" [size]="19"></app-icon></button>
+        <button type="button" class="gis-ctl gis-hide-phone" (click)="fullscreen()" [title]="i18n.t('fullscreen')" [attr.aria-label]="i18n.t('fullscreen')">
+          <app-icon name="ri-fullscreen-line" [size]="19"></app-icon></button>
+      </div>
+    </div>
+
+    <!-- what is at the place clicked -->
+    @if (selection()) {
+      <aside class="gis-card" aria-live="polite">
+        <app-gis-info-card [data]="selection()" [loading]="identifying()" (closed)="closeCard()"></app-gis-info-card>
+      </aside>
+    }
+
+    @if (error()) {
+      <div class="gis-error" role="alert">
+        <p>{{ i18n.t('mapError') }}</p>
+        <button type="button" class="gis-btn" (click)="start()">{{ i18n.t('retry') }}</button>
+      </div>
+    }
+  </div>
+
+  @if (importing(); as k) {
+    <app-gis-import-dialog [kind]="k" (closed)="importing.set(null)" (loaded)="shapesLoaded(k)"></app-gis-import-dialog>
+  }
+
+  <!-- status bar -->
+  <footer class="gis-status">
+    <span class="gis-status-item gis-coords"><app-icon name="ri-crosshair-2-line" [size]="14"></app-icon>{{ coordText() }}</span>
+    <span class="gis-status-item">{{ i18n.t('zoom') }} {{ zoom().toFixed(1) }}</span>
+    <span class="gis-status-item gis-hide-phone">{{ basemapTitle() }}{{ is3d() ? ' · 3D' : '' }}</span>
+    @if (config()?.hasApproximateOutlines) {
+      <span class="gis-status-item gis-status-note gis-hide-phone"><app-icon name="ri-information-line" [size]="14"></app-icon>{{ i18n.t('approximate') }}</span>
+    }
+    <span class="gis-status-brand">PUROJAS · {{ i18n.t('title') }}</span>
+  </footer>
+</div>

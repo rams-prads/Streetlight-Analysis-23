@@ -1,7 +1,7 @@
 {
   "name": "purojas-console",
-  "version": "1.17.0",
-  "versionCode": 124,
+  "version": "1.18.0",
+  "versionCode": 125,
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -20,6 +20,7 @@
     "@angular/router": "^22.2.0",
     "keycloak-js": "^26.2.5",
     "leaflet": "^1.9.4",
+    "maplibre-gl": "6.17.0",
     "qrcode": "^1.5.4",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

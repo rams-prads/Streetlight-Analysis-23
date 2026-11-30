@@ -33,6 +33,14 @@ class Settings(BaseSettings):
     # Tenant
     DEFAULT_TENANT_ID: str = os.getenv("DEFAULT_TENANT_ID", "GWMC")
 
+    # City Map base maps (raster tile URL templates). Defaults are public stand-ins until the state's own GIS base map is
+    # connected (PT-IR-10); set these per deployment to point at it.
+    GIS_STREETS_TILES: str = os.getenv("GIS_STREETS_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+    GIS_STREETS_ATTRIBUTION: str = os.getenv("GIS_STREETS_ATTRIBUTION", "© OpenStreetMap contributors")
+    GIS_SATELLITE_TILES: str = os.getenv(
+        "GIS_SATELLITE_TILES", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}")
+    GIS_SATELLITE_ATTRIBUTION: str = os.getenv("GIS_SATELLITE_ATTRIBUTION", "Imagery © Esri, Maxar, Earthstar Geographics")
+
     class Config:
         case_sensitive = True
 

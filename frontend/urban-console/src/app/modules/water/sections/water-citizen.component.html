@@ -13,6 +13,9 @@
     <div class="ptx-card">
       <h2>Apply for a new water connection</h2>
       <p class="ptx-muted">Fill in your details and the address where the connection is needed. A fee estimate is shared when an officer reviews the application.</p>
+      @if (prefilled(); as pf) {
+        <div class="ptx-alert info"><span>Filled in from your property <span class="ptx-mono">{{ pf.upin }}</span> in Property Tax. Check the details, add the documents, and submit.</span></div>
+      }
       <div class="ptx-form">
         <label>Applicant name * <input [(ngModel)]="application.applicantName" /></label>
         <label>{{ i18n.t('mobile') }} * <input [(ngModel)]="application.mobileNumber" inputmode="numeric" maxlength="10" /></label>
@@ -45,9 +48,44 @@
     </div>
   }
 } @else if (!account()) {
-  <!-- every part starts here until the connection is found -->
+  <!-- every part starts here until a connection is chosen -->
+  @if (mine()?.properties?.length) {
+    <div class="ptx-card flush">
+      <div class="ptx-card-head">
+        <div>
+          <h2>Your properties</h2>
+          <p class="ptx-muted">These are the properties on your Property Tax account, with the water connection on each.</p>
+        </div>
+      </div>
+      <ul class="wtr-mine">
+        @for (p of mine()!.properties; track p.upin) {
+          <li>
+            <div class="wtr-mine-prop">
+              <span class="ptx-avatar"><app-icon name="ri-building-line" [size]="18"></app-icon></span>
+              <div>
+                <b>{{ p.address }}</b>
+                <small class="ptx-muted">Property <span class="ptx-mono">{{ p.upin }}</span>@if (p.wardName) { · Ward {{ p.wardNumber }} {{ p.wardName }} }</small>
+              </div>
+            </div>
+            <div class="wtr-mine-conn">
+              @for (c of connectionsOn(p); track c.consumerNo) {
+                <button class="ptx-btn" (click)="openLinked(c)">
+                  <app-icon name="ri-drop-line" [size]="16"></app-icon>
+                  Water connection <span class="ptx-mono">{{ c.consumerNo }}</span>
+                  <span class="ptx-chip" [ngClass]="c.paymentStatus">{{ c.dues.netPayable > 0 ? '₹' + (c.dues.netPayable | number: '1.2-2') + ' due' : i18n.t(c.paymentStatus) }}</span>
+                </button>
+              } @empty {
+                <span class="ptx-muted">No water connection on this property yet.</span>
+                <button class="ptx-btn primary" (click)="applyFor(p)">Apply for a connection</button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    </div>
+  }
   <div class="ptx-card" style="max-width: 760px">
-    <h2>{{ i18n.t('findConnection') }}</h2>
+    <h2>{{ mine()?.properties?.length ? 'Find another connection' : i18n.t('findConnection') }}</h2>
     <p class="ptx-muted">Citizens sign in with their mobile OTP through the MyGWMC platform login. Enter the consumer number from your bill and your registered mobile.</p>
     <div class="ptx-form">
       <label>{{ i18n.t('consumerNo') }} <input [(ngModel)]="find.consumerNo" (keyup.enter)="lookup()" placeholder="GWMC-W-0000001" autocomplete="off" /></label>
@@ -66,6 +104,9 @@
         <div>
           <b><span class="ptx-mono">{{ a.consumerNo }}</span></b>
           <p class="ptx-muted" style="margin: 0.15rem 0 0">{{ a.consumerName }} · {{ a.address }}</p>
+          @if (linkedProperty(a.consumerNo); as lp) {
+            <p class="wtr-linked"><app-icon name="ri-links-line" [size]="14"></app-icon> On your property <span class="ptx-mono">{{ lp.upin }}</span>, from your Property Tax account</p>
+          }
         </div>
       </div>
       <span class="ptx-spacer"></span>
@@ -82,6 +123,12 @@
         <div class="ptx-kpi"><span>{{ i18n.t('current') }}</span><b>₹{{ a.dues.current | number: '1.2-2' }}</b></div>
         <div class="ptx-kpi"><span>{{ i18n.t('arrearsLabel') }} + {{ i18n.t('penalty') }}</span><b>₹{{ a.dues.arrears + a.dues.penalty + a.dues.fees | number: '1.2-2' }}</b></div>
       </div>
+      @for (p of withoutConnection; track p.upin) {
+        <div class="ptx-alert info">
+          <span>Your property <b>{{ p.address }}</b> (<span class="ptx-mono">{{ p.upin }}</span>) has no water connection yet.</span>
+          <button class="ptx-btn sm primary" (click)="applyFor(p)">Apply for a connection</button>
+        </div>
+      }
       <h2 style="margin: 0">What would you like to do?</h2>
       <div class="ptx-tiles">
         <button class="ptx-tile" (click)="go('pay')">

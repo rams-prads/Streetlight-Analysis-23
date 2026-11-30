@@ -408,7 +408,12 @@ async def consumption_analysis(ctx: WaterContext = Depends(water_context), db: A
 @router.get("/gis/layers")
 async def gis_layers(ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("connection.view")
-    conns = (await db.execute(select(WaterConnection).where(
+    return await gis_layer_data(db, ctx)
+
+
+async def gis_layer_data(db: AsyncSession, ctx: WaterContext) -> Dict:
+    """The data behind the module's map layers, within the caller's area. Shared with the platform City Map (app/api/v1/gis)."""
+    conns =(await db.execute(select(WaterConnection).where(
         WaterConnection.tenant_id == ctx.tenant_id, WaterConnection.latitude.isnot(None), WaterConnection.longitude.isnot(None),
         ctx.ward_filter(WaterConnection.ward_id)))).scalars().all()
     bal = await bulk_balances(db, ctx.tenant_id, [c.id for c in conns])
@@ -425,9 +430,10 @@ async def gis_layers(ctx: WaterContext = Depends(water_context), db: AsyncSessio
     now = utcnow()
     return {
         "connections": [{"consumerNo": c.consumer_no, "consumerName": c.consumer_name, "lat": c.latitude, "lng": c.longitude,
+                         "wardId": c.ward_id, "upin": c.upin, "address": c.address,
                          "category": c.category_code, "status": c.status, "paymentStatus": payment_status(bal[c.id]),
                          "totalDue": _f(sum((max(bal[c.id][b], Decimal("0")) for b in DUES_BUCKETS), Decimal("0")))} for c in conns],
-        "complaints": [{"complaintNo": c.complaint_no, "type": c.complaint_type, "status": c.status, "lat": c.latitude,
+        "complaints": [{"complaintNo": c.complaint_no, "type": c.complaint_type, "status": c.status, "lat": c.latitude, "connectionId": c.connection_id,
                         "lng": c.longitude, "overdue": c.status != "CLOSED" and now > c.sla_due_at} for c in complaints],
         "illegalCases": [{"caseNo": c.case_no, "status": c.status, "lat": c.latitude, "lng": c.longitude} for c in cases],
         "connectionsWithoutLocation": pending_location,

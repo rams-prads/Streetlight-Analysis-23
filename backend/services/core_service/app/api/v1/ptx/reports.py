@@ -283,7 +283,12 @@ async def _recorded_area(db: AsyncSession, ids: List[str]) -> Dict[str, Decimal]
 async def gis_layers(ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_read_db)):
     """Properties coloured by payment status, buildings with no UPIN, and buildings bigger on the map than on record (PT-50, PT-51, PT-54)."""
     ctx.require("gis.view")
-    props = (await db.execute(select(PtxProperty).where(PtxProperty.tenant_id == ctx.tenant_id, PtxProperty.status == "ACTIVE", PtxProperty.latitude.isnot(None),
+    return await gis_layer_data(db, ctx)
+
+
+async def gis_layer_data(db: AsyncSession, ctx: PtxContext) -> Dict:
+    """The data behind the module's map layers, within the caller's area. Shared with the platform City Map (app/api/v1/gis)."""
+    props =(await db.execute(select(PtxProperty).where(PtxProperty.tenant_id == ctx.tenant_id, PtxProperty.status == "ACTIVE", PtxProperty.latitude.isnot(None),
                                                         ctx.ward_filter(PtxProperty.ward_id)))).scalars().all()
     bal = await bulk_balances(db, ctx.tenant_id, [p.id for p in props])
     wards, _ = await ward_maps(db, ctx.tenant_id)
@@ -305,7 +310,7 @@ async def gis_layers(ctx: PtxContext = Depends(ptx_context), db: AsyncSession = 
     no_location = await db.scalar(select(func.count()).select_from(PtxProperty).where(PtxProperty.tenant_id == ctx.tenant_id, PtxProperty.status == "ACTIVE",
                                                                                      PtxProperty.latitude.is_(None), ctx.ward_filter(PtxProperty.ward_id)))
     return {
-        "properties": [{"upin": p.upin, "lat": p.latitude, "lng": p.longitude, "wardNumber": wards.get(p.ward_id, {}).get("wardNumber"),
+        "properties": [{"upin": p.upin, "lat": p.latitude, "lng": p.longitude, "wardId": p.ward_id, "wardNumber": wards.get(p.ward_id, {}).get("wardNumber"),
                         "zoneId": wards.get(p.ward_id, {}).get("zoneId"), "paymentStatus": payment_status(bal[p.id]),
                         "totalDue": _f(sum((max(bal[p.id][b], Decimal("0")) for b in DUES_BUCKETS), Decimal("0"))),
                         "address": p.address} for p in props],

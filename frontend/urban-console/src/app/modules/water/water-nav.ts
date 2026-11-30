@@ -17,6 +17,8 @@ export interface WaterNavItem {
   anyOf: string[];
   /** Hidden from anyone holding one of these permissions (staff have their own way in). */
   hideWith?: string[];
+  /** A page outside Water (the City Map), opened instead of a Water section. */
+  route?: string;
 }
 
 export interface WaterNavGroup {
@@ -127,13 +129,15 @@ export const WATER_NAV: WaterNavGroup[] = [
     key: 'services', en: 'Citizen services', te: 'పౌర సేవలు',
     items: [
       { section: 'citizen', view: 'connection', icon: 'ri-drop-line', en: 'My connection', anyOf: ['payment.online'],
-        hint: 'Find your connection with the consumer number on your bill and your registered mobile' },
+        hint: 'The water connection on your property, found through your Property Tax account, or any connection by its consumer number' },
       { section: 'citizen', view: 'pay', icon: 'ri-hand-coin-line', en: 'Pay my bill', anyOf: ['payment.online'],
         hint: 'Pay all or part of what you owe, by UPI, card or net banking' },
       { section: 'citizen', view: 'bills', icon: 'ri-bill-line', en: 'Bills and receipts', anyOf: ['payment.online'],
         hint: 'Your bills, as printed, and the receipts for what you have paid' },
       { section: 'citizen', view: 'reading', icon: 'ri-dashboard-3-line', en: 'Send meter reading', anyOf: ['reading.self'],
         hint: 'Send the reading shown on your meter, with a photo' },
+      { section: 'citizen', view: 'map', route: '/gis', icon: 'ri-map-2-line', en: 'See on the City Map', anyOf: ['payment.online'], hideWith: ['connection.view'],
+        hint: 'Your properties and water connections on the city map' },
       { section: 'citizen', view: 'complaints', icon: 'ri-feedback-line', en: 'My complaints', anyOf: ['complaint.create'],
         hint: 'Report a leak, no supply or a billing problem, and follow it up' },
       { section: 'citizen', view: 'apply', icon: 'ri-file-add-line', en: 'Apply for a connection', anyOf: ['application.create'], hideWith: ['application.view'],

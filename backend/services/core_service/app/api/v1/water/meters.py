@@ -19,6 +19,7 @@ from .common import (
     WaterAPIRoute, WaterContext, audit, bad_request, conflict, emit_event, get_setting, load_connection, local_date, to_utc_naive,
     not_found, today, water_context,
 )
+from .property_link import citizen_may_open
 from .connections import record_change
 
 router = APIRouter(route_class=WaterAPIRoute)
@@ -414,7 +415,7 @@ async def consumer_self_reading(payload: ConsumerReading, ctx: WaterContext = De
         ctx.require("reading.self")
     conn = await db.scalar(select(WaterConnection).where(WaterConnection.tenant_id == ctx.tenant_id,
                                                          WaterConnection.consumer_no == payload.consumer_no.strip().upper()))
-    if conn is None or not conn.mobile_number or conn.mobile_number[-10:] != "".join(ch for ch in payload.mobile_number if ch.isdigit())[-10:]:
+    if not await citizen_may_open(db, ctx, conn, payload.mobile_number):
         raise not_found("Consumer number and registered mobile number do not match our records.")
     result = await ingest_reading(db, ctx, ReadingIn(
         consumer_no=conn.consumer_no, reading_value=payload.reading_value, photo_ref=payload.photo_ref,

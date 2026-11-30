@@ -1,7 +1,7 @@
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ConnectionDetail, ConnectionSummary, WaterAccess, WaterBill } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
@@ -23,6 +23,7 @@ export class WaterConnectionsComponent implements OnInit {
   private water = inject(WaterService);
   private dialog = inject(DialogService);
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   i18n = inject(WaterI18nService);
   dmy = dmy;
 
@@ -118,6 +119,11 @@ export class WaterConnectionsComponent implements OnInit {
 
   close(): void {
     this.selected.set(null);
+  }
+
+  /** The connection on the City Map, beside the property it is on and its tax. */
+  viewOnMap(consumerNo: string): void {
+    this.router.navigate(['/gis'], { queryParams: { focus: `connection:${consumerNo}` } });
   }
 
   setTab(t: string): void {
