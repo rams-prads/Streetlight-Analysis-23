@@ -96,33 +96,40 @@
     </div>
   </div>
 } @else if (account(); as a) {
-  <!-- who this is about, on every part -->
-  <div class="ptx-card">
-    <div class="ptx-row" style="align-items: center">
-      <div class="ptx-who">
-        <span class="ptx-avatar"><app-icon name="ri-drop-line" [size]="18"></app-icon></span>
-        <div>
-          <b><span class="ptx-mono">{{ a.consumerNo }}</span></b>
-          <p class="ptx-muted" style="margin: 0.15rem 0 0">{{ a.consumerName }} · {{ a.address }}</p>
-          @if (linkedProperty(a.consumerNo); as lp) {
-            <p class="wtr-linked"><app-icon name="ri-links-line" [size]="14"></app-icon> On your property <span class="ptx-mono">{{ lp.upin }}</span>, from your Property Tax account</p>
-          }
-        </div>
+  <!-- who this is about, on every part: the address a person recognises, then the numbers under plain labels -->
+  <section class="ptx-card wtr-id" [attr.aria-label]="L('Your water connection', 'మీ నీటి కనెక్షన్')">
+    <div class="wtr-id-top">
+      <span class="wtr-id-icon" aria-hidden="true"><app-icon name="ri-home-4-line" [size]="22"></app-icon></span>
+      <div class="wtr-id-where">
+        <span>{{ L('Water connection at', 'నీటి కనెక్షన్ చిరునామా') }}</span>
+        <b>{{ a.address }}</b>
       </div>
-      <span class="ptx-spacer"></span>
-      <span class="ptx-chip" [ngClass]="a.paymentStatus">{{ i18n.t(a.paymentStatus) }}</span>
-      <button class="ptx-btn sm" (click)="change()">Change connection</button>
+      <button type="button" class="ptx-btn wtr-id-change" (click)="change()">
+        <app-icon name="ri-arrow-left-right-line" [size]="16"></app-icon> {{ L('Change', 'మార్చండి') }}
+        <span class="wtr-sr">{{ L('connection', 'కనెక్షన్') }}</span>
+      </button>
     </div>
-  </div>
+    <dl class="wtr-id-facts">
+      <div><dt>{{ L('Name', 'పేరు') }}</dt><dd>{{ a.consumerName }}</dd></div>
+      <div><dt>{{ L('Consumer number', 'వినియోగదారు సంఖ్య') }}</dt><dd>{{ a.consumerNo }}</dd></div>
+      @if (linkedProperty(a.consumerNo); as lp) {
+        <div><dt>{{ L('Property number', 'ఆస్తి సంఖ్య') }}</dt><dd>{{ lp.upin }}</dd></div>
+      }
+      <!-- My connection shows what is due in the panel right below, so it is not said twice there -->
+      @if (view() !== 'connection') {
+        <div><dt>{{ L('Payment', 'చెల్లింపు') }}</dt><dd><span class="ptx-chip" [ngClass]="a.paymentStatus">{{ i18n.t(a.paymentStatus) }}</span></dd></div>
+      }
+    </dl>
+  </section>
 
   @switch (view()) {
     <!-- ------------------------------------------------------------------ My connection -->
     @case ('connection') {
-      <div class="ptx-kpis">
-        <div class="ptx-kpi" [class.warn]="a.dues.netPayable > 0"><span>{{ i18n.t('totalPayable') }}</span><b>₹{{ a.dues.netPayable | number: '1.2-2' }}</b></div>
-        <div class="ptx-kpi"><span>{{ i18n.t('current') }}</span><b>₹{{ a.dues.current | number: '1.2-2' }}</b></div>
-        <div class="ptx-kpi"><span>{{ i18n.t('arrearsLabel') }} + {{ i18n.t('penalty') }}</span><b>₹{{ a.dues.arrears + a.dues.penalty + a.dues.fees | number: '1.2-2' }}</b></div>
-      </div>
+      @if (bill()) {
+        <button class="ptx-back" (click)="bill.set(null)"><app-icon name="arrow-left" [size]="16"></app-icon> {{ i18n.lang() === 'te' ? 'వెనక్కి' : 'Back' }}</button>
+        <app-water-document kind="BILL" [bill]="bill()"></app-water-document>
+      } @else {
+      <app-water-citizen-dashboard [account]="a" (pay)="go('pay')" (openBill)="showBill($event)" (openComplaints)="go('complaints')"></app-water-citizen-dashboard>
       @for (p of withoutConnection; track p.upin) {
         <div class="ptx-alert info">
           <span>Your property <b>{{ p.address }}</b> (<span class="ptx-mono">{{ p.upin }}</span>) has no water connection yet.</span>
@@ -150,6 +157,7 @@
           <b>My complaints</b><small>{{ a.complaints.length ? a.complaints.length + ' on record' : 'Report a problem' }}</small>
         </button>
       </div>
+      }
     }
 
     <!-- ------------------------------------------------------------------ Pay my bill -->

@@ -8,6 +8,7 @@ import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { WaterDocumentComponent } from '../water-document.component';
+import { WaterCitizenDashboardComponent } from './water-citizen-dashboard.component';
 import { currentPosition, dmy, errorText } from '../water-utils';
 
 const FOUND_KEY = 'urban_wtr_citizen';
@@ -21,7 +22,7 @@ const PARTS = ['connection', 'pay', 'bills', 'reading', 'complaints', 'apply'];
 @Component({
   selector: 'app-water-citizen',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, WaterDocumentComponent],
+  imports: [CommonModule, FormsModule, IconComponent, WaterDocumentComponent, WaterCitizenDashboardComponent],
   templateUrl: './water-citizen.component.html',
 })
 export class WaterCitizenComponent implements OnInit {
@@ -109,6 +110,10 @@ export class WaterCitizenComponent implements OnInit {
   /** True when the connection on screen is on one of the citizen's properties (so the portal can say so). */
   linkedProperty(consumerNo?: string): any {
     return (this.mine()?.properties || []).find((p) => (p.consumerNos || []).includes(consumerNo)) || null;
+  }
+
+  L(en: string, te: string): string {
+    return this.i18n.lang() === 'te' ? te : en;
   }
 
   /** The connections listed for a property. */

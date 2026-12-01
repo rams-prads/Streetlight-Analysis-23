@@ -119,9 +119,9 @@ app-ptx-shell, app-ptx-citizen { display: flex; flex-direction: column; flex: 1;
 .ptx-nav-item {
   display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 44px; padding: 0.62rem 0.85rem; box-sizing: border-box;
   border: 0; border-radius: 12px; background: transparent; color: #475569; font: inherit; font-size: 0.835rem; font-weight: 500; letter-spacing: -0.01em;
-  text-align: left; cursor: pointer; text-decoration: none; transition: all 0.16s cubic-bezier(0.4, 0, 0.2, 1);
+  text-align: left; cursor: pointer; text-decoration: none; transition: background-color 0.16s ease, color 0.16s ease;
   app-icon { flex-shrink: 0; color: #8e9bae; transition: color 0.16s ease; }
-  &:hover { background: #f8fafc; color: #0f172a; font-weight: 600; app-icon { color: var(--p-blue); } }
+  &:hover { background: #f8fafc; color: #0f172a; app-icon { color: var(--p-blue); } }
   &:focus-visible { outline: 2px solid var(--p-blue); outline-offset: -2px; }
   &.active { background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); box-shadow: 0 8px 18px rgba(37, 99, 235, 0.35); color: #ffffff; font-weight: 600;
     app-icon { color: #ffffff; } .ptx-nav-badge { background: rgba(255, 255, 255, 0.22); color: #ffffff; } }
@@ -636,6 +636,8 @@ button.ptx-kpi { cursor: pointer; transition: transform 0.15s ease, box-shadow 0
 @media (prefers-reduced-motion: reduce) {
   .ptx *, .ptx *::before, .ptx *::after, .ptx-modal, .ptx-modal *, .ptx-modal-backdrop { animation: none !important; transition: none !important; }
   .ptx-progress.on::before { opacity: 1; background: var(--p-blue); }
+  // the sidebar does not slide here; its labels only fade, which moves nothing
+  .ptx .ptx-ws.rail .ptx-nav-text { transition: opacity 0.14s ease !important; }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -672,27 +674,29 @@ button.ptx-kpi { cursor: pointer; transition: transform 0.15s ease, box-shadow 0
 @media (min-width: 1024px) {
   // the sidebar sits beside the page; it can shrink to icons
   .ptx-nav { position: relative; transform: none; box-shadow: none; width: 260px; max-width: none; z-index: 1; flex-shrink: 0;
-    transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+    transition: none; }
   .ptx-nav-mobile-head, .ptx-nav-backdrop, .ptx-menu-btn { display: none; }
   .ptx-rail-toggle { display: flex; }
   .ptx-main { padding: 1.75rem 2rem; }
   // The menu rests as a 72px strip of icons, giving the page the room. Pointing at it (or tabbing into it) slides it open over
   // the page, without moving the page; it closes again when the pointer leaves. Pinned (no .rail), it stays open beside the page.
+  // It is always laid out at 260px: the panel slides left by 188px and its contents slide back by the same, so the icons stay
+  // still and the browser only moves layers. Keep both timings identical, and never animate width, padding or font size here.
   .ptx-ws.rail {
     padding-left: 72px;
-    .ptx-nav {
-      position: absolute; top: 0; bottom: 0; left: 0; z-index: 60; width: 72px;
-      transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s, box-shadow 0.22s ease 0.06s;
-      &:hover, &:has(:focus-visible) { width: 260px; box-shadow: 10px 0 32px rgba(15, 23, 42, 0.14); transition-delay: 0.12s; }
-    }
-    .ptx-nav:not(:hover):not(:has(:focus-visible)) {
-      .ptx-nav-list { padding: 0.75rem 0.35rem; overflow-x: hidden; }
-      .ptx-nav-foot { padding: 0.6rem 0.35rem 0.75rem; align-items: center; }
-      .ptx-nav-title { font-size: 0; height: 1px; width: 32px; padding: 0; margin: 0.5rem auto; background: #e2e8f0; }
-      .ptx-nav-item { width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0 auto; justify-content: center; border-radius: 10px;
-        &.active { box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4); } }
-      .ptx-nav-text, .ptx-nav-badge, .ptx-nav-credit, .ptx-nav-version-code { display: none; }
-      .ptx-nav-version { justify-content: center; padding: 0.4rem 0 0; }
+    .ptx-nav { position: absolute; top: 0; bottom: 0; left: 0; z-index: 60; transform: translateX(-188px); box-shadow: 4px 0 20px rgba(15, 23, 42, 0.08); contain: layout paint style; }
+    .ptx-nav-list, .ptx-nav-foot { transform: translateX(188px); }
+    .ptx-nav, .ptx-nav-list, .ptx-nav-foot { transition: transform 0.2s cubic-bezier(0.25, 0.8, 0.3, 1) 0.04s; will-change: transform; }
+    .ptx-nav-item { padding-left: 15.6px; clip-path: inset(0 calc(100% - 51.2px) 0 0 round 12px); transition: background-color 0.16s ease, color 0.16s ease, clip-path 0.2s cubic-bezier(0.25, 0.8, 0.3, 1) 0.04s; }
+    .ptx-nav-text, .ptx-nav-badge, .ptx-nav-credit, .ptx-nav-version-code { opacity: 0; transition: opacity 0.14s ease 0.04s; }
+    .ptx-nav-version { margin-left: -14px; }
+    .ptx-nav-title { position: relative; color: transparent;
+      &::before { content: ''; position: absolute; left: 9.6px; top: 50%; width: 32px; height: 1px; background: #e2e8f0; transition: opacity 0.14s ease 0.04s; } }
+    .ptx-nav:hover, .ptx-nav:has(:focus-visible) {
+      &, .ptx-nav-list, .ptx-nav-foot { transform: none; }
+      .ptx-nav-item { clip-path: inset(0 round 12px); }
+      .ptx-nav-text, .ptx-nav-badge, .ptx-nav-credit, .ptx-nav-version-code { opacity: 1; }
+      .ptx-nav-title { color: #94a3b8; &::before { opacity: 0; } }
     }
   }
   .ptx-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
