@@ -268,8 +268,8 @@ html, body {
 // Applied globally to tables, filter bars, pages, forms, and dialogs.
 // =============================================================================
 
-// .pj-input selects are left out: the PUROJAS components style them (src/styles/ui.scss).
-select:not([multiple]):not(.pj-input),
+// .pj-input selects and the Property Tax screens are left out: the PUROJAS tokens style them (src/styles/ui.scss, ptx.scss).
+select:not([multiple]):not(.pj-input):not(.ptx select):not(.ptx-modal select),
 select.filter-select,
 select.form-control,
 select.form-select,
@@ -329,7 +329,7 @@ select.scope-select,
 .dialog-container,
 .dialog-body,
 .modal-body {
-  select:not([multiple]):not(.pj-input),
+  select:not([multiple]):not(.pj-input):not(.ptx select):not(.ptx-modal select),
   .dialog-select:is(select),
   .form-select:is(select),
   .form-input:is(select) {

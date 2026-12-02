@@ -17,7 +17,7 @@
       <app-ptx-citizen [access]="a" [displayName]="firstName()"></app-ptx-citizen>
     } @else {
       <!-- Staff workspace: Property Tax sidebar + page -->
-      <div class="pj-ws" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
+      <div class="pj-ws pj-density-compact" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
         @if (drawerOpen()) { <div class="pj-side-backdrop no-print" (click)="drawerOpen.set(false)"></div> }
 
         <!-- Laid out like the platform's admin sidebar: titled sections, pinned controls and version footer -->
@@ -59,15 +59,17 @@
         </aside>
 
         <div class="ptx-main">
+          <!-- Home brings its own header: its one-sentence answer and main action depend on what it loads -->
           @if (current(); as c) {
-            <pj-page-header [title]="c.section === 'home' ? greeting() : label(c)" [hint]="c.section === 'home' ? homeHint() : (c.hint || '')"
-              tenancy="Level 2 — City / ULB municipal body"></pj-page-header>
+            @if (c.section !== 'home') {
+              <pj-page-header [title]="label(c)" [hint]="c.hint || ''" tenancy="Level 2 — City / ULB municipal body"></pj-page-header>
+            }
           }
 
           <main class="ptx-page" id="pj-content" tabindex="-1">
             @for (k of [routeKey()]; track k) {
               @switch (section()) {
-                @case ('home') { <app-ptx-overview [access]="a" [badges]="badges()" (navigate)="go($event)"></app-ptx-overview> }
+                @case ('home') { <app-ptx-overview [access]="a" [badges]="badges()" [greeting]="greeting()" [roleLine]="homeHint()" (navigate)="go($event)"></app-ptx-overview> }
                 @case ('properties') { <app-ptx-properties [access]="a"></app-ptx-properties> }
                 @case ('cases') { <app-ptx-cases [access]="a" [view]="view()"></app-ptx-cases> }
                 @case ('billing') { <app-ptx-billing [access]="a" [view]="view()"></app-ptx-billing> }
