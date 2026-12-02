@@ -75,5 +75,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./modules/gis/gis-workspace.component').then((m) => m.GisWorkspaceComponent),
   },
+  // The component page: every shared component in every state (docs/PUROJAS_DESIGN_SYSTEM.md, phase 2)
+  {
+    path: 'design-system',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/design-system/design-system.component').then((m) => m.DesignSystemComponent),
+  },
   { path: '**', redirectTo: 'dashboard' }
 ];

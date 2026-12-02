@@ -38,6 +38,7 @@
               "src/styles/tokens.scss",
               "src/styles/frame.scss",
               "src/styles.scss",
+              "src/styles/ui.scss",
               {
                 "input": "node_modules/maplibre-gl/dist/maplibre-gl.css",
                 "bundleName": "maplibre",

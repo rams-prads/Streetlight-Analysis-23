@@ -10,6 +10,7 @@ import { SuperAdminSidebarComponent } from './shared/components/super-admin-side
 import { GovStripComponent } from './shared/frame/gov-strip.component';
 import { TopBarComponent } from './shared/frame/top-bar.component';
 import { FrameContextService } from './shared/frame/frame-context.service';
+import { ToastHostComponent } from './shared/ui/toast';
 
 /** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it rests as icons and opens on hover. */
 const PIN_KEY = 'urban_nav_pinned';
@@ -23,6 +24,7 @@ const PIN_KEY = 'urban_nav_pinned';
     SuperAdminSidebarComponent,
     GovStripComponent,
     TopBarComponent,
+    ToastHostComponent,
   ],
   selector: 'app-root',
   styleUrl: './app.scss',

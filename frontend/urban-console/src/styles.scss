@@ -268,7 +268,8 @@ html, body {
 // Applied globally to tables, filter bars, pages, forms, and dialogs.
 // =============================================================================
 
-select:not([multiple]),
+// .pj-input selects are left out: the PUROJAS components style them (src/styles/ui.scss).
+select:not([multiple]):not(.pj-input),
 select.filter-select,
 select.form-control,
 select.form-select,
@@ -328,7 +329,7 @@ select.scope-select,
 .dialog-container,
 .dialog-body,
 .modal-body {
-  select:not([multiple]),
+  select:not([multiple]):not(.pj-input),
   .dialog-select:is(select),
   .form-select:is(select),
   .form-input:is(select) {
