@@ -22,6 +22,9 @@
   --pj-control-line: #8C8371;  // borders of fields and outlined buttons (3.44:1 on cream, WCAG 1.4.11)
   --pj-selected: #E4F1EF;      // selected row, selected chip
   --pj-sidebar-current: rgba(255, 255, 255, 0.1); // current page wash on the sidebar
+  --pj-sidebar-hover: rgba(255, 255, 255, 0.06);  // hover wash on the sidebar
+  --pj-on-dark-line: rgba(255, 255, 255, 0.24);   // dividers on navy and night (decorative)
+  --pj-scrim: rgba(7, 21, 50, 0.5);               // behind the drawer and dialogs
 
   // ---- status: background + text (always shown with a word) -----------------------------------------------------------
   --pj-done-bg: #E8F1EA;       --pj-done-ink: #347845;     // paid, approved, closed (4.64:1)

@@ -2,10 +2,13 @@
   @if (variant === 'pill') {
     <!-- staff and citizen top bar: says where you are, and that you can change it -->
     <button class="sw-pill" type="button" (click)="toggle()" [class.open]="isOpen()" aria-haspopup="dialog" [attr.aria-expanded]="isOpen()"
-      [attr.aria-label]="'You are in ' + (onMap() ? 'City Map' : active().name) + '. Change service'" title="Change service">
+      [attr.aria-label]="'You are in ' + here() + '. Change service'" title="Change service">
       @if (onMap()) {
         <span class="sw-icon md tone-map"><app-icon name="ri-map-2-line" [size]="20"></app-icon></span>
         <span class="sw-pill-name">City Map</span>
+      } @else if (onAdmin()) {
+        <span class="sw-icon md"><app-icon name="ri-shield-user-line" [size]="20"></app-icon></span>
+        <span class="sw-pill-name">Administration</span>
       } @else {
         <span class="sw-icon md" [ngClass]="'tone-' + active().code.toLowerCase()"><app-icon [name]="active().icon" [size]="20"></app-icon></span>
         <span class="sw-pill-name">{{ active().name }}</span>
@@ -26,7 +29,7 @@
       <header class="sw-head">
         <div class="sw-head-text">
           <h2 id="sw-title">Switch service</h2>
-          <p>You're in <strong>{{ onMap() ? 'City Map' : active().name }}</strong></p>
+          <p>You're in <strong>{{ here() }}</strong></p>
         </div>
         <button class="sw-close" type="button" (click)="close()" aria-label="Close"><app-icon name="close" [size]="20"></app-icon></button>
       </header>

@@ -36,6 +36,7 @@
             ],
             "styles": [
               "src/styles/tokens.scss",
+              "src/styles/frame.scss",
               "src/styles.scss",
               {
                 "input": "node_modules/maplibre-gl/dist/maplibre-gl.css",

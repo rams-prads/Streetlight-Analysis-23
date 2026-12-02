@@ -1,6 +1,5 @@
 # Stylesheets written before the PUROJAS redesign. They are skipped by scripts/check_design_tokens.sh until
 # their screen is rebuilt on the design tokens; remove a line when that happens. Empty by phase 8.
-frontend/urban-console/src/app/app.scss
 frontend/urban-console/src/app/modules/admin/admin-dashboard.component.scss
 frontend/urban-console/src/app/modules/admin/compliance/audit-vault/audit-vault.component.scss
 frontend/urban-console/src/app/modules/admin/compliance/audit-vault/dialogs/audit-export-dialog/audit-export-dialog.component.scss
@@ -76,5 +75,4 @@ frontend/urban-console/src/app/modules/water/water.scss
 frontend/urban-console/src/app/shared/components/app-switcher/app-switcher.component.scss
 frontend/urban-console/src/app/shared/components/dialogs/global-dialogs.component.scss
 frontend/urban-console/src/app/shared/components/global-loader/global-loader.component.scss
-frontend/urban-console/src/app/shared/components/super-admin-sidebar/super-admin-sidebar.component.scss
 frontend/urban-console/src/styles.scss

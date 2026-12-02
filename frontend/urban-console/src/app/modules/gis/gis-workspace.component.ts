@@ -122,6 +122,15 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
         }),
     );
     this.focusRef = this.route.snapshot.queryParamMap.get('focus');
+    // a new ?focus= while the map is open (the top bar's search) goes straight to that place
+    this.subs.add(
+      this.route.queryParamMap.subscribe((q) => {
+        const ref = q.get('focus');
+        if (!ref || ref === this.focusRef || !this.engine) return;
+        this.focusRef = ref;
+        this.focus(ref);
+      }),
+    );
     // on a wide screen the panel and the card float beside the map's subject rather than on top of it
     effect(() => {
       this.panel();
@@ -495,10 +504,14 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.searchOpen.set(false);
   }
 
-  /** ?focus=property:UPIN or connection:CONSUMER_NO (the "View on map" links from the modules). */
+  /** ?focus=property:UPIN, connection:CONSUMER_NO or ward:WARD_ID (the "View on map" links and the top bar's search). */
   private focus(ref: string): void {
     const [kind, value] = ref.split(':');
     if (!value) return;
+    if (kind === 'ward') {
+      this.openWard(value);
+      return;
+    }
     this.gis.search(value, 0, 5).subscribe((r) => {
       const item = r.items.find((i) => i.kind === kind && i.ref === value) || r.items[0];
       if (item) this.choose(item);

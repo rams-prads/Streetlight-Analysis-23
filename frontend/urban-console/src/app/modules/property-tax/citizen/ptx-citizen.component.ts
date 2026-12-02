@@ -1,4 +1,4 @@
-import { Component, ElementRef, Input, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, ElementRef, Input, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -107,6 +107,11 @@ export class PtxCitizenComponent implements OnInit, OnDestroy {
   busy = signal(false);
   /** Left menu: a slide-over drawer below 1024px, beside the page above it (where it can shrink to icons). */
   drawerOpen = signal(false);
+  /** Escape closes the menu drawer on phones and tablets. */
+  @HostListener('document:keydown.escape')
+  closeDrawer(): void {
+    this.drawerOpen.set(false);
+  }
   /** True (the default) while the menu is icons that open on hover; false when pinned open. */
   rail = signal<boolean>(this.stored(PIN_KEY) !== '1');
 

@@ -1,6 +1,6 @@
 // Module 1 (PTX) styles. Encapsulation is off on the shell, so every rule is scoped under .ptx (or .ptx-* for dialogs and print).
-// The look follows the platform's admin console: white admin sidebar with uppercase section titles and a blue active pill,
-// a plain page header (bold title, grey subtitle, 40px actions), white search and filter controls, white table cards with
+// The frame (government strip, top bar, night-navy sidebar, page header) is shared and lives in src/styles/frame.scss.
+// Screens here still use the earlier look until their phase of the redesign: white search and filter controls, white table cards with
 // small uppercase column headings, KPI cards, rounded status pills with a dot, and blue as the main action colour.
 // Mobile first: base rules are for phones, min-width queries enhance tablet (768px) and desktop (1024px); no max-width queries.
 // Touch targets are at least 44px on touch screens.
@@ -17,7 +17,7 @@
   --p-line: #e5e7eb;
   --p-line-2: #e2e8f0;
   --p-line-soft: #f3f4f6;
-  --p-bg: #f4f7fc;
+  --p-bg: var(--pj-canvas);
   --p-surface: #ffffff;
   --p-soft: #f9fafb;
   --p-hover: #fafbfc;
@@ -49,7 +49,7 @@
 }
 
 // The shell fills the platform's content area edge to edge and brings its own sidebar.
-.app-content.ptx-content { padding: 0; overflow: hidden; display: flex; flex-direction: column; background: #f4f7fc; }
+.app-content.ptx-content { padding: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--pj-canvas); }
 app-ptx-shell, app-ptx-citizen { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -84,88 +84,10 @@ app-ptx-shell, app-ptx-citizen { display: flex; flex-direction: column; flex: 1;
 .ptx-boot { display: flex; justify-content: center; padding: 3rem 1rem; .ptx-alert { max-width: 560px; } }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Workspace: the admin sidebar + the page
+// The page area beside the sidebar (the sidebar and the page header are the shared frame: src/styles/frame.scss)
 // ---------------------------------------------------------------------------------------------------------------------
-.ptx-ws { flex: 1; min-height: 0; display: flex; position: relative; }
-
-.ptx-nav {
-  position: fixed; top: 0; bottom: 0; left: 0; z-index: 1200; width: 280px; max-width: 85vw; display: flex; flex-direction: column;
-  background: #ffffff; border-right: 1px solid #edf2f7; box-sizing: border-box; user-select: none; overflow: hidden;
-  transform: translateX(-100%); transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); box-shadow: 6px 0 24px rgba(0, 0, 0, 0.2);
-}
-.ptx-ws.drawer-open .ptx-nav { transform: none; }
-.ptx-nav-backdrop { position: fixed; inset: 0; z-index: 1150; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); }
-
-// phones and tablets: the drawer's own header with a close button
-.ptx-nav-mobile-head { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; border-bottom: 1px solid #edf2f7; flex-shrink: 0; }
-.ptx-nav-mobile-brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; font-size: 0.9rem; color: #0f172a; }
-.ptx-nav-close {
-  background: #f1f5f9; border: none; width: 44px; height: 44px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
-  color: #64748b; cursor: pointer;
-  &:hover { background: #e2e8f0; color: #0f172a; }
-}
-
-.ptx-nav-list {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 0.85rem 0.65rem 0.5rem;
-  display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent;
-  &::-webkit-scrollbar { width: 5px; }
-  &::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 4px; }
-}
-.ptx-nav-group { margin-bottom: 1.15rem; display: flex; flex-direction: column; gap: 3px; &:last-child { margin-bottom: 0.5rem; } }
-.ptx-nav-title {
-  padding: 0.25rem 0.65rem 0.45rem; font-size: 0.68rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.08em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.ptx-nav-item {
-  display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 44px; padding: 0.62rem 0.85rem; box-sizing: border-box;
-  border: 0; border-radius: 12px; background: transparent; color: #475569; font: inherit; font-size: 0.835rem; font-weight: 500; letter-spacing: -0.01em;
-  text-align: left; cursor: pointer; text-decoration: none; transition: background-color 0.16s ease, color 0.16s ease;
-  app-icon { flex-shrink: 0; color: #8e9bae; transition: color 0.16s ease; }
-  &:hover { background: #f8fafc; color: #0f172a; app-icon { color: var(--p-blue); } }
-  &:focus-visible { outline: 2px solid var(--p-blue); outline-offset: -2px; }
-  &.active { background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); box-shadow: 0 8px 18px rgba(37, 99, 235, 0.35); color: #ffffff; font-weight: 600;
-    app-icon { color: #ffffff; } .ptx-nav-badge { background: rgba(255, 255, 255, 0.22); color: #ffffff; } }
-}
-.ptx-nav-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ptx-nav-badge {
-  min-width: 20px; padding: 0.1rem 0.45rem; border-radius: 9999px; background: #e2e8f0; color: #475569;
-  font-size: 0.7rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
-}
-
-// pinned bottom: language, collapse, version and build
-.ptx-nav-foot { flex-shrink: 0; padding: 0.6rem 0.65rem 0.85rem; border-top: 1px solid #edf2f7; background: #ffffff; display: flex; flex-direction: column; gap: 3px; }
-.ptx-rail-toggle { display: none; }
-.ptx-nav-version { display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.4rem 0; }
-.ptx-nav-version-badge { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; color: var(--p-blue); background: var(--p-blue-soft);
-  padding: 1px 6px; border-radius: 4px; border: 1px solid rgba(37, 99, 235, 0.2); }
-.ptx-nav-version-code { font-family: var(--font-mono); font-size: 0.66rem; color: #94a3b8; font-weight: 600; }
-.ptx-nav-credit { margin-top: 0.35rem; padding-top: 0.35rem; border-top: 1px dashed #f1f5f9; font-size: 0.66rem; color: #64748b; text-align: center; line-height: 1.35;
-  strong { color: #0f172a; font-weight: 700; } i { color: #ef4444; font-size: 0.78rem; vertical-align: middle; margin: 0 1px; } }
-
-.ptx-icon-btn {
-  width: 40px; height: 40px; border: 1px solid var(--p-line); border-radius: var(--p-radius-sm); background: #ffffff; color: var(--p-ink-2); cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.15s ease;
-  &:hover { background: var(--p-soft); border-color: #d1d5db; }
-  &:focus-visible { outline: 2px solid var(--p-blue); outline-offset: 0; }
-}
-
-// the page area
 .ptx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.25rem; overflow-y: auto; padding: 1.25rem 1rem; box-sizing: border-box; }
 
-// page header: title and subtitle on the left, actions on the right (no card)
-.ptx-page-head { display: flex; flex-direction: column; gap: 1rem; }
-// below 992px the platform header's menu button opens the sidebar, so the page's own button shows only from 992px to 1023px
-.ptx-menu-btn { display: none; }
-.ptx-page-title { min-width: 0;
-  h1 { font-family: var(--font-sans); } }
-.ptx-crumb { display: none; }
-.ptx-page-hint { color: var(--p-ink-3); margin: 0.35rem 0 0; font-size: 0.875rem; font-weight: 400; }
-.ptx-page-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
-.ptx-period {
-  display: inline-flex; align-items: center; gap: 0.45rem; height: 40px; padding: 0 0.9rem; border-radius: var(--p-radius-sm); background: #ffffff;
-  border: 1px solid var(--p-line); font-size: 0.82rem; font-weight: 500; color: var(--p-ink-2); white-space: nowrap; box-sizing: border-box;
-  app-icon { color: var(--p-ink-3); }
-}
 .hide-sm { display: none; }
 .ptx-page { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0;
   // each screen's blocks are spaced evenly
@@ -264,7 +186,6 @@ button.ptx-kpi { cursor: pointer; transition: transform 0.15s ease, box-shadow 0
   .ptx-btn { min-height: 40px; }
   .ptx-btn.sm { min-height: 32px; }
   .ptx-btn.big { min-height: 44px; }
-  .ptx-nav-item { min-height: 40px; }
   .ptx input:not([type='checkbox']):not([type='radio']), .ptx select, .ptx-modal input:not([type='checkbox']):not([type='radio']), .ptx-modal select { min-height: 40px; }
 }
 
@@ -636,8 +557,6 @@ button.ptx-kpi { cursor: pointer; transition: transform 0.15s ease, box-shadow 0
 @media (prefers-reduced-motion: reduce) {
   .ptx *, .ptx *::before, .ptx *::after, .ptx-modal, .ptx-modal *, .ptx-modal-backdrop { animation: none !important; transition: none !important; }
   .ptx-progress.on::before { opacity: 1; background: var(--p-blue); }
-  // the sidebar does not slide here; its labels only fade, which moves nothing
-  .ptx .ptx-ws.rail .ptx-nav-text { transition: opacity 0.14s ease !important; }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -646,8 +565,6 @@ button.ptx-kpi { cursor: pointer; transition: transform 0.15s ease, box-shadow 0
 @media (min-width: 768px) {
   .ptx h1, .ptx-portal-brand b { font-size: 1.65rem; }
   .ptx-main { padding: 1.5rem 1.5rem; }
-  .ptx-page-head { flex-direction: row; justify-content: space-between; align-items: flex-start; }
-  .ptx-page-title { flex: 1 1 260px; }
   .hide-sm { display: inline; }
   .ptx-filter-bar { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap;
     .ptx-search { max-width: 540px; } .ptx-filters { display: flex; flex-wrap: wrap; } }
@@ -668,37 +585,8 @@ button.ptx-kpi { cursor: pointer; transition: transform 0.15s ease, box-shadow 0
   .ptx-modal-backdrop + .ptx-modal, .ptx-modal { top: 5vh; bottom: auto; margin: 0 auto; width: min(880px, 94vw); max-height: 90vh; border-radius: 0.75rem;
     box-shadow: 0 20px 48px rgba(15, 23, 42, 0.28); }
 }
-@media (min-width: 992px) {
-  .ptx-menu-btn { display: inline-flex; }
-}
 @media (min-width: 1024px) {
-  // the sidebar sits beside the page; it can shrink to icons
-  .ptx-nav { position: relative; transform: none; box-shadow: none; width: 260px; max-width: none; z-index: 1; flex-shrink: 0;
-    transition: none; }
-  .ptx-nav-mobile-head, .ptx-nav-backdrop, .ptx-menu-btn { display: none; }
-  .ptx-rail-toggle { display: flex; }
   .ptx-main { padding: 1.75rem 2rem; }
-  // The menu rests as a 72px strip of icons, giving the page the room. Pointing at it (or tabbing into it) slides it open over
-  // the page, without moving the page; it closes again when the pointer leaves. Pinned (no .rail), it stays open beside the page.
-  // It is always laid out at 260px: the panel slides left by 188px and its contents slide back by the same, so the icons stay
-  // still and the browser only moves layers. Keep both timings identical, and never animate width, padding or font size here.
-  .ptx-ws.rail {
-    padding-left: 72px;
-    .ptx-nav { position: absolute; top: 0; bottom: 0; left: 0; z-index: 60; transform: translateX(-188px); box-shadow: 4px 0 20px rgba(15, 23, 42, 0.08); contain: layout paint style; }
-    .ptx-nav-list, .ptx-nav-foot { transform: translateX(188px); }
-    .ptx-nav, .ptx-nav-list, .ptx-nav-foot { transition: transform 0.2s cubic-bezier(0.25, 0.8, 0.3, 1) 0.04s; will-change: transform; }
-    .ptx-nav-item { padding-left: 15.6px; clip-path: inset(0 calc(100% - 51.2px) 0 0 round 12px); transition: background-color 0.16s ease, color 0.16s ease, clip-path 0.2s cubic-bezier(0.25, 0.8, 0.3, 1) 0.04s; }
-    .ptx-nav-text, .ptx-nav-badge, .ptx-nav-credit, .ptx-nav-version-code { opacity: 0; transition: opacity 0.14s ease 0.04s; }
-    .ptx-nav-version { margin-left: -14px; }
-    .ptx-nav-title { position: relative; color: transparent;
-      &::before { content: ''; position: absolute; left: 9.6px; top: 50%; width: 32px; height: 1px; background: #e2e8f0; transition: opacity 0.14s ease 0.04s; } }
-    .ptx-nav:hover, .ptx-nav:has(:focus-visible) {
-      &, .ptx-nav-list, .ptx-nav-foot { transform: none; }
-      .ptx-nav-item { clip-path: inset(0 round 12px); }
-      .ptx-nav-text, .ptx-nav-badge, .ptx-nav-credit, .ptx-nav-version-code { opacity: 1; }
-      .ptx-nav-title { color: #94a3b8; &::before { opacity: 0; } }
-    }
-  }
   .ptx-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ptx-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ptx-home-actions .ptx-btn { flex: 0 0 auto; }

@@ -36,11 +36,18 @@ export class AppSwitcherComponent {
 
   /** True on the City Map, which is for everyone and sits above the services rather than being one of them. */
   onMap = signal(this.router.url.startsWith('/gis'));
+  /** True in the Super Admin console, which is not one of the services either. */
+  onAdmin = signal(this.router.url.startsWith('/admin'));
+  /** Where the person is, in words: "City Map", "Administration" or the service's name. */
+  here = computed(() => (this.onMap() ? 'City Map' : this.onAdmin() ? 'Administration' : this.active().name));
 
   constructor() {
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), takeUntilDestroyed())
-      .subscribe((e) => this.onMap.set(e.urlAfterRedirects.startsWith('/gis')));
+      .subscribe((e) => {
+        this.onMap.set(e.urlAfterRedirects.startsWith('/gis'));
+        this.onAdmin.set(e.urlAfterRedirects.startsWith('/admin'));
+      });
   }
 
   isOpen = signal(false);
@@ -82,7 +89,7 @@ export class AppSwitcherComponent {
   }
 
   isCurrent(m: ModuleMetadata): boolean {
-    return !this.onMap() && this.active().code === m.code;
+    return !this.onMap() && !this.onAdmin() && this.active().code === m.code;
   }
 
   /** The City Map shows every service's places on one map; the search finds it by the usual words. */

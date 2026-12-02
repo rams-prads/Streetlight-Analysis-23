@@ -9,6 +9,7 @@ import { WaterI18nService } from '../../core/services/water-i18n.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { WaterAccess } from '../../core/models/water.model';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+import { PageHeaderComponent } from '../../shared/frame/page-header.component';
 import { errorText } from './water-utils';
 import {
   WATER_HOME, WATER_NAV, WATER_ROLE_LABEL, WaterNavGroup, WaterNavItem, waterAllowed, waterMainRole, waterNavKey,
@@ -41,7 +42,7 @@ const PIN_KEY = 'urban_nav_pinned';
   standalone: true,
   encapsulation: ViewEncapsulation.None,
   imports: [
-    CommonModule, IconComponent, WaterOverviewComponent, WaterConnectionsComponent, WaterApplicationsComponent,
+    CommonModule, IconComponent, PageHeaderComponent, WaterOverviewComponent, WaterConnectionsComponent, WaterApplicationsComponent,
     WaterReadingsComponent, WaterBillingComponent, WaterCollectionComponent, WaterArrearsComponent, WaterComplaintsComponent,
     WaterMapComponent, WaterReportsComponent, WaterApprovalsComponent, WaterAdminComponent, WaterCitizenComponent, WaterFieldComponent,
   ],
@@ -69,11 +70,14 @@ export class WaterShellComponent implements OnInit, OnDestroy {
   section = signal<string>('');
   view = signal<string>('');
   loadError = signal<string>('');
-  /** Billing cycle in progress, shown beside the refresh button. */
-  cycle = signal<string>('');
   /** True (the default) while the menu is icons that open on hover; false when pinned open. */
   rail = signal<boolean>(this.stored(PIN_KEY) !== '1');
   drawerOpen = signal(false);
+  /** Escape closes the menu drawer on phones and tablets. */
+  @HostListener('document:keydown.escape')
+  closeDrawer(): void {
+    this.drawerOpen.set(false);
+  }
 
   /** A page is rebuilt when this changes. The citizen services keep one page across their parts, so the connection found stays. */
   routeKey = computed(() => (this.section() === 'citizen' ? 'citizen' : `${this.section()}/${this.view()}`));
@@ -174,24 +178,12 @@ export class WaterShellComponent implements OnInit, OnDestroy {
       next: (a) => {
         this.access.set(a);
         this.settleRoute();
-        this.water.get('/cycles/current').subscribe({ next: (c) => this.cycle.set(c?.cycle || ''), error: () => this.cycle.set('') });
       },
       error: (e) => {
         this.access.set(null);
         this.loadError.set(errorText(e));
         this.dialog.showToast(errorText(e), 'error');
       },
-    });
-  }
-
-  /** Refresh button: reload the page on screen (screens load their data when they open). */
-  reload(): void {
-    const s = this.section();
-    const v = this.view();
-    this.section.set('');
-    setTimeout(() => {
-      this.section.set(s);
-      this.view.set(v);
     });
   }
 

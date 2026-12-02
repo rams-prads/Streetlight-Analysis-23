@@ -1,4 +1,5 @@
-import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -32,13 +33,22 @@ export class PtxPropertiesComponent implements OnInit {
   openUpin = signal<string | null>(null);
   private searchTimer?: ReturnType<typeof setTimeout>;
 
+  private destroyRef = inject(DestroyRef);
+
   ngOnInit(): void {
-    const upin = this.route.snapshot.queryParamMap.get('upin');
-    if (upin) {
-      this.filters.search = upin;
-      this.openUpin.set(upin);
-    }
-    this.load();
+    // ?upin= opens that property: on arrival, and again when the top bar's search picks another one while this page is open
+    let shown: string | null | undefined;
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((q) => {
+      const upin = q.get('upin');
+      if (shown !== undefined && upin === shown) return;
+      const first = shown === undefined;
+      shown = upin;
+      if (upin) {
+        this.filters.search = upin;
+        this.openUpin.set(upin);
+      }
+      if (first || upin) this.load();
+    });
   }
 
   can(p: string): boolean {

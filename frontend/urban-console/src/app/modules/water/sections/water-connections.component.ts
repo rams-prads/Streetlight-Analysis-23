@@ -1,4 +1,5 @@
-import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -46,13 +47,22 @@ export class WaterConnectionsComponent implements OnInit {
   meterForm: any = {};
   change: any = {};
 
+  private destroyRef = inject(DestroyRef);
+
   ngOnInit(): void {
-    const q = this.route.snapshot.queryParamMap.get('consumerNo');
-    if (q) {
-      this.filters.q = q;
-      this.open(q);
-    }
-    this.search();
+    // ?consumerNo= opens that connection: on arrival, and again when the top bar's search picks another one while this page is open
+    let shown: string | null | undefined;
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const q = params.get('consumerNo');
+      if (shown !== undefined && q === shown) return;
+      const first = shown === undefined;
+      shown = q;
+      if (q) {
+        this.filters.q = q;
+        this.open(q);
+      }
+      if (first || q) this.search();
+    });
   }
 
   /** Two letters for the avatar beside a name. */

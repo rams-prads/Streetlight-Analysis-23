@@ -17,70 +17,54 @@
       <app-ptx-citizen [access]="a" [displayName]="firstName()"></app-ptx-citizen>
     } @else {
       <!-- Staff workspace: Property Tax sidebar + page -->
-      <div class="ptx-ws" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
-        @if (drawerOpen()) { <div class="ptx-nav-backdrop no-print" (click)="drawerOpen.set(false)"></div> }
+      <div class="pj-ws" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
+        @if (drawerOpen()) { <div class="pj-side-backdrop no-print" (click)="drawerOpen.set(false)"></div> }
 
         <!-- Laid out like the platform's admin sidebar: titled sections, pinned controls and version footer -->
-        <aside class="ptx-nav no-print" aria-label="Property tax navigation">
-          <div class="ptx-nav-mobile-head">
-            <span class="ptx-nav-mobile-brand"><app-icon name="parcels" [size]="20"></app-icon> {{ i18n.t('moduleTitle') }}</span>
-            <button class="ptx-nav-close" (click)="drawerOpen.set(false)" aria-label="Close menu"><app-icon name="close" [size]="18"></app-icon></button>
+        <aside class="pj-side no-print" aria-label="Property tax navigation">
+          <div class="pj-side-head">
+            <span class="pj-side-head-title"><app-icon name="parcels" [size]="20"></app-icon> {{ i18n.t('moduleTitle') }}</span>
+            <button class="pj-frame-btn pj-side-close" (click)="drawerOpen.set(false)" aria-label="Close menu"><app-icon name="close" [size]="18"></app-icon></button>
           </div>
 
-          <nav class="ptx-nav-list">
-            <div class="ptx-nav-group">
-              <div class="ptx-nav-title" [attr.title]="i18n.t('moduleTitle')">{{ i18n.t('moduleTitle') }}</div>
-              <a class="ptx-nav-item" [class.active]="isActive(home)" (click)="open(home)">
-                <app-icon [name]="home.icon" [size]="20"></app-icon><span class="ptx-nav-text">{{ label(home) }}</span>
-              </a>
+          <nav class="pj-side-list">
+            <div class="pj-side-group">
+              <div class="pj-side-title" [attr.title]="i18n.t('moduleTitle')">{{ i18n.t('moduleTitle') }}</div>
+              <button type="button" class="pj-side-item" [class.active]="isActive(home)" [attr.aria-current]="(isActive(home)) ? 'page' : null" (click)="open(home)">
+                <app-icon [name]="home.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(home) }}</span>
+              </button>
             </div>
 
             @for (g of groups(); track g.key) {
-              <div class="ptx-nav-group">
-                <div class="ptx-nav-title" [attr.title]="label(g)">{{ label(g) }}</div>
+              <div class="pj-side-group">
+                <div class="pj-side-title" [attr.title]="label(g)">{{ label(g) }}</div>
                 @for (it of g.items; track key(it)) {
-                  <a class="ptx-nav-item" [class.active]="isActive(it)" (click)="open(it)">
-                    <app-icon [name]="it.icon" [size]="20"></app-icon><span class="ptx-nav-text">{{ label(it) }}</span>
-                    @if (badgeFor(it); as n) { <span class="ptx-nav-badge">{{ n }}</span> }
-                  </a>
+                  <button type="button" class="pj-side-item" [class.active]="isActive(it)" [attr.aria-current]="(isActive(it)) ? 'page' : null" (click)="open(it)">
+                    <app-icon [name]="it.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(it) }}</span>
+                    @if (badgeFor(it); as n) { <span class="pj-side-badge">{{ n }}</span> }
+                  </button>
                 }
               </div>
             }
           </nav>
 
-          <div class="ptx-nav-foot">
-            <button class="ptx-nav-item" (click)="i18n.toggle()" aria-label="Switch language">
-              <app-icon name="ri-translate-2" [size]="20"></app-icon><span class="ptx-nav-text">{{ i18n.t('language') }}</span>
-            </button>
-            <button class="ptx-nav-item ptx-rail-toggle" (click)="toggleRail()" [attr.aria-pressed]="!rail()"
+          <div class="pj-side-foot">
+            <button class="pj-side-item pj-side-pin" (click)="toggleRail()" [attr.aria-pressed]="!rail()"
             [attr.aria-label]="rail() ? 'Keep the menu open' : 'Collapse the menu to icons'">
-            <app-icon [name]="rail() ? 'ri-pushpin-line' : 'ri-unpin-line'" [size]="20"></app-icon><span class="ptx-nav-text">{{ rail() ? 'Keep menu open' : 'Collapse to icons' }}</span>
+            <app-icon [name]="rail() ? 'ri-pushpin-line' : 'ri-unpin-line'" [size]="20"></app-icon><span class="pj-side-text">{{ rail() ? 'Keep the menu open' : 'Rest the menu as icons' }}</span>
           </button>
-            <div class="ptx-nav-version" [attr.title]="appVersion.name + ' v' + appVersion.version + ' (Build ' + appVersion.versionCode + ')'">
-              <span class="ptx-nav-version-badge">v{{ appVersion.version }}</span>
-              <span class="ptx-nav-version-code">Build {{ appVersion.versionCode }}</span>
-            </div>
-            <div class="ptx-nav-credit">Developed by <strong>{{ appVersion.developer }}</strong> with <i class="ri-heart-fill"></i> from {{ appVersion.location }}</div>
+            <div class="pj-side-version" [attr.title]="appVersion.name + ' v' + appVersion.version + ' (build ' + appVersion.versionCode + ')'"><strong>v{{ appVersion.version }}</strong><span>Build {{ appVersion.versionCode }}</span></div>
+            <div class="pj-side-credit">Developed by <strong>{{ appVersion.developer }}</strong> with <i class="ri-heart-fill pj-side-heart" aria-label="love"></i> from {{ appVersion.location }}</div>
           </div>
         </aside>
 
         <div class="ptx-main">
-          <header class="ptx-page-head no-print">
-            <button class="ptx-icon-btn ptx-menu-btn" (click)="drawerOpen.set(true)" aria-label="Open menu"><app-icon name="ri-menu-line" [size]="22"></app-icon></button>
-            <div class="ptx-page-title">
-              @if (current(); as c) {
-                <p class="ptx-crumb">{{ i18n.t('moduleTitle') }}@if (groupOf(c); as g) { <span>/</span> {{ label(g) }} }</p>
-                <h1 class="page-title" data-tooltip="Level 2 Tenancy — City / ULB Municipal Body" title="Level 2 Tenancy — City / ULB Municipal Body">{{ c.section === 'home' ? greeting() : label(c) }}</h1>
-                <p class="ptx-page-hint">{{ c.section === 'home' ? homeHint() : c.hint }}</p>
-              }
-            </div>
-            <div class="ptx-page-actions">
-              <span class="ptx-period" title="Current billing period"><app-icon name="ri-calendar-line" [size]="16"></app-icon> {{ a.currentPeriodLabel }}</span>
-              <button class="ptx-btn" (click)="reload()" aria-label="Refresh"><app-icon name="ri-refresh-line" [size]="18"></app-icon><span class="hide-sm">{{ i18n.t('refresh') }}</span></button>
-            </div>
-          </header>
+          @if (current(); as c) {
+            <pj-page-header [title]="c.section === 'home' ? greeting() : label(c)" [hint]="c.section === 'home' ? homeHint() : (c.hint || '')"
+              tenancy="Level 2 — City / ULB municipal body"></pj-page-header>
+          }
 
-          <main class="ptx-page">
+          <main class="ptx-page" id="pj-content" tabindex="-1">
             @for (k of [routeKey()]; track k) {
               @switch (section()) {
                 @case ('home') { <app-ptx-overview [access]="a" [badges]="badges()" (navigate)="go($event)"></app-ptx-overview> }

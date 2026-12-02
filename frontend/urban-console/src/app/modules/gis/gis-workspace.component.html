@@ -1,4 +1,4 @@
-<div class="gis" [attr.lang]="i18n.code" [class.dark]="dark()" [class.panel-open]="!!panel()" [class.card-open]="cardOpen()" [class.citizen]="isCitizen()">
+<div class="gis" id="pj-content" role="main" tabindex="-1" [attr.lang]="i18n.code" [class.dark]="dark()" [class.panel-open]="!!panel()" [class.card-open]="cardOpen()" [class.citizen]="isCitizen()">
   <div class="gis-stage">
     @if (loading()) { <div class="gis-progress" aria-hidden="true"></div> }
 

@@ -10,6 +10,7 @@ import { PtxI18nService } from '../../core/services/ptx-i18n.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { PtxAccess } from '../../core/models/ptx.model';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+import { PageHeaderComponent } from '../../shared/frame/page-header.component';
 import { errorText } from './ptx-utils';
 import { HOME, NAV, NavGroup, NavItem, ROLE_LABEL, allowed, mainRole, navKey } from './ptx-nav';
 import { PtxOverviewComponent } from './overview/ptx-overview.component';
@@ -39,7 +40,7 @@ const PIN_KEY = 'urban_nav_pinned';
   standalone: true,
   encapsulation: ViewEncapsulation.None,
   imports: [
-    CommonModule, IconComponent, PtxOverviewComponent, PtxPropertiesComponent, PtxCasesComponent, PtxBillingComponent,
+    CommonModule, IconComponent, PageHeaderComponent, PtxOverviewComponent, PtxPropertiesComponent, PtxCasesComponent, PtxBillingComponent,
     PtxCollectionComponent, PtxArrearsComponent, PtxMapComponent, PtxReportsComponent, PtxApprovalsComponent, PtxAdminComponent,
     PtxConnectionsComponent, PtxCitizenComponent, PtxFieldComponent,
   ],
@@ -68,6 +69,11 @@ export class PtxShellComponent implements OnInit, OnDestroy {
   /** True (the default) while the menu is icons that open on hover; false when pinned open. */
   rail = signal<boolean>(this.stored(PIN_KEY) !== '1');
   drawerOpen = signal(false);
+  /** Escape closes the menu drawer on phones and tablets. */
+  @HostListener('document:keydown.escape')
+  closeDrawer(): void {
+    this.drawerOpen.set(false);
+  }
   badges = signal<{ [k: string]: number }>({});
   /** Groups opened in the sidebar; opening a page keeps just its own group open. */
   private openGroups = signal<Set<string>>(new Set());
@@ -188,18 +194,6 @@ export class PtxShellComponent implements OnInit, OnDestroy {
         this.loadError.set(errorText(e));
         this.dialog.showToast(errorText(e), 'error');
       },
-    });
-  }
-
-  /** Refresh button: reload the page on screen (screens load their data when they open) and the counts. */
-  reload(): void {
-    const s = this.section();
-    const v = this.view();
-    this.section.set('');
-    setTimeout(() => {
-      this.section.set(s);
-      this.view.set(v);
-      this.loadBadges();
     });
   }
 

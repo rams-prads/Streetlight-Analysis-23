@@ -1,77 +1,11 @@
-<div class="purojas-sidebar" [class.collapsed]="collapsed">
-  <!-- Scrollable Middle Menu -->
-  <div class="sidebar-scroll-area">
-    @for (sec of sections; track sec.id) {
-      <div class="sidebar-group">
-        @if (!collapsed) {
-          <div class="group-header">
-            <span class="group-title">{{ sec.title }}</span>
-          </div>
-        } @else {
-          <div class="group-divider" [title]="sec.title"></div>
-        }
-
-        <nav class="group-nav">
-          @for (item of sec.items; track item.id) {
-            <button
-              type="button"
-              class="sidebar-nav-item"
-              [class.active]="activeItemId() === item.id"
-              (click)="selectItem(item)"
-              [title]="collapsed ? item.title : ''"
-            >
-              <div class="item-leading">
-                <span class="item-icon-wrap">
-                  <app-icon [name]="item.icon || 'circle'" [size]="20"></app-icon>
-                </span>
-                @if (!collapsed) {
-                  <span class="item-label">{{ item.title }}</span>
-                }
-              </div>
-            </button>
-          }
-        </nav>
-      </div>
+@for (sec of sections; track sec.id) {
+  <div class="pj-side-group">
+    <div class="pj-side-title" [title]="sec.title">{{ sec.title }}</div>
+    @for (item of sec.items; track item.id) {
+      <button type="button" class="pj-side-item" [class.active]="activeItemId() === item.id"
+        [attr.aria-current]="activeItemId() === item.id ? 'page' : null" (click)="selectItem(item)" [title]="item.title">
+        <app-icon [name]="item.icon || 'circle'" [size]="20"></app-icon><span class="pj-side-text">{{ item.title }}</span>
+      </button>
     }
   </div>
-
-  <!-- Pinned Bottom Controls, Version & Developer Footer -->
-  <div class="sidebar-bottom-area" [class.collapsed]="collapsed">
-    @if (!collapsed) {
-      <!-- Isolation Status Pill -->
-      <div class="isolation-chip">
-        <span class="pulse-dot"></span>
-        <span class="isolation-text">Postgres RLS Multi-Tenant Enforced</span>
-      </div>
-
-      <!-- App Version & Version Code (from package.json) -->
-      <div class="version-row">
-        <span class="version-badge">v{{ appVersion.version }}</span>
-        <span class="version-code">Build {{ appVersion.versionCode }}</span>
-      </div>
-
-      <!-- Developer Attribution Footer -->
-      <div class="developer-credit">
-        <span
-          >Developed by <strong>Sagar</strong> with <i class="ri-heart-fill heart-icon"></i> from
-          Tripura</span
-        >
-      </div>
-    } @else {
-      <!-- Collapsed Minimal Bottom Indicator -->
-      <div
-        class="collapsed-bottom-meta"
-        [title]="
-          'PUROJAS v' +
-          appVersion.version +
-          ' (Build ' +
-          appVersion.versionCode +
-          ') · Developed by Sagar with ❤️ from Tripura'
-        "
-      >
-        <span class="pulse-dot"></span>
-        <span class="collapsed-ver">v{{ appVersion.version }}</span>
-      </div>
-    }
-  </div>
-</div>
+}
