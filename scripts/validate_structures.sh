@@ -19,7 +19,7 @@ echo -e "${BLUE}  URBAN ERP: PRE-PUSH STRUCTURAL VALIDATION GUARD     ${NC}"
 echo -e "${BLUE}======================================================${NC}"
 
 # 1. Verify Backend Directory Invariants
-echo -e "\n${YELLOW}[1/4] Verifying Backend Architecture Structure...${NC}"
+echo -e "\n${YELLOW}[1/5] Verifying Backend Architecture Structure...${NC}"
 REQUIRED_BACKEND_DIRS=(
   "backend/services/core_service/app/api/v1"
   "backend/services/core_service/app/core"
@@ -37,7 +37,7 @@ done
 echo -e "${GREEN}✓ Backend directory structure intact.${NC}"
 
 # 2. Verify Backend Python Syntax & Compilation
-echo -e "\n${YELLOW}[2/4] Verifying Python Compilation & Syntax...${NC}"
+echo -e "\n${YELLOW}[2/5] Verifying Python Compilation & Syntax...${NC}"
 BACKEND_APP_DIR="$REPO_ROOT/backend/services/core_service/app"
 PYTHON_FILES=$(find "$BACKEND_APP_DIR" -name "*.py")
 
@@ -51,7 +51,7 @@ done
 echo -e "${GREEN}✓ All backend Python files compiled cleanly.${NC}"
 
 # 3. Verify Frontend Directory Invariants
-echo -e "\n${YELLOW}[3/4] Verifying Frontend Architecture Structure...${NC}"
+echo -e "\n${YELLOW}[3/5] Verifying Frontend Architecture Structure...${NC}"
 REQUIRED_FRONTEND_DIRS=(
   "frontend/urban-console/src/app/core/models"
   "frontend/urban-console/src/app/core/services"
@@ -69,7 +69,7 @@ done
 echo -e "${GREEN}✓ Frontend directory structure intact.${NC}"
 
 # 4. Verify Angular Build & TypeScript Compilation
-echo -e "\n${YELLOW}[4/4] Validating Angular Build & TypeScript Compilation...${NC}"
+echo -e "\n${YELLOW}[4/5] Validating Angular Build & TypeScript Compilation...${NC}"
 cd "$REPO_ROOT/frontend/urban-console"
 if ! HOME=/tmp CI=true npm run build; then
   echo -e "${RED}[ERROR] Angular build or TypeScript validation failed!${NC}"
@@ -77,6 +77,16 @@ if ! HOME=/tmp CI=true npm run build; then
   exit 1
 fi
 echo -e "${GREEN}✓ Angular frontend bundle compiled successfully.${NC}"
+
+# 5. Design tokens: no raw colours outside the tokens file (docs/PUROJAS_DESIGN_SYSTEM.md, phase 0)
+echo -e "\n${YELLOW}[5/5] Checking stylesheets use design tokens...${NC}"
+cd "$REPO_ROOT"
+if ! bash scripts/check_design_tokens.sh; then
+  echo -e "${RED}[ERROR] A stylesheet uses a raw colour instead of a --pj- design token.${NC}"
+  echo -e "${RED}Push rejected. Use the tokens in frontend/urban-console/src/styles/tokens.scss.${NC}"
+  exit 1
+fi
+echo -e "${GREEN}✓ Stylesheets use design tokens.${NC}"
 
 echo -e "\n${GREEN}======================================================${NC}"
 echo -e "${GREEN}  ✓ ALL PRE-PUSH STRUCTURAL CHECKS PASSED SUCCESSFULLY${NC}"
