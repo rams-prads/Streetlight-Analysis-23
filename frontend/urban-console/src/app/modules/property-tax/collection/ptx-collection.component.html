@@ -1,107 +1,209 @@
 @if (tab() === 'banking') { <app-ptx-remittance [access]="access"></app-ptx-remittance> }
 
+<!-- what happened to money (a cancellation, a returned cheque, a count) stays on the page until dismissed: never a toast -->
+<app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+
+<!-- ===== Take a payment: find the property, take the payment, then the confirmation and the receipt ===== -->
 @if (tab() === 'pay') {
-  <div class="ptx-card">
-    <p class="ptx-muted">Enter the property number from the bill (new UPIN or old assessment number). The amount due, with any scheme saving, is shown before you take the money.</p>
-    <div class="ptx-row">
-      <label style="flex: 1; min-width: 240px">{{ i18n.t('upin') }}
-        <input [(ngModel)]="upin" (keyup.enter)="startPayment()" placeholder="GWMC-P-00000006" autofocus />
-      </label>
-      <button class="ptx-btn primary big" (click)="startPayment()" [disabled]="!upin.trim()">Continue</button>
-    </div>
-  </div>
   @if (lastReceipt(); as r) {
-    <div class="ptx-alert ok">Payment recorded. Receipt {{ r.receiptNo }} — print it or let the payer scan the QR code.</div>
+    <pj-confirmation heading="Payment recorded" refLabel="Receipt number" [reference]="r.receiptNo">
+      <p>{{ r.amount | pjMoney: 'exact' }} for property {{ r.upin }}, paid by {{ paidHow(r).toLowerCase() }}.
+        @if (r.payerMobileMasked) { The receipt has been sent by SMS to {{ r.payerMobileMasked }}. }
+        Print the receipt below, or let the payer scan its QR code.</p>
+      <div class="pj-btn-row">
+        <button type="button" class="pj-btn pj-btn-main" (click)="newPayment()">Take another payment</button>
+      </div>
+    </pj-confirmation>
     <app-ptx-document kind="RECEIPT" [receipt]="r"></app-ptx-document>
+  } @else if (payUpin(); as u) {
+    <app-payment-form [access]="access" [upin]="u" (done)="onPaid($event)" (cancel)="payUpin.set(null)" (notFound)="lookupFailed($event)" />
+  } @else {
+    <form class="ptx-home-panel ptx-pay-find" (submit)="$event.preventDefault(); startPayment()" novalidate>
+      <pj-field label="Property number" hint="The new number (UPIN) or the old assessment number, as printed on the bill" [error]="findError()">
+        <input id="pay-find" class="pj-input" name="upin" [(ngModel)]="upin" autocomplete="off" />
+      </pj-field>
+      <div class="pj-btn-row"><button type="submit" class="pj-btn pj-btn-main">Find the property</button></div>
+    </form>
   }
 }
 
+<!-- ===== Receipts register ===== -->
 @if (tab() === 'receipts') {
   @if (shown(); as r) {
-    <button class="ptx-back" (click)="shown.set(null)"><app-icon name="ri-arrow-left-line" [size]="18"></app-icon> {{ i18n.t('receipts') }}</button>
+    <button type="button" class="pj-btn pj-btn-tertiary ptx-back-link" (click)="shown.set(null)">
+      <app-icon name="ri-arrow-left-line" [size]="18"></app-icon> Back to the receipts
+    </button>
     <app-ptx-document kind="RECEIPT" [receipt]="r"></app-ptx-document>
   } @else {
-    <div class="ptx-card flush">
-      <div class="ptx-card-head">
-        <button class="ptx-btn" (click)="loadReceipts()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-      </div>
-      <div class="ptx-filter-bar">
-        <div class="ptx-search">
-          <app-icon name="search" [size]="16"></app-icon>
-          <input [(ngModel)]="rf.search" (input)="onSearchInput()" placeholder="Receipt no., UPIN or bank reference" aria-label="Search receipts" />
+    <section class="ptx-register" aria-label="Receipts">
+      <pj-filter-bar searchLabel="Search receipts" placeholder="Receipt number, property number or online reference" [(query)]="rSearch"
+        (search)="reloadReceipts()" [filters]="receiptChips()" (filtersClick)="rFiltersOpen.set(!rFiltersOpen())" (remove)="removeReceiptFilter($event)"
+        [updatedAt]="rLoadedAt()" (refresh)="loadReceipts()" />
+
+      @if (rFiltersOpen()) {
+        <div class="ptx-filter-panel" role="group" aria-label="Filters">
+          <pj-field label="From">
+            <input class="pj-input" type="date" [value]="rf().from" [max]="rf().to || today" (change)="setReceiptFilter('from', $any($event.target).value)" />
+          </pj-field>
+          <pj-field label="To">
+            <input class="pj-input" type="date" [value]="rf().to" [min]="rf().from" [max]="today" (change)="setReceiptFilter('to', $any($event.target).value)" />
+          </pj-field>
+          <pj-field label="How it was paid">
+            <select class="pj-input" (change)="setReceiptFilter('mode', $any($event.target).value)">
+              <option value="" [selected]="!rf().mode">Any way</option>
+              @for (m of modes; track m.value) { <option [value]="m.value" [selected]="rf().mode === m.value">{{ m.label }}</option> }
+            </select>
+          </pj-field>
+          <div class="ptx-filter-panel-actions">
+            <button type="button" class="pj-btn pj-btn-tertiary" (click)="setReceiptFilter('all', '')">Clear filters</button>
+            <button type="button" class="pj-btn pj-btn-secondary" (click)="rFiltersOpen.set(false)">Close filters</button>
+          </div>
         </div>
-        <div class="ptx-filters">
-          <input type="date" [(ngModel)]="rf.from" (change)="receiptPager.reset(); loadReceipts()" aria-label="From date" />
-          <input type="date" [(ngModel)]="rf.to" (change)="receiptPager.reset(); loadReceipts()" aria-label="To date" />
-          <select [(ngModel)]="rf.mode" (change)="receiptPager.reset(); loadReceipts()" aria-label="Mode">
-            <option value="">Mode: {{ i18n.t('all') }}</option>
-            @for (m of ['CASH', 'CHEQUE', 'DD', 'UPI', 'POS', 'ONLINE', 'BBPS']; track m) { <option [value]="m">{{ m }}</option> }
-          </select>
-        </div>
-      </div>
-      <div class="ptx-table-wrap">
-        <table class="ptx-table">
-          <thead><tr><th>{{ i18n.t('receiptNo') }}</th><th>{{ i18n.t('upin') }}</th><th>{{ i18n.t('date') }}</th><th>Mode</th>
-            <th class="num">{{ i18n.t('amount') }}</th><th>{{ i18n.t('status') }}</th><th>Collected by</th><th>{{ i18n.t('actions') }}</th></tr></thead>
-          <tbody>
-            @for (r of receipts(); track r.id) {
+      }
+
+      @if (rFailed()) {
+        <pj-error-state heading="We could not load the receipts" (retry)="loadReceipts()" />
+      } @else {
+        <div class="pj-table-wrap">
+          <table class="pj-table" [attr.aria-busy]="rLoading()">
+            <caption class="pj-sr-only">Receipts, {{ rTotal() }} found</caption>
+            <thead>
               <tr>
-                <td><span class="ptx-mono">{{ r.receiptNo }}</span></td><td>{{ r.upin }}</td><td>{{ dmy(r.receiptDate) }}</td>
-                <td>{{ r.paymentMode }} · {{ r.channel }}@if (r.instrumentNo) {<br /><small>{{ r.instrumentNo }} {{ r.instrumentBank }}</small>}</td>
-                <td class="num">₹{{ r.amount | number: '1.2-2' }}</td>
-                <td><span class="ptx-chip" [ngClass]="r.status">{{ r.status === 'VALID' ? 'Valid' : r.status.replace('_', ' ').toLowerCase() }}</span></td>
-                <td>{{ r.collectedBy }}</td>
-                <td>
-                  <button class="ptx-btn sm" (click)="showReceipt(r.receiptNo)">{{ i18n.t('view') }}</button>
-                  @if (r.status === 'VALID' && can('approval.request')) { <button class="ptx-btn sm" (click)="cancelReceipt(r)">Cancel</button> }
-                  @if (r.status === 'VALID' && (r.paymentMode === 'CHEQUE' || r.paymentMode === 'DD') && can('payment.cheque_return')) {
-                    <button class="ptx-btn sm danger" (click)="chequeReturn(r)">Cheque returned</button>
-                  }
-                </td>
+                <th scope="col">Receipt and property</th>
+                <th scope="col" class="pj-col-md">{{ i18n.t('date') }}</th>
+                <th scope="col" class="pj-col-lg">Paid by</th>
+                <th scope="col" class="pj-num">{{ i18n.t('amount') }}</th>
+                <th scope="col">{{ i18n.t('status') }}</th>
               </tr>
-            } @empty { <tr><td colspan="8" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
-          </tbody>
-        </table>
-      </div>
-      <app-ptx-pager [pager]="receiptPager" (changed)="loadReceipts()"></app-ptx-pager>
-    </div>
+            </thead>
+            @if (rLoading()) {
+              <tbody pjSkeletonRows [rows]="rLimit() > 10 ? 10 : rLimit()" [columns]="5" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+            } @else {
+              <tbody>
+                @for (r of receipts(); track r.id) {
+                  <tr class="pj-row" [class.selected]="rPanelOpen() && rPanel()?.id === r.id">
+                    <td>
+                      <button type="button" class="pj-row-link" (click)="openReceipt(r)">{{ r.receiptNo }}</button>
+                      <span class="pj-cell-sub">{{ r.upin || 'No property' }}</span>
+                    </td>
+                    <td class="pj-col-md">{{ r.receiptDate | pjDate }}</td>
+                    <td class="pj-col-lg">{{ paidHow(r) }}<span class="ptx-cell-note">{{ r.collectedBy }}</span></td>
+                    <td class="pj-num">{{ r.amount | pjMoney: 'exact' }}</td>
+                    <td><pj-tag [tone]="receiptTag(r).tone">{{ receiptTag(r).text }}</pj-tag></td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (!rLoading() && !receipts().length) {
+            <pj-empty-state icon="ri-file-paper-2-line" heading="No receipts match" text="Try another number, or widen the dates in the filters.">
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="rSearch.set(''); setReceiptFilter('all', '')">Show all receipts</button>
+            </pj-empty-state>
+          }
+          <pj-pagination [loading]="rLoading()" [total]="rTotal()" [skip]="rSkip()" [limit]="rLimit()" one="receipt" many="receipts"
+            (skipChange)="rSkip.set($event); loadReceipts()" (limitChange)="rLimit.set($event); rSkip.set(0); loadReceipts()" />
+        </div>
+      }
+    </section>
+
+    <app-receipt-panel [access]="access" [receipt]="rPanel()" [open]="rPanelOpen()" (closed)="rPanelOpen.set(false)"
+      (show)="rPanelOpen.set(false); showReceipt($event)" (cancelReceipt)="cancelReceipt($event)" (chequeReturn)="chequeReturn($event)" />
   }
 }
 
+<!-- ===== Day-end closing register ===== -->
 @if (tab() === 'dayclose') {
-  <div class="ptx-card flush">
-    <div class="ptx-card-head">
-      <div>
-        <p class="ptx-muted">Collectors and counters close the day; the cashier counts the cash handed over and matches it with the receipts.</p>
-      </div>
-      <div class="ptx-row">
-        <button class="ptx-btn" (click)="loadCloses()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-        @if (can('dayclose.submit')) { <button class="ptx-btn primary" (click)="closeDialog.set(true)">Close my day</button> }
-      </div>
+  <section class="ptx-register" aria-label="Day-end closings">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search day-end closings" placeholder="Collector's name" [(query)]="cSearch" (search)="reloadCloses()"
+        [filters]="closeChips()" (filtersClick)="cFiltersOpen.set(!cFiltersOpen())" (remove)="setCloseStatus('')"
+        [updatedAt]="cLoadedAt()" (refresh)="loadCloses()" />
+      @if (can('dayclose.submit')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="closeDialog.set(true)">Close my day</button>
+      }
     </div>
-    <div class="ptx-table-wrap">
-      <table class="ptx-table">
-        <thead><tr><th>Collector</th><th>{{ i18n.t('date') }}</th><th class="num">Receipts</th><th class="num">Cash by receipts</th><th class="num">Declared</th>
-          <th class="num">Received</th><th class="num">Difference</th><th>{{ i18n.t('status') }}</th><th></th></tr></thead>
-        <tbody>
-          @for (c of closes(); track c.id) {
+    <p class="ptx-muted">Collectors and counters close the day; the cashier counts the cash handed over and checks it against the receipts.</p>
+
+    @if (cFiltersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Status">
+          <select class="pj-input" (change)="setCloseStatus($any($event.target).value)">
+            <option value="" [selected]="!cStatus()">Any</option>
+            <option value="SUBMITTED" [selected]="cStatus() === 'SUBMITTED'">Waiting to be counted</option>
+            <option value="VERIFIED" [selected]="cStatus() === 'VERIFIED'">Counted</option>
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions">
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="cFiltersOpen.set(false)">Close filters</button>
+        </div>
+      </div>
+    }
+
+    @if (cFailed()) {
+      <pj-error-state heading="We could not load the day-end closings" (retry)="loadCloses()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="cLoading()">
+          <caption class="pj-sr-only">Day-end closings, {{ cTotal() }} found</caption>
+          <thead>
             <tr>
-              <td>{{ c.collector }}</td><td>{{ dmy(c.closeDate) }}</td><td class="num">{{ c.receiptCount }}</td>
-              <td class="num">₹{{ c.systemCash | number: '1.2-2' }}<br /><small class="ptx-muted">+ ₹{{ c.systemNonCash | number: '1.2-2' }} other</small></td>
-              <td class="num">₹{{ c.declaredCash | number: '1.2-2' }}</td>
-              <td class="num">{{ c.receivedCash === null ? '-' : '₹' + (c.receivedCash | number: '1.2-2') }}</td>
-              <td class="num" [style.color]="c.variance ? 'var(--hake-red)' : ''">{{ c.variance === null ? '-' : (c.variance | number: '1.2-2') }}</td>
-              <td><span class="ptx-chip" [ngClass]="c.status">{{ c.status.toLowerCase() }}</span></td>
-              <td>@if (c.status === 'SUBMITTED' && can('dayclose.verify') && c.collector !== access.username) { <button class="ptx-btn sm primary" (click)="verify(c)">Count & verify</button> }</td>
+              <th scope="col">Collector and day</th>
+              <th scope="col" class="pj-num pj-col-md">Receipts</th>
+              <th scope="col" class="pj-num">Cash by receipts</th>
+              <th scope="col" class="pj-num pj-col-lg">Declared</th>
+              <th scope="col" class="pj-num">Counted</th>
+              <th scope="col">{{ i18n.t('status') }}</th>
             </tr>
-          } @empty { <tr><td colspan="9" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
-        </tbody>
-      </table>
-    </div>
-    <app-ptx-pager [pager]="closePager" (changed)="loadCloses()"></app-ptx-pager>
-  </div>
+          </thead>
+          @if (cLoading()) {
+            <tbody pjSkeletonRows [rows]="cLimit() > 10 ? 10 : cLimit()" [columns]="6" [hideFrom]="{ md: [1], lg: [3] }"></tbody>
+          } @else {
+            <tbody>
+              @for (c of closes(); track c.id) {
+                <tr class="pj-row">
+                  <td><b>{{ c.collector }}</b><span class="ptx-cell-note">{{ c.closeDate | pjDate }}</span></td>
+                  <td class="pj-num pj-col-md">{{ c.receiptCount }}</td>
+                  <td class="pj-num">{{ c.systemCash | pjMoney: 'exact' }}
+                    @if (c.systemNonCash) { <span class="ptx-cell-note">and {{ c.systemNonCash | pjMoney: 'exact' }} not in cash</span> }</td>
+                  <td class="pj-num pj-col-lg">{{ c.declaredCash | pjMoney: 'exact' }}</td>
+                  <td class="pj-num">
+                    @if (c.receivedCash === null) { <span class="ptx-muted">Not counted yet</span> } @else {
+                      {{ c.receivedCash | pjMoney: 'exact' }}
+                      @if (c.variance) { <span class="ptx-cell-note ptx-short">{{ difference(c.variance) }}</span> }
+                    }
+                  </td>
+                  <td>
+                    <span class="ptx-cell-actions">
+                      <pj-tag [tone]="c.status === 'VERIFIED' ? (c.variance ? 'problem' : 'done') : 'pending'">
+                        {{ c.status === 'VERIFIED' ? (c.variance ? 'Counted, differs' : 'Counted') : 'Waiting to be counted' }}</pj-tag>
+                      @if (c.status === 'SUBMITTED' && can('dayclose.verify') && c.collector !== access.username) {
+                        <button type="button" class="pj-btn pj-btn-secondary pj-row-action" (click)="verify(c)">Count the cash</button>
+                      }
+                    </span>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!cLoading() && !closes().length) {
+          @if (cSearch().trim() || cStatus()) {
+            <pj-empty-state icon="ri-calendar-check-line" heading="No closings match" text="Try another name, or remove the filter.">
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="cSearch.set(''); setCloseStatus('')">Show all closings</button>
+            </pj-empty-state>
+          } @else {
+            <pj-empty-state icon="ri-calendar-check-line" heading="No day-end closings yet"
+              text="A closing appears here once a collector or counter closes their day." />
+          }
+        }
+        <pj-pagination [loading]="cLoading()" [total]="cTotal()" [skip]="cSkip()" [limit]="cLimit()" one="closing" many="closings"
+          (skipChange)="cSkip.set($event); loadCloses()" (limitChange)="cLimit.set($event); cSkip.set(0); loadCloses()" />
+      </div>
+    }
+  </section>
 }
 
+<!-- ===== Reconciliation (re-skinned; rebuilt in a later part) ===== -->
 @if (tab() === 'reconcile') {
   <div class="ptx-card">
     <h2>Online payments reconciliation</h2>
@@ -126,9 +228,6 @@
   </div>
 }
 
-@if (payUpin(); as u) {
-  <app-payment-dialog [access]="access" [upin]="u" (closed)="onPaid($event)"></app-payment-dialog>
-}
 @if (closeDialog()) {
   <app-day-close-dialog (closed)="onClosed($event)"></app-day-close-dialog>
 }

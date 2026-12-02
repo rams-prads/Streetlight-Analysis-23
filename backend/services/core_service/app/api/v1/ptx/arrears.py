@@ -405,7 +405,8 @@ async def list_recovery(search: Optional[str] = Query(None), status: Optional[st
         ctx.require("reports.view")
     stmt = select(PtxRecoveryCase, PtxProperty.upin).join(PtxProperty, PtxProperty.id == PtxRecoveryCase.property_id).where(
         PtxRecoveryCase.tenant_id == ctx.tenant_id, ctx.ward_filter(PtxRecoveryCase.ward_id))
-    if status:
+    # open cases unless asked otherwise; "ALL" lists open and closed together (an empty value is dropped before it arrives)
+    if status and status.upper() != "ALL":
         stmt = stmt.where(PtxRecoveryCase.status == status.upper())
     if search and search.strip():
         like = f"%{search.strip()}%"

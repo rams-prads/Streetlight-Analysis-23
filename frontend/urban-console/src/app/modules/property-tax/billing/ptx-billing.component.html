@@ -1,68 +1,112 @@
+<!-- what happened to a bill (a correction sent for approval) stays on the page until dismissed -->
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+
+<!-- ===== Bills (demand notices) ===== -->
 @if (tab() === 'bills') {
   @if (doc(); as d) {
-    <button class="ptx-back" (click)="doc.set(null)"><app-icon name="ri-arrow-left-line" [size]="18"></app-icon> {{ i18n.t('bills') }}</button>
+    <button type="button" class="pj-btn pj-btn-tertiary ptx-back-link" (click)="doc.set(null)">
+      <app-icon name="ri-arrow-left-line" [size]="18"></app-icon> Back to the bills
+    </button>
     <app-ptx-document kind="DEMAND" [demand]="d"></app-ptx-document>
   } @else {
-    <div class="ptx-card flush">
-      <div class="ptx-card-head">
-        <div>
-          <h2>Bills (demand notices)</h2>
-          <p class="ptx-muted">One bill per property per period. Open a bill to print it with its payment QR code.</p>
-        </div>
-        <div class="ptx-row">
-          <button class="ptx-btn" (click)="loadBills()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-          @if (filters.period) { <button class="ptx-btn" (click)="batchOpen.set(true)">Print bills</button> }
-          @if (can('demand.run')) { <button class="ptx-btn primary" (click)="runDialog.set('DEMAND')">Raise bills for a period</button> }
-        </div>
-      </div>
-      <div class="ptx-filter-bar">
-        <div class="ptx-search">
-          <app-icon name="search" [size]="16"></app-icon>
-          <input [(ngModel)]="filters.search" (input)="onSearchInput()" placeholder="Bill no., UPIN or address" aria-label="Search bills" />
-        </div>
-        <div class="ptx-filters">
-          <select [(ngModel)]="filters.period" (change)="applyFilters()" aria-label="Period">
-            <option value="">{{ i18n.t('period') }}: {{ i18n.t('all') }}</option>
-            @for (p of periods; track p) { <option [value]="p">{{ periodName(p) }}</option> }
-          </select>
-          <select [(ngModel)]="filters.wardId" (change)="applyFilters()" aria-label="Ward">
-            <option value="">{{ i18n.t('ward') }}: {{ i18n.t('all') }}</option>
-            @for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
-          </select>
-          <select [(ngModel)]="filters.delivery" (change)="applyFilters()" aria-label="Delivery">
-            <option value="">Delivery: {{ i18n.t('all') }}</option><option value="PENDING">Not yet handed out</option><option value="DELIVERED">Delivered</option><option value="NOT_DELIVERED">Could not deliver</option>
-          </select>
-        </div>
+    @let r = bills;
+    <section class="ptx-register" aria-label="Bills">
+      <div class="ptx-register-bar">
+        <pj-filter-bar searchLabel="Search bills" placeholder="Bill or property number, or an address" [(query)]="r.search" (search)="r.reload()"
+          [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+          [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+        @if (r.filters().period) {
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="batchOpen.set(true)">Print these bills</button>
+        }
+        @if (can('demand.run')) {
+          <button type="button" class="pj-btn pj-btn-main" (click)="runDialog.set('DEMAND')">Raise bills for a period</button>
+        }
       </div>
       @if (summary(); as s) {
-        <div class="ptx-row" style="padding: 0 1rem">
-          <span class="ptx-chip plain muted">{{ s.total }} bills</span>
-          <span class="ptx-chip DONE">{{ s.DELIVERED }} delivered</span>
-          <span class="ptx-chip PENDING">{{ s.PENDING }} still to deliver</span>
-          @if (s.NOT_DELIVERED) { <span class="ptx-chip ARREARS">{{ s.NOT_DELIVERED }} could not be delivered</span> }
+        <p class="ptx-muted">{{ deliveryLine(s) }}</p>
+      } @else {
+        <p class="ptx-muted">One bill for each property for each half-year. Open a bill to print it with its payment QR code.</p>
+      }
+
+      @if (r.filtersOpen()) {
+        <div class="ptx-filter-panel" role="group" aria-label="Filters">
+          <pj-field [label]="i18n.t('period')">
+            <select class="pj-input" (change)="r.setFilter('period', $any($event.target).value)">
+              <option value="" [selected]="!r.filters().period">Any</option>
+              @for (p of periods; track p) { <option [value]="p" [selected]="r.filters().period === p">{{ periodName(p) }}</option> }
+            </select>
+          </pj-field>
+          <pj-field [label]="i18n.t('ward')">
+            <select class="pj-input" (change)="r.setFilter('wardId', $any($event.target).value)">
+              <option value="" [selected]="!r.filters().wardId">Any</option>
+              @for (w of access.wards; track w.wardId) { <option [value]="w.wardId" [selected]="r.filters().wardId === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
+            </select>
+          </pj-field>
+          <pj-field label="Delivery">
+            <select class="pj-input" (change)="r.setFilter('delivery', $any($event.target).value)">
+              <option value="" [selected]="!r.filters().delivery">Any</option>
+              @for (o of deliveries; track o.value) { <option [value]="o.value" [selected]="r.filters().delivery === o.value">{{ o.label }}</option> }
+            </select>
+          </pj-field>
+          <div class="ptx-filter-panel-actions">
+            <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button>
+            <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+          </div>
         </div>
       }
-      <div class="ptx-table-wrap">
-        <table class="ptx-table">
-          <thead><tr><th>{{ i18n.t('demandNo') }}</th><th>{{ i18n.t('upin') }}</th><th>{{ i18n.t('address') }}</th><th>{{ i18n.t('period') }}</th>
-            <th class="num">{{ i18n.t('amount') }}</th><th>{{ i18n.t('dueDate') }}</th><th>Delivery</th><th></th></tr></thead>
-          <tbody>
-            @for (b of bills(); track b.demandNo) {
+
+      @if (r.failed()) {
+        <pj-error-state heading="We could not load the bills" (retry)="r.load()" />
+      } @else {
+        <div class="pj-table-wrap">
+          <table class="pj-table" [attr.aria-busy]="r.loading()">
+            <caption class="pj-sr-only">Bills, {{ r.total() }} found</caption>
+            <thead>
               <tr>
-                <td><span class="ptx-mono">{{ b.demandNo }}</span></td><td>{{ b.upin }}</td><td>{{ b.address }}</td><td>{{ b.periodLabel }}</td>
-                <td class="num">₹{{ b.amount | number: '1.2-2' }}</td><td>{{ dmy(b.dueDate) }}</td>
-                <td><span class="ptx-chip" [ngClass]="b.deliveryStatus === 'DELIVERED' ? 'DONE' : b.deliveryStatus === 'NOT_DELIVERED' ? 'ARREARS' : 'PENDING'">
-                  {{ b.deliveryStatus === 'DELIVERED' ? 'delivered' : b.deliveryStatus === 'NOT_DELIVERED' ? 'not delivered' : 'to deliver' }}</span>
-                  @if (b.deliveryNote) {<br /><small class="ptx-muted">{{ b.deliveryNote }}</small>}</td>
-                <td><button class="ptx-btn sm" (click)="showBill(b.demandNo)">{{ i18n.t('view') }} / {{ i18n.t('print') }}</button>
-                  @if (can('approval.request')) { <button class="ptx-btn sm" (click)="correct(b)">Correct</button> }</td>
+                <th scope="col">Bill and property</th>
+                <th scope="col" class="pj-col-lg">{{ i18n.t('address') }}</th>
+                <th scope="col" class="pj-col-md">For</th>
+                <th scope="col" class="pj-num">{{ i18n.t('amount') }}</th>
+                <th scope="col" class="pj-col-md">Pay by</th>
+                <th scope="col">Delivery</th>
               </tr>
-            } @empty { <tr><td colspan="8" class="ptx-muted">{{ loading() ? i18n.t('loading') : i18n.t('noRecords') }}</td></tr> }
-          </tbody>
-        </table>
-      </div>
-      <app-ptx-pager [pager]="billPager" (changed)="loadBills()"></app-ptx-pager>
-    </div>
+            </thead>
+            @if (r.loading()) {
+              <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="6" [hideFrom]="{ md: [2, 4], lg: [1] }"></tbody>
+            } @else {
+              <tbody>
+                @for (b of r.rows(); track b.demandNo) {
+                  <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.demandNo === b.demandNo">
+                    <td>
+                      <button type="button" class="pj-row-link" (click)="r.open(b)">{{ b.demandNo }}</button>
+                      <span class="pj-cell-sub">{{ b.upin }}</span>
+                    </td>
+                    <td class="pj-col-lg">{{ b.address }}</td>
+                    <td class="pj-col-md">{{ b.periodLabel }}</td>
+                    <td class="pj-num">{{ b.amount | pjMoney: 'exact' }}</td>
+                    <td class="pj-col-md">{{ b.dueDate | pjDate }}</td>
+                    <td><pj-tag [tone]="deliveryTag(b).tone">{{ deliveryTag(b).text }}</pj-tag></td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (!r.loading() && !r.rows().length) {
+            @if (r.narrowed()) {
+              <pj-empty-state icon="ri-file-list-2-line" heading="No bills match" text="Try another number or address, or remove a filter.">
+                <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Show all bills</button>
+              </pj-empty-state>
+            } @else {
+              <pj-empty-state icon="ri-file-list-2-line" heading="No bills yet" text="Bills appear here once they are raised for a half-year." />
+            }
+          }
+          <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="bill" many="bills"
+            (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+        </div>
+      }
+    </section>
+    <app-bill-panel [row]="r.panelRow()" [open]="r.panelOpen()" [canCorrect]="can('approval.request')" (closed)="r.closePanel()"
+      (show)="r.closePanel(); showBill($event)" (correct)="correct($event)" />
   }
 }
 
@@ -159,7 +203,7 @@
 }
 
 @if (batchOpen()) {
-  <app-bill-batch-dialog [access]="access" [period]="filters.period" [wardId]="filters.wardId" [delivery]="filters.delivery" (closed)="batchOpen.set(false)"></app-bill-batch-dialog>
+  <app-bill-batch-dialog [access]="access" [period]="bills.filters().period" [wardId]="bills.filters().wardId" [delivery]="bills.filters().delivery" (closed)="batchOpen.set(false)"></app-bill-batch-dialog>
 }
 @if (rateDialog() && inForce(); as base) {
   <app-rate-table-dialog [access]="access" [base]="base" (closed)="onRateClosed($event)"></app-rate-table-dialog>

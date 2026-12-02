@@ -420,7 +420,8 @@ async def submit_day_close(payload: DayCloseSubmit, ctx: PtxContext = Depends(pt
 
 
 @router.get("/day-close")
-async def list_day_closes(status: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
+async def list_day_closes(status: Optional[str] = Query(None), search: Optional[str] = Query(None),
+                          skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                           ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_read_db)):
     if not ctx.can("dayclose.verify"):
         ctx.require("dayclose.submit")
@@ -429,6 +430,8 @@ async def list_day_closes(status: Optional[str] = Query(None), skip: int = Query
         stmt = stmt.where(PtxDayClose.collector == ctx.username)
     if status:
         stmt = stmt.where(PtxDayClose.status == status.upper())
+    if search and search.strip():
+        stmt = stmt.where(PtxDayClose.collector.ilike(f"%{search.strip()}%"))
     rows, total = await paginate(db, stmt.order_by(PtxDayClose.close_date.desc()), skip, limit)
     return page([close_dict(d) for (d,) in rows], total, skip, limit)
 

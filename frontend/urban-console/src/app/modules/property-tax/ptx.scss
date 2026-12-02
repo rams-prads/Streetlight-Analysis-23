@@ -303,7 +303,7 @@ button.ptx-kpi { cursor: pointer; transition: border-color var(--pj-motion-fast)
 // ---------------------------------------------------------------------------------------------------------------------
 // Registers (PUROJAS spec 7.2): filter bar, an optional filter panel, the table with its pagination, and the record panel
 // ---------------------------------------------------------------------------------------------------------------------
-.ptx-page > .ptx-register { gap: var(--pj-space-4); }
+.ptx-register { display: flex; flex-direction: column; gap: var(--pj-space-4); min-width: 0; }
 .ptx-register-bar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--pj-space-3); min-width: 0;
   > pj-filter-bar { flex: 1 1 32rem; } }
 .ptx-filter-panel {
@@ -316,6 +316,52 @@ button.ptx-kpi { cursor: pointer; transition: border-color var(--pj-motion-fast)
 .ptx-panel-note { margin: 0 0 var(--pj-space-3); padding: var(--pj-space-3) var(--pj-space-4); border-radius: var(--pj-radius-sm);
   background: var(--pj-pending-bg); color: var(--pj-pending-ink); }
 .ptx-panel-loading { display: flex; flex-direction: column; gap: var(--pj-space-3); padding: var(--pj-space-3) 0; }
+// a cell holding a status tag and the row's one action
+.ptx-cell-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2); }
+// a counted-cash difference
+.ptx-short, .ptx-late { color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
+// an outcome about money, kept on the page until dismissed
+.ptx-notice { justify-content: space-between; > span { flex: 1 1 20rem; min-width: 0; } }
+.ptx-back-link { align-self: flex-start; }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Take a payment: find the property, then what is owed beside the payment form
+// ---------------------------------------------------------------------------------------------------------------------
+.ptx-pay-find { display: flex; flex-direction: column; gap: var(--pj-space-4); padding: var(--pj-space-5); max-width: 36rem; }
+.ptx-pay { display: grid; gap: var(--pj-space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; min-width: 0; }
+.ptx-pay-owed, .ptx-pay-form { display: flex; flex-direction: column; gap: var(--pj-space-4); padding: var(--pj-space-5); min-width: 0; }
+.ptx-pay-title { margin: 0; font-size: var(--pj-text-lead); line-height: var(--pj-leading-lead); color: var(--pj-navy); overflow-wrap: anywhere; }
+.ptx-pay-where { margin: calc(-1 * var(--pj-space-3)) 0 0; color: var(--pj-slate); font-size: var(--pj-text-small); overflow-wrap: anywhere; }
+.ptx-pay-sub { margin: var(--pj-space-2) 0 0; font-size: var(--pj-text-body); color: var(--pj-navy); }
+.ptx-pay-total { display: flex; justify-content: space-between; align-items: baseline; gap: var(--pj-space-3); margin: 0;
+  padding-top: var(--pj-space-3); border-top: 2px solid var(--pj-navy); color: var(--pj-navy); font-weight: var(--pj-weight-bold);
+  > b { font-size: var(--pj-text-lead); font-variant-numeric: tabular-nums; } }
+.ptx-pay-form .pj-btn-row { margin-top: var(--pj-space-2); }
+.ptx-pay-form > pj-error-summary:empty { display: none; }
+// what is owed reads as a bill: each label with its amount on the same line, amounts lined up on the right
+.ptx-pay-owed .pj-summary { grid-template-columns: minmax(0, 1fr) auto; }
+.ptx-pay-owed .pj-summary dt { grid-column: 1; }
+.ptx-pay-owed .pj-summary dd { grid-column: 2; grid-row: 1; text-align: right; font-variant-numeric: tabular-nums; }
+.ptx-pay-loading { padding: var(--pj-space-5); max-width: 36rem; }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Arrears: unpaid tax by age (a few figures, with the ward breakdown folded away), and a recovery case's history
+// ---------------------------------------------------------------------------------------------------------------------
+.ptx-ageing { display: flex; flex-direction: column; gap: var(--pj-space-4); padding: var(--pj-space-5); min-width: 0; }
+.ptx-ageing-bands { display: grid; gap: var(--pj-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.ptx-ageing-wards {
+  > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: var(--pj-space-2); color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); list-style: none; }
+  > summary::-webkit-details-marker { display: none; }
+  // the open/closed arrow (display: flex drops the browser's own marker)
+  > summary::before { content: ''; width: 0.45rem; height: 0.45rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg); transition: transform 150ms ease; }
+  > summary:focus-visible { outline: var(--pj-focus-ring); outline-offset: var(--pj-focus-offset); }
+  &[open] > summary { margin-bottom: var(--pj-space-3); }
+  &[open] > summary::before { transform: rotate(45deg); }
+  @media (prefers-reduced-motion: reduce) { > summary::before { transition: none; } }
+}
+.ptx-history { margin: 0; padding-left: var(--pj-space-5); display: flex; flex-direction: column; gap: var(--pj-space-3);
+  > li > span:last-child:not(.ptx-cell-note) { display: block; overflow-wrap: anywhere; } }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Citizen portal

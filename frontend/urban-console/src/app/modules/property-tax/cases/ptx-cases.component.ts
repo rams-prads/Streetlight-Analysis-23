@@ -1,68 +1,109 @@
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { CaseType, Complaint, Petition, PtxAccess, PtxCase } from '../../../core/models/ptx.model';
+import { CaseType, Complaint, Page, Petition, PtxAccess, PtxCase } from '../../../core/models/ptx.model';
 import { PtxService } from '../../../core/services/ptx.service';
 import { PtxI18nService } from '../../../core/services/ptx-i18n.service';
-import { DialogService } from '../../../core/services/dialog.service';
-import { IconComponent } from '../../../shared/components/icon/icon.component';
-import { PtxPagerComponent } from '../shared/ptx-pager.component';
+import { PjDatePipe } from '../../../shared/format/pj-format.pipes';
+import {
+  EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent, SkeletonRowsComponent, TagComponent,
+} from '../../../shared/ui';
+import { PtxRegister, wardText } from '../shared/ptx-register';
 import { CaseFormDialogComponent } from './dialogs/case-form-dialog/case-form-dialog.component';
 import { CaseDetailDialogComponent } from './dialogs/case-detail-dialog/case-detail-dialog.component';
 import { ComplaintDialogComponent } from './dialogs/complaint-dialog/complaint-dialog.component';
-import { CASE_TYPES } from './case-types';
-import { Pager, dmy, errorText } from '../ptx-utils';
+import { CasePanelComponent, caseOverdue, caseTag, currentStep } from './dialogs/case-panel/case-panel.component';
+import { PetitionPanelComponent, petitionTag } from './dialogs/petition-panel/petition-panel.component';
+import { ComplaintPanelComponent, complaintTag } from './dialogs/complaint-panel/complaint-panel.component';
+import { CASE_TYPES, caseTypeInfo } from './case-types';
 
-/** Applications: new and self assessment, reassessment, use change, exemption, mutation, split, merge (PT-12..PT-21). */
+type Tab = 'cases' | 'petitions' | 'complaints';
+
+/**
+ * Applications (PT-12..PT-21), revision petitions and appeals, and complaints, each a register (PUROJAS spec 7.2): search,
+ * filters as removable chips, paging, and a record panel for the chosen row whose main action opens the full record.
+ */
 @Component({
   selector: 'app-ptx-cases',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, PtxPagerComponent, CaseFormDialogComponent, CaseDetailDialogComponent, ComplaintDialogComponent],
+  imports: [
+    PjDatePipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent, EmptyStateComponent, ErrorStateComponent,
+    PaginationComponent, CasePanelComponent, PetitionPanelComponent, ComplaintPanelComponent, CaseFormDialogComponent,
+    CaseDetailDialogComponent, ComplaintDialogComponent,
+  ],
   templateUrl: './ptx-cases.component.html',
 })
 export class PtxCasesComponent implements OnInit {
   @Input({ required: true }) access!: PtxAccess;
   private ptx = inject(PtxService);
-  private dialog = inject(DialogService);
   private route = inject(ActivatedRoute);
   i18n = inject(PtxI18nService);
-  dmy = dmy;
   types = CASE_TYPES;
+  caseTag = caseTag;
+  petitionTag = petitionTag;
+  complaintTag = complaintTag;
+  overdue = caseOverdue;
 
   /** The part to show, chosen in the sidebar. */
   @Input() view = '';
-  tab = signal<'cases' | 'petitions' | 'complaints'>('cases');
-  complaints = signal<Complaint[]>([]);
-  compPager = new Pager(10);
-  cf = { search: '', status: 'UNRESOLVED', category: '', overdue: false };
-  complaintOpen = signal<string | null>(null);
-  newComplaint = signal(false);
-  petitions = signal<Petition[]>([]);
-  petPager = new Pager(10);
-  pf = { search: '', status: 'FILED', level: '' };
-  filters = { search: '', status: 'IN_PROGRESS', appType: '', wardId: '' };
-  rows = signal<PtxCase[]>([]);
-  loading = signal(false);
-  pager = new Pager(10);
+  tab = signal<Tab>('cases');
+
+  readonly caseStatuses = [
+    { value: 'IN_PROGRESS', label: 'In progress' },
+    { value: 'COMPLETED', label: 'Completed' },
+    { value: 'REJECTED', label: 'Not approved' },
+  ];
+  readonly petitionStatuses = [
+    { value: 'FILED', label: 'Waiting for a decision' },
+    { value: 'ALLOWED', label: 'Allowed' },
+    { value: 'PARTLY_ALLOWED', label: 'Allowed in part' },
+    { value: 'REJECTED', label: 'Rejected' },
+  ];
+  readonly petitionLevels = [
+    { value: 'REVISION_PETITION', label: 'Revision petition' },
+    { value: 'APPEAL', label: 'Appeal' },
+  ];
+  readonly complaintStatuses = [
+    { value: 'UNRESOLVED', label: 'Not yet resolved' },
+    { value: 'OPEN', label: 'Received' },
+    { value: 'IN_PROGRESS', label: 'Being looked into' },
+    { value: 'RESOLVED', label: 'Resolved' },
+  ];
+
+  readonly cases = new PtxRegister((q) => this.ptx.cases(q), { status: 'IN_PROGRESS', appType: '', wardId: '' }, {
+    status: (v) => this.label(this.caseStatuses, v),
+    appType: (v) => caseTypeInfo(v)?.label || v,
+    wardId: (v) => wardText(this.access.wards, v, this.i18n.t('ward')),
+  });
+  readonly petitions = new PtxRegister((q) => this.ptx.get<Page<Petition>>('/petitions', q), { status: 'FILED', level: '' }, {
+    status: (v) => this.label(this.petitionStatuses, v),
+    level: (v) => this.label(this.petitionLevels, v),
+  });
+  readonly complaints = new PtxRegister((q) => this.ptx.get<Page<Complaint>>('/complaints', q), { status: 'UNRESOLVED', category: '', overdue: '' }, {
+    status: (v) => this.label(this.complaintStatuses, v),
+    category: (v) => this.i18n.name(this.access.codes.COMPLAINT_CATEGORY?.find((c) => c.code === v), v),
+    overdue: () => 'Past the time limit',
+  });
+
   formOpen = signal(false);
   presetUpin = signal<string>('');
-  /** Set when the dialog should open straight to one application type, e.g. "New assessment" from the GIS map. */
+  /** Set when the form should open straight to one application type, e.g. "New assessment" from the map. */
   presetType = signal<CaseType | ''>('');
-  /** A GIS parcel passed in from the map's "Register this property" link, so the new application starts linked to it (PTX-P01). */
+  /** A map parcel passed in from the map's "Register this property" link, so the new application starts linked to it (PTX-P01). */
   presetFootprint = signal<any | null>(null);
+  /** The full application, opened from its panel (or straight away from ?applicationNo=). */
   openNo = signal<string | null>(null);
-  private searchTimer?: ReturnType<typeof setTimeout>;
+  complaintOpen = signal<string | null>(null);
+  newComplaint = signal(false);
 
   ngOnInit(): void {
-    const upin = this.route.snapshot.queryParamMap.get('upin');
+    const q = this.route.snapshot.queryParamMap;
+    const upin = q.get('upin');
     if (upin && this.can('case.create')) {
       this.presetUpin.set(upin);
       this.formOpen.set(true);
     }
-    const footprintId = this.route.snapshot.queryParamMap.get('regFootprintId');
+    const footprintId = q.get('regFootprintId');
     if (footprintId && this.can('case.create')) {
-      const q = this.route.snapshot.queryParamMap;
       this.presetType.set('NEW_ASSESSMENT');
       this.presetFootprint.set({
         footprintId, ref: q.get('regRef') || footprintId, lat: Number(q.get('regLat')), lng: Number(q.get('regLng')),
@@ -70,107 +111,30 @@ export class PtxCasesComponent implements OnInit {
       });
       this.formOpen.set(true);
     }
-    const no = this.route.snapshot.queryParamMap.get('applicationNo');
+    const no = q.get('applicationNo');
     if (no) this.openNo.set(no);
-    this.load();
-    if (this.view === 'petitions' || this.view === 'complaints') this.setTab(this.view);
+    this.tab.set(this.view === 'petitions' || this.view === 'complaints' ? this.view : 'cases');
+    this.register().load();
   }
 
   can(p: string): boolean {
     return this.access.permissions.includes(p);
   }
 
-  onSearchInput(): void {
-    if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.applyFilters(), 350);
+  private label(options: { value: string; label: string }[], value: string): string {
+    return options.find((o) => o.value === value)?.label || value;
   }
 
-  applyFilters(): void {
-    this.pager.reset();
-    this.load();
+  /** The register of the part on screen. */
+  register(): { load(): void } {
+    return this.tab() === 'petitions' ? this.petitions : this.tab() === 'complaints' ? this.complaints : this.cases;
   }
 
-  load(): void {
-    this.loading.set(true);
-    this.ptx.cases({ ...this.filters, ...this.pager.query() }).subscribe({
-      next: (r) => {
-        this.rows.set(r.items);
-        this.pager.total.set(r.total);
-        this.loading.set(false);
-      },
-      error: (e) => {
-        this.rows.set([]);
-        this.pager.total.set(0);
-        this.loading.set(false);
-        this.dialog.showToast(errorText(e), 'error');
-      },
-    });
+  stepLabel(c: PtxCase): string {
+    return currentStep(c)?.label || '';
   }
 
-  setTab(t: 'cases' | 'petitions' | 'complaints'): void {
-    this.tab.set(t);
-    if (t === 'petitions') this.loadPetitions();
-    if (t === 'complaints') this.loadComplaints();
-  }
-
-  searchComplaints(): void {
-    if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => {
-      this.compPager.reset();
-      this.loadComplaints();
-    }, 350);
-  }
-
-  loadComplaints(): void {
-    this.ptx.get('/complaints', { search: this.cf.search, status: this.cf.status, category: this.cf.category, overdue: this.cf.overdue ? 'true' : '', ...this.compPager.query() }).subscribe({
-      next: (r) => {
-        this.complaints.set(r.items);
-        this.compPager.total.set(r.total);
-      },
-      error: (e) => {
-        this.complaints.set([]);
-        this.compPager.total.set(0);
-        this.dialog.showToast(errorText(e), 'error');
-      },
-    });
-  }
-
-  onComplaintClosed(changed: boolean): void {
-    this.complaintOpen.set(null);
-    this.newComplaint.set(false);
-    if (changed) this.loadComplaints();
-  }
-
-  searchPetitions(): void {
-    if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => {
-      this.petPager.reset();
-      this.loadPetitions();
-    }, 350);
-  }
-
-  loadPetitions(): void {
-    this.ptx.get('/petitions', { ...this.pf, ...this.petPager.query() }).subscribe({
-      next: (r) => {
-        this.petitions.set(r.items);
-        this.petPager.total.set(r.total);
-      },
-      error: (e) => {
-        this.petitions.set([]);
-        this.petPager.total.set(0);
-        this.dialog.showToast(errorText(e), 'error');
-      },
-    });
-  }
-
-  currentStepLabel(c: PtxCase): string {
-    return c.steps.find((s) => s.status === 'CURRENT')?.label || '-';
-  }
-
-  overdue(c: PtxCase): boolean {
-    const s = c.steps.find((x) => x.status === 'CURRENT');
-    return !!s?.dueAt && s.code !== 'NOTICE' && new Date(`${s.dueAt}Z`).getTime() < Date.now();
-  }
+  // ----- applications -----
 
   newCase(): void {
     this.presetUpin.set('');
@@ -184,13 +148,33 @@ export class PtxCasesComponent implements OnInit {
     this.presetType.set('');
     this.presetFootprint.set(null);
     if (applicationNo) {
-      this.load();
+      this.cases.load();
       this.openNo.set(applicationNo);
     }
   }
 
+  /** From a panel: the full application opens once the panel has closed, or it would sit behind it. */
+  openApplication(no: string): void {
+    this.cases.closePanel();
+    this.petitions.closePanel();
+    this.openNo.set(no);
+  }
+
   onDetailClosed(changed: boolean): void {
     this.openNo.set(null);
-    if (changed) this.load();
+    if (changed) this.register().load();
+  }
+
+  // ----- complaints -----
+
+  openComplaint(no: string): void {
+    this.complaints.closePanel();
+    this.complaintOpen.set(no);
+  }
+
+  onComplaintClosed(changed: boolean): void {
+    this.complaintOpen.set(null);
+    this.newComplaint.set(false);
+    if (changed) this.complaints.load();
   }
 }

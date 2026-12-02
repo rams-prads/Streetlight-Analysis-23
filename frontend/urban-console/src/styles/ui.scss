@@ -326,7 +326,8 @@ dialog.pj-dialog {
   color: var(--pj-on-dark); text-align: center;
 }
 .pj-confirmation .pj-confirmation-title {
-  margin: 0; font-size: var(--pj-text-display); line-height: var(--pj-leading-display); font-weight: var(--pj-weight-bold);
+  // the panel's colour, never a module's own heading colour (navy on green fails contrast)
+  margin: 0; color: inherit; font-size: var(--pj-text-display); line-height: var(--pj-leading-display); font-weight: var(--pj-weight-bold);
   &:focus { outline: none; }
 }
 .pj-confirmation .pj-confirmation-ref-label { margin: var(--pj-space-4) 0 0; font-size: var(--pj-text-lead); }
