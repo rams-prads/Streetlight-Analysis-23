@@ -232,6 +232,17 @@
     </div>
   </section>
 
+  <!-- ===== citizen portal ===== -->
+  <section class="ds-section" aria-labelledby="ds-citizen">
+    <h2 class="pj-heading" id="ds-citizen" tabindex="-1">Citizen portal</h2>
+    <p class="ds-lead">The layout both citizen portals share: what you owe with one Pay button, then the state of each item, always in words.</p>
+    <div class="ds-demo ds-pad pj-citizen">
+      <pj-owe label="You owe" [amount]="278.67" tag="Late" tone="problem" line="2 bills to pay. The oldest was due on 16 Nov 2026." payLabel="Pay my bill" />
+      <pj-owe label="Nothing to pay" [amount]="0" tag="Paid" tone="done" line="Everything is paid. Thank you." />
+      <pj-item-list [items]="citizenBills" />
+    </div>
+  </section>
+
   <!-- ===== dialog ===== -->
   <section class="ds-section" aria-labelledby="ds-dialog">
     <h2 class="pj-heading" id="ds-dialog" tabindex="-1">Dialog</h2>

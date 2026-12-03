@@ -1,4 +1,5 @@
-<section class="ptx-dash" aria-labelledby="ptx-dash-title">
+<section class="ptx-dash" [attr.aria-label]="L('Bills and payments over time', 'కాలానుగుణ బిల్లులు, చెల్లింపులు')">
+  @if (figures) {
   <div class="ptx-dash-head">
     <div>
       <h2 id="ptx-dash-title">{{ L('Your tax at a glance', 'మీ పన్ను ఒక్క చూపులో') }}</h2>
@@ -13,6 +14,7 @@
       </div>
     }
   </div>
+  }
 
   @if (accounts() === null) {
     <div class="ptx-kpis" aria-hidden="true">
@@ -21,6 +23,7 @@
     </div>
     <span class="ptx-skel ptx-dash-skel" aria-hidden="true"></span>
   } @else if (periods().length) {
+    @if (figures) {
     <!-- The four numbers, each a way in -->
     <div class="ptx-kpis ptx-dash-kpis">
       <button type="button" class="ptx-kpi" [class.warn]="dueNow() > 0" (click)="go('property')">
@@ -52,6 +55,7 @@
         <small>{{ certificates() }} {{ certificates() === 1 ? L('valid certificate', 'చెల్లుబాటు ధ్రువపత్రం') : L('valid certificates', 'చెల్లుబాటు ధ్రువపత్రాలు') }}</small>
       </button>
     </div>
+    }
 
     <!-- Bills and payments: the year ring, a column per half-year, and the chosen half-year's bill and receipt -->
     <div class="ptx-card flush ptx-dash-card">

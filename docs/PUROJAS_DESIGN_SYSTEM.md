@@ -270,7 +270,9 @@ Page header, filter bar, table, pagination (the AGENTS.md four-part structure, r
 
 ### 7.3 Citizen portals
 
-Property Tax and Water keep separate citizen portals with one shared layout: greeting, what you owe with one Pay button, the state of each item (Paid / Due / Late) as a list, then actions. Comfortable density, 32px titles, 720px column on desktop. Long forms step by step; Pay and Send meter reading stay one page.
+Property Tax and Water keep separate citizen portals with one shared layout that uses the width of the page, as government service sites do: greeting; a water-blue band with what you owe and one Pay button (green when nothing is owed); a grid of service tiles, each with an icon; the figures and navy-blue charts (half-year tax, monthly water), shown on the home page and again on Bills and receipts; then the state of each item (Paid / Due / Late) as lists, side by side from 1024px. Page width up to 90rem, comfortable density, 32px titles. Section headings carry a short saffron rule. Long forms step by step, with the list of steps beside the form on a desktop; Pay and Send meter reading stay one page.
+
+The band, tiles and charts use the citizen accent tokens (`--pj-water*`, `--pj-blue*`, `--pj-clear*`, `--pj-amber`, `--pj-violet`, `--pj-mint`); staff screens do not.
 
 ### 7.4 City Map
 
@@ -310,7 +312,7 @@ Each phase ships on its own: version bump, screenshots, and a review before the 
 | 2. Components | Section 5 components in `shared/ui/` | Each component shown in every state on a component page |
 | 3. Property Tax (staff) | Home, registers, record panel, collection, cases | Section 7.1–7.2 patterns, word list applied |
 | 4. Water (staff) | Same as phase 3 | Same |
-| 5. Citizen portals | Property Tax and Water citizen portals on one layout; step-by-step applications | Same layout in both; comfortable density |
+| 5. Citizen portals | Property Tax and Water citizen portals on one full-width layout; step-by-step applications | Same layout in both; comfortable density |
 | 6. City Map | Rail tools, light-only panels, base map list with Dark kept | Dark interface switch removed |
 | 7. Super Admin | All admin screens on the shared frame and components | Old admin stylesheets removed |
 | 8. Clean-up | Old per-screen stylesheets deleted; AGENTS.md 3.2 points to this document (the Hake file stays the brand source) | Raw-colour check passes for the whole app |

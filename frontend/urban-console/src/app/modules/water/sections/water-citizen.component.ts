@@ -1,28 +1,47 @@
-import { ChangeDetectorRef, Component, Input, OnInit, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { WaterAccess, WaterBill, WaterReceipt } from '../../../core/models/water.model';
+import { WaterAccess, WaterBill } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
-import { DialogService } from '../../../core/services/dialog.service';
-import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { BILL_TONE, BillState, billState, billStateText, greetingText, unpaidByBill } from '../../../shared/citizen/citizen-dues';
+import { ItemListComponent, OweComponent, PjItem, PjService, ServiceTilesComponent } from '../../../shared/citizen/citizen-ui.components';
+import { dateText, moneyExact } from '../../../shared/format/pj-format';
+import { EmptyStateComponent, PjTone } from '../../../shared/ui';
+import { PtxOutcome, PtxOutcomeComponent } from '../../property-tax/shared/ptx-register';
+import { WaterCitizenApplyComponent } from '../dialogs/citizen-apply/water-citizen-apply.component';
+import { WaterCitizenComplaintComponent } from '../dialogs/citizen-complaint/water-citizen-complaint.component';
+import { WaterCitizenFindComponent } from '../dialogs/citizen-find/water-citizen-find.component';
+import { WaterCitizenPayComponent } from '../dialogs/citizen-pay/water-citizen-pay.component';
+import { WaterCitizenReadingComponent } from '../dialogs/citizen-reading/water-citizen-reading.component';
+import { waterComplaintTag } from '../dialogs/complaint-panel/water-complaint-panel.component';
 import { WaterDocumentComponent } from '../water-document.component';
+import { errorText } from '../water-utils';
 import { WaterCitizenDashboardComponent } from './water-citizen-dashboard.component';
-import { currentPosition, dmy, errorText } from '../water-utils';
 
 const FOUND_KEY = 'urban_wtr_citizen';
 const PARTS = ['connection', 'pay', 'bills', 'reading', 'complaints', 'apply'];
 
+/** One bill with how it stands. */
+interface BillLine {
+  bill: any;
+  unpaid: number;
+  state: BillState;
+}
+
 /**
- * Citizen self-service, mobile friendly, one part per sidebar item: find the connection (SRS 3.1.1), pay, bills and receipts,
- * own meter reading (WB-18), complaints with photo and location (WB-50) and tracking, and applying for a new connection (WB-01). The connection found is kept while the
- * citizen moves between the parts, and for the rest of the browser tab. Login by mobile OTP is a platform service.
+ * Citizen self-service, one part per sidebar item: find the connection (SRS 3.1.1), pay, bills and receipts, own meter
+ * reading (WB-18), complaints with photo and location (WB-50) and tracking, and applying for a new connection (WB-01).
+ * The home follows the layout both citizen portals share (spec 7.3). The connection found is kept while the citizen moves
+ * between the parts, and for the rest of the browser tab. Login by mobile OTP is a platform service.
  */
 @Component({
   selector: 'app-water-citizen',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, WaterDocumentComponent, WaterCitizenDashboardComponent],
+  imports: [
+    OweComponent, ItemListComponent, ServiceTilesComponent, EmptyStateComponent, PtxOutcomeComponent, WaterDocumentComponent,
+    WaterCitizenDashboardComponent, WaterCitizenApplyComponent, WaterCitizenComplaintComponent, WaterCitizenFindComponent,
+    WaterCitizenPayComponent, WaterCitizenReadingComponent,
+  ],
   templateUrl: './water-citizen.component.html',
 })
 export class WaterCitizenComponent implements OnInit {
@@ -30,45 +49,31 @@ export class WaterCitizenComponent implements OnInit {
   /** The part chosen in the sidebar (the :view of the route). */
   @Input() set part(v: string) {
     this.view.set(PARTS.includes(v) ? v : 'connection');
-    this.receipt.set(null);
     this.bill.set(null);
+    this.notice.set(null);
   }
   private water = inject(WaterService);
-  private dialog = inject(DialogService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
-  private cdr = inject(ChangeDetectorRef);
-  i18n = inject(WaterI18nService);
-  dmy = dmy;
-  types = ['LEAK', 'NO_SUPPLY', 'DIRTY_WATER', 'METER', 'BILLING', 'OTHER'];
+  readonly i18n = inject(WaterI18nService);
 
-  view = signal<string>('connection');
-  find = { consumerNo: '', mobile: '' };
-  account = signal<any>(null);
-  amount = 0;
-  order = signal<any>(null);
-  bill = signal<WaterBill | null>(null);
-  receipt = signal<WaterReceipt | null>(null);
-  reading: any = { value: null, photoRef: '', latitude: null, longitude: null };
-  complaint: any = { complaintType: 'NO_SUPPLY', description: '', photoRef: '', latitude: null, longitude: null };
-  /** A new-connection application; it needs no existing connection, so it works before one is found. */
-  application: any = {};
-  filed = signal<any>(null);
-  filing = signal(false);
-
+  readonly view = signal<string>('connection');
+  readonly account = signal<any>(null);
+  readonly bill = signal<WaterBill | null>(null);
+  readonly notice = signal<PtxOutcome | null>(null);
   /** The citizen's properties (from Property Tax) and the water connection on each, loaded as soon as the portal opens. */
-  mine = signal<{ enabled: boolean; properties: any[]; connections: any[] } | null>(null);
-  /** The property whose details filled in the application form, so the form can say where they came from. */
-  prefilled = signal<any>(null);
+  readonly mine = signal<{ enabled: boolean; properties: any[]; connections: any[] } | null>(null);
+  /** The property whose details fill in the application form. */
+  readonly applyProperty = signal<any>(null);
+  /** The mobile that proved the open connection. */
+  mobile = '';
 
   ngOnInit(): void {
-    this.resetApplication();
     // ?consumerNo= (the City Map's Pay button) opens that connection; the server lets a citizen open it only when it is on
     // one of their own properties, else the portal asks for the registered mobile as usual
     const linked = this.route.snapshot.queryParamMap.get('consumerNo');
     if (linked) {
-      this.find = { consumerNo: linked, mobile: '' };
-      this.lookup();
+      this.lookup(linked, '');
       this.loadMine(false);
       return;
     }
@@ -77,8 +82,7 @@ export class WaterCitizenComponent implements OnInit {
     try {
       const saved = JSON.parse(sessionStorage.getItem(FOUND_KEY) || 'null');
       if (saved?.consumerNo) {
-        this.find = { consumerNo: saved.consumerNo, mobile: saved.mobile || '' };
-        this.lookup(true);
+        this.lookup(saved.consumerNo, saved.mobile || '', true);
         restored = true;
       }
     } catch {
@@ -91,120 +95,224 @@ export class WaterCitizenComponent implements OnInit {
    * The properties this citizen has in Property Tax, and the water connection on each. When nothing was chosen yet and a
    * connection is found, it opens by itself: the citizen does not type a consumer number or a mobile.
    */
-  loadMine(openFirst: boolean): void {
+  private loadMine(openFirst: boolean): void {
     this.water.get('/citizen/my-connections').subscribe({
       next: (m) => {
         this.mine.set(m);
-        if (openFirst && !this.account() && m.connections?.length) this.openLinked(m.connections[0]);
+        if (openFirst && !this.account() && m.connections?.length) this.lookup(m.connections[0].consumerNo, m.connections[0].contactMobile || '');
       },
       error: () => this.mine.set({ enabled: false, properties: [], connections: [] }),
     });
-  }
-
-  /** Opens a connection that is on one of the citizen's own properties. The mobile is the citizen's own, from Property Tax. */
-  openLinked(c: any): void {
-    this.find = { consumerNo: c.consumerNo, mobile: c.contactMobile || '' };
-    this.lookup();
-  }
-
-  /** True when the connection on screen is on one of the citizen's properties (so the portal can say so). */
-  linkedProperty(consumerNo?: string): any {
-    return (this.mine()?.properties || []).find((p) => (p.consumerNos || []).includes(consumerNo)) || null;
   }
 
   L(en: string, te: string): string {
     return this.i18n.lang() === 'te' ? te : en;
   }
 
-  /** The connections listed for a property. */
-  connectionsOn(property: any): any[] {
-    return (this.mine()?.connections || []).filter((c) => (property.consumerNos || []).includes(c.consumerNo));
+  title(): string {
+    switch (this.view()) {
+      case 'pay': return this.L('Pay my bill', 'బిల్లు చెల్లించండి');
+      case 'bills': return this.L('Bills and receipts', 'బిల్లులు, రసీదులు');
+      case 'reading': return this.L('Send meter reading', 'మీటర్ రీడింగ్ పంపండి');
+      case 'complaints': return this.L('My complaints', 'నా ఫిర్యాదులు');
+      default: return greetingText(this.account()?.consumerName || '', this.i18n.lang());
+    }
   }
 
-  /** Properties of this citizen that have no water connection yet. */
-  get withoutConnection(): any[] {
-    return (this.mine()?.properties || []).filter((p) => !(p.consumerNos || []).length);
-  }
+  // ---- finding a connection -------------------------------------------------------------------------------------
 
-  /** Opens the application form with the property's details already filled in. */
-  applyFor(property: any): void {
-    this.resetApplication();
-    Object.assign(this.application, {
-      applicantName: property.ownerNames || '', mobileNumber: property.contactMobile || '', wardId: property.wardId || this.application.wardId,
-      doorNo: property.doorNo || '', address: property.address || '', pincode: property.pincode || '', upin: property.upin,
-      oldAssessmentNo: property.oldAssessmentNo || '', latitude: property.latitude ?? '', longitude: property.longitude ?? '',
-    });
-    this.filed.set(null);
-    this.prefilled.set(property);
-    this.go('apply');
-  }
-
-  lookup(quiet = false): void {
-    this.water.get('/citizen/lookup', { consumerNo: this.find.consumerNo.trim().toUpperCase(), mobile: this.find.mobile }).subscribe({
+  lookup(consumerNo: string, mobile: string, quiet = false): void {
+    this.notice.set(null);
+    this.water.get('/citizen/lookup', { consumerNo: consumerNo.trim().toUpperCase(), mobile }).subscribe({
       next: (a) => {
+        this.mobile = mobile;
         this.account.set(a);
-        this.amount = a.dues.netPayable;
-        this.order.set(null);
         this.save();
       },
       error: (e) => {
         if (quiet) this.forget();
-        else this.dialog.showToast(errorText(e), 'error');
+        else this.notice.set({ tone: 'error', text: `The connection could not be opened: ${errorText(e)}` });
       },
     });
   }
 
-  resetApplication(): void {
-    this.prefilled.set(null);
-    this.application = { appType: 'NEW_CONNECTION', channel: 'PORTAL', applicantName: '', mobileNumber: '', email: '', aadhaarNumber: '', consent: false,
-      wardId: this.access?.wards[0]?.wardId || '', address: '', doorNo: '', locality: '', pincode: '', latitude: '', longitude: '',
-      oldAssessmentNo: '', upin: '', categoryCode: '', pipeSizeMm: 15, isMetered: true, supplyArea: '', documents: '' };
+  findOther(f: { consumerNo: string; mobile: string }): void {
+    this.lookup(f.consumerNo, f.mobile);
   }
 
-  uploadDocument(ev: Event): void {
-    const file = (ev.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    this.water.upload(file, file.name).subscribe({
-      next: (r) => {
-        this.application.documents = [this.application.documents, r.ref].filter((x: string) => x).join(', ');
-        this.cdr.markForCheck();
-      },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
-  }
+  readonly mineItems = computed<PjItem[]>(() => {
+    const m = this.mine();
+    if (!m) return [];
+    const out: PjItem[] = [];
+    for (const p of m.properties || []) {
+      const on = (m.connections || []).filter((c) => (p.consumerNos || []).includes(c.consumerNo));
+      if (!on.length) {
+        out.push({ id: `a:${p.upin}`, title: p.address, sub: this.L('No water connection yet. Apply for one.', 'ఇంకా నీటి కనెక్షన్ లేదు. దరఖాస్తు చేయండి.') });
+      }
+      for (const c of on) {
+        const owes = c.dues.netPayable > 0;
+        const late = owes && c.dues.arrears > 0;
+        const state: BillState = !owes ? 'paid' : late ? 'late' : 'due';
+        out.push({ id: `c:${c.consumerNo}`, title: p.address, sub: `${this.L('Water connection', 'నీటి కనెక్షన్')} ${c.consumerNo}`,
+          value: owes ? moneyExact(c.dues.netPayable) : '', tag: billStateText(state, this.i18n.lang()), tone: BILL_TONE[state] });
+      }
+    }
+    return out;
+  });
 
-  submitApplication(): void {
-    const f = this.application;
-    const body = { ...f, pipeSizeMm: Number(f.pipeSizeMm), latitude: f.latitude === '' ? null : Number(f.latitude),
-      longitude: f.longitude === '' ? null : Number(f.longitude), aadhaarNumber: f.aadhaarNumber || null,
-      documents: (f.documents || '').split(',').map((d: string) => d.trim()).filter((d: string) => d) };
-    this.filing.set(true);
-    this.water.post('/applications', body).subscribe({
-      next: (a) => {
-        this.filing.set(false);
-        this.filed.set(a);
-        this.resetApplication();
-        this.dialog.showToast(`Application ${a.applicationNo} filed. You will get SMS updates.`, 'success');
-      },
-      error: (e) => {
-        this.filing.set(false);
-        this.dialog.showToast(errorText(e), 'error');
-      },
-    });
+  openMineItem(item: PjItem): void {
+    const key = item.id.slice(2);
+    if (item.id.startsWith('a:')) {
+      this.applyFor((this.mine()?.properties || []).find((p) => p.upin === key));
+      return;
+    }
+    const c = (this.mine()?.connections || []).find((x) => x.consumerNo === key);
+    if (c) this.lookup(c.consumerNo, c.contactMobile || '');
   }
 
   /** Another connection: lists the citizen's own properties and asks for a consumer number and mobile for any other. */
-  change(): void {
+  private change(): void {
     this.forget();
     this.account.set(null);
-    this.order.set(null);
-    this.receipt.set(null);
     this.bill.set(null);
+    this.go('connection');
+  }
+
+  // ---- the open connection --------------------------------------------------------------------------------------
+
+  readonly due = computed<number>(() => Math.max(0, this.account()?.dues.netPayable || 0));
+
+  /** The bills, newest first. What is unpaid comes from the account's own dues, placed on the newest bills first. */
+  private readonly lines = computed<BillLine[]>(() => {
+    const a = this.account();
+    if (!a) return [];
+    const bills = [...(a.bills || [])].sort((x: any, y: any) => y.periodFrom.localeCompare(x.periodFrom));
+    const unpaid = unpaidByBill(bills.map((b: any) => ({ amount: b.currentDemand })), a.dues.current + a.dues.arrears - (a.dues.advanceHeld || 0));
+    return bills.map((bill: any, i: number) => ({ bill, unpaid: unpaid[i], state: billState(unpaid[i], bill.dueDate) }));
+  });
+
+  private readonly unpaidLines = computed(() => this.lines().filter((l) => l.state !== 'paid'));
+
+  readonly dueTag = computed<{ text: string; tone: PjTone }>(() => {
+    const state: BillState = this.due() <= 0 ? 'paid' : this.unpaidLines().some((l) => l.state === 'late') ? 'late' : 'due';
+    return { text: billStateText(state, this.i18n.lang()), tone: BILL_TONE[state] };
+  });
+
+  readonly dueLine = computed<string>(() => {
+    const a = this.account();
+    if (!a) return '';
+    if (this.due() <= 0) return this.L('Everything is paid. Thank you.', 'అన్నీ చెల్లించారు. ధన్యవాదాలు.');
+    const list = this.unpaidLines();
+    const oldest = list[list.length - 1];
+    const out: string[] = [];
+    if (!oldest) out.push(this.L('These are charges other than your monthly bills.', 'ఇవి నెలవారీ బిల్లులు కాని ఛార్జీలు.'));
+    else {
+      const n = list.length === 1 ? this.L('1 bill', '1 బిల్లు') : this.L(`${list.length} bills`, `${list.length} బిల్లులు`);
+      out.push(oldest.state === 'late'
+        ? this.L(`${n} to pay. The oldest was due on ${dateText(oldest.bill.dueDate)}.`, `${n} చెల్లించాలి. పాత బిల్లు గడువు ${dateText(oldest.bill.dueDate)}.`)
+        : this.L(`${n} to pay by ${dateText(oldest.bill.dueDate)}.`, `${n} ${dateText(oldest.bill.dueDate)} లోపు చెల్లించాలి.`));
+    }
+    const extras = (a.dues.penalty || 0) + (a.dues.fees || 0);
+    if (extras > 0) out.push(this.L(`Includes ${moneyExact(extras)} in late fees and charges.`, `ఇందులో ${moneyExact(extras)} ఆలస్య రుసుము, ఛార్జీలు.`));
+    return out.join(' ');
+  });
+
+  readonly billItems = computed<PjItem[]>(() => {
+    const lang = this.i18n.lang();
+    return this.lines().map((l) => {
+      const [y, m] = l.bill.periodFrom.slice(0, 10).split('-').map(Number);
+      const month = new Date(y, m - 1, 1).toLocaleDateString(lang === 'te' ? 'te-IN' : 'en-IN', { month: 'long', year: 'numeric' });
+      const date = dateText(l.bill.dueDate);
+      const sub = l.state === 'late' ? this.L(`Was due ${date}`, `గడువు ${date}`) : l.state === 'due' ? this.L(`Pay by ${date}`, `${date} లోపు చెల్లించండి`)
+        : this.L(`Due date ${date}`, `గడువు ${date}`);
+      return { id: l.bill.billNo, title: this.L(`${month} bill`, `${month} బిల్లు`), sub, value: moneyExact(l.bill.currentDemand),
+        tag: billStateText(l.state, lang), tone: BILL_TONE[l.state] };
+    });
+  });
+
+  readonly receiptItems = computed<PjItem[]>(() => (this.account()?.receipts || []).map((r: any) => ({
+    id: r.receiptNo, title: dateText(r.date), sub: `${r.receiptNo} · ${modeText(r.mode)}`, value: moneyExact(r.amount),
+    tag: r.status && r.status !== 'VALID' ? this.L('Cancelled', 'రద్దు') : '', tone: 'problem' as const,
+  })));
+
+  readonly complaintItems = computed<PjItem[]>(() => (this.account()?.complaints || []).map((c: any) => this.complaintItem(c)));
+  readonly openComplaintItems = computed<PjItem[]>(() => (this.account()?.complaints || []).filter((c: any) => c.status !== 'CLOSED').map((c: any) => this.complaintItem(c)));
+
+  private complaintItem(c: any): PjItem {
+    const tag = waterComplaintTag(c);
+    const note = c.status === 'CLOSED' ? c.closingRemark || '' : c.slaDueAt ? `${this.L('Answer by', 'జవాబు గడువు')} ${dateText(c.slaDueAt)}` : '';
+    return { id: c.complaintNo, title: this.i18n.t(c.complaintType), sub: [c.complaintNo, note].filter((x) => x).join(' · '), tag: tag.text, tone: tag.tone };
+  }
+
+  readonly services = computed<PjService[]>(() => {
+    const a = this.account();
+    if (!a) return [];
+    const list: PjService[] = [
+      { id: 'pay', icon: 'ri-hand-coin-line', title: this.L('Pay my bill', 'బిల్లు చెల్లించండి'), sub: this.L('All of it or a part', 'మొత్తం లేదా కొంత') },
+      { id: 'bills', icon: 'ri-bill-line', title: this.L('Bills and receipts', 'బిల్లులు, రసీదులు'), sub: this.L('As printed, to keep', 'ముద్రించినట్లుగా') },
+    ];
+    if (a.isMetered && a.status === 'ACTIVE' && this.can('reading.self')) {
+      list.push({ id: 'reading', icon: 'ri-dashboard-3-line', title: this.L('Send meter reading', 'మీటర్ రీడింగ్ పంపండి'), sub: this.L('With a photo of the meter', 'మీటర్ ఫోటోతో') });
+    }
+    if (this.can('complaint.create')) {
+      list.push({ id: 'complaints', icon: 'ri-feedback-line', title: this.L('Report a problem', 'సమస్య తెలపండి'), sub: this.L('Leak, no supply or billing', 'లీకేజ్, నీరు రాకపోవడం లేదా బిల్లు'),
+        count: (a.complaints || []).filter((c: any) => c.status !== 'CLOSED').length });
+    }
+    if (this.can('application.create')) {
+      const without = (this.mine()?.properties || []).filter((p) => !(p.consumerNos || []).length);
+      for (const p of without) list.push({ id: `apply:${p.upin}`, icon: 'ri-file-add-line', title: this.L('Apply for a connection', 'కనెక్షన్‌కు దరఖాస్తు'), sub: p.address });
+      if (!without.length) list.push({ id: 'apply', icon: 'ri-file-add-line', title: this.L('New connection', 'కొత్త కనెక్షన్'), sub: this.L('Apply in five short steps', 'ఐదు చిన్న దశల్లో దరఖాస్తు') });
+    }
+    list.push({ id: 'change', icon: 'ri-arrow-left-right-line', title: this.L('Another connection', 'మరో కనెక్షన్'), sub: this.L('Find or switch to it', 'కనుగొనండి లేదా మారండి') });
+    list.push({ id: 'map', icon: 'ri-map-2-line', title: this.L('City Map', 'నగర పటం'), sub: this.L('See your connection on the map', 'పటంలో మీ కనెక్షన్ చూడండి') });
+    return list;
+  });
+
+  /** The meter readings the recent bills were worked out from. */
+  readonly readingItems = computed<PjItem[]>(() => this.billItems()
+    .map((item, i) => ({ item, bill: this.lines()[i]?.bill }))
+    .filter((x) => x.bill && x.bill.currentReading !== null && x.bill.currentReading !== undefined)
+    .map((x) => ({ id: x.item.id, title: x.item.title, sub: this.L(`From ${x.bill.previousReading} to ${x.bill.currentReading}`, `${x.bill.previousReading} నుండి ${x.bill.currentReading}`),
+      value: `${Math.round(x.bill.consumptionKl * 10) / 10} kL` })));
+
+  private can(p: string): boolean {
+    return !!this.access?.permissions.includes(p);
+  }
+
+  act(id: string): void {
+    if (id.startsWith('apply:')) this.applyFor((this.mine()?.properties || []).find((p) => p.upin === id.slice(6)));
+    else if (id === 'apply') this.applyFor(null);
+    else if (id === 'change') this.change();
+    else if (id === 'map') this.router.navigate(['/gis'], { queryParams: { focus: `connection:${this.account().consumerNo}` } });
+    else this.go(id);
+  }
+
+  /** Opens the application with the property's details already filled in. */
+  private applyFor(property: any): void {
+    this.applyProperty.set(property || null);
+    this.go('apply');
+  }
+
+  go(part: string): void {
+    this.router.navigate(['/modules/wtr', 'citizen', part]);
+  }
+
+  /** The consumer's own bill, with the verification QR and the UPI QR. */
+  showBill(billNo: string): void {
+    this.water.get<WaterBill>(`/citizen/bill/${encodeURIComponent(billNo)}`, { consumerNo: this.account().consumerNo, mobile: this.mobile })
+      .subscribe({ next: (full) => this.bill.set(full), error: (e) => this.notice.set({ tone: 'error', text: `The bill could not be opened: ${errorText(e)}` }) });
+  }
+
+  refresh(): void {
+    this.water.get('/citizen/lookup', { consumerNo: this.account().consumerNo, mobile: this.mobile }).subscribe({
+      next: (a) => this.account.set(a),
+      error: (e) => this.notice.set({ tone: 'warn', text: `The page could not be refreshed: ${errorText(e)}` }),
+    });
   }
 
   private save(): void {
     try {
-      sessionStorage.setItem(FOUND_KEY, JSON.stringify({ consumerNo: this.account().consumerNo, mobile: this.find.mobile }));
+      sessionStorage.setItem(FOUND_KEY, JSON.stringify({ consumerNo: this.account().consumerNo, mobile: this.mobile }));
     } catch {
       /* storage blocked: the citizen enters it again after a refresh */
     }
@@ -217,89 +325,12 @@ export class WaterCitizenComponent implements OnInit {
       /* nothing to clear */
     }
   }
+}
 
-  go(part: string): void {
-    this.router.navigate(['/modules/wtr', 'citizen', part]);
-  }
-
-  showBill(b: any): void {
-    // the consumer's own bill, with the verification QR and the UPI QR
-    this.water.get<WaterBill>(`/citizen/bill/${encodeURIComponent(b.billNo)}`, { consumerNo: this.account().consumerNo, mobile: this.find.mobile })
-      .subscribe({ next: (full) => this.bill.set(full), error: (e) => this.dialog.showToast(errorText(e), 'error') });
-  }
-
-  pay(): void {
-    const a = this.account();
-    this.water.post('/payments/online/initiate', { consumerNo: a.consumerNo, amount: Number(this.amount), channel: 'PORTAL' }).subscribe({
-      next: (o) => this.order.set(o),
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
-  }
-
-  confirm(outcome: 'SUCCESS' | 'FAILURE'): void {
-    this.water.post('/payments/online/stub-gateway', { orderId: this.order().orderId, outcome }).subscribe({
-      next: (r) => {
-        this.order.set(null);
-        if (r.receipt) {
-          this.receipt.set(r.receipt);
-          this.dialog.showToast(`Paid. Receipt ${r.receipt.receiptNo} sent by SMS.`, 'success');
-          this.refresh();
-        } else {
-          this.dialog.showToast('Payment did not go through. No money was taken; please try again.', 'warning');
-        }
-      },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
-  }
-
-  refresh(): void {
-    this.water.get('/citizen/lookup', { consumerNo: this.account().consumerNo, mobile: this.find.mobile }).subscribe({
-      next: (a) => {
-        this.account.set(a);
-        this.amount = a.dues.netPayable;
-      },
-    });
-  }
-
-  photo(ev: Event, target: any): void {
-    const file = (ev.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    this.water.upload(file, file.name).subscribe({ next: (r) => { target.photoRef = r.ref; this.cdr.markForCheck(); }, error: (e) => this.dialog.showToast(errorText(e), 'error') });
-  }
-
-  async locate(target: any): Promise<void> {
-    try {
-      const p = await currentPosition();
-      target.latitude = p.lat;
-      target.longitude = p.lng;
-      this.cdr.markForCheck();
-    } catch (e: any) {
-      this.dialog.showToast(e.message, 'warning');
-    }
-  }
-
-  submitReading(): void {
-    const a = this.account();
-    this.water.post('/citizen/self-reading', { consumerNo: a.consumerNo, mobileNumber: this.find.mobile, readingValue: Number(this.reading.value),
-      photoRef: this.reading.photoRef, latitude: this.reading.latitude, longitude: this.reading.longitude }).subscribe({
-      next: (r) => {
-        this.dialog.showToast(r.status === 'PENDING_REVIEW' ? 'Reading received. It is unusual, so an officer will check it before billing.' : 'Reading received. Thank you.', 'success');
-        this.reading = { value: null, photoRef: '', latitude: null, longitude: null };
-      },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
-  }
-
-  submitComplaint(): void {
-    const a = this.account();
-    this.water.post('/complaints', { ...this.complaint, source: 'PORTAL', consumerNo: a.consumerNo, complainantMobile: this.find.mobile,
-      photoRef: this.complaint.photoRef || null }).subscribe({
-      next: (c) => {
-        this.dialog.showToast(`Complaint ${c.complaintNo} registered. You will get SMS updates.`, 'success');
-        this.complaint = { complaintType: 'NO_SUPPLY', description: '', photoRef: '', latitude: null, longitude: null };
-        this.refresh();
-      },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
-  }
+/** How the money was paid, in words. */
+function modeText(mode: string): string {
+  const m = (mode || '').toUpperCase();
+  if (['UPI', 'BBPS', 'DD', 'NEFT', 'RTGS'].includes(m)) return m;
+  const words = m.replace(/_/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

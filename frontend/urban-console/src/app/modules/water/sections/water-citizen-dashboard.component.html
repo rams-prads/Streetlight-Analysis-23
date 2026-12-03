@@ -1,39 +1,4 @@
 <section class="wtr-dash" [attr.aria-label]="L('Your water account at a glance', 'మీ నీటి ఖాతా ఒక్క చూపులో')">
-  <!-- What is due, why, and one button -->
-  <div class="wtr-dash-hero" [class.clear]="due() <= 0.005">
-    <div class="wtr-dash-hero-text">
-      <span class="wtr-dash-hero-label">{{ due() > 0.005 ? L('You owe', 'మీరు చెల్లించాల్సింది') : L('Nothing to pay', 'చెల్లించాల్సింది లేదు') }}</span>
-      <b class="wtr-dash-hero-amount" aria-hidden="true">₹{{ shownDue() | number: '1.2-2' }}</b>
-      <span class="wtr-sr">₹{{ due() | number: '1.2-2' }}</span>
-      <p>
-        @if (overdue()) { <app-icon name="ri-error-warning-line" [size]="16"></app-icon> }
-        <span>{{ dueLine() }}
-        @if (extras() > 0) { {{ L('Includes', 'ఇందులో') }} ₹{{ extras() | number: '1.2-2' }} {{ L('in late fees and charges.', 'ఆలస్య రుసుము, ఛార్జీలు.') }} }</span>
-      </p>
-    </div>
-    @if (due() > 0.005) {
-      <button type="button" class="wtr-dash-pay" (click)="pay.emit()">
-        {{ L('Pay my bill', 'బిల్లు చెల్లించండి') }} <app-icon name="ri-arrow-right-line" [size]="18"></app-icon>
-      </button>
-    } @else {
-      <span class="wtr-dash-hero-ok" aria-hidden="true"><app-icon name="ri-check-line" [size]="28"></app-icon></span>
-    }
-    <svg class="wtr-dash-hero-wave" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 45 C200 5 400 75 600 40 S1000 5 1200 45 V80 H0Z"></path>
-    </svg>
-  </div>
-
-  @for (c of openIssues(); track c.complaintNo) {
-    <button type="button" class="wtr-dash-issue" (click)="openComplaints.emit()">
-      <app-icon name="ri-feedback-line" [size]="18"></app-icon>
-      <span>
-        <b>{{ i18n.t(c.complaintType) }}: {{ L('complaint is open', 'ఫిర్యాదు తెరిచి ఉంది') }}</b>
-        <small><span class="ptx-mono-text">{{ c.complaintNo }}</span> · {{ c.overdue ? L('taking longer than promised', 'అనుకున్న సమయం దాటింది') : L('answer by', 'జవాబు గడువు') + ' ' + dmy(c.slaDueAt) }}</small>
-      </span>
-      <app-icon name="ri-arrow-right-s-line" [size]="18"></app-icon>
-    </button>
-  }
-
   @if (selected(); as s) {
     <div class="wtr-dash-grid">
       <!-- One bar per month -->
@@ -77,7 +42,7 @@
                 <thead><tr><th>{{ L('Month', 'నెల') }}</th>@if (metered()) { <th class="num">{{ L('Used', 'వాడకం') }}</th> }<th class="num">{{ L('Bill', 'బిల్లు') }}</th><th class="num">{{ L('Unpaid', 'బకాయి') }}</th><th>{{ L('Due date', 'గడువు') }}</th></tr></thead>
                 <tbody>
                   @for (m of months(); track m.key) {
-                    <tr><td>{{ m.long }}</td>@if (metered()) { <td class="num">{{ m.kl }} kL</td> }<td class="num">₹{{ m.amount | number: '1.2-2' }}</td><td class="num">₹{{ m.unpaid | number: '1.2-2' }}</td><td>{{ dmy(m.bill.dueDate) }}</td></tr>
+                    <tr><td>{{ m.long }}</td>@if (metered()) { <td class="num">{{ kl(m.kl) }} kL</td> }<td class="num">₹{{ m.amount | number: '1.2-2' }}</td><td class="num">₹{{ m.unpaid | number: '1.2-2' }}</td><td>{{ dmy(m.bill.dueDate) }}</td></tr>
                   }
                 </tbody>
               </table>
@@ -90,16 +55,16 @@
       <div class="ptx-card wtr-dash-month-card">
         <div class="wtr-dash-month-head">
           <h2 aria-live="polite">{{ s.long }}</h2>
-          <span class="ptx-chip" [ngClass]="chip(s.status)">{{ statusText(s.status) }}</span>
+          <pj-tag [tone]="tone(s.status)">{{ statusText(s.status) }}</pj-tag>
         </div>
 
         @if (metered()) {
           <div class="wtr-dash-tank-row">
-            <div class="wtr-dash-tank" role="img" [attr.aria-label]="s.kl + ' kL ' + L('used in', 'వాడకం,') + ' ' + s.long">
+            <div class="wtr-dash-tank" role="img" [attr.aria-label]="kl(s.kl) + ' kL ' + L('used in', 'వాడకం,') + ' ' + s.long">
               <svg viewBox="0 0 120 160" aria-hidden="true">
                 <defs>
                   <clipPath id="wtr-tank-clip"><rect x="4" y="4" width="112" height="152" rx="18"></rect></clipPath>
-                  <linearGradient id="wtr-tank-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38bdf8"></stop><stop offset="1" stop-color="#0369a1"></stop></linearGradient>
+                  <linearGradient id="wtr-tank-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--pj-water-light)"></stop><stop offset="1" style="stop-color: var(--pj-water)"></stop></linearGradient>
                 </defs>
                 <rect class="wtr-tank-back" x="4" y="4" width="112" height="152" rx="18"></rect>
                 <g clip-path="url(#wtr-tank-clip)">
@@ -115,7 +80,7 @@
               </svg>
             </div>
             <div class="wtr-dash-tank-text">
-              <b>{{ s.kl }} <small>kL</small></b>
+              <b>{{ kl(s.kl) }} <small>kL</small></b>
               <span>{{ L('about', 'సుమారు') }} {{ litresADay() | number }} {{ L('litres a day', 'లీటర్లు రోజుకు') }}</span>
               @if (slabLimit() !== null) { <span class="wtr-dash-slab-key"><i aria-hidden="true"></i>{{ L('Higher rate starts at', 'ఎక్కువ రేటు మొదలు') }} {{ slabLimit() }} kL</span> }
               @if (s.bill.previousReading !== null && s.bill.currentReading !== null) {
@@ -142,11 +107,9 @@
 
         <div class="wtr-dash-foot">
           <span>{{ L('Due date', 'గడువు తేదీ') }} {{ dmy(s.bill.dueDate) }}@if (s.unpaid > 0.005) { · <b>₹{{ s.unpaid | number: '1.2-2' }} {{ L('unpaid', 'చెల్లించలేదు') }}</b> }</span>
-          <button type="button" class="ptx-btn" (click)="openBill.emit(s.bill)"><app-icon name="ri-bill-line" [size]="16"></app-icon> {{ L('See full bill', 'పూర్తి బిల్లు చూడండి') }}</button>
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="openBill.emit(s.bill)"><app-icon name="ri-bill-line" [size]="16"></app-icon> {{ L('See full bill', 'పూర్తి బిల్లు చూడండి') }}</button>
         </div>
       </div>
     </div>
-  } @else {
-    <div class="ptx-card ptx-empty"><app-icon name="ri-bill-line" [size]="28"></app-icon><div><b>{{ L('No bills yet', 'ఇంకా బిల్లులు లేవు') }}</b><p>{{ L('Your usage and bills appear here after the first bill.', 'మొదటి బిల్లు తర్వాత మీ వినియోగం, బిల్లులు ఇక్కడ కనిపిస్తాయి.') }}</p></div></div>
   }
 </section>

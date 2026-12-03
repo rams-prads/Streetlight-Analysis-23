@@ -100,6 +100,16 @@ export class CaseFormDialogComponent implements OnInit {
   consent = false;
   readonly today = todayIso();
 
+  /** A message about the form. The citizen's step-by-step page shows it on the page instead. */
+  protected say(text: string, tone: 'success' | 'error' | 'warning' | 'info'): void {
+    this.dialog.showToast(text, tone);
+  }
+
+  /** The tax has been worked out (or none is needed): move to checking and sending. */
+  protected reviewed(): void {
+    this.step.set(3);
+  }
+
   ngOnInit(): void {
     this.upin = this.presetUpin;
     this.mobileNumber = this.citizenMobile;
@@ -189,9 +199,9 @@ export class CaseFormDialogComponent implements OnInit {
         this.form.roadClass = p.roadClass || '';
         this.form.approvedSetbackFt = p.approvedSetbackFt ?? null;
         this.form.measuredSetbackFt = p.measuredSetbackFt ?? null;
-        if (p.status !== 'ACTIVE') this.dialog.showToast(`${p.upin} is closed (${p.retiredReason}). Use the new property number.`, 'warning');
+        if (p.status !== 'ACTIVE') this.say(`${p.upin} is closed (${p.retiredReason}). Use the new property number.`, 'warning');
       },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      error: (e) => this.say(errorText(e), 'error'),
     });
   }
 
@@ -222,7 +232,7 @@ export class CaseFormDialogComponent implements OnInit {
       this.form.longitude = pos.lng;
       this.cdr.markForCheck();
     } catch (e: any) {
-      this.dialog.showToast(e.message, 'warning');
+      this.say(e.message, 'warning');
     }
   }
 
@@ -235,7 +245,7 @@ export class CaseFormDialogComponent implements OnInit {
       const pos = await currentPosition();
       this.searchParcels('near', { lat: pos.lat, lng: pos.lng });
     } catch (e: any) {
-      this.dialog.showToast(e.message, 'warning');
+      this.say(e.message, 'warning');
     }
   }
 
@@ -253,7 +263,7 @@ export class CaseFormDialogComponent implements OnInit {
       },
       error: (e) => {
         this.parcelSearch.set('idle');
-        this.dialog.showToast(errorText(e), 'error');
+        this.say(errorText(e), 'error');
       },
     });
   }
@@ -276,7 +286,7 @@ export class CaseFormDialogComponent implements OnInit {
   onWardChange(): void {
     if (this.parcel() && this.parcel()!.wardId !== this.form.wardId) {
       this.unpickParcel();
-      this.dialog.showToast('The ward was changed, so the linked parcel no longer applies. Pick a parcel again, or enter the location by hand.', 'info');
+      this.say('The ward was changed, so the linked parcel no longer applies. Pick a parcel again, or enter the location by hand.', 'info');
     }
   }
 
@@ -293,7 +303,7 @@ export class CaseFormDialogComponent implements OnInit {
       },
       error: (e) => {
         this.busy.set(false);
-        this.dialog.showToast(errorText(e), 'error');
+        this.say(errorText(e), 'error');
       },
     });
   }
@@ -398,7 +408,7 @@ export class CaseFormDialogComponent implements OnInit {
     this.preview.set(null);
     this.partPreviews.set([]);
     if (t === 'MUTATION' || t === 'DEMOLITION') {
-      this.step.set(3);
+      this.reviewed();
       return;
     }
     if (t === 'APARTMENT') {
@@ -408,7 +418,7 @@ export class CaseFormDialogComponent implements OnInit {
     if (t === 'SUBDIVISION') {
       const p = this.property();
       if (!p) {
-        this.dialog.showToast('Enter the property number and press "Bring in details" first.', 'warning');
+        this.say('Enter the property number and press "Bring in details" first.', 'warning');
         return;
       }
       const sheets: CalcSheet[] = [];
@@ -423,12 +433,12 @@ export class CaseFormDialogComponent implements OnInit {
             if (--left === 0) {
               this.partPreviews.set(sheets);
               this.busy.set(false);
-              this.step.set(3);
+              this.reviewed();
             }
           },
           error: (e) => {
             this.busy.set(false);
-            this.dialog.showToast(`Part ${i + 1}: ${errorText(e)}`, 'error');
+            this.say(`Part ${i + 1}: ${errorText(e)}`, 'error');
           },
         });
       });
@@ -436,7 +446,7 @@ export class CaseFormDialogComponent implements OnInit {
     }
     const details = this.resultingDetails();
     if (!details) {
-      this.dialog.showToast('Enter the property number and press "Bring in details" first.', 'warning');
+      this.say('Enter the property number and press "Bring in details" first.', 'warning');
       return;
     }
     const floors = this.hasFloors() || (!this.isNewProperty() && details.propertyType === 'BUILT') ? this.cleanFloors(this.floors) : [];
@@ -445,11 +455,11 @@ export class CaseFormDialogComponent implements OnInit {
       next: (r) => {
         this.busy.set(false);
         this.preview.set({ ...r.calculation, annualTax: r.annualTax });
-        this.step.set(3);
+        this.reviewed();
       },
       error: (e) => {
         this.busy.set(false);
-        this.dialog.showToast(errorText(e), 'error');
+        this.say(errorText(e), 'error');
       },
     });
   }
@@ -460,7 +470,7 @@ export class CaseFormDialogComponent implements OnInit {
     const own = this.units.map((u) => u.floors.reduce((sum, f) => sum + Number(f.builtupSqft || 0), 0));
     const total = own.reduce((a, b) => a + b, 0);
     if (!total || this.units.some((u, i) => !u.unitNo.trim() || own[i] <= 0)) {
-      this.dialog.showToast('Give every unit a number and its area.', 'warning');
+      this.say('Give every unit a number and its area.', 'warning');
       return;
     }
     const site = Number(this.form.siteAreaSqyd || 0);
@@ -481,12 +491,12 @@ export class CaseFormDialogComponent implements OnInit {
           if (--left === 0) {
             this.partPreviews.set(sheets);
             this.busy.set(false);
-            this.step.set(3);
+            this.reviewed();
           }
         },
         error: (e) => {
           this.busy.set(false);
-          this.dialog.showToast(`Unit ${u.unitNo}: ${errorText(e)}`, 'error');
+          this.say(`Unit ${u.unitNo}: ${errorText(e)}`, 'error');
         },
       });
     });

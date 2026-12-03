@@ -385,6 +385,7 @@ async def scenario():
             # a signed-in citizen keeps their properties: proved once with the owner's mobile, listed every time after
             mine = await api.get("/citizen/my-properties", CITIZEN)
             assert [m["oldAssessmentNo"] for m in mine] == ["1081400234"], mine                     # linked by the demo data
+            assert isinstance(mine[0]["overdue"], bool) and "dueBy" in mine[0]                      # the portal tags it Due or Late
             await api.post("/citizen/my-properties", {"number": "OLD-14-1000", "mobileNumber": "9000000000"}, CITIZEN, expect=404)
             await api.post("/citizen/my-properties", {"number": "OLD-14-1000", "mobileNumber": "9100000101"}, CITIZEN)
             await api.post("/citizen/my-properties", {"number": upin, "mobileNumber": "9100000101"}, CITIZEN)            # adding twice is harmless

@@ -55,9 +55,9 @@
       </aside>
 
       <div class="ptx-main">
-        <!-- the home page writes its own header: the greeting with a one-sentence answer and its actions -->
+        <!-- the home page and the citizen portal write their own headers: the greeting with a one-sentence answer -->
         @if (current(); as c) {
-          @if (c.section !== 'overview') {
+          @if (c.section !== 'overview' && c.section !== 'citizen') {
             <pj-page-header [title]="label(c)" [hint]="c.hint || ''" tenancy="Level 2 — City / ULB municipal body"></pj-page-header>
           }
         }

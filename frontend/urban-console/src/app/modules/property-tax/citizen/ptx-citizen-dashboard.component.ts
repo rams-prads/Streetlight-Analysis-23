@@ -6,7 +6,7 @@ import { CitizenAccount } from '../../../core/models/ptx.model';
 import { PtxService } from '../../../core/services/ptx.service';
 import { PtxI18nService } from '../../../core/services/ptx-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
-import { dmy } from '../ptx-utils';
+import { dateText } from '../../../shared/format/pj-format';
 
 /** The citizen's saved properties, as the portal lists them. */
 export interface DashProperty {
@@ -21,6 +21,8 @@ export interface DashProperty {
 export interface DashOpen {
   upin: string;
   page: 'property' | 'bills' | 'certs' | 'requests';
+  /** Set when one half-year's bill was chosen. */
+  demandNo?: string;
 }
 
 /** One property's share of a half-year. */
@@ -69,11 +71,13 @@ const EARLIER = 'Unpaid from earlier years';
 })
 export class PtxCitizenDashboardComponent implements OnChanges {
   @Input({ required: true }) properties: DashProperty[] = [];
+  /** The heading and the four figures above the chart (the home page); off where the chart stands alone. */
+  @Input() figures = true;
   @Output() open = new EventEmitter<DashOpen>();
 
   private ptx = inject(PtxService);
   i18n = inject(PtxI18nService);
-  dmy = dmy;
+  dmy = dateText;
 
   readonly props = signal<DashProperty[]>([]);
   accounts = signal<CitizenAccount[] | null>(null);
@@ -292,7 +296,7 @@ export class PtxCitizenDashboardComponent implements OnChanges {
     if (upin) this.open.emit({ upin, page });
   }
   openLine(l: PeriodLine, page: DashOpen['page']): void {
-    this.open.emit({ upin: l.upin, page });
+    this.open.emit({ upin: l.upin, page, demandNo: l.demandNo });
   }
 
   statusText(p: Period): string {
@@ -304,7 +308,7 @@ export class PtxCitizenDashboardComponent implements OnChanges {
   }
   /** Read out for each half-year column. */
   colLabel(p: Period): string {
-    const paid = p.paidOn ? `, ${this.L('paid on', 'చెల్లించిన తేదీ')} ${dmy(p.paidOn)}` : '';
+    const paid = p.paidOn ? `, ${this.L('paid on', 'చెల్లించిన తేదీ')} ${dateText(p.paidOn)}` : '';
     return `${p.label}: ${this.L('billed', 'బిల్లు')} ₹${p.billed.toFixed(2)}, ${this.statusText(p)}${paid}`;
   }
 

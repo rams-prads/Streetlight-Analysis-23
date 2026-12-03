@@ -1,3 +1,4 @@
+import { ItemListComponent, OweComponent, PjItem } from '../../shared/citizen/citizen-ui.components';
 import { Component, computed, inject, signal } from '@angular/core';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { PJ_FORMAT_PIPES } from '../../shared/format/pj-format.pipes';
@@ -49,7 +50,7 @@ type ListState = 'loaded' | 'loading' | 'empty' | 'failed';
 @Component({
   selector: 'app-design-system',
   standalone: true,
-  imports: [IconComponent, PageHeaderComponent, ...PJ_UI, ...PJ_FORMAT_PIPES],
+  imports: [IconComponent, PageHeaderComponent, OweComponent, ItemListComponent, ...PJ_UI, ...PJ_FORMAT_PIPES],
   templateUrl: './design-system.component.html',
   styleUrl: './design-system.component.scss',
 })
@@ -59,9 +60,15 @@ export class DesignSystemComponent {
   readonly sections = [
     ['ds-buttons', 'Buttons and links'], ['ds-fields', 'Text fields'], ['ds-choices', 'Choices'], ['ds-tags', 'Status tags'],
     ['ds-register', 'Register'], ['ds-summary', 'Summary list'], ['ds-figures', 'Figures'], ['ds-progress', 'Progress bars'],
-    ['ds-tasks', 'Task list'], ['ds-dialog', 'Dialog'], ['ds-toast', 'Toast'], ['ds-confirmation', 'Confirmation panel'],
+    ['ds-tasks', 'Task list'], ['ds-citizen', 'Citizen portal'], ['ds-dialog', 'Dialog'], ['ds-toast', 'Toast'], ['ds-confirmation', 'Confirmation panel'],
     ['ds-empty', 'Empty state'], ['ds-loading', 'Loading'], ['ds-error', 'Error state'], ['ds-steps', 'Step-by-step form'],
   ] as const;
+
+  readonly citizenBills: PjItem[] = [
+    { id: 'a', title: 'November 2026 bill', sub: 'Pay by 13 Dec 2026', value: '₹132.67', tag: 'Due', tone: 'pending' },
+    { id: 'b', title: 'October 2026 bill', sub: 'Was due 16 Nov 2026', value: '₹146.00', tag: 'Late', tone: 'problem' },
+    { id: 'c', title: 'September 2026 bill', sub: 'Due date 16 Oct 2026', value: '₹130.00', tag: 'Paid', tone: 'done' },
+  ];
 
   /** Compact density applies only on a desktop with a mouse (1024px and wider), as on staff screens. */
   readonly compact = signal(true);

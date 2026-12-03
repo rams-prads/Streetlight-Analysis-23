@@ -1,0 +1,91 @@
+<!-- Apply for a new water connection, step by step -->
+@if (filed(); as a) {
+  <pj-confirmation [heading]="L('Application received', 'దరఖాస్తు అందింది')" [refLabel]="L('Your application number', 'మీ దరఖాస్తు సంఖ్య')" [reference]="a.applicationNo">
+    <p>{{ L('Keep this number. An officer will inspect the site, and you get an SMS at each step.', 'ఈ సంఖ్యను భద్రపరచండి. అధికారి స్థలాన్ని పరిశీలిస్తారు, ప్రతి దశలో SMS వస్తుంది.') }}</p>
+    @if (a.warnings?.length) {
+      <p class="pj-citizen-note warn">{{ L('There may already be a connection at or near this address. The officer will check this.', 'ఈ చిరునామా వద్ద లేదా సమీపంలో ఇప్పటికే కనెక్షన్ ఉండవచ్చు. అధికారి పరిశీలిస్తారు.') }}</p>
+    }
+    <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" (click)="again()">{{ L('Apply for another', 'మరో దరఖాస్తు') }}</button></div>
+  </pj-confirmation>
+} @else {
+  <div class="pj-cols">
+  <form class="pj-citizen-card" (submit)="$event.preventDefault(); step() === of ? send() : next()" novalidate>
+    <pj-step-head [step]="step()" [of]="of" [heading]="heading()" [countText]="count()" [backLabel]="L('Back', 'వెనక్కి')" (back)="back()" />
+    <pj-error-summary [errors]="errors()" />
+
+    @if (step() === 1) {
+      @if (property(); as p) {
+        <p class="pj-citizen-note">{{ L('Filled in from your property', 'మీ ఆస్తి నుండి నింపబడింది') }} <span class="pj-mono">{{ p.upin }}</span>. {{ L('Check each answer.', 'ప్రతి సమాధానం సరిచూడండి.') }}</p>
+      }
+      <pj-field [label]="L('Your name', 'మీ పేరు')" [error]="err('apply-name')"><input id="apply-name" class="pj-input" name="applicantName" autocomplete="name" [(ngModel)]="f.applicantName" /></pj-field>
+      <pj-field [label]="i18n.t('mobile')" [hint]="L('Updates are sent here by SMS', 'సమాచారం SMS ద్వారా ఇక్కడికి వస్తుంది')" [error]="err('apply-mobile')">
+        <input id="apply-mobile" class="pj-input" name="mobileNumber" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel" [(ngModel)]="f.mobileNumber" />
+      </pj-field>
+      <pj-field [label]="L('Email', 'ఇమెయిల్')" [optional]="true"><input class="pj-input" name="email" type="email" autocomplete="email" [(ngModel)]="f.email" /></pj-field>
+      <pj-field label="Aadhaar" [optional]="true" [hint]="L('Only the last 4 digits are kept', 'చివరి 4 అంకెలు మాత్రమే ఉంచబడతాయి')" [error]="err('apply-aadhaar')">
+        <input id="apply-aadhaar" class="pj-input" name="aadhaarNumber" inputmode="numeric" maxlength="14" autocomplete="off" [(ngModel)]="f.aadhaarNumber" />
+      </pj-field>
+    }
+
+    @if (step() === 2) {
+      <pj-field [label]="i18n.t('ward')" [error]="err('apply-ward')">
+        <select id="apply-ward" class="pj-input" name="wardId" [(ngModel)]="f.wardId">@for (w of access().wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }</select>
+      </pj-field>
+      <pj-field [label]="i18n.t('doorNo')" [optional]="true"><input class="pj-input short" name="doorNo" [(ngModel)]="f.doorNo" /></pj-field>
+      <pj-field [label]="i18n.t('address')" [error]="err('apply-address')"><input id="apply-address" class="pj-input" name="address" autocomplete="street-address" [(ngModel)]="f.address" /></pj-field>
+      <pj-field [label]="L('Locality', 'ప్రాంతం')" [optional]="true"><input class="pj-input" name="locality" [(ngModel)]="f.locality" /></pj-field>
+      <pj-field [label]="L('Pincode', 'పిన్‌కోడ్')" [optional]="true"><input class="pj-input short" name="pincode" inputmode="numeric" maxlength="6" autocomplete="postal-code" [(ngModel)]="f.pincode" /></pj-field>
+      <pj-field [label]="L('Location', 'స్థానం')" [optional]="true" [hint]="f.latitude !== null ? f.latitude + ', ' + f.longitude : L('Use it if you are at the place now', 'మీరు ఇప్పుడు ఆ స్థలంలో ఉంటే ఉపయోగించండి')" [error]="err('apply-gps')">
+        <button id="apply-gps" type="button" class="pj-btn pj-btn-secondary" (click)="locate()">{{ L('Use my location', 'నా స్థానం ఉపయోగించండి') }}</button>
+      </pj-field>
+    }
+
+    @if (step() === 3) {
+      <pj-field [label]="L('What is the water for?', 'నీరు దేనికి?')" [error]="err('apply-category')">
+        <select id="apply-category" class="pj-input" name="categoryCode" [(ngModel)]="f.categoryCode">
+          <option value="">{{ L('Choose…', 'ఎంచుకోండి…') }}</option>
+          @for (c of access().categories; track c.code) { <option [value]="c.code">{{ i18n.lang() === 'te' ? c.nameTe : c.nameEn }}</option> }
+        </select>
+      </pj-field>
+      <pj-field [label]="i18n.t('pipeSize')" [hint]="L('15 mm suits most homes', 'చాలా ఇళ్లకు 15 మి.మీ సరిపోతుంది')">
+        <select class="pj-input short" name="pipeSizeMm" [(ngModel)]="f.pipeSizeMm">@for (p of pipeSizes; track p) { <option [ngValue]="p">{{ p }} mm</option> }</select>
+      </pj-field>
+      <pj-field [label]="L('Meter', 'మీటర్')">
+        <select class="pj-input" name="isMetered" [(ngModel)]="f.isMetered"><option [ngValue]="true">{{ i18n.t('metered') }}</option><option [ngValue]="false">{{ i18n.t('nonMetered') }}</option></select>
+      </pj-field>
+    }
+
+    @if (step() === 4) {
+      <pj-field [label]="L('Add a document or photo', 'పత్రం లేదా ఫోటో జతచేయండి')" [optional]="true" [hint]="L('PDF, JPG or PNG. For example proof of ownership.', 'PDF, JPG లేదా PNG. ఉదాహరణకు యాజమాన్య రుజువు.')" [error]="err('apply-doc')">
+        <input id="apply-doc" class="pj-input" type="file" accept="image/*,application/pdf" (change)="upload($event)" [disabled]="uploading()" />
+      </pj-field>
+      @for (d of documents; track d.ref) {
+        <p class="pj-citizen-row"><span>{{ d.name }}</span><button type="button" class="pj-btn pj-btn-tertiary" (click)="removeDocument(d.ref)">{{ L('Remove', 'తొలగించు') }}</button></p>
+      }
+    }
+
+    @if (step() === 5) {
+      <pj-summary-list [rows]="answers()" (change)="change($event)" />
+      <p class="pj-muted">{{ L('The charges are worked out after the site is inspected.', 'స్థలం పరిశీలించిన తర్వాత ఛార్జీలు లెక్కిస్తారు.') }}</p>
+      <label class="pj-choice">
+        <input id="apply-consent" type="checkbox" name="consent" [(ngModel)]="consent" />
+        <span>{{ L('I agree that these details may be used to process my water connection (Digital Personal Data Protection Act, 2023).', 'నా నీటి కనెక్షన్ కోసం ఈ వివరాలు ఉపయోగించవచ్చని అంగీకరిస్తున్నాను (DPDP చట్టం 2023).') }}</span>
+      </label>
+    }
+
+    <div class="pj-btn-row">
+      <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy() || uploading()" [attr.aria-busy]="busy()">
+        {{ step() === of ? L('Send the application', 'దరఖాస్తు పంపండి') : L('Continue', 'కొనసాగించు') }}
+      </button>
+    </div>
+  </form>
+  <aside class="pj-citizen-card">
+    <h2 class="pj-heading">{{ L('The five steps', 'ఐదు దశలు') }}</h2>
+    <ol class="pj-citizen-steplist">
+      @for (name of stepNames(); track name; let i = $index) {
+        <li [class.on]="step() === i + 1" [attr.aria-current]="step() === i + 1 ? 'step' : null"><span>{{ i + 1 }}</span><span>{{ name }}</span></li>
+      }
+    </ol>
+  </aside>
+  </div>
+}

@@ -114,7 +114,7 @@
         }
         @case ('bills') {
           @if (doc(); as d) {
-            <button class="ptx-back" (click)="doc.set(null)">← {{ i18n.t('bills') }}</button>
+            <button type="button" class="pj-link ptx-back-link" (click)="doc.set(null)">← {{ i18n.t('bills') }}</button>
             <app-ptx-document kind="DEMAND" [demand]="d"></app-ptx-document>
           } @else {
             <div class="ptx-table-wrap">

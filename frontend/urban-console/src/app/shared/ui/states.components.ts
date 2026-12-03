@@ -235,10 +235,10 @@ export class ProgressLineComponent {
   template: `
     @if (step() > 1 || showBack()) {
       <button type="button" class="pj-link pj-step-back" (click)="back.emit()">
-        <app-icon name="ri-arrow-left-s-line" [size]="20"></app-icon>Back
+        <app-icon name="ri-arrow-left-s-line" [size]="20"></app-icon>{{ backLabel() }}
       </button>
     }
-    <span class="pj-step-count">Step {{ step() }} of {{ of() }}</span>
+    <span class="pj-step-count">{{ countText() || 'Step ' + step() + ' of ' + of() }}</span>
     <h2 #title class="pj-step-title" tabindex="-1">{{ heading() }}</h2>
   `,
 })
@@ -248,6 +248,9 @@ export class StepHeadComponent {
   readonly heading = input.required<string>();
   /** Show Back on the first step too (to leave the form). */
   readonly showBack = input<boolean>(false);
+  /** For screens in another language: the Back link and the "Step 2 of 5" line. */
+  readonly backLabel = input<string>('Back');
+  readonly countText = input<string>('');
   readonly back = output<void>();
   private title = viewChild.required<ElementRef<HTMLElement>>('title');
   private seen = false;

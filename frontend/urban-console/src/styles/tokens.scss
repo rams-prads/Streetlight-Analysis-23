@@ -35,6 +35,24 @@
   --pj-confirm-bg: #2F6E3F;                                // confirmation panel, white text (6.13:1)
   --pj-problem-hover: #8F2E24;                             // destructive button hover and pressed (white text 8.1:1)
 
+  // ---- citizen portal accents (spec 7.3): the "what you owe" band, the water tank and the service tiles ----------------------
+  --pj-water-deep: #0C4A6E;    // the "what you owe" band's dark end; white text 9.5:1
+  --pj-water: #0369A1;         // the band's light end, water (white text 5.9:1)
+  --pj-water-ink: #E0F2FE;     // secondary text on the water band
+  --pj-water-soft: #F0F9FF;    // tank, notes
+  --pj-water-line: #BAE6FD;    // tank rim, selected month
+  --pj-water-bar: #7DD3FC;     // a month's bar at rest
+  --pj-water-light: #38BDF8;   // bar on hover, top of the water
+  --pj-blue: #2563EB;          // paid, in the half-year chart; service icons
+  --pj-blue-light: #3B82F6;    // top of the paid fill
+  --pj-blue-soft: #EFF6FF;     // service icon badge, selected half-year
+  --pj-blue-line: #BFDBFE;     // tile and selection borders
+  --pj-clear-deep: #064E3B;    // the band when nothing is owed
+  --pj-clear: #047857;         // (white text 5.5:1)
+  --pj-amber: #F59E0B;         // the dearer water rate
+  --pj-violet: #7C3AED;        // other water charges
+  --pj-mint: #34D399;          // the "now" dot
+
   // ---- typography (spec 3.2) ------------------------------------------------------------------------------------------
   --pj-font: 'Noto Sans', Calibri, Arial, system-ui, sans-serif;
   --pj-font-telugu: 'Noto Sans Telugu', 'Noto Sans', system-ui, sans-serif;

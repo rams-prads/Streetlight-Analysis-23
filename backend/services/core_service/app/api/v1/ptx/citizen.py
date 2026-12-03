@@ -62,7 +62,8 @@ def explain(dues: Dict, quote: Dict) -> List[Dict]:
     if dues["advanceHeld"] > 0:
         lines.append({"key": "advance", "en": "Extra amount you paid earlier (will be used)", "te": "మీరు ముందుగా చెల్లించిన అదనపు మొత్తం", "amount": -dues["advanceHeld"]})
     for s in quote["schemes"]:
-        lines.append({"key": "scheme", "en": f"{s['nameEn']} - you save if you pay in full by {datetime.date.fromisoformat(s['until']).strftime('%d-%m-%Y')}",
+        until = datetime.date.fromisoformat(s["until"])
+        lines.append({"key": "scheme", "en": f"{s['nameEn']} - you save if you pay in full by {until.day} {until:%b %Y}",
                       "te": f"{s['nameTe']} - పూర్తిగా చెల్లిస్తే ఆదా", "amount": -s["benefit"]})
     return lines
 
@@ -112,9 +113,17 @@ async def my_properties(ctx: PtxContext = Depends(ptx_context), db: AsyncSession
         owners = (await db.execute(select(PtxParty.full_name).where(PtxParty.property_id == prop.id, PtxParty.role == "OWNER",
                                                                     PtxParty.is_current.is_(True)))).scalars().all()
         w = wards.get(prop.ward_id) or {}
+        total = dues_total(await balances(db, ctx.tenant_id, prop.id))
+        # what is billed but not yet past its due date; anything owed beyond that is late
+        upcoming = (await db.execute(select(PtxDemand.due_date, PtxDemand.amount)
+                                     .where(PtxDemand.tenant_id == ctx.tenant_id, PtxDemand.property_id == prop.id,
+                                            PtxDemand.due_date >= today())
+                                     .order_by(PtxDemand.due_date))).all()
+        overdue = total > 0 and total - sum(a for _, a in upcoming) > 0.005
         out.append({"upin": prop.upin, "oldAssessmentNo": prop.old_assessment_no, "doorNo": prop.door_no, "address": prop.address,
                     "wardNumber": w.get("wardNumber"), "wardName": w.get("wardName"), "ownerNames": ", ".join(owners), "status": prop.status,
-                    "totalDue": dues_total(await balances(db, ctx.tenant_id, prop.id)), "payNow": (await scheme_quote(db, prop, today()))["payToClearAll"],
+                    "totalDue": total, "payNow": (await scheme_quote(db, prop, today()))["payToClearAll"],
+                    "overdue": overdue, "dueBy": upcoming[0][0] if total > 0 and upcoming else None,
                     "mobileNumber": link.mobile_number, "linkedAt": link.linked_at, "relation": link.relation,
                     "latitude": None if prop.location_pending else prop.latitude, "longitude": None if prop.location_pending else prop.longitude})
     return out

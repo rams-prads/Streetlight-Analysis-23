@@ -1,275 +1,131 @@
-@if (view() === 'apply') {
-  <!-- applying needs no connection: this part works before one is found -->
-  @if (filed(); as f) {
-    <div class="ptx-card" style="max-width: 760px">
-      <h2>Application filed</h2>
-      <div class="ptx-alert ok"><span>Your application number is <b class="ptx-mono">{{ f.applicationNo }}</b>. Keep it safe: an officer will inspect the site and you will get an SMS at each step.</span></div>
-      @if (f.warnings?.length) {
-        <div class="ptx-alert warn"><span>There may already be a connection at or near this address. The officer will check this before approving.</span></div>
+<!-- Water citizen portal (spec 7.3): greeting, what you owe with one Pay button, each bill's state, then what you can do. -->
+<div class="pj-citizen">
+  <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+
+  @if (view() === 'apply') {
+    <!-- applying needs no connection: this part works before one is found -->
+    <header>
+      <h1 class="pj-citizen-title">{{ L('Apply for a water connection', 'నీటి కనెక్షన్ కోసం దరఖాస్తు') }}</h1>
+      <p class="pj-citizen-lead">{{ L('Five short steps. Nothing is sent until you check your answers.', 'ఐదు చిన్న దశలు. మీరు సమాధానాలు సరిచూసే వరకు ఏదీ పంపబడదు.') }}</p>
+    </header>
+    <app-water-citizen-apply [access]="access" [property]="applyProperty()" />
+  } @else if (!account()) {
+    <header>
+      <h1 class="pj-citizen-title">{{ L('Your water connection', 'మీ నీటి కనెక్షన్') }}</h1>
+      <p class="pj-citizen-lead">{{ mine()?.connections?.length ? L('Choose a connection, or find another one.', 'ఒక కనెక్షన్ ఎంచుకోండి, లేదా మరొకటి కనుగొనండి.') : L('Find your connection with the consumer number on your bill.', 'మీ బిల్లుపై ఉన్న వినియోగదారు సంఖ్యతో కనెక్షన్ కనుగొనండి.') }}</p>
+    </header>
+    <div class="pj-cols" [class.even]="mineItems().length">
+      @if (mineItems().length) {
+        <section class="pj-citizen-section">
+          <h2>{{ L('Your properties', 'మీ ఆస్తులు') }}</h2>
+          <pj-item-list [items]="mineItems()" (open)="openMineItem($event)" />
+        </section>
       }
-      <div class="ptx-actions"><button class="ptx-btn" (click)="filed.set(null)">Apply for another</button></div>
+      <app-water-citizen-find [heading]="mine()?.connections?.length ? L('Find another connection', 'మరో కనెక్షన్ కనుగొనండి') : L('Find your connection', 'మీ కనెక్షన్ కనుగొనండి')" (find)="findOther($event)" />
     </div>
-  } @else {
-    <div class="ptx-card">
-      <h2>Apply for a new water connection</h2>
-      <p class="ptx-muted">Fill in your details and the address where the connection is needed. A fee estimate is shared when an officer reviews the application.</p>
-      @if (prefilled(); as pf) {
-        <div class="ptx-alert info"><span>Filled in from your property <span class="ptx-mono">{{ pf.upin }}</span> in Property Tax. Check the details, add the documents, and submit.</span></div>
-      }
-      <div class="ptx-form">
-        <label>Applicant name * <input [(ngModel)]="application.applicantName" /></label>
-        <label>{{ i18n.t('mobile') }} * <input [(ngModel)]="application.mobileNumber" inputmode="numeric" maxlength="10" /></label>
-        <label>Email <input [(ngModel)]="application.email" /></label>
-        <label>Aadhaar (stored masked) <input [(ngModel)]="application.aadhaarNumber" inputmode="numeric" maxlength="14" /></label>
-        <label>{{ i18n.t('ward') }} *
-          <select [(ngModel)]="application.wardId">@for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }</select>
-        </label>
-        <label>{{ i18n.t('doorNo') }} <input [(ngModel)]="application.doorNo" /></label>
-        <label>{{ i18n.t('address') }} * <input [(ngModel)]="application.address" /></label>
-        <label>Locality <input [(ngModel)]="application.locality" /></label>
-        <label>Pincode <input [(ngModel)]="application.pincode" inputmode="numeric" maxlength="6" /></label>
-        <label>{{ i18n.t('category') }} *
-          <select [(ngModel)]="application.categoryCode"><option value="">Select…</option>@for (c of access.categories; track c.code) { <option [value]="c.code">{{ i18n.lang() === 'te' ? c.nameTe : c.nameEn }}</option> }</select>
-        </label>
-        <label>{{ i18n.t('pipeSize') }} *
-          <select [(ngModel)]="application.pipeSizeMm">@for (p of [15, 20, 25, 40, 50]; track p) { <option [ngValue]="p">{{ p }} mm</option> }</select>
-        </label>
-        <label>Metered *
-          <select [(ngModel)]="application.isMetered"><option [ngValue]="true">{{ i18n.t('metered') }}</option><option [ngValue]="false">{{ i18n.t('nonMetered') }}</option></select>
-        </label>
-        <label>{{ i18n.t('gps') }} <button class="ptx-btn sm" (click)="locate(application)">Share location</button><small>{{ application.latitude }} {{ application.longitude }}</small></label>
-        <label>Documents <input type="file" accept="image/*,application/pdf" (change)="uploadDocument($event)" /><small>{{ application.documents }}</small></label>
-      </div>
-      <label class="inline"><input type="checkbox" [(ngModel)]="application.consent" /> I agree that GWMC may use these details for my water connection (DPDP Act 2023)</label>
-      <div class="ptx-actions">
-        <button class="ptx-btn primary" (click)="submitApplication()"
-          [disabled]="filing() || !application.consent || !application.applicantName || application.mobileNumber.length < 10 || !application.address || !application.wardId || !application.categoryCode">{{ i18n.t('submit') }}</button>
-      </div>
-    </div>
-  }
-} @else if (!account()) {
-  <!-- every part starts here until a connection is chosen -->
-  @if (mine()?.properties?.length) {
-    <div class="ptx-card flush">
-      <div class="ptx-card-head">
-        <div>
-          <h2>Your properties</h2>
-          <p class="ptx-muted">These are the properties on your Property Tax account, with the water connection on each.</p>
-        </div>
-      </div>
-      <ul class="wtr-mine">
-        @for (p of mine()!.properties; track p.upin) {
-          <li>
-            <div class="wtr-mine-prop">
-              <span class="ptx-avatar"><app-icon name="ri-building-line" [size]="18"></app-icon></span>
-              <div>
-                <b>{{ p.address }}</b>
-                <small class="ptx-muted">Property <span class="ptx-mono">{{ p.upin }}</span>@if (p.wardName) { · Ward {{ p.wardNumber }} {{ p.wardName }} }</small>
-              </div>
-            </div>
-            <div class="wtr-mine-conn">
-              @for (c of connectionsOn(p); track c.consumerNo) {
-                <button class="ptx-btn" (click)="openLinked(c)">
-                  <app-icon name="ri-drop-line" [size]="16"></app-icon>
-                  Water connection <span class="ptx-mono">{{ c.consumerNo }}</span>
-                  <span class="ptx-chip" [ngClass]="c.paymentStatus">{{ c.dues.netPayable > 0 ? '₹' + (c.dues.netPayable | number: '1.2-2') + ' due' : i18n.t(c.paymentStatus) }}</span>
-                </button>
-              } @empty {
-                <span class="ptx-muted">No water connection on this property yet.</span>
-                <button class="ptx-btn primary" (click)="applyFor(p)">Apply for a connection</button>
-              }
-            </div>
-          </li>
-        }
-      </ul>
-    </div>
-  }
-  <div class="ptx-card" style="max-width: 760px">
-    <h2>{{ mine()?.properties?.length ? 'Find another connection' : i18n.t('findConnection') }}</h2>
-    <p class="ptx-muted">Citizens sign in with their mobile OTP through the MyGWMC platform login. Enter the consumer number from your bill and your registered mobile.</p>
-    <div class="ptx-form">
-      <label>{{ i18n.t('consumerNo') }} <input [(ngModel)]="find.consumerNo" (keyup.enter)="lookup()" placeholder="GWMC-W-0000001" autocomplete="off" /></label>
-      <label>{{ i18n.t('mobile') }} <input [(ngModel)]="find.mobile" (keyup.enter)="lookup()" inputmode="numeric" maxlength="10" /></label>
-    </div>
-    <div class="ptx-actions">
-      <button class="ptx-btn primary" (click)="lookup()" [disabled]="!find.consumerNo || find.mobile.length < 10">{{ i18n.t('search') }}</button>
-    </div>
-  </div>
-} @else if (account(); as a) {
-  <!-- who this is about, on every part: the address a person recognises, then the numbers under plain labels -->
-  <section class="ptx-card wtr-id" [attr.aria-label]="L('Your water connection', 'మీ నీటి కనెక్షన్')">
-    <div class="wtr-id-top">
-      <span class="wtr-id-icon" aria-hidden="true"><app-icon name="ri-home-4-line" [size]="22"></app-icon></span>
-      <div class="wtr-id-where">
-        <span>{{ L('Water connection at', 'నీటి కనెక్షన్ చిరునామా') }}</span>
-        <b>{{ a.address }}</b>
-      </div>
-      <button type="button" class="ptx-btn wtr-id-change" (click)="change()">
-        <app-icon name="ri-arrow-left-right-line" [size]="16"></app-icon> {{ L('Change', 'మార్చండి') }}
-        <span class="wtr-sr">{{ L('connection', 'కనెక్షన్') }}</span>
-      </button>
-    </div>
-    <dl class="wtr-id-facts">
-      <div><dt>{{ L('Name', 'పేరు') }}</dt><dd>{{ a.consumerName }}</dd></div>
-      <div><dt>{{ L('Consumer number', 'వినియోగదారు సంఖ్య') }}</dt><dd>{{ a.consumerNo }}</dd></div>
-      @if (linkedProperty(a.consumerNo); as lp) {
-        <div><dt>{{ L('Property number', 'ఆస్తి సంఖ్య') }}</dt><dd>{{ lp.upin }}</dd></div>
-      }
-      <!-- My connection shows what is due in the panel right below, so it is not said twice there -->
+  } @else if (account(); as a) {
+    @if (bill()) {
+      <button type="button" class="pj-link pj-citizen-back" (click)="bill.set(null)">{{ L('Back', 'వెనక్కి') }}</button>
+      <app-water-document kind="BILL" [bill]="bill()"></app-water-document>
+    } @else {
       @if (view() !== 'connection') {
-        <div><dt>{{ L('Payment', 'చెల్లింపు') }}</dt><dd><span class="ptx-chip" [ngClass]="a.paymentStatus">{{ i18n.t(a.paymentStatus) }}</span></dd></div>
+        <button type="button" class="pj-link pj-citizen-back" (click)="go('connection')">{{ L('Back to my connection', 'నా కనెక్షన్‌కు తిరిగి') }}</button>
       }
-    </dl>
-  </section>
+      <header>
+        <h1 class="pj-citizen-title">{{ title() }}</h1>
+        <p class="pj-citizen-lead">{{ L('Water connection', 'నీటి కనెక్షన్') }} <span class="pj-mono">{{ a.consumerNo }}</span>, {{ a.address }}</p>
+      </header>
 
-  @switch (view()) {
-    <!-- ------------------------------------------------------------------ My connection -->
-    @case ('connection') {
-      @if (bill()) {
-        <button class="ptx-back" (click)="bill.set(null)"><app-icon name="arrow-left" [size]="16"></app-icon> {{ i18n.lang() === 'te' ? 'వెనక్కి' : 'Back' }}</button>
-        <app-water-document kind="BILL" [bill]="bill()"></app-water-document>
-      } @else {
-      <app-water-citizen-dashboard [account]="a" (pay)="go('pay')" (openBill)="showBill($event)" (openComplaints)="go('complaints')"></app-water-citizen-dashboard>
-      @for (p of withoutConnection; track p.upin) {
-        <div class="ptx-alert info">
-          <span>Your property <b>{{ p.address }}</b> (<span class="ptx-mono">{{ p.upin }}</span>) has no water connection yet.</span>
-          <button class="ptx-btn sm primary" (click)="applyFor(p)">Apply for a connection</button>
-        </div>
-      }
-      <h2 style="margin: 0">What would you like to do?</h2>
-      <div class="ptx-tiles">
-        <button class="ptx-tile" (click)="go('pay')">
-          <app-icon name="ri-hand-coin-line" [size]="20"></app-icon>
-          <b>Pay my bill</b><small>{{ a.dues.netPayable > 0 ? '₹' + (a.dues.netPayable | number: '1.2-2') + ' due' : 'Nothing is due' }}</small>
-        </button>
-        <button class="ptx-tile" (click)="go('bills')">
-          <app-icon name="ri-bill-line" [size]="20"></app-icon>
-          <b>Bills and receipts</b><small>{{ a.bills.length }} bill(s) · {{ a.receipts.length }} receipt(s)</small>
-        </button>
-        @if (a.isMetered && a.status === 'ACTIVE') {
-          <button class="ptx-tile" (click)="go('reading')">
-            <app-icon name="ri-dashboard-3-line" [size]="20"></app-icon>
-            <b>Send meter reading</b><small>With a photo of the meter</small>
-          </button>
-        }
-        <button class="ptx-tile" (click)="go('complaints')">
-          <app-icon name="ri-feedback-line" [size]="20"></app-icon>
-          <b>My complaints</b><small>{{ a.complaints.length ? a.complaints.length + ' on record' : 'Report a problem' }}</small>
-        </button>
-      </div>
-      }
-    }
+      @switch (view()) {
+        @case ('connection') {
+          <pj-owe [label]="due() > 0 ? L('You owe', 'మీరు చెల్లించాల్సింది') : L('Nothing to pay', 'చెల్లించాల్సింది లేదు')" [amount]="due()"
+            [tag]="dueTag().text" [tone]="dueTag().tone" [line]="dueLine()" [payLabel]="due() > 0 ? L('Pay my bill', 'బిల్లు చెల్లించండి') : ''" (pay)="go('pay')" />
 
-    <!-- ------------------------------------------------------------------ Pay my bill -->
-    @case ('pay') {
-      @if (receipt()) {
-        <app-water-document kind="RECEIPT" [receipt]="receipt()"></app-water-document>
-        <button class="ptx-btn" style="align-self: flex-start" (click)="receipt.set(null)">{{ i18n.t('close') }}</button>
-      } @else if (order(); as o) {
-        <div class="ptx-card">
-          <h2>Payment gateway</h2>
-          <div class="ptx-alert info">Stand-in payment gateway in this release. Order {{ o.orderId }} for ₹{{ o.amount | number: '1.2-2' }}.</div>
-          <div class="ptx-actions">
-            <button class="ptx-btn primary" (click)="confirm('SUCCESS')">Pay ₹{{ o.amount | number: '1.2-2' }}</button>
-            <button class="ptx-btn" (click)="confirm('FAILURE')">{{ i18n.t('cancel') }}</button>
+          <section class="pj-citizen-section">
+            <h2>{{ L('Services', 'సేవలు') }}</h2>
+            <pj-service-tiles [services]="services()" (open)="act($event.id)" />
+          </section>
+
+          <section class="pj-citizen-section">
+            <h2>{{ L('Your water at a glance', 'మీ నీరు ఒక్క చూపులో') }}</h2>
+            <app-water-citizen-dashboard [account]="a" (openBill)="showBill($event.billNo)" />
+          </section>
+
+          <div class="pj-cols even">
+            <section class="pj-citizen-section">
+              <h2>{{ L('Your latest bills', 'మీ తాజా బిల్లులు') }}</h2>
+              @if (billItems().length) {
+                <pj-item-list [items]="billItems().slice(0, 4)" (open)="showBill($event.id)" />
+              } @else {
+                <pj-empty-state icon="ri-bill-line" [heading]="L('No bills yet', 'ఇంకా బిల్లులు లేవు')" [text]="L('Your first bill appears here.', 'మీ మొదటి బిల్లు ఇక్కడ కనిపిస్తుంది.')" />
+              }
+            </section>
+            <section class="pj-citizen-section">
+              <h2>{{ L('Complaints being handled', 'పరిశీలనలో ఉన్న ఫిర్యాదులు') }}</h2>
+              @if (openComplaintItems().length) {
+                <pj-item-list [items]="openComplaintItems()" (open)="go('complaints')" />
+              } @else {
+                <pj-empty-state icon="ri-feedback-line" [heading]="L('No open complaints', 'పెండింగ్ ఫిర్యాదులు లేవు')" [text]="L('Problems you report are followed here.', 'మీరు తెలిపిన సమస్యలు ఇక్కడ అనుసరించవచ్చు.')" />
+              }
+            </section>
           </div>
-        </div>
-      } @else {
-        <div class="ptx-kpis">
-          <div class="ptx-kpi" [class.warn]="a.dues.netPayable > 0"><span>{{ i18n.t('totalPayable') }}</span><b>₹{{ a.dues.netPayable | number: '1.2-2' }}</b></div>
-          <div class="ptx-kpi"><span>{{ i18n.t('current') }}</span><b>₹{{ a.dues.current | number: '1.2-2' }}</b></div>
-          <div class="ptx-kpi"><span>{{ i18n.t('arrearsLabel') }} + {{ i18n.t('penalty') }}</span><b>₹{{ a.dues.arrears + a.dues.penalty + a.dues.fees | number: '1.2-2' }}</b></div>
-        </div>
-        @if (a.dues.netPayable > 0) {
-          <div class="ptx-card">
-            <h2>Pay now</h2>
-            <div class="ptx-row">
-              <label>{{ i18n.t('amount') }} (₹) <input type="number" min="1" step="0.01" [(ngModel)]="amount" /></label>
-              <button class="ptx-btn primary" (click)="pay()" [disabled]="!(amount > 0)">{{ i18n.t('payNow') }}</button>
+        }
+
+        @case ('pay') {
+          <app-water-citizen-pay [account]="a" (paid)="refresh()" (home)="go('connection')" />
+        }
+
+        @case ('bills') {
+          <app-water-citizen-dashboard [account]="a" (openBill)="showBill($event.billNo)" />
+          <div class="pj-cols even">
+          <section class="pj-citizen-section">
+            <h2>{{ L('Bills', 'బిల్లులు') }}</h2>
+            @if (billItems().length) {
+              <pj-item-list [items]="billItems()" (open)="showBill($event.id)" />
+            } @else {
+              <pj-empty-state icon="ri-bill-line" [heading]="L('No bills yet', 'ఇంకా బిల్లులు లేవు')" />
+            }
+          </section>
+          <section class="pj-citizen-section">
+            <h2>{{ L('Payments you made', 'మీరు చేసిన చెల్లింపులు') }}</h2>
+            @if (receiptItems().length) {
+              <pj-item-list [items]="receiptItems()" [readonly]="true" />
+            } @else {
+              <pj-empty-state icon="ri-hand-coin-line" [heading]="L('No payments yet', 'ఇంకా చెల్లింపులు లేవు')" />
+            }
+          </section>
+          </div>
+        }
+
+        @case ('reading') {
+          @if (a.isMetered && a.status === 'ACTIVE') {
+            <div class="pj-cols">
+              <app-water-citizen-reading [consumerNo]="a.consumerNo" [mobile]="mobile" />
+              <section class="pj-citizen-section">
+                <h2>{{ L('Earlier readings', 'గత రీడింగ్‌లు') }}</h2>
+                @if (readingItems().length) { <pj-item-list [items]="readingItems()" [readonly]="true" /> }
+                @else { <p class="pj-muted">{{ L('None yet.', 'ఇంకా లేవు.') }}</p> }
+              </section>
             </div>
-            <p class="ptx-muted">You can pay part of the amount. UPI, cards, net banking and BBPS apps are supported through the payment gateway.</p>
+          } @else {
+            <p class="pj-citizen-note">{{ L('There is nothing to send: readings are only for active connections with a working meter. This one is billed at the flat rate.', 'పంపడానికి ఏమీ లేదు: పనిచేసే మీటర్ ఉన్న క్రియాశీల కనెక్షన్లకు మాత్రమే రీడింగ్.') }}</p>
+          }
+        }
+
+        @case ('complaints') {
+          <div class="pj-cols">
+          <app-water-citizen-complaint [consumerNo]="a.consumerNo" [mobile]="mobile" (sent)="refresh()" />
+          <section class="pj-citizen-section">
+            <h2>{{ L('Your complaints', 'మీ ఫిర్యాదులు') }}</h2>
+            @if (complaintItems().length) {
+              <pj-item-list [items]="complaintItems()" [readonly]="true" />
+            } @else {
+              <pj-empty-state icon="ri-feedback-line" [heading]="L('No complaints', 'ఫిర్యాదులు లేవు')" [text]="L('Problems you report appear here.', 'మీరు తెలిపిన సమస్యలు ఇక్కడ కనిపిస్తాయి.')" />
+            }
+          </section>
           </div>
-        } @else {
-          <div class="ptx-alert ok">Nothing is due on this connection. Thank you for paying on time.</div>
         }
       }
-    }
-
-    <!-- ------------------------------------------------------------------ Bills and receipts -->
-    @case ('bills') {
-      @if (bill()) {
-        <button class="ptx-back" (click)="bill.set(null)"><app-icon name="arrow-left" [size]="16"></app-icon> {{ i18n.t('bills') }}</button>
-        <app-water-document kind="BILL" [bill]="bill()"></app-water-document>
-      } @else {
-        <div class="ptx-card flush">
-          <div class="ptx-card-head">
-            <div><h2>{{ i18n.t('bills') }}</h2><p class="ptx-muted">Click a bill to see it as printed.</p></div>
-          </div>
-          <div class="ptx-table-wrap">
-            <table class="ptx-table">
-              <thead><tr><th>{{ i18n.t('cycle') }}</th><th>{{ i18n.t('billNo') }}</th><th class="num">{{ i18n.t('totalPayable') }}</th><th>{{ i18n.t('dueDate') }}</th></tr></thead>
-              <tbody>@for (b of a.bills; track b.billNo) { <tr class="click" (click)="showBill(b)"><td>{{ b.cycle }}</td><td><span class="ptx-mono">{{ b.billNo }}</span></td><td class="num">₹{{ b.totalPayable | number: '1.2-2' }}</td><td>{{ dmy(b.dueDate) }}</td></tr> } @empty { <tr><td colspan="4" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }</tbody>
-            </table>
-          </div>
-        </div>
-        <div class="ptx-card flush">
-          <div class="ptx-card-head">
-            <div><h2>{{ i18n.t('receipts') }}</h2><p class="ptx-muted">Every payment you have made on this connection.</p></div>
-          </div>
-          <div class="ptx-table-wrap">
-            <table class="ptx-table">
-              <thead><tr><th>{{ i18n.t('date') }}</th><th>{{ i18n.t('receiptNo') }}</th><th class="num">{{ i18n.t('amount') }}</th><th>Mode</th><th>{{ i18n.t('status') }}</th></tr></thead>
-              <tbody>@for (r of a.receipts; track r.receiptNo) { <tr><td>{{ dmy(r.date) }}</td><td><span class="ptx-mono">{{ r.receiptNo }}</span></td><td class="num">₹{{ r.amount | number: '1.2-2' }}</td><td>{{ r.mode }}</td><td><span class="ptx-chip" [ngClass]="r.status">{{ r.status }}</span></td></tr> } @empty { <tr><td colspan="5" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }</tbody>
-            </table>
-          </div>
-        </div>
-      }
-    }
-
-    <!-- ------------------------------------------------------------------ Send meter reading -->
-    @case ('reading') {
-      @if (a.isMetered && a.status === 'ACTIVE') {
-        <div class="ptx-card">
-          <h2>{{ i18n.t('selfReading') }}</h2>
-          <p class="ptx-muted">Read the number on your meter and send it with a clear photo. An officer checks any reading that looks unusual before it is billed.</p>
-          <div class="ptx-form">
-            <label>Reading shown on the meter <input type="number" min="0" [(ngModel)]="reading.value" /></label>
-            <label>{{ i18n.t('takePhoto') }} * <input type="file" accept="image/*" capture="environment" (change)="photo($event, reading)" /><small>{{ reading.photoRef ? '✓' : '' }}</small></label>
-          </div>
-          <div class="ptx-actions">
-            <button class="ptx-btn primary" (click)="submitReading()" [disabled]="reading.value === null || !reading.photoRef">{{ i18n.t('submit') }}</button>
-          </div>
-        </div>
-      } @else {
-        <div class="ptx-alert info">Sending a meter reading is for connections that have a working meter and are active. This connection is billed at the notified flat rate, so there is nothing to send.</div>
-      }
-    }
-
-    <!-- ------------------------------------------------------------------ My complaints -->
-    @case ('complaints') {
-      <div class="ptx-card">
-        <h2>{{ i18n.t('raiseComplaint') }}</h2>
-        <div class="ptx-form">
-          <label>Problem <select [(ngModel)]="complaint.complaintType">@for (t of types; track t) { <option [value]="t">{{ i18n.t(t) }}</option> }</select></label>
-          <label>Photo <input type="file" accept="image/*" capture="environment" (change)="photo($event, complaint)" /><small>{{ complaint.photoRef ? '✓' : '' }}</small></label>
-          <label>{{ i18n.t('gps') }} <button class="ptx-btn sm" (click)="locate(complaint)">Share location</button><small>{{ complaint.latitude }} {{ complaint.longitude }}</small></label>
-        </div>
-        <label>Describe the problem <textarea [(ngModel)]="complaint.description"></textarea></label>
-        <div class="ptx-actions">
-          <button class="ptx-btn primary" (click)="submitComplaint()" [disabled]="(complaint.description || '').length < 5">{{ i18n.t('submit') }}</button>
-        </div>
-      </div>
-      <div class="ptx-card flush">
-        <div class="ptx-card-head">
-          <div><h2>{{ i18n.t('trackComplaint') }}</h2><p class="ptx-muted">You get an SMS at each step.</p></div>
-        </div>
-        <div class="ptx-table-wrap">
-          <table class="ptx-table">
-            <thead><tr><th>{{ i18n.t('complaintNo') }}</th><th>Problem</th><th>{{ i18n.t('status') }}</th><th>{{ i18n.t('remark') }}</th></tr></thead>
-            <tbody>@for (c of a.complaints; track c.complaintNo) { <tr><td><span class="ptx-mono">{{ c.complaintNo }}</span></td><td>{{ i18n.t(c.complaintType) }}</td><td><span class="ptx-chip" [ngClass]="c.status">{{ c.status }}</span></td><td>{{ c.closingRemark || '' }}</td></tr> } @empty { <tr><td colspan="4" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }</tbody>
-          </table>
-        </div>
-      </div>
     }
   }
-}
+</div>
