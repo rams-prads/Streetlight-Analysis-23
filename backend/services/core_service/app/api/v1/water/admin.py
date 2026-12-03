@@ -38,6 +38,7 @@ from .common import (
 from .complaints import complaint_dict, escalate_complaints
 from .connections import bill_dict, bulk_balances
 from .payments import reconcile_pending_intents
+from .property_link import citizen_may_open
 
 router = APIRouter(route_class=WaterAPIRoute)
 
@@ -182,7 +183,7 @@ async def notifications(template: Optional[str] = Query(None), limit: int = Quer
 async def integration_links(ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     """Planned links to other modules (SRS 3.7.1). All off in Release 1; switched by configuration only (WB-IR-08)."""
     ctx.require("connection.view")
-    links = await get_setting(db, ctx.tenant_id, "integrationLinks")
+    links = {**DEFAULT_SETTINGS["integrationLinks"], **await get_setting(db, ctx.tenant_id, "integrationLinks")}
     return [{"link": k, **v} for k, v in links.items()]
 
 
@@ -381,14 +382,16 @@ async def verify_document(doc_type: str = Query(..., alias="type"), number: str 
 # ------------------------------------------------------------------------------------------------
 
 @router.get("/citizen/lookup")
-async def citizen_lookup(consumer_no: str = Query(..., alias="consumerNo"), mobile: str = Query(...),
+async def citizen_lookup(consumer_no: str = Query(..., alias="consumerNo"), mobile: Optional[str] = Query(None),
                          ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
-    """Consumer finds their own connection with consumer number and registered mobile (OTP login is a platform service)."""
+    """
+    Consumer finds their own connection with consumer number and registered mobile (OTP login is a platform service), or without the
+    mobile when the connection is on a property listed under their own sign-in (property_link.py).
+    """
     ctx.require("payment.online")
     conn = await db.scalar(select(WaterConnection).where(WaterConnection.tenant_id == ctx.tenant_id,
                                                          WaterConnection.consumer_no == consumer_no.strip().upper()))
-    digits = "".join(ch for ch in mobile if ch.isdigit())[-10:]
-    if conn is None or not conn.mobile_number or conn.mobile_number[-10:] != digits:
+    if not await citizen_may_open(db, ctx, conn, mobile):
         raise not_found("Consumer number and registered mobile number do not match our records.")
     bal = await balances(db, ctx.tenant_id, connection_id=conn.id)
     bills = (await db.execute(select(WaterBill).where(WaterBill.connection_id == conn.id).order_by(WaterBill.period_from.desc()).limit(6))).scalars().all()
@@ -406,14 +409,13 @@ async def citizen_lookup(consumer_no: str = Query(..., alias="consumerNo"), mobi
 
 
 @router.get("/citizen/bill/{bill_no}")
-async def citizen_bill(bill_no: str, consumer_no: str = Query(..., alias="consumerNo"), mobile: str = Query(...),
+async def citizen_bill(bill_no: str, consumer_no: str = Query(..., alias="consumerNo"), mobile: Optional[str] = Query(None),
                        ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     """A consumer's own printable bill, after the consumer number and registered mobile are matched."""
     ctx.require("payment.online")
     conn = await db.scalar(select(WaterConnection).where(WaterConnection.tenant_id == ctx.tenant_id,
                                                          WaterConnection.consumer_no == consumer_no.strip().upper()))
-    digits = "".join(ch for ch in mobile if ch.isdigit())[-10:]
-    if conn is None or not conn.mobile_number or conn.mobile_number[-10:] != digits:
+    if not await citizen_may_open(db, ctx, conn, mobile):
         raise not_found("Consumer number and registered mobile number do not match our records.")
     bill = await db.scalar(select(WaterBill).where(WaterBill.tenant_id == ctx.tenant_id, WaterBill.bill_no == bill_no,
                                                    WaterBill.connection_id == conn.id))

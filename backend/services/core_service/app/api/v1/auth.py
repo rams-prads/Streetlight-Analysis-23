@@ -23,7 +23,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Revenue & Billing",
         "phase": 1,
         "icon": "ptx",
-        "description": "ULPIN property assessment, demand notices, online tax collection, GIS sync",
+        "description": "Look up properties, raise tax bills, take payments and follow up dues",
         "route": "/modules/ptx"
     },
     {
@@ -32,7 +32,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Revenue & Billing",
         "phase": 1,
         "icon": "wtr",
-        "description": "Consumer tap connections, volumetric meter readings, water tariffs & sewerage cess",
+        "description": "Water connections, meter readings, water bills and payments",
         "route": "/modules/wtr"
     },
     {
@@ -41,7 +41,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Citizen Engagement & Welfare",
         "phase": 1,
         "icon": "grv",
-        "description": "Multi-channel grievance ticketing, SLA timers, WhatsApp/SMS alerts & RTI tracking",
+        "description": "Log and follow up citizen complaints and RTI requests",
         "route": "/modules/grv"
     },
     {
@@ -50,7 +50,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Finance & Administration",
         "phase": 1,
         "icon": "fin",
-        "description": "Double-entry municipal accounting, budget sanctions, vouchers & PFMS integration",
+        "description": "Municipal accounts, budgets and payment vouchers",
         "route": "/modules/fin"
     },
     {
@@ -59,7 +59,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Finance & Administration",
         "phase": 1,
         "icon": "dms",
-        "description": "Central dossier repository, OCR document indexing, digital signatures & DigiLocker",
+        "description": "Store, find and sign official documents",
         "route": "/modules/dms"
     },
     {
@@ -68,7 +68,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Revenue & Billing",
         "phase": 2,
         "icon": "trl",
-        "description": "Commercial trade registrations, hazardous trade inspections, renewal & fee collection",
+        "description": "Issue and renew trade licences, and collect their fees",
         "route": "/modules/trl"
     },
     {
@@ -77,7 +77,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Revenue & Billing",
         "phase": 2,
         "icon": "uch",
-        "description": "Sanitation charges, parking fees, advertisement tax, septage emptying fees",
+        "description": "Collect sanitation, parking and advertisement charges",
         "route": "/modules/uch"
     },
     {
@@ -86,7 +86,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Planning & Regulation",
         "phase": 2,
         "icon": "bpm",
-        "description": "TS-bPASS integration, architectural scrutiny, plan approvals & occupancy certificates",
+        "description": "Check and approve building plans and occupancy certificates",
         "route": "/modules/bpm"
     },
     {
@@ -95,7 +95,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Planning & Regulation",
         "phase": 2,
         "icon": "tpl",
-        "description": "Master plan zoning, land pooling schemes, TDR certificates & layout approvals",
+        "description": "Zoning, layouts and land schemes in the city plan",
         "route": "/modules/tpl"
     },
     {
@@ -104,7 +104,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Planning & Regulation",
         "phase": 2,
         "icon": "fnc",
-        "description": "Provisional and final Fire NOC applications with state fire service scrutiny",
+        "description": "Apply for and track fire safety certificates (Fire NOC)",
         "route": "/modules/fnc"
     },
     {
@@ -113,7 +113,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Infrastructure & Field Ops",
         "phase": 3,
         "icon": "swm",
-        "description": "Door-to-door RFID bin collection, weighbridge mass balance & GPS tipper tracking",
+        "description": "Garbage collection routes, bins and vehicles",
         "route": "/modules/swm"
     },
     {
@@ -122,7 +122,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Infrastructure & Field Ops",
         "phase": 3,
         "icon": "eng",
-        "description": "SoR estimates, e-Measurement books, contractor bills, quality checks & defect liability",
+        "description": "Estimates, measurements and contractor bills for public works",
         "route": "/modules/eng"
     },
     {
@@ -131,7 +131,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Infrastructure & Field Ops",
         "phase": 3,
         "icon": "slm",
-        "description": "CCMS pole monitoring, energy audits, dark spot mapping & DISCOM reconciliation",
+        "description": "Street light faults, dark spots and power use",
         "route": "/modules/slm"
     },
     {
@@ -140,7 +140,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Infrastructure & Field Ops",
         "phase": 3,
         "icon": "prk",
-        "description": "Tree census, urban forestry, 10% green budget tracking & park maintenance",
+        "description": "Parks, trees and green spaces",
         "route": "/modules/prk"
     },
     {
@@ -149,7 +149,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Finance & Administration",
         "phase": 3,
         "icon": "inv",
-        "description": "Central stores indenting, stock replenishment, GeM procurement & auction disposal",
+        "description": "Stock in municipal stores, purchases and disposals",
         "route": "/modules/inv"
     },
     {
@@ -158,7 +158,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Finance & Administration",
         "phase": 4,
         "icon": "hrm",
-        "description": "Sanctioned cadre rosters, face-liveness biometric attendance & salary generation",
+        "description": "Staff records, attendance and salaries",
         "route": "/modules/hrm"
     },
     {
@@ -167,7 +167,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Revenue & Billing",
         "phase": 4,
         "icon": "mpm",
-        "description": "Municipal land bank register, shopping complex shop leases, e-auctions & rent demand",
+        "description": "Municipal land, shops and their rents",
         "route": "/modules/mpm"
     },
     {
@@ -176,7 +176,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Planning & Regulation",
         "phase": 4,
         "icon": "lgl",
-        "description": "LIMBS / eCourts tracking, court stay orders, advocate appointments & counter-affidavits",
+        "description": "Court cases, hearings and advocates",
         "route": "/modules/lgl"
     },
     {
@@ -185,7 +185,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Citizen Engagement & Welfare",
         "phase": 4,
         "icon": "gsc",
-        "description": "PMAY-U 2.0 geo-tagged stages, PM SVANidhi loans, SBM-U & beneficiary DBT transfers",
+        "description": "Housing, street-vendor loans and other schemes for citizens",
         "route": "/modules/gsc"
     }
 ]

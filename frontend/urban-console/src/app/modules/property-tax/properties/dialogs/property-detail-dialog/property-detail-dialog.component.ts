@@ -120,6 +120,11 @@ export class PropertyDetailDialogComponent implements OnInit {
     this.router.navigate(['/modules/ptx', section], { queryParams: { upin: this.upin } });
   }
 
+  /** The property on the City Map, with its water connection and complaints beside its tax. */
+  viewOnMap(): void {
+    this.router.navigate(['/gis'], { queryParams: { focus: `property:${this.upin}` } });
+  }
+
   async noDues(): Promise<void> {
     const ok = await this.dialog.confirm({ title: 'Issue a no-dues certificate?', message: `Nothing is due on ${this.upin}. The certificate is valid for the period set by GWMC.`,
       confirmText: 'Issue certificate' });

@@ -1,0 +1,166 @@
+/** City Map (platform GIS) API shapes: /api/v1/gis. */
+
+export type GisBBox = [number, number, number, number]; // minLng, minLat, maxLng, maxLat
+
+export interface GisBasemap {
+  id: string;
+  title: string;
+  tiles: string[];
+  attribution: string;
+  maxZoom: number;
+  /** Drawn faded and without colour, so the city's own data stands out. */
+  muted?: boolean;
+  /** Drawn with light and dark swapped (a dark map made from a light one). */
+  invert?: boolean;
+  /** The map's look this base map belongs to: dark for the dark mode. */
+  theme?: 'light' | 'dark';
+}
+
+export interface GisConfig {
+  basemaps: GisBasemap[];
+  extent: GisBBox | null;
+  /** A citizen's own places, so the map opens on them. */
+  focus: GisBBox | null;
+  audience: 'staff' | 'citizen';
+  modules: string[];
+  hasApproximateOutlines: boolean;
+  /** Platform administrators load surveyed shapes. */
+  canManageShapes: boolean;
+  /** The city's name, the first step of the map's breadcrumb. */
+  cityName: string | null;
+  /** Quick views: one tap sets the layers for a job. */
+  views: GisView[];
+}
+
+export interface GisView {
+  id: string;
+  title: string;
+  icon: string;
+  layers: string[];
+}
+
+export interface GisWardSummary {
+  wardId: string;
+  wardNumber: number;
+  wardName: string;
+  zoneName: string | null;
+  councillor: string | null;
+  bbox: GisBBox | null;
+  approximate: boolean;
+  tax: { properties: number; paid: number; due: number; arrears: number; totalDue: number } | null;
+  water: { connections: number; withDues: number; totalDue: number; openComplaints: number; overdueComplaints: number } | null;
+}
+
+export type GisShapeKindCode = 'WARD' | 'ZONE' | 'LOCALITY' | 'PARCEL' | 'FOOTPRINT';
+
+export interface GisShapeKind {
+  kind: GisShapeKindCode;
+  title: string;
+  layerId: string;
+  /** The feature property a shape names its record by. */
+  matchBy: string;
+  records: number;
+  surveyed: number;
+  approximate: number;
+  missing: number;
+  lastLoadedBy: string | null;
+  lastLoadedAt: string | null;
+}
+
+export interface GisImportResult {
+  kind: GisShapeKindCode;
+  received: number;
+  created: number;
+  replaced: number;
+  unmatched: string[];
+  unmatchedCount: number;
+  invalid: string[];
+  invalidCount: number;
+}
+
+export interface GisLegendItem {
+  label: string;
+  color: string;
+  shape: 'fill' | 'line' | 'circle';
+}
+
+export interface GisLayerStyle {
+  type: 'fill' | 'line' | 'circle' | 'extrusion';
+  color?: string;
+  /** Feature property the colour follows, with a colour per value. */
+  by?: string;
+  colors?: { [value: string]: string };
+  opacity?: number;
+  outline?: string;
+  width?: number;
+  radius?: number;
+  dash?: number[];
+  ring?: boolean;
+  labels?: boolean;
+  /** Feature property holding a height in metres (3D buildings). */
+  height?: string;
+  /** Pin symbol for points: house, drop, alert, flag, square. */
+  icon?: string;
+  /** Colour of the numbered bubble points gather into when zoomed out. */
+  cluster?: string;
+  /** Value of `by` whose pins pulse (for example OVERDUE). */
+  pulse?: string;
+}
+
+export interface GisLayer {
+  id: string;
+  title: string;
+  group: string;
+  module: string;
+  geometry: 'point' | 'polygon';
+  style: GisLayerStyle;
+  legend: GisLegendItem[];
+  description: string;
+  minZoom: number;
+  defaultOn: boolean;
+  count: number;
+  approximate: boolean;
+}
+
+export interface GisFeatureCollection {
+  type: 'FeatureCollection';
+  features: any[];
+  count: number;
+}
+
+export interface GisSearchItem {
+  kind: 'ward' | 'property' | 'connection';
+  ref: string;
+  label: string;
+  subLabel: string;
+  lng: number | null;
+  lat: number | null;
+  bbox: GisBBox | null;
+  /** What is owed on a property or connection, and its payment state. */
+  due?: number;
+  status?: string;
+}
+
+export interface GisDues {
+  totalDue: number;
+  netPayable: number;
+  arrears: number;
+  current: number;
+  advanceHeld: number;
+}
+
+export interface GisIdentify {
+  lat: number;
+  lng: number;
+  ward: { wardId: string; wardNumber: number; wardName: string; zoneName: string } | null;
+  property: any | null;
+  connections: any[];
+  complaints: any[];
+  own: boolean;
+}
+
+export interface GisPlaces {
+  linkEnabled: boolean;
+  properties: any[];
+  focus: GisBBox | null;
+}

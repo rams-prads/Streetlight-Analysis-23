@@ -22,7 +22,7 @@ from app.db.water_models import (
 from app.schemas.water import ApplicationAction, ApplicationCreate
 from .common import (
     ADMIN, WaterAPIRoute, WaterContext, audit, bad_request, balances, conflict, dues_total, dumps,
-    emit_event, get_setting, load_connection, loads, new_consumer_no, new_doc_no, not_found, notify,
+    emit_event, get_setting, load_connection, loads, new_consumer_no, new_doc_no, not_found, notify, page, paginate,
     post_ledger, timeline, today, ward_maps, water_context,
 )
 from .connections import find_duplicates, record_change
@@ -191,7 +191,8 @@ async def create_application(payload: ApplicationCreate, ctx: WaterContext = Dep
 @router.get("/applications")
 async def list_applications(
     status: Optional[str] = Query(None), app_type: Optional[str] = Query(None, alias="appType"),
-    q: Optional[str] = Query(None), limit: int = Query(100, ge=1, le=500),
+    search: Optional[str] = Query(None), q: Optional[str] = Query(None), ward_id: Optional[str] = Query(None, alias="wardId"),
+    skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
     ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db),
 ):
     ctx.require("application.view")
@@ -202,13 +203,16 @@ async def list_applications(
         stmt = stmt.where(WaterApplication.status == status.upper())
     if app_type:
         stmt = stmt.where(WaterApplication.app_type == app_type.upper())
-    if q:
-        like = f"%{q.strip()}%"
+    if ward_id:
+        stmt = stmt.where(WaterApplication.ward_id == ward_id)
+    text = (search or q or "").strip()  # q is the older name of search
+    if text:
+        like = f"%{text}%"
         stmt = stmt.where(or_(WaterApplication.application_no.ilike(like), WaterApplication.applicant_name.ilike(like),
-                              WaterConnection.consumer_no.ilike(like)))
-    rows = (await db.execute(stmt.order_by(WaterApplication.created_at.desc()).limit(limit))).all()
+                              WaterConnection.consumer_no.ilike(like), WaterApplication.address.ilike(like)))
+    rows, total = await paginate(db, stmt.order_by(WaterApplication.created_at.desc()), skip, limit)
     wards, _ = await ward_maps(db, ctx.tenant_id)
-    return [application_dict(a, wards, consumer_no) for a, consumer_no in rows]
+    return page([application_dict(a, wards, consumer_no) for a, consumer_no in rows], total, skip, limit)
 
 
 async def _load_app(db: AsyncSession, ctx: WaterContext, application_no: str, for_update: bool = False) -> WaterApplication:

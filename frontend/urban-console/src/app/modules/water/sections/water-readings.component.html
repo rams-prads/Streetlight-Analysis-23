@@ -1,116 +1,261 @@
-<div class="wtr-card">
-  <div class="wtr-row">
-    <h2>{{ i18n.t('routes') }}</h2>
-    <span class="wtr-spacer"></span>
-    <label>{{ i18n.t('cycle') }} <input [(ngModel)]="cycle" placeholder="YYYY-MM" style="width: 100px" /></label>
-    <button class="wtr-btn" (click)="loadRoutes()">{{ i18n.t('refresh') }}</button>
+<!-- Meter readings: routes, readings held for a check (register), bulk intake, meter register. -->
+<app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+
+<!-- readings held back: the work first -->
+@let q = queue;
+<h2 class="wtr-block-title">Readings held for a check</h2>
+<section class="ptx-register" aria-label="Readings held for a check">
+  <div class="ptx-register-bar">
+    <pj-filter-bar searchLabel="Search readings" placeholder="Consumer number or name" [(query)]="q.search"
+      (search)="q.reload()" [filters]="q.chips()" (filtersClick)="q.filtersOpen.set(!q.filtersOpen())" (remove)="q.remove($event)"
+      [updatedAt]="q.loadedAt()" (refresh)="q.load()" />
   </div>
-  <div class="wtr-table-wrap">
-    <table class="wtr-table">
-      <thead><tr><th>Route</th><th>Reader</th><th class="num">Connections</th><th class="num">Read</th><th class="num">No reading</th><th class="num">To review</th><th class="num">Remaining</th><th>Progress</th></tr></thead>
-      <tbody>
-        @for (r of routes(); track r.id) {
-          <tr>
-            <td><b>{{ r.code }}</b><br /><small class="wtr-muted">{{ r.name }}</small></td>
-            <td>{{ r.readerUsername || '-' }}</td>
-            <td class="num">{{ r.totalConnections }}</td><td class="num">{{ r.read }}</td><td class="num">{{ r.noReading }}</td>
-            <td class="num">{{ r.pendingReview }}</td><td class="num">{{ r.remaining }}</td>
-            <td style="min-width: 120px">{{ r.completionPercent }}%<div class="wtr-bar"><i [style.width.%]="r.completionPercent"></i></div></td>
-          </tr>
-        } @empty { <tr><td colspan="8" class="wtr-muted">{{ i18n.t('noRecords') }}</td></tr> }
-      </tbody>
-    </table>
-  </div>
-  @if (can('route.manage')) {
-    <div class="wtr-grid two" style="margin-top: 0.6rem">
-      <div>
-        <h3>New route</h3>
-        <div class="wtr-form">
-          <label>Code <input [(ngModel)]="routeForm.code" placeholder="R-14-B" /></label>
-          <label>Name <input [(ngModel)]="routeForm.name" /></label>
-          <label>{{ i18n.t('ward') }}
-            <select [(ngModel)]="routeForm.wardId"><option value="">-</option>@for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }</select>
-          </label>
-          <label>Meter reader (username) <input [(ngModel)]="routeForm.readerUsername" placeholder="meter.reader@gwmc.gov.in" /></label>
-        </div>
-        <button class="wtr-btn teal" (click)="createRoute()">{{ i18n.t('save') }}</button>
-      </div>
-      <div>
-        <h3>Assign connections to a route (in reading order)</h3>
-        <div class="wtr-form">
-          <label>Route <select [(ngModel)]="assign.routeId">@for (r of routes(); track r.id) { <option [value]="r.id">{{ r.code }}</option> }</select></label>
-          <label>Consumer numbers <textarea [(ngModel)]="assign.consumerNos" placeholder="GWMC-W-0000001, GWMC-W-0000002"></textarea></label>
-        </div>
-        <button class="wtr-btn teal" (click)="assignConnections()" [disabled]="!assign.routeId || !assign.consumerNos">Assign</button>
+  @if (q.filtersOpen()) {
+    <div class="ptx-filter-panel" role="group" aria-label="Filters">
+      <pj-field [label]="i18n.t('status')">
+        <select class="pj-input" (change)="q.setFilter('status', $any($event.target).value)">
+          @for (o of statusOptions; track o.value) { <option [value]="o.value" [selected]="q.filters()['status'] === o.value">{{ o.label }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="Route">
+        <select class="pj-input" (change)="q.setFilter('routeId', $any($event.target).value)">
+          <option value="" [selected]="!q.filters()['routeId']">Any</option>
+          @for (rt of routes(); track rt.id) { <option [value]="rt.id" [selected]="q.filters()['routeId'] === rt.id">{{ rt.code }}</option> }
+        </select>
+      </pj-field>
+      <div class="ptx-filter-panel-actions">
+        @if (q.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="q.clear()">Clear filters</button> }
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="q.filtersOpen.set(false)">Close filters</button>
       </div>
     </div>
   }
-</div>
-
-<div class="wtr-card">
-  <div class="wtr-row"><h2>{{ i18n.t('reviewQueue') }} ({{ queue().length }})</h2><span class="wtr-spacer"></span><button class="wtr-btn" (click)="loadQueue()">{{ i18n.t('refresh') }}</button></div>
-  <p class="wtr-muted">Readings lower than the last one, or far above / below usual consumption, are held here and their bills are not raised until checked (WB-15).</p>
-  <div class="wtr-table-wrap">
-    <table class="wtr-table">
-      <thead><tr><th>{{ i18n.t('consumerNo') }}</th><th>{{ i18n.t('cycle') }}</th><th class="num">Previous</th><th class="num">Reading</th><th class="num">kL</th><th>{{ i18n.t('flag') }}</th><th>Source / by</th><th>Photo</th><th>{{ i18n.t('actions') }}</th></tr></thead>
-      <tbody>
-        @for (r of queue(); track r.id) {
+  @if (q.failed()) {
+    <pj-error-state heading="We could not load the readings" (retry)="q.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="q.loading()">
+        <caption class="pj-sr-only">Readings, {{ q.total() }} found. Readings far from the usual, or lower than the last, wait here and their bills are not raised until checked.</caption>
+        <thead>
           <tr>
-            <td><b>{{ r.consumerNo }}</b><br /><small>{{ r.consumerName }}</small></td><td>{{ r.cycle }}</td>
-            <td class="num">{{ r.previousValue }}</td><td class="num">{{ r.readingValue }}</td><td class="num">{{ r.consumptionKl }}</td>
-            <td><span class="wtr-chip" [ngClass]="r.flag">{{ r.flag }}</span></td>
-            <td>{{ r.source }}<br /><small class="wtr-muted">{{ r.capturedBy }} · {{ dmy(r.readingAt) }}</small></td>
-            <td>@if (r.photoRef) { <button class="wtr-btn sm" (click)="viewPhoto(r.photoRef)">Photo</button> } @else { - }</td>
-            <td>
-              @if (can('reading.review')) {
-                <button class="wtr-btn sm teal" (click)="review(r, 'ACCEPT')" [disabled]="r.flag === 'LOWER_THAN_LAST'">{{ i18n.t('accept') }}</button>
-                <button class="wtr-btn sm danger" (click)="review(r, 'REJECT')">{{ i18n.t('reject') }}</button>
-              }
-            </td>
+            <th scope="col">Consumer and number</th>
+            <th scope="col" class="pj-num">Reading</th>
+            <th scope="col" class="pj-col-md">Why it was held</th>
+            <th scope="col" class="pj-col-lg">Taken</th>
+            <th scope="col">{{ i18n.t('status') }}</th>
           </tr>
-        } @empty { <tr><td colspan="9" class="wtr-muted">{{ i18n.t('noRecords') }}</td></tr> }
-      </tbody>
-    </table>
-  </div>
-  @if (photoUrl()) { <div class="wtr-row"><img class="wtr-photo" [src]="photoUrl()" alt="Meter photo" /><button class="wtr-btn sm" (click)="photoUrl.set('')">{{ i18n.t('close') }}</button></div> }
-</div>
-
-@if (can('reading.capture')) {
-  <div class="wtr-card">
-    <h2>Bulk reading file (office entry, bulk file or automatic meter readings)</h2>
-    <p class="wtr-muted">All readings come in through one intake (WB-19). Columns: consumerNo, readingValue or noReadingReason, readingAt (optional, ISO date-time). Each row is checked on its own.</p>
-    <div class="wtr-row">
-      <label>Source
-        <select [(ngModel)]="bulkSource"><option value="BULK">Bulk file</option><option value="AMR">Automatic meter reading</option><option value="OFFICE">Office entry</option></select>
-      </label>
-      <label>CSV file <input type="file" accept=".csv,text/csv" (change)="loadFile($event)" /></label>
-    </div>
-    <textarea [(ngModel)]="bulkText" rows="6" style="width: 100%; font-family: var(--font-mono)"></textarea>
-    <button class="wtr-btn teal" (click)="submitBulk()">{{ i18n.t('submit') }}</button>
-    @if (bulkResult(); as b) {
-      <div class="wtr-alert" [class.ok]="!b.errors" [class.error]="b.errors">Stored {{ b.stored }} · duplicates {{ b.duplicates }} · flagged {{ b.flagged }} · errors {{ b.errors }}</div>
-      <table class="wtr-table compact">
-        <tbody>@for (r of b.results; track $index) { <tr><td>{{ r.consumerNo }}</td><td>{{ r.result }}</td><td>{{ r.flag || '' }}</td><td>{{ r.error || '' }}</td></tr> }</tbody>
+        </thead>
+        @if (q.loading()) {
+          <tbody pjSkeletonRows [rows]="q.limit() > 10 ? 10 : q.limit()" [columns]="5" [hideFrom]="{ md: [2], lg: [3] }"></tbody>
+        } @else {
+          <tbody>
+            @for (rd of q.rows(); track rd.id) {
+              <tr class="pj-row">
+                <td>
+                  <button type="button" class="pj-row-link" (click)="reviewing.set(rd)">{{ rd.consumerName || rd.consumerNo }}</button>
+                  <span class="pj-cell-sub">{{ rd.consumerNo }} · {{ rd.cycle }}</span>
+                </td>
+                <td class="pj-num">{{ rd.readingValue ?? '–' }}<span class="ptx-cell-note">last {{ rd.previousValue ?? '–' }}</span></td>
+                <td class="pj-col-md">{{ flagText(rd.flag) }}@if (rd.consumptionKl != null) { <span class="ptx-cell-note">{{ rd.consumptionKl }} kL used</span> }</td>
+                <td class="pj-col-lg">{{ dateText(rd.readingAt) }}<span class="ptx-cell-note">{{ sourceText(rd.source) }}@if (rd.photoRef) {, with photo }</span></td>
+                <td><pj-tag [tone]="readingTag(rd).tone">{{ readingTag(rd).text }}</pj-tag></td>
+              </tr>
+            }
+          </tbody>
+        }
       </table>
-    }
-  </div>
+      @if (!q.loading() && !q.rows().length) {
+        <pj-empty-state icon="ri-dashboard-3-line" [heading]="queueNarrowed() ? 'No readings match' : 'Nothing to check'"
+          [text]="queueNarrowed() ? 'Try a different number or name, or remove the filters.' : 'Readings far from the usual, or lower than the last, wait here for a check.'">
+          @if (queueNarrowed()) {
+            <button type="button" class="pj-btn pj-btn-secondary" (click)="q.clear()">Clear the search and filters</button>
+          }
+        </pj-empty-state>
+      }
+      <pj-pagination [loading]="q.loading()" [total]="q.total()" [skip]="q.skip()" [limit]="q.limit()" one="reading" many="readings"
+        (skipChange)="q.setSkip($event)" (limitChange)="q.setLimit($event)" />
+    </div>
+  }
+</section>
+@if (reviewing(); as rd) {
+  <app-water-reading-review-dialog [reading]="rd" [canReview]="can('reading.review') && rd.status === 'PENDING_REVIEW'" (closed)="reviewed($event)" />
 }
 
-<div class="wtr-card">
-  <div class="wtr-row">
-    <h2>Meter register</h2><span class="wtr-spacer"></span>
-    <label>{{ i18n.t('status') }}
-      <select [(ngModel)]="meterStatus" (change)="loadMeters()"><option value="">{{ i18n.t('all') }}</option><option>ACTIVE</option><option>FAULTY</option><option>REPLACED</option><option>REMOVED</option></select>
-    </label>
+<!-- route progress -->
+<section class="ptx-home-panel wtr-section" aria-labelledby="wtr-routes-title">
+  <div class="wtr-section-head">
+    <h2 id="wtr-routes-title" class="wtr-block-title">{{ i18n.t('routes') }}, cycle {{ cycle || '…' }}</h2>
+    <div class="wtr-inline-row">
+      <pj-field label="Cycle (month)"><input class="pj-input short" type="month" [(ngModel)]="cycle" (change)="loadRoutes()" /></pj-field>
+    </div>
   </div>
-  <div class="wtr-table-wrap">
-    <table class="wtr-table compact">
-      <thead><tr><th>{{ i18n.t('serialNo') }}</th><th>{{ i18n.t('consumerNo') }}</th><th>{{ i18n.t('make') }}</th><th>mm</th><th>Seal</th><th class="num">Initial</th><th>Fixed</th><th>{{ i18n.t('status') }}</th></tr></thead>
-      <tbody>
-        @for (m of meters(); track m.id) {
-          <tr><td>{{ m.serialNo }}</td><td>{{ m.consumerNo }}</td><td>{{ m.make }}</td><td>{{ m.sizeMm }}</td><td>{{ m.sealNo }}</td><td class="num">{{ m.initialReading }}</td><td>{{ dmy(m.fixedOn) }}</td><td><span class="wtr-chip" [ngClass]="m.status">{{ m.status }}</span></td></tr>
-        } @empty { <tr><td colspan="8" class="wtr-muted">{{ i18n.t('noRecords') }}</td></tr> }
-      </tbody>
-    </table>
+  @if (routes().length) {
+    <div class="pj-table-wrap">
+      <table class="pj-table">
+        <caption class="pj-sr-only">Reading progress by route</caption>
+        <thead>
+          <tr>
+            <th scope="col">Route</th>
+            <th scope="col" class="pj-col-md">Reader</th>
+            <th scope="col" class="pj-num">Connections</th>
+            <th scope="col" class="pj-num pj-col-lg">To check</th>
+            <th scope="col" class="pj-num pj-col-lg">Still to read</th>
+            <th scope="col">Read</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (rt of routes(); track rt.id) {
+            <tr>
+              <td>{{ rt.code }}<span class="ptx-cell-note">{{ rt.name }}</span></td>
+              <td class="pj-col-md">{{ rt.readerUsername || 'Nobody yet' }}</td>
+              <td class="pj-num">{{ rt.totalConnections }}</td>
+              <td class="pj-num pj-col-lg">{{ rt.pendingReview }}</td>
+              <td class="pj-num pj-col-lg">{{ rt.remaining }}</td>
+              <td><div class="ptx-bar-row"><span>{{ rt.completionPercent }}%</span><div class="ptx-bar" role="img" [attr.aria-label]="rt.completionPercent + ' percent read'"><i [style.width.%]="rt.completionPercent"></i></div></div></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p class="ptx-muted">No routes yet. Connections not on a route are billed with the rest.</p>
+  }
+
+  @if (can('route.manage')) {
+    <div class="wtr-grid two">
+      <div class="wtr-inline-form">
+        <h3 class="wtr-block-title">New route</h3>
+        <pj-field label="Code" hint="Short, for example the ward and a letter" [error]="routeError()"><input class="pj-input short" [(ngModel)]="routeForm.code" /></pj-field>
+        <pj-field label="Name" [optional]="true"><input class="pj-input" [(ngModel)]="routeForm.name" /></pj-field>
+        <pj-field [label]="i18n.t('ward')" [optional]="true">
+          <select class="pj-input" [(ngModel)]="routeForm.wardId">
+            <option value="">No ward</option>
+            @for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Meter reader" hint="Their username" [optional]="true"><input class="pj-input" [(ngModel)]="routeForm.readerUsername" autocomplete="off" /></pj-field>
+        <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" (click)="createRoute()">Create the route</button></div>
+      </div>
+      <div class="wtr-inline-form">
+        <h3 class="wtr-block-title">Put connections on a route</h3>
+        <pj-field label="Route">
+          <select class="pj-input" [(ngModel)]="assign.routeId">
+            <option value="">Choose a route</option>
+            @for (rt of routes(); track rt.id) { <option [value]="rt.id">{{ rt.code }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Consumer numbers" hint="In the order they are read, separated by commas or new lines">
+          <textarea class="pj-input" rows="3" [(ngModel)]="assign.consumerNos"></textarea>
+        </pj-field>
+        <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" (click)="assignConnections()">Put them on the route</button></div>
+      </div>
+    </div>
+  }
+</section>
+
+@if (can('reading.capture')) {
+  <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-bulk-title">
+    <h2 id="wtr-bulk-title" class="wtr-block-title">Take in a file of readings</h2>
+    <p class="ptx-muted">For office entry, a bulk file or automatic meters. Columns: consumerNo, then readingValue or noReadingReason, and readingAt if known. Each line is checked on its own.</p>
+    <div class="wtr-form-grid">
+      <pj-field label="Where the readings come from">
+        <select class="pj-input" [(ngModel)]="bulkSource">
+          <option value="BULK">A bulk file</option>
+          <option value="AMR">Automatic meters</option>
+          <option value="OFFICE">Office entry</option>
+        </select>
+      </pj-field>
+      <pj-field label="File (CSV)" [optional]="true"><input class="pj-input" type="file" accept=".csv,text/csv" (change)="loadFile($event)" /></pj-field>
+    </div>
+    <pj-field label="Readings" hint="One line per reading, under the header line" [error]="bulkError()">
+      <textarea class="pj-input wtr-mono-area" rows="6" [(ngModel)]="bulkText"></textarea>
+    </pj-field>
+    <div class="pj-btn-row">
+      <button type="button" class="pj-btn pj-btn-main" (click)="submitBulk()" [disabled]="sending()" [attr.aria-busy]="sending()">{{ sending() ? 'Taking them in…' : 'Take in the readings' }}</button>
+    </div>
+    @if (bulkResult(); as b) {
+      <p class="ptx-alert" [class.ok]="!b.errors" [class.warn]="b.errors" role="status">
+        {{ b.stored }} taken in, {{ b.flagged }} held for a check, {{ b.duplicates }} already in, {{ b.errors }} not taken in.
+      </p>
+      @if (b.results?.length) {
+        <div class="pj-table-wrap">
+          <table class="pj-table">
+            <caption class="pj-sr-only">Each line of the file</caption>
+            <thead><tr><th scope="col">Consumer number</th><th scope="col">Result</th><th scope="col">Why</th></tr></thead>
+            <tbody>
+              @for (x of b.results; track $index) {
+                <tr><td class="pj-mono">{{ x.consumerNo }}</td><td>{{ resultText(x.result) }}</td><td>{{ x.error || (x.flag && x.flag !== 'NONE' ? flagText(x.flag) : '') }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  </section>
+}
+
+<!-- meter register -->
+@let m = meters;
+<h2 class="wtr-block-title">Meter register</h2>
+<section class="ptx-register" aria-label="Meter register">
+  <div class="ptx-register-bar">
+    <pj-filter-bar searchLabel="Search meters" placeholder="Meter serial or consumer number" [(query)]="m.search"
+      (search)="m.reload()" [filters]="m.chips()" (filtersClick)="m.filtersOpen.set(!m.filtersOpen())" (remove)="m.remove($event)"
+      [updatedAt]="m.loadedAt()" (refresh)="m.load()" />
   </div>
-</div>
+  @if (m.filtersOpen()) {
+    <div class="ptx-filter-panel" role="group" aria-label="Filters">
+      <pj-field [label]="i18n.t('status')">
+        <select class="pj-input" (change)="m.setFilter('status', $any($event.target).value)">
+          @for (o of meterStatuses; track o.value) { <option [value]="o.value" [selected]="m.filters()['status'] === o.value">{{ o.label }}</option> }
+        </select>
+      </pj-field>
+      <div class="ptx-filter-panel-actions">
+        @if (m.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="m.clear()">Clear filters</button> }
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="m.filtersOpen.set(false)">Close filters</button>
+      </div>
+    </div>
+  }
+  @if (m.failed()) {
+    <pj-error-state heading="We could not load the meters" (retry)="m.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="m.loading()">
+        <caption class="pj-sr-only">Meters, {{ m.total() }} found</caption>
+        <thead>
+          <tr>
+            <th scope="col">Meter serial</th>
+            <th scope="col">Consumer number</th>
+            <th scope="col" class="pj-col-md">Make and size</th>
+            <th scope="col" class="pj-col-lg">Fixed</th>
+            <th scope="col">{{ i18n.t('status') }}</th>
+          </tr>
+        </thead>
+        @if (m.loading()) {
+          <tbody pjSkeletonRows [rows]="m.limit() > 10 ? 10 : m.limit()" [columns]="5" [hideFrom]="{ md: [2], lg: [3] }"></tbody>
+        } @else {
+          <tbody>
+            @for (x of m.rows(); track x.id) {
+              <tr>
+                <td class="pj-mono">{{ x.serialNo }}@if (x.sealNo) { <span class="ptx-cell-note">Seal {{ x.sealNo }}</span> }</td>
+                <td class="pj-mono">{{ x.consumerNo }}</td>
+                <td class="pj-col-md">{{ x.make }}, {{ x.sizeMm }} mm</td>
+                <td class="pj-col-lg">{{ dateText(x.fixedOn) }}<span class="ptx-cell-note">Started at {{ x.initialReading }}</span></td>
+                <td><pj-tag [tone]="meterTag(x.status).tone">{{ meterTag(x.status).text }}</pj-tag></td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      @if (!m.loading() && !m.rows().length) {
+        <pj-empty-state icon="ri-dashboard-3-line" [heading]="m.narrowed() ? 'No meters match' : 'No meters yet'"
+          [text]="m.narrowed() ? 'Try a different number, or remove the filters.' : 'Meters appear here once fixed on a connection.'">
+          @if (m.narrowed()) {
+            <button type="button" class="pj-btn pj-btn-secondary" (click)="m.clear()">Clear the search and filters</button>
+          }
+        </pj-empty-state>
+      }
+      <pj-pagination [loading]="m.loading()" [total]="m.total()" [skip]="m.skip()" [limit]="m.limit()" one="meter" many="meters"
+        (skipChange)="m.setSkip($event)" (limitChange)="m.setLimit($event)" />
+    </div>
+  }
+</section>

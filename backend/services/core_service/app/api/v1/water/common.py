@@ -17,6 +17,7 @@ from sqlalchemy import and_, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import get_current_tenant, get_current_user
+from app.core.permission_overrides import get_overrides
 from app.core.water_calc import DUES_BUCKETS, money
 from app.db.models import User, Ward, Zone
 from app.db.session import AsyncWriteSessionLocal, get_read_db
@@ -78,6 +79,18 @@ PERMISSIONS: Dict[str, Set[str]] = {
 }
 
 
+def permission_catalog() -> Dict[str, Set[str]]:
+    """Every permission key with the roles that effectively hold it today (admin bypass included, matching .can()) -
+    the Roles & Permission Matrix's "default" column, before any override."""
+    return {key: roles | ADMIN for key, roles in PERMISSIONS.items()}
+
+
+def role_catalog() -> Set[str]:
+    """Every role string this module's PERMISSIONS actually reference, plus the platform admin roles - the
+    matrix's columns."""
+    return ADMIN | set().union(*PERMISSIONS.values())
+
+
 @dataclass
 class WaterContext:
     tenant_id: str
@@ -91,9 +104,17 @@ class WaterContext:
     extra: Dict[str, Any] = field(default_factory=dict)
 
     def can(self, permission: str) -> bool:
-        if self.roles & ADMIN:
+        if self.roles & ADMIN:  # the platform admin bypass is absolute and never overridable
             return True
-        return bool(self.roles & PERMISSIONS.get(permission, set()))
+        overrides = self.extra.get("overrides", {}).get(permission, {})
+        defaults = PERMISSIONS.get(permission, set())
+        for role in self.roles:
+            if role in overrides:
+                if overrides[role]:
+                    return True
+            elif role in defaults:
+                return True
+        return False
 
     def require(self, permission: str) -> None:
         if not self.can(permission):
@@ -146,6 +167,7 @@ async def water_context(
         roles=roles,
         ip=ip,
     )
+    ctx.extra["overrides"] = await get_overrides(db, tenant_id, "WTR")
     request.state.water_caller = username
     request.state.water_tenant = tenant_id
 
@@ -258,6 +280,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "collection.annualTarget": 2500000,
     "upi": {"vpa": "gwmc.water@placeholder", "payeeName": "GWMC Water Supply"},
     "integrationLinks": {
+        "PTX-CITIZEN": {"module": "Property Tax & Revenue (Module 1): a citizen's properties and their water connections", "direction": "To Module 2", "enabled": True},
         "I-05": {"module": "Property Tax & Revenue (Module 1)", "direction": "To Module 2", "enabled": False},
         "I-09": {"module": "Finance & Accounting (Module 4)", "direction": "From Module 2", "enabled": False},
         "GRV": {"module": "Citizen Grievance (Module 3)", "direction": "From Module 2", "enabled": False},
@@ -606,6 +629,17 @@ async def ward_maps(db: AsyncSession, tenant_id: str):
     for w in wards.values():
         zones.setdefault(w["zoneId"], {"zoneId": w["zoneId"], "zoneCode": w["zoneCode"], "zoneName": w["zoneName"]})
     return wards, zones
+
+
+async def paginate(db: AsyncSession, stmt, skip: int, limit: int):
+    """Returns (rows, total) for list endpoints with search, skip and limit (AGENTS.md 3.1)."""
+    total = await db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+    rows = (await db.execute(stmt.offset(skip).limit(limit))).all()
+    return rows, total
+
+
+def page(items: List[Any], total: int, skip: int, limit: int) -> Dict:
+    return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
 def bad_request(message: str) -> HTTPException:

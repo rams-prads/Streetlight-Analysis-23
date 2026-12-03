@@ -18,6 +18,7 @@ from sqlalchemy import func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import get_current_tenant, get_current_user
+from app.core.permission_overrides import get_overrides
 from app.core.ptx_calc import DUES_BUCKETS, money
 from app.db.models import Locality, User, Ward, Zone
 from app.db.ptx_models import (
@@ -35,11 +36,12 @@ logger = logging.getLogger("urban-ptx")
 ADMIN = {"super_admin", "system_admin"}
 COMMISSIONER = {"commissioner"}
 OFFICER = {"revenue_officer"}
-INSPECTOR = {"revenue_inspector", "bill_collector"}
+INSPECTOR = {"revenue_inspector"}
+COLLECTOR = {"bill_collector"}
 CASHIER = {"cashier"}
 CSC = {"csc_operator"}
 CITIZEN = {"citizen"}
-STAFF = ADMIN | COMMISSIONER | OFFICER | INSPECTOR | CASHIER | CSC
+STAFF = ADMIN | COMMISSIONER | OFFICER | INSPECTOR | COLLECTOR | CASHIER | CSC
 UNSCOPED_ROLES = ADMIN | COMMISSIONER
 
 PERMISSIONS: Dict[str, Set[str]] = {
@@ -48,17 +50,18 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "case.create": OFFICER | INSPECTOR | CSC | CITIZEN,
     "case.view": STAFF,
     "survey.capture": INSPECTOR | OFFICER,
-    "survey.review": OFFICER | INSPECTOR,
+    # the checker on a captured survey is the Officer only (PT-NF-10); decide_survey() also blocks deciding your own
+    "survey.review": OFFICER,
     "rates.view": STAFF,
     "rates.propose": ADMIN | OFFICER,
     "rates.approve": COMMISSIONER,
     "demand.run": OFFICER,
     "billing.view": STAFF,
-    "payment.collect": CASHIER | INSPECTOR | CSC | OFFICER,
+    "payment.collect": CASHIER | COLLECTOR | CSC | OFFICER,
     "payment.online": STAFF | CITIZEN,
     "payment.cheque_return": CASHIER,
     "payment.reconcile": CASHIER,
-    "dayclose.submit": CASHIER | INSPECTOR | CSC | OFFICER,
+    "dayclose.submit": CASHIER | COLLECTOR | CSC | OFFICER,
     "dayclose.verify": CASHIER | OFFICER,
     "approval.request": OFFICER | CASHIER,
     "petition.decide": COMMISSIONER,
@@ -68,13 +71,27 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "remittance.confirm": OFFICER | COMMISSIONER,
     "approval.decide": OFFICER | COMMISSIONER,
     "arrears.manage": OFFICER,
-    "notice.serve": INSPECTOR | OFFICER,
+    "notice.serve": INSPECTOR | COLLECTOR | OFFICER,
     "reports.view": OFFICER | COMMISSIONER | CASHIER,
+    # a collector's own numbers only (PT-61, PT-62), not the full Reports section (PT-NF-10)
+    "reports.view.own": COLLECTOR,
     "gis.view": STAFF,
     "settings.manage": ADMIN,
     "audit.view": ADMIN | COMMISSIONER,
     "migration.run": ADMIN,
 }
+
+
+def permission_catalog() -> Dict[str, Set[str]]:
+    """Every permission key with the roles that effectively hold it today (admin bypass included, matching .can()) -
+    the Roles & Permission Matrix's "default" column, before any override."""
+    return {key: roles | ADMIN for key, roles in PERMISSIONS.items()}
+
+
+def role_catalog() -> Set[str]:
+    """Every role string this module's PERMISSIONS actually reference, plus the platform admin roles - the
+    matrix's columns."""
+    return ADMIN | set().union(*PERMISSIONS.values())
 
 
 @dataclass
@@ -90,14 +107,31 @@ class PtxContext:
     extra: Dict[str, Any] = field(default_factory=dict)
 
     def can(self, permission: str) -> bool:
-        if self.roles & ADMIN:
+        if self.roles & ADMIN:  # the platform admin bypass is absolute and never overridable
             return True
-        return bool(self.roles & PERMISSIONS.get(permission, set()))
+        overrides = self.extra.get("overrides", {}).get(permission, {})
+        defaults = PERMISSIONS.get(permission, set())
+        for role in self.roles:
+            if role in overrides:
+                if overrides[role]:
+                    return True
+            elif role in defaults:
+                return True
+        return False
 
     def require(self, permission: str) -> None:
         if not self.can(permission):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                                 detail=f"Your role does not allow this action ({permission}). Ask the revenue section administrator for access.")
+
+    def require_any(self, permissions: List[str]) -> None:
+        """Passes if any one of these permissions is held; otherwise raises with the first one named."""
+        if not any(self.can(p) for p in permissions):
+            self.require(permissions[0])
+
+    def is_only(self, roles: Set[str]) -> bool:
+        """True when every role this user holds is in the given set (and they hold at least one)."""
+        return bool(self.roles) and self.roles <= roles
 
     def in_scope(self, ward_id: Optional[str]) -> bool:
         return self.allowed_ward_ids is None or (ward_id is not None and ward_id in self.allowed_ward_ids)
@@ -133,6 +167,7 @@ async def ptx_context(
     username = user.get("preferred_username") or user.get("email") or user.get("sub") or "unknown"
     ctx = PtxContext(tenant_id=tenant_id, sub_tenant_id=(x_sub_tenant_id or "").strip().upper() or None, user=user,
                      username=username, roles=roles, ip=request.client.host if request.client else None)
+    ctx.extra["overrides"] = await get_overrides(db, tenant_id, "PTX")
     request.state.ptx_caller = username
     request.state.ptx_tenant = tenant_id
     if not (roles & UNSCOPED_ROLES) and not (roles <= CITIZEN):

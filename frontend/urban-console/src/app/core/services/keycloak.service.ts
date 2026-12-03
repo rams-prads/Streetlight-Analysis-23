@@ -32,6 +32,9 @@ export interface AccessibleTenant {
   ulbs: AccessibleUlb[];
 }
 
+/** Modules that have their own screens today. Every other module is listed, but is not built yet. */
+export const MODULE_WORKSPACES: { [code: string]: string } = { PTX: '/modules/ptx', WTR: '/modules/wtr' };
+
 export interface ModuleMetadata {
   code: string;
   name: string;
@@ -45,6 +48,8 @@ export interface ModuleMetadata {
 }
 
 import { environment } from '../../../environments/environment';
+
+const MODULE_KEY = 'urban_active_module';
 
 @Injectable({
   providedIn: 'root',
@@ -60,7 +65,7 @@ export class KeycloakAuthService {
   public isSuperAdmin = computed(() => {
     const role = this.userProfile()?.role;
     const roles = this.userProfile()?.roles || [];
-    return role === 'super_admin' || roles.includes('super_admin');
+    return role === 'super_admin' || role === 'system_admin' || roles.includes('super_admin') || roles.includes('system_admin');
   });
 
   // Multi-Tenant SaaS State
@@ -90,12 +95,14 @@ export class KeycloakAuthService {
   public userModules = signal<ModuleMetadata[]>([]);
 
   init(): void {
-    const savedToken = localStorage.getItem('urban_token');
-    const savedUser = localStorage.getItem('urban_user');
-    const savedTenant = localStorage.getItem('urban_tenant');
-    const savedTenantName = localStorage.getItem('urban_tenant_name');
-    const savedSubTenant = localStorage.getItem('urban_sub_tenant');
-    const savedSubTenantName = localStorage.getItem('urban_sub_tenant_name');
+    // sessionStorage, not localStorage: each browser tab gets its own session,
+    // so a citizen can be signed in on one tab and an admin on another at the same time.
+    const savedToken = sessionStorage.getItem('urban_token');
+    const savedUser = sessionStorage.getItem('urban_user');
+    const savedTenant = sessionStorage.getItem('urban_tenant');
+    const savedTenantName = sessionStorage.getItem('urban_tenant_name');
+    const savedSubTenant = sessionStorage.getItem('urban_sub_tenant');
+    const savedSubTenantName = sessionStorage.getItem('urban_sub_tenant_name');
 
     if (savedTenant) {
       this.activeTenant.set(savedTenant);
@@ -147,10 +154,10 @@ export class KeycloakAuthService {
     if (stateName) this.activeTenantName.set(stateName);
     if (ulbName) this.activeSubTenantName.set(ulbName);
 
-    localStorage.setItem('urban_tenant', cleanState);
-    localStorage.setItem('urban_sub_tenant', cleanUlb);
-    if (stateName) localStorage.setItem('urban_tenant_name', stateName);
-    if (ulbName) localStorage.setItem('urban_sub_tenant_name', ulbName);
+    sessionStorage.setItem('urban_tenant', cleanState);
+    sessionStorage.setItem('urban_sub_tenant', cleanUlb);
+    if (stateName) sessionStorage.setItem('urban_tenant_name', stateName);
+    if (ulbName) sessionStorage.setItem('urban_sub_tenant_name', ulbName);
 
     this.userProfile.update((u) => (u ? { ...u, tenantId: cleanUlb } : null));
     window.dispatchEvent(
@@ -165,7 +172,7 @@ export class KeycloakAuthService {
     const tName = typeof tenant === 'string' ? tenant : tenant.name;
     this.activeSubTenant.set(tId);
     this.activeSubTenantName.set(tName);
-    localStorage.setItem('urban_sub_tenant', tId);
+    sessionStorage.setItem('urban_sub_tenant', tId);
     this.userProfile.update((u) => (u ? { ...u, tenantId: tId } : null));
     window.dispatchEvent(new CustomEvent('urban:tenant-changed', { detail: { tenantId: this.activeTenant(), subTenantId: tId } }));
   }
@@ -188,7 +195,7 @@ export class KeycloakAuthService {
   }
 
   getToken(): string | undefined {
-    return localStorage.getItem('urban_token') || undefined;
+    return sessionStorage.getItem('urban_token') || undefined;
   }
 
   getHeaders(): HttpHeaders {
@@ -213,8 +220,8 @@ export class KeycloakAuthService {
       tap((res) => {
         const token = res?.accessToken;
         if (token && res?.user) {
-          localStorage.setItem('urban_token', token);
-          localStorage.setItem('urban_user', JSON.stringify(res.user));
+          sessionStorage.setItem('urban_token', token);
+          sessionStorage.setItem('urban_user', JSON.stringify(res.user));
 
           this.isAuthenticated.set(true);
           this.userProfile.set({
@@ -231,7 +238,7 @@ export class KeycloakAuthService {
           const tId = res.user.tenantId;
           if (tId) {
             this.activeSubTenant.set(tId);
-            localStorage.setItem('urban_sub_tenant', tId);
+            sessionStorage.setItem('urban_sub_tenant', tId);
           }
 
           this.refreshModules();
@@ -264,8 +271,8 @@ export class KeycloakAuthService {
       tap((res) => {
         const token = res?.accessToken || res?.access_token;
         if (token && res?.user) {
-          localStorage.setItem('urban_token', token);
-          localStorage.setItem('urban_user', JSON.stringify(res.user));
+          sessionStorage.setItem('urban_token', token);
+          sessionStorage.setItem('urban_user', JSON.stringify(res.user));
 
           this.isAuthenticated.set(true);
           this.userProfile.set({
@@ -278,7 +285,7 @@ export class KeycloakAuthService {
           const tId = res.user.tenantId || res.user.tenant_id;
           if (tId) {
             this.activeTenant.set(tId);
-            localStorage.setItem('urban_tenant', tId);
+            sessionStorage.setItem('urban_tenant', tId);
           }
 
           this.refreshModules();
@@ -287,9 +294,40 @@ export class KeycloakAuthService {
     );
   }
 
+  /**
+   * The workspace a signed-in user opens first, so nobody has to switch to their own module: the module they used last in this
+   * tab if they still hold it, otherwise the first of their assigned modules that has a workspace of its own. A Water officer
+   * (assigned WTR) opens Water, a Property Tax inspector (assigned PTX) opens Property Tax. Null when none applies.
+   */
+  homeModuleRoute(): string | null {
+    if (this.isSuperAdmin()) return null;
+    const workspaces = MODULE_WORKSPACES;
+    const profile: any = this.userProfile();
+    const assigned: string[] = profile?.assignedModules || profile?.assigned_modules || [];
+    let last: string | null = null;
+    try {
+      last = sessionStorage.getItem(MODULE_KEY);
+    } catch {
+      /* storage blocked: the assignment decides */
+    }
+    if (last && workspaces[last] && assigned.includes(last)) return workspaces[last];
+    const first = assigned.find((code) => workspaces[code]);
+    return first ? workspaces[first] : null;
+  }
+
+  /** Remembers the module in use, so signing in again in this tab, or opening the dashboard, returns to it. */
+  rememberModule(code: string): void {
+    try {
+      sessionStorage.setItem(MODULE_KEY, code);
+    } catch {
+      /* storage blocked: the choice lasts for this visit only */
+    }
+  }
+
   logout(): void {
-    localStorage.removeItem('urban_token');
-    localStorage.removeItem('urban_user');
+    sessionStorage.removeItem('urban_token');
+    sessionStorage.removeItem('urban_user');
+    sessionStorage.removeItem(MODULE_KEY);
     this.isAuthenticated.set(false);
     this.userProfile.set(null);
   }
@@ -321,6 +359,7 @@ export class KeycloakAuthService {
       return false;
     }
     this.activeModule.set(module);
+    this.rememberModule(module.code);
     return true;
   }
 

@@ -1,0 +1,130 @@
+<!-- The owner's application, step by step -->
+<app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+
+@if (filed(); as c) {
+  <pj-confirmation [heading]="L('Application received', 'దరఖాస్తు అందింది')" [refLabel]="L('Your application number', 'మీ దరఖాస్తు సంఖ్య')" [reference]="c.applicationNo">
+    <p>{{ L('Keep this number. You get an SMS at each step.', 'ఈ సంఖ్యను భద్రపరచండి. ప్రతి దశలో SMS వస్తుంది.') }}</p>
+    @if (chargedFee(); as fee) { <p>{{ L('A fee has been added to the dues on this property:', 'ఈ ఆస్తి బకాయిలో రుసుము చేర్చబడింది:') }} {{ money(fee) }}</p> }
+    @if (warnings(); as w) { <p class="pj-citizen-note warn">{{ L('Properties with the same door number already exist, and the inspector will check this:', 'అదే డోర్ నంబర్‌తో ఆస్తులు ఉన్నాయి, ఇన్‌స్పెక్టర్ పరిశీలిస్తారు:') }} {{ w }}</p> }
+    <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main" (click)="closed.emit(c.applicationNo)">{{ L('Follow this application', 'ఈ దరఖాస్తును అనుసరించండి') }}</button></div>
+  </pj-confirmation>
+} @else {
+  <div class="pj-cols">
+  <form class="pj-citizen-card" (submit)="$event.preventDefault(); current() === 'check' ? submit() : next()" novalidate>
+    <pj-step-head [step]="at() + 1" [of]="steps().length" [heading]="heading()" [countText]="count()" [backLabel]="L('Back', 'వెనక్కి')" [showBack]="true" (back)="back()" />
+    <pj-error-summary [errors]="errors()" />
+
+    @if (current() === 'type') {
+      <fieldset class="pj-choices" id="apply-type" tabindex="-1">
+        <legend class="pj-sr-only">{{ L('What do you want to do?', 'మీరు ఏమి చేయాలనుకుంటున్నారు?') }}</legend>
+        @for (t of types(); track t.code) {
+          <label class="pj-choice">
+            <input type="radio" name="type" [value]="t.code" [(ngModel)]="picked" />
+            <span>{{ i18n.lang() === 'te' ? t.labelTe : t.label }}<span class="pj-item-sub pj-choice-help">{{ t.help }}</span></span>
+          </label>
+        }
+      </fieldset>
+    }
+
+    @if (current() === 'details') {
+      @if (property(); as p) {
+        <p class="pj-citizen-note">{{ p.address }}. {{ L('Tax now', 'ప్రస్తుత పన్ను') }}: {{ money(p.assessment?.annualTax ?? 0) }} {{ L('a year', 'సంవత్సరానికి') }}</p>
+      }
+      @if (type() === 'MUTATION') {
+        <pj-field [label]="L('Reason', 'కారణం')" [error]="err('apply-reason')">
+          <select id="apply-reason" class="pj-input" name="reason" [(ngModel)]="transfer.reason">
+            <option value="">{{ L('Choose…', 'ఎంచుకోండి…') }}</option>
+            @for (c of access.codes['TRANSFER_REASON'] || []; track c.code) { <option [value]="c.code">{{ i18n.name(c) }}</option> }
+          </select>
+        </pj-field>
+        @if (transferReason(); as r) {
+          <p class="pj-citizen-note warn">{{ L('Attach', 'జతచేయండి') }}: {{ (r.extra['documents'] || []).join(', ') }}. {{ L('Fee', 'రుసుము') }}: {{ money(fee()) }}. {{ L('All property tax dues must be paid before the change is approved.', 'మార్పు ఆమోదానికి ముందు పన్ను బకాయిలన్నీ చెల్లించాలి.') }}</p>
+        }
+        <pj-field [label]="L('Deed or document number', 'దస్తావేజు సంఖ్య')" [optional]="true"><input class="pj-input" name="deed" [(ngModel)]="transfer.deedNo" /></pj-field>
+        <pj-field [label]="L('Date of transfer', 'బదిలీ తేదీ')" [optional]="true"><input class="pj-input short" name="date" type="date" [max]="today" [(ngModel)]="transfer.date" /></pj-field>
+      }
+      @if (type() === 'EXEMPTION') {
+        <pj-field [label]="L('Exemption', 'మినహాయింపు')" [error]="err('apply-exemption')">
+          <select id="apply-exemption" class="pj-input" name="exemption" [(ngModel)]="form.exemptionCode">
+            <option value="">{{ L('Choose…', 'ఎంచుకోండి…') }}</option>
+            @for (c of access.codes['EXEMPTION'] || []; track c.code) { <option [value]="c.code">{{ i18n.name(c) }} ({{ c.extra['percent'] }}% {{ L('off', 'తగ్గింపు') }})</option> }
+          </select>
+        </pj-field>
+        @if (exemption(); as ex) { <p class="pj-citizen-note">{{ L('Attach', 'జతచేయండి') }}: {{ (ex.extra['documents'] || []).join(', ') }}</p> }
+      }
+      @if (type() === 'REASSESSMENT') {
+        <pj-field [label]="L('Road the property is on', 'ఆస్తి ఉన్న రోడ్డు')" [optional]="true">
+          <select class="pj-input" name="road" [(ngModel)]="form.roadClass">
+            <option value="">{{ L('Not stated', 'తెలపలేదు') }}</option>
+            @for (c of access.codes['ROAD_CLASS'] || []; track c.code) { <option [value]="c.code">{{ i18n.name(c) }}</option> }
+          </select>
+        </pj-field>
+        <pj-field [label]="i18n.t('siteArea')" [error]="err('apply-area')"><input id="apply-area" class="pj-input short" name="area" type="number" min="0" inputmode="decimal" [(ngModel)]="form.siteAreaSqyd" /></pj-field>
+        <pj-field [label]="i18n.t('builtYear')" [optional]="true"><input class="pj-input short" name="year" type="number" min="1800" inputmode="numeric" [(ngModel)]="form.constructionYear" /></pj-field>
+      }
+      @if (type() === 'REASSESSMENT' || type() === 'USE_CHANGE') {
+        <app-ptx-floors-editor [access]="access" [(floors)]="floors"></app-ptx-floors-editor>
+      }
+    }
+
+    @if (current() === 'owners') {
+      @for (o of owners; track $index; let i = $index) {
+        <pj-field [label]="L('Full name', 'పూర్తి పేరు')" [error]="err('apply-owner-' + i)"><input [id]="'apply-owner-' + i" class="pj-input" [name]="'name' + i" [(ngModel)]="o.fullName" /></pj-field>
+        <pj-field [label]="i18n.t('mobile')" [optional]="true" [error]="err('apply-owner-mobile-' + i)"><input [id]="'apply-owner-mobile-' + i" class="pj-input" [name]="'mobile' + i" type="tel" inputmode="numeric" maxlength="10" [(ngModel)]="o.mobileNumber" /></pj-field>
+        <pj-field label="Aadhaar" [optional]="true" [hint]="L('Stored masked', 'దాచి భద్రపరుస్తారు')"><input class="pj-input" [name]="'aadhaar' + i" inputmode="numeric" maxlength="12" autocomplete="off" [(ngModel)]="o.aadhaarNumber" /></pj-field>
+        @if (owners.length > 1) {
+          <pj-field [label]="L('Share %', 'వాటా %')" [optional]="true"><input class="pj-input short" [name]="'share' + i" type="number" min="0" max="100" [(ngModel)]="o.sharePercent" /></pj-field>
+          <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-tertiary" (click)="owners.splice(i, 1)">{{ L('Remove this owner', 'ఈ యజమానిని తొలగించు') }}</button></div>
+        }
+      }
+      <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" (click)="addOwner()">{{ L('Add another owner', 'మరో యజమానిని చేర్చు') }}</button></div>
+    }
+
+    @if (current() === 'documents') {
+      @if (type() !== 'MUTATION' && type() !== 'EXEMPTION') {
+        <pj-field [label]="dateText()" [optional]="!needsDate()" [error]="err('apply-date')"><input id="apply-date" class="pj-input short" name="effective" type="date" [max]="today" [(ngModel)]="effectiveFrom" /></pj-field>
+      }
+      <pj-field [label]="L('Anything we should know', 'మేము తెలుసుకోవలసినది')" [optional]="true"><textarea class="pj-input" rows="3" name="why" [(ngModel)]="reason"></textarea></pj-field>
+      <pj-field [label]="L('Add a document or photo', 'పత్రం లేదా ఫోటో జతచేయండి')" [optional]="true" [hint]="L('PDF, JPG or PNG, up to 5 MB', 'PDF, JPG లేదా PNG, 5 MB వరకు')">
+        <input class="pj-input" type="file" accept="image/*,application/pdf" (change)="upload($event)" [disabled]="busy()" />
+      </pj-field>
+      @for (d of documents(); track d.ref; let i = $index) {
+        <p class="pj-citizen-row"><span>{{ d.name }}</span><button type="button" class="pj-btn pj-btn-tertiary" (click)="removeDoc(i)">{{ L('Remove', 'తొలగించు') }}</button></p>
+      }
+      <p class="pj-muted">{{ L('Updates are sent by SMS to', 'సమాచారం SMS ద్వారా పంపబడుతుంది:') }} {{ citizenMobile }}</p>
+    }
+
+    @if (current() === 'check') {
+      <pj-summary-list [rows]="answers()" (change)="changeStep($event)" />
+      @if (preview(); as s) {
+        <section class="pj-citizen-section">
+          <h2>{{ L('Tax after this application', 'ఈ దరఖాస్తు తర్వాత పన్ను') }}: {{ money(s.annualTax) }} {{ L('a year', 'సంవత్సరానికి') }}</h2>
+          <details><summary class="pj-link">{{ L('See how it is worked out', 'ఎలా లెక్కించారో చూడండి') }}</summary><app-ptx-calc-sheet [sheet]="s"></app-ptx-calc-sheet></details>
+          <p class="pj-muted">{{ L('This is an estimate. The inspector checks the details, and you can object to the assessment notice.', 'ఇది అంచనా. ఇన్‌స్పెక్టర్ వివరాలు పరిశీలిస్తారు, మదింపు నోటీసుపై మీరు అభ్యంతరం చెప్పవచ్చు.') }}</p>
+        </section>
+      }
+      @if (type() === 'DEMOLITION') {
+        <p class="pj-citizen-note warn">{{ L('The property will be closed. Tax stops from the half-year of the demolition date, and dues up to then must still be paid. This cannot be undone.', 'ఆస్తి మూసివేయబడుతుంది. కూల్చివేత తేదీ అర్ధ సంవత్సరం నుండి పన్ను నిలుస్తుంది, అప్పటి వరకు బకాయిలు చెల్లించాలి. దీన్ని వెనక్కి తీసుకోలేరు.') }}</p>
+      }
+      <label class="pj-choice">
+        <input id="apply-consent" type="checkbox" name="consent" [(ngModel)]="consent" />
+        <span>{{ L('I agree that these details may be used to process this application (Digital Personal Data Protection Act, 2023).', 'ఈ దరఖాస్తు కోసం ఈ వివరాలు ఉపయోగించవచ్చని అంగీకరిస్తున్నాను (DPDP చట్టం 2023).') }}</span>
+      </label>
+    }
+
+    <div class="pj-btn-row">
+      <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy()" [attr.aria-busy]="busy()">
+        {{ current() === 'check' ? L('Send the application', 'దరఖాస్తు పంపండి') : L('Continue', 'కొనసాగించు') }}
+      </button>
+    </div>
+  </form>
+  <aside class="pj-citizen-card">
+    <h2 class="pj-heading">{{ L('The steps', 'దశలు') }}</h2>
+    <ol class="pj-citizen-steplist">
+      @for (id of steps(); track id; let i = $index) {
+        <li [class.on]="at() === i" [attr.aria-current]="at() === i ? 'step' : null"><span>{{ i + 1 }}</span><span>{{ stepName(id) }}</span></li>
+      }
+    </ol>
+  </aside>
+  </div>
+}

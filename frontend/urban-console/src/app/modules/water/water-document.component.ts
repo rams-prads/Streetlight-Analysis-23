@@ -41,7 +41,7 @@ import { dmy, printArea } from './water-utils';
           <div><span>{{ i18n.both('currentReading') }}</span><b>{{ b.currentReading ?? '-' }}</b></div>
           <div><span>{{ i18n.both('consumption') }}</span><b>{{ b.consumptionKl }}</b></div>
         </div>
-        <table class="wtr-table compact">
+        <table class="ptx-table compact">
           <thead><tr><th>{{ i18n.both('slab') }}</th><th class="num">{{ i18n.both('units') }}</th><th class="num">{{ i18n.both('rate') }}</th><th class="num">{{ i18n.both('amount') }}</th></tr></thead>
           <tbody>
             @for (s of b.slabBreakup; track $index) {
@@ -100,8 +100,8 @@ import { dmy, printArea } from './water-utils';
       </footer>
       <p class="wtr-doc-note">{{ i18n.te('computerGenerated') }} {{ i18n.en('computerGenerated') }}</p>
     </div>
-    <div class="wtr-row no-print">
-      <button class="wtr-btn primary" (click)="print()">{{ i18n.t('printPdf') }}</button>
+    <div class="ptx-row no-print">
+      <button class="ptx-btn primary" (click)="print()">{{ i18n.t('printPdf') }}</button>
     </div>
   `,
 })

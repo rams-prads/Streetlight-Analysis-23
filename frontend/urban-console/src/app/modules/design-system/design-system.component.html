@@ -1,0 +1,365 @@
+<div class="ds" [class.pj-density-compact]="compact()">
+  <pj-page-header title="Components"
+    hint="Every shared component in every state, for review and for copying into screens. All names and numbers on this page are made up.">
+    <pj-toggle label="Compact staff density" [(checked)]="compact" />
+  </pj-page-header>
+  <p class="pj-caption ds-note">Compact density shows only on a desktop with a mouse, 1024px and wider. Phones, tablets and citizen screens stay comfortable.</p>
+
+  <nav class="ds-toc" aria-label="On this page">
+    @for (s of sections; track s[0]) { <button type="button" class="pj-link" (click)="jump(s[0])">{{ s[1] }}</button> }
+  </nav>
+
+  <!-- ===== buttons and links ===== -->
+  <section class="ds-section" aria-labelledby="ds-buttons">
+    <h2 class="pj-heading" id="ds-buttons" tabindex="-1">Buttons and links</h2>
+    <p class="ds-lead">One main button per screen. Labels start with a verb and name the action.</p>
+    <div class="ds-demo">
+      <div class="pj-btn-row">
+        <button type="button" class="pj-btn pj-btn-main">Take payment</button>
+        <button type="button" class="pj-btn pj-btn-secondary">Download the bill</button>
+        <button type="button" class="pj-btn pj-btn-tertiary">Show all wards</button>
+        <button type="button" class="pj-btn pj-btn-danger">Cancel the bill</button>
+        <button type="button" class="pj-btn pj-btn-danger-fill">Delete the draft</button>
+      </div>
+      <div class="pj-btn-row">
+        <button type="button" class="pj-btn pj-btn-main"><app-icon name="ri-add-line" [size]="20"></app-icon>Add a property</button>
+        <button type="button" class="pj-btn pj-btn-secondary pj-btn-icon" aria-label="Print the bill" title="Print the bill">
+          <app-icon name="ri-printer-line" [size]="20"></app-icon>
+        </button>
+        <button type="button" class="pj-btn pj-btn-main" disabled>Take payment</button>
+        <button type="button" class="pj-btn pj-btn-main" aria-busy="true" aria-disabled="true">Saving…</button>
+      </div>
+      <p class="pj-caption">Main · secondary · tertiary · destructive · destructive filled; with an icon · icon only (labelled) · not available · busy. Tab through them to see the focus ring.</p>
+      <p>Links are teal and underlined: read the <a class="pj-link" href="https://www.w3.org/WAI/standards-guidelines/wcag/" target="_blank" rel="noopener">accessibility standard</a>, or <button type="button" class="pj-link">open the bill</button>.</p>
+    </div>
+  </section>
+
+  <!-- ===== text fields ===== -->
+  <section class="ds-section" aria-labelledby="ds-fields">
+    <h2 class="pj-heading" id="ds-fields" tabindex="-1">Text fields</h2>
+    <p class="ds-lead">Label above, hint under it, the error above the field. Placeholders are examples, never labels.</p>
+    <div class="ds-demo ds-grid">
+      <pj-field label="Owner's name">
+        <input class="pj-input" type="text" autocomplete="name" placeholder="For example, Ravi Kumar" />
+      </pj-field>
+      <pj-field label="Mobile number" hint="We send the receipt to this number">
+        <input class="pj-input" type="tel" inputmode="numeric" autocomplete="tel" />
+      </pj-field>
+      <pj-field label="Built-up area in square feet" error="Enter the area as a number, like 1200">
+        <input class="pj-input short" type="text" inputmode="decimal" value="twelve hundred" />
+      </pj-field>
+      <pj-field label="Email address" [optional]="true">
+        <input class="pj-input" type="email" autocomplete="email" />
+      </pj-field>
+      <pj-field label="Property number" hint="Set when the property was registered">
+        <input class="pj-input" type="text" value="DEMO-P-0001" disabled />
+      </pj-field>
+      <pj-field label="Use of the building">
+        <select class="pj-input">
+          <option>Home</option><option>Shop</option><option>Office</option><option>Mixed use</option>
+        </select>
+      </pj-field>
+      <pj-field label="Note for the inspector" [optional]="true" hint="What they should know before visiting">
+        <textarea class="pj-input" rows="3"></textarea>
+      </pj-field>
+    </div>
+
+    <h3 class="ds-sub">Sending a form with problems</h3>
+    <p class="ds-lead">Send it empty: a summary at the top lists each problem as a link to its field and takes focus.</p>
+    <form class="ds-demo pj-form-stack" (submit)="$event.preventDefault(); sendReading()" novalidate>
+      <pj-error-summary [errors]="readingErrors()" />
+      <pj-field label="Meter reading in kilolitres" hint="The black numbers on the meter" [error]="readingError()">
+        <input id="ds-reading" class="pj-input short" type="text" inputmode="decimal" [value]="reading()" (input)="reading.set($any($event.target).value)" />
+      </pj-field>
+      <pj-field label="Date you read the meter" [error]="dateError()">
+        <input id="ds-reading-date" class="pj-input short" type="date" [value]="readingDate()" (input)="readingDate.set($any($event.target).value)" />
+      </pj-field>
+      <div><button type="submit" class="pj-btn pj-btn-main">Send the reading</button></div>
+    </form>
+  </section>
+
+  <!-- ===== choices ===== -->
+  <section class="ds-section" aria-labelledby="ds-choices">
+    <h2 class="pj-heading" id="ds-choices" tabindex="-1">Checkboxes, radios and toggles</h2>
+    <p class="ds-lead">20px marks; the whole label is the 44px target.</p>
+    <div class="ds-demo ds-grid">
+      <fieldset class="pj-choices">
+        <legend>Send bill reminders by</legend>
+        <label class="pj-choice"><input type="checkbox" checked /><span>SMS</span></label>
+        <label class="pj-choice"><input type="checkbox" /><span>Email</span></label>
+        <label class="pj-choice disabled"><input type="checkbox" disabled /><span>WhatsApp (not set up for this city)</span></label>
+      </fieldset>
+      <fieldset class="pj-choices">
+        <legend>Who is paying?</legend>
+        <label class="pj-choice"><input type="radio" name="ds-payer" checked /><span>The owner</span></label>
+        <label class="pj-choice"><input type="radio" name="ds-payer" /><span>A tenant</span></label>
+        <label class="pj-choice"><input type="radio" name="ds-payer" /><span>Someone else</span></label>
+      </fieldset>
+      <div class="pj-choices">
+        <pj-toggle label="SMS reminders" [(checked)]="sms" />
+        <pj-toggle label="Email reminders" [(checked)]="email" />
+        <pj-toggle label="Auto-pay (not available yet)" [disabled]="true" />
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== status tags ===== -->
+  <section class="ds-section" aria-labelledby="ds-tags">
+    <h2 class="pj-heading" id="ds-tags" tabindex="-1">Status tags</h2>
+    <p class="ds-lead">Always a word as well as a colour.</p>
+    <div class="ds-demo pj-btn-row">
+      <pj-tag tone="done">Paid</pj-tag>
+      <pj-tag tone="pending">Due</pj-tag>
+      <pj-tag tone="problem">Late</pj-tag>
+      <pj-tag tone="info">In review</pj-tag>
+      <pj-tag>Draft</pj-tag>
+    </div>
+  </section>
+
+  <!-- ===== register ===== -->
+  <section class="ds-section" aria-labelledby="ds-register">
+    <h2 class="pj-heading" id="ds-register" tabindex="-1">Register: filter bar, table, pagination and side panel</h2>
+    <p class="ds-lead">Search, filter and page through the list; click a row to open its side panel. Narrow the window: the ward and billed columns drop out instead of scrolling sideways.</p>
+
+    <fieldset class="pj-choices ds-states">
+      <legend>Show the list as</legend>
+      <div class="pj-btn-row">
+        @for (s of ['loaded', 'loading', 'empty', 'failed']; track s) {
+          <label class="pj-choice"><input type="radio" name="ds-list-state" [checked]="listState() === s" (change)="listState.set($any(s))" /><span>{{ s === 'loaded' ? 'Loaded' : s === 'loading' ? 'Loading' : s === 'empty' ? 'Empty' : 'Failed to load' }}</span></label>
+        }
+      </div>
+    </fieldset>
+
+    <div class="ds-register">
+      <pj-filter-bar searchLabel="Search properties" placeholder="Name, address or property number" [(query)]="query"
+        (search)="runSearch($event)" [filters]="chips()" (filtersClick)="toggleLate()" (remove)="toggleLate()"
+        [updatedAt]="loadedAt()" (refresh)="refresh()" />
+      <p class="pj-caption">The Filters button here simply switches "Late only" on and off; on a real screen it opens the filter panel.</p>
+
+      @if (listState() === 'failed') {
+        <pj-error-state heading="We could not load the properties" (retry)="refresh()" />
+      } @else {
+        <div class="pj-table-wrap">
+          <table class="pj-table" [attr.aria-busy]="listState() === 'loading'">
+            <caption class="pj-sr-only">Properties, {{ shown().length }} found</caption>
+            <thead>
+              <tr>
+                <th scope="col">Property</th>
+                <th scope="col" class="pj-col-md">Ward</th>
+                <th scope="col" class="pj-num pj-col-lg">Amount billed</th>
+                <th scope="col" class="pj-num">Still due</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            @if (listState() === 'loading') {
+              <tbody pjSkeletonRows [rows]="limit() > 10 ? 10 : limit()" [columns]="5" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+            } @else {
+              <tbody>
+                @for (p of page(); track p.number) {
+                  <tr class="pj-row" [class.selected]="picked()?.number === p.number">
+                    <td>
+                      <button type="button" class="pj-row-link" (click)="pick(p)">{{ p.owner }}</button>
+                      <span class="pj-cell-sub">{{ p.number }}</span>
+                    </td>
+                    <td class="pj-col-md">{{ p.ward }}</td>
+                    <td class="pj-num pj-col-lg">{{ p.billed | pjMoney }}</td>
+                    <td class="pj-num">{{ p.due ? (p.due | pjMoney) : '—' }}</td>
+                    <td><pj-tag [tone]="tone[p.status]">{{ p.status }}</pj-tag></td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (listState() !== 'loading' && !shown().length) {
+            <pj-empty-state icon="ri-home-4-line" heading="No properties match"
+              text="Try a different name, address or property number, or remove the filters.">
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="clearSearch()">Clear the search</button>
+            </pj-empty-state>
+          }
+          <pj-pagination [loading]="listState() === 'loading'" [total]="shown().length" [skip]="skip()" [limit]="limit()" one="property" many="properties"
+            (skipChange)="skip.set($event)" (limitChange)="limit.set($event); skip.set(0)" />
+        </div>
+      }
+    </div>
+
+    <pj-side-panel [open]="!!picked()" [heading]="panelItem()?.address" (closed)="picked.set(null)">
+      @if (panelItem(); as p) { <pj-tag pjPanelTag [tone]="tone[p.status]">{{ p.status }}</pj-tag> }
+      <pj-summary-list [rows]="pickedRows()" />
+      <div pjPanelFoot class="pj-btn-row">
+        <button type="button" class="pj-btn pj-btn-main" (click)="remind()">Send a reminder</button>
+        <button type="button" class="pj-btn pj-btn-tertiary">Full record</button>
+      </div>
+    </pj-side-panel>
+  </section>
+
+  <!-- ===== summary list ===== -->
+  <section class="ds-section" aria-labelledby="ds-summary">
+    <h2 class="pj-heading" id="ds-summary" tabindex="-1">Summary list</h2>
+    <p class="ds-lead">Label and value rows for a record. Rows can carry a Change link, as on "Check your answers".</p>
+    <div class="ds-demo ds-card">
+      <pj-summary-list [rows]="summaryRows" (change)="changed.set($event)" />
+      @if (changed()) { <p class="pj-caption">You chose to change: {{ changed() }}</p> }
+    </div>
+  </section>
+
+  <!-- ===== figures ===== -->
+  <section class="ds-section" aria-labelledby="ds-figures">
+    <h2 class="pj-heading" id="ds-figures" tabindex="-1">Figures</h2>
+    <p class="ds-lead">At most three in a row, each with a reason to act. Point at the short amount to see the exact one.</p>
+    <div class="ds-demo"><div class="pj-figures">
+      <pj-figure label="Still to collect" [value]="money.short(toCollect)" [exact]="money.exact(toCollect)" context="This half-year, from 412 properties" />
+      <pj-figure label="Bills not yet paid" value="412" context="Out of 1,086 bills" />
+      <pj-figure label="Late complaints" value="6" context="The oldest is 21 days late" />
+    </div></div>
+  </section>
+
+  <!-- ===== progress ===== -->
+  <section class="ds-section" aria-labelledby="ds-progress">
+    <h2 class="pj-heading" id="ds-progress" tabindex="-1">Progress bars</h2>
+    <p class="ds-lead">Collected so far, by ward, lowest first. Red and the word "low" only below a stated level (here 50%).</p>
+    <div class="ds-demo ds-card ds-progress">
+      @for (w of wards; track w.label) { <pj-progress [label]="w.label" [value]="w.value" [lowBelow]="50" /> }
+    </div>
+  </section>
+
+  <!-- ===== task list ===== -->
+  <section class="ds-section" aria-labelledby="ds-tasks">
+    <h2 class="pj-heading" id="ds-tasks" tabindex="-1">Task list</h2>
+    <p class="ds-lead">"Needs your attention": each row opens the list filtered to those items.</p>
+    <div class="ds-demo ds-narrow">
+      <pj-task-list [tasks]="tasks" (open)="openedTask.set($event.label)" />
+      @if (openedTask()) { <p class="pj-caption">You chose: {{ openedTask() }}. On a real screen this opens the filtered list.</p> }
+    </div>
+  </section>
+
+  <!-- ===== citizen portal ===== -->
+  <section class="ds-section" aria-labelledby="ds-citizen">
+    <h2 class="pj-heading" id="ds-citizen" tabindex="-1">Citizen portal</h2>
+    <p class="ds-lead">The layout both citizen portals share: what you owe with one Pay button, then the state of each item, always in words.</p>
+    <div class="ds-demo ds-pad pj-citizen">
+      <pj-owe label="You owe" [amount]="278.67" tag="Late" tone="problem" line="2 bills to pay. The oldest was due on 16 Nov 2026." payLabel="Pay my bill" />
+      <pj-owe label="Nothing to pay" [amount]="0" tag="Paid" tone="done" line="Everything is paid. Thank you." />
+      <pj-item-list [items]="citizenBills" />
+    </div>
+  </section>
+
+  <!-- ===== dialog ===== -->
+  <section class="ds-section" aria-labelledby="ds-dialog">
+    <h2 class="pj-heading" id="ds-dialog" tabindex="-1">Dialog</h2>
+    <p class="ds-lead">Only to confirm something that cannot be undone. The safe choice has focus.</p>
+    <div class="ds-demo">
+      <button type="button" class="pj-btn pj-btn-danger" (click)="asking.set(true)">Delete the draft notice</button>
+    </div>
+    <pj-confirm-dialog [open]="asking()" heading="Delete this draft notice?" confirmLabel="Delete the draft" cancelLabel="Keep the draft"
+      (confirm)="deleteDraft()" (cancel)="asking.set(false)">
+      The draft demand notice for DEMO-P-0001 will be deleted. Nothing has been sent to the owner. This cannot be undone.
+    </pj-confirm-dialog>
+  </section>
+
+  <!-- ===== toast ===== -->
+  <section class="ds-section" aria-labelledby="ds-toast">
+    <h2 class="pj-heading" id="ds-toast" tabindex="-1">Toast</h2>
+    <p class="ds-lead">For small saves only, never for money or errors. It stays 5 seconds, longer while you point at it.</p>
+    <div class="ds-demo pj-btn-row">
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="toast.show('Note saved')">Show a toast</button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="toast.show('Reminder sent to 12 owners', { undo: undoReminders })">Show a toast with Undo</button>
+    </div>
+  </section>
+
+  <!-- ===== confirmation panel ===== -->
+  <section class="ds-section" aria-labelledby="ds-confirmation">
+    <h2 class="pj-heading" id="ds-confirmation" tabindex="-1">Confirmation panel</h2>
+    <p class="ds-lead">After something is paid or sent: the reference in mono, then what happens next.</p>
+    <div class="ds-demo">
+      <pj-confirmation heading="Payment received" refLabel="Your receipt number" reference="DEMO-R-2026-000123" [autofocus]="false">
+        <p>We have sent the receipt to your mobile. Your bill now shows as paid.</p>
+        <p><button type="button" class="pj-link">Download the receipt (PDF)</button></p>
+      </pj-confirmation>
+    </div>
+  </section>
+
+  <!-- ===== empty state ===== -->
+  <section class="ds-section" aria-labelledby="ds-empty">
+    <h2 class="pj-heading" id="ds-empty" tabindex="-1">Empty state</h2>
+    <p class="ds-lead">An icon, a headline naming the space, one sentence and one action.</p>
+    <div class="ds-demo ds-card">
+      <pj-empty-state icon="ri-file-list-3-line" heading="No bills yet" text="Bills appear here once the half-year is billed.">
+        <button type="button" class="pj-btn pj-btn-secondary">See last half-year</button>
+      </pj-empty-state>
+    </div>
+  </section>
+
+  <!-- ===== loading ===== -->
+  <section class="ds-section" aria-labelledby="ds-loading">
+    <h2 class="pj-heading" id="ds-loading" tabindex="-1">Loading</h2>
+    <p class="ds-lead">Skeleton shapes in the final layout, so nothing jumps; and a 3px line under the top bar while an action runs. No spinners.</p>
+    <div class="ds-demo ds-grid">
+      <div class="ds-card ds-skeleton-card" aria-busy="true" aria-label="Loading">
+        <div class="ds-skeleton-head"><pj-skeleton shape="circle" width="2.5rem" height="2.5rem" />
+          <div class="ds-grow"><pj-skeleton width="60%" /><pj-skeleton width="35%" height="0.75em" /></div></div>
+        <pj-skeleton shape="block" />
+        <pj-skeleton width="90%" /><pj-skeleton width="75%" />
+      </div>
+      <div class="ds-card">
+        <pj-progress-line [active]="working()" label="Sending the bills" />
+        <div class="ds-pad">
+          <p>{{ working() ? 'Sending the bills…' : 'Nothing running.' }}</p>
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="working.set(!working())">{{ working() ? 'Stop' : 'Start an action' }}</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== error state ===== -->
+  <section class="ds-section" aria-labelledby="ds-error">
+    <h2 class="pj-heading" id="ds-error" tabindex="-1">Error state</h2>
+    <p class="ds-lead">What failed, that work is safe, what to do, and Try again. The help desk line appears when the city's settings have a phone or email.</p>
+    <div class="ds-demo">
+      <pj-error-state heading="We could not load the bills" (retry)="retry()" />
+      @if (retriedAt()) { <p class="pj-caption">Tried again at {{ retriedAt() }}.</p> }
+    </div>
+  </section>
+
+  <!-- ===== step-by-step form ===== -->
+  <section class="ds-section" aria-labelledby="ds-steps">
+    <h2 class="pj-heading" id="ds-steps" tabindex="-1">Step-by-step form</h2>
+    <p class="ds-lead">One question per screen, "Step 2 of 3", Back, then "Check your answers" with Change links, then the confirmation.</p>
+    <div class="ds-demo ds-card ds-pad">
+      @if (step() <= 3) {
+        <form class="pj-form-stack" (submit)="$event.preventDefault(); continue()" novalidate>
+          <pj-step-head [step]="step()" [of]="3" [heading]="stepTitles[step() - 1]" (back)="back()" />
+          <pj-error-summary [errors]="stepErrors()" />
+          @if (step() === 1) {
+            <pj-field label="Property number" hint="It is on your property tax bill" [error]="stepError('ds-step-property')">
+              <input id="ds-step-property" class="pj-input short" type="text" autocomplete="off" [value]="stepProperty()" (input)="stepProperty.set($any($event.target).value)" />
+            </pj-field>
+          } @else if (step() === 2) {
+            <fieldset class="pj-choices" [class.pj-field]="true" [class.invalid]="!!stepError('ds-step-pipe-0')">
+              <legend class="pj-sr-only">Pipe size</legend>
+              @if (stepError('ds-step-pipe-0')) { <span class="pj-field-error">{{ stepError('ds-step-pipe-0') }}</span> }
+              @for (p of pipes; track p; let i = $index) {
+                <label class="pj-choice"><input [id]="'ds-step-pipe-' + i" type="radio" name="ds-pipe" [checked]="stepPipe() === p" (change)="stepPipe.set(p)" /><span>{{ p }}</span></label>
+              }
+            </fieldset>
+          } @else {
+            <pj-field label="Mobile number" hint="We send updates about the connection here" [error]="stepError('ds-step-mobile')">
+              <input id="ds-step-mobile" class="pj-input short" type="tel" inputmode="numeric" autocomplete="tel" [value]="stepMobile()" (input)="stepMobile.set($any($event.target).value)" />
+            </pj-field>
+          }
+          <div><button type="submit" class="pj-btn pj-btn-main">Continue</button></div>
+        </form>
+      } @else if (step() === 4) {
+        <div class="pj-form-stack">
+          <pj-step-head [step]="3" [of]="3" heading="Check your answers" (back)="step.set(3)" />
+          <pj-summary-list [rows]="answers()" (change)="changeAnswer($event)" />
+          <div><button type="button" class="pj-btn pj-btn-main" (click)="step.set(5)">Send the application</button></div>
+        </div>
+      } @else {
+        <pj-confirmation heading="Application sent" refLabel="Your application number" reference="DEMO-W-2026-000045">
+          <p>An inspector will visit the property within 7 days. We will send updates to {{ stepMobile() }}.</p>
+          <p><button type="button" class="pj-link" (click)="startAgain()">Start the example again</button></p>
+        </pj-confirmation>
+      }
+    </div>
+  </section>
+</div>

@@ -1,0 +1,139 @@
+// PUROJAS design tokens — the single source of every colour, size, space, corner, shadow and timing in the console.
+// Specification: docs/PUROJAS_DESIGN_SYSTEM.md (section 3). Components read these custom properties; they never use a raw
+// colour, size or shadow (scripts/check_design_tokens.sh enforces this for every stylesheet not on the legacy list).
+// Brand source: docs/TYPOGRAPHY_AND_DESIGN_SYSTEM.md sections 1-4 (Hake Technologies). Contrast ratios: spec 3.1.
+
+:root {
+  // ---- brand and text (spec 3.1) -------------------------------------------------------------------------------------
+  --pj-navy: #0E3A52;          // body text, headings, main buttons, government strip (12.03:1 on white)
+  --pj-navy-hover: #0A2C3E;    // main button hover and pressed
+  --pj-night: #071532;         // sidebar background
+  --pj-teal-ink: #187C70;      // links, selected states, focus ring (4.64:1 on cream)
+  --pj-saffron: #D98A2B;       // the one highlight; never text on light, never meaning alone
+  --pj-slate: #4D7285;         // secondary text, labels, placeholders (4.75:1 on cream); never on --pj-line-soft
+  --pj-sidebar-ink: #9FB3C8;   // sidebar icons and labels (8.39:1 on night)
+  --pj-on-dark: #FFFFFF;       // text on navy, night and the confirmation panel
+
+  // ---- surfaces and lines ---------------------------------------------------------------------------------------------
+  --pj-canvas: #F7F5F1;        // page background (Hake page cream)
+  --pj-surface: #FFFFFF;       // panels, tables, cards, fields
+  --pj-line: #E5DFD2;          // panel and card borders, dividers (decorative)
+  --pj-line-soft: #EFEAE0;     // row dividers, progress tracks (decorative)
+  --pj-control-line: #8C8371;  // borders of fields and outlined buttons (3.44:1 on cream, WCAG 1.4.11)
+  --pj-selected: #E4F1EF;      // selected row, selected chip
+  --pj-sidebar-current: rgba(255, 255, 255, 0.1); // current page wash on the sidebar
+  --pj-sidebar-hover: rgba(255, 255, 255, 0.06);  // hover wash on the sidebar
+  --pj-on-dark-line: rgba(255, 255, 255, 0.24);   // dividers on navy and night (decorative)
+  --pj-scrim: rgba(7, 21, 50, 0.5);               // behind the drawer and dialogs
+
+  // ---- status: background + text (always shown with a word) -----------------------------------------------------------
+  --pj-done-bg: #E8F1EA;       --pj-done-ink: #347845;     // paid, approved, closed (4.64:1)
+  --pj-pending-bg: #FAF1E6;    --pj-pending-ink: #98611E;  // due, waiting, in progress (4.62:1)
+  --pj-problem-bg: #F6E7E6;    --pj-problem-ink: #B23A2E;  // arrears, late, rejected, errors (4.94:1)
+  --pj-info-bg: #E4F1EF;       --pj-info-ink: #177765;     // neutral notes, filters (4.69:1)
+  --pj-neutral-bg: #EFEAE0;    --pj-neutral-ink: #0E3A52;  // draft, not started
+  --pj-confirm-bg: #2F6E3F;                                // confirmation panel, white text (6.13:1)
+  --pj-problem-hover: #8F2E24;                             // destructive button hover and pressed (white text 8.1:1)
+
+  // ---- citizen portal accents (spec 7.3): the "what you owe" band, the water tank and the service tiles ----------------------
+  --pj-water-deep: #0C4A6E;    // the "what you owe" band's dark end; white text 9.5:1
+  --pj-water: #0369A1;         // the band's light end, water (white text 5.9:1)
+  --pj-water-ink: #E0F2FE;     // secondary text on the water band
+  --pj-water-soft: #F0F9FF;    // tank, notes
+  --pj-water-line: #BAE6FD;    // tank rim, selected month
+  --pj-water-bar: #7DD3FC;     // a month's bar at rest
+  --pj-water-light: #38BDF8;   // bar on hover, top of the water
+  --pj-blue: #2563EB;          // paid, in the half-year chart; service icons
+  --pj-blue-light: #3B82F6;    // top of the paid fill
+  --pj-blue-soft: #EFF6FF;     // service icon badge, selected half-year
+  --pj-blue-line: #BFDBFE;     // tile and selection borders
+  --pj-clear-deep: #064E3B;    // the band when nothing is owed
+  --pj-clear: #047857;         // (white text 5.5:1)
+  --pj-amber: #F59E0B;         // the dearer water rate
+  --pj-violet: #7C3AED;        // other water charges
+  --pj-mint: #34D399;          // the "now" dot
+
+  // ---- City Map: each service's own colour on layer cards, search results and the legend (spec 7.4) ---------------------
+  --pj-map-ptx: #047857;       --pj-map-ptx-soft: #ECFDF5;    // Property Tax
+  --pj-map-wtr: #0369A1;       --pj-map-wtr-soft: #E0F2FE;    // Water
+  --pj-map-plt: #4338CA;       --pj-map-plt-soft: #EEF2FF;    // boundaries and the platform's own layers
+
+  // ---- typography (spec 3.2) ------------------------------------------------------------------------------------------
+  --pj-font: 'Noto Sans', Calibri, Arial, system-ui, sans-serif;
+  --pj-font-telugu: 'Noto Sans Telugu', 'Noto Sans', system-ui, sans-serif;
+  --pj-font-devanagari: 'Noto Sans Devanagari', 'Noto Sans', system-ui, sans-serif;
+  --pj-font-bengali: 'Noto Sans Bengali', 'Noto Sans', system-ui, sans-serif;
+  --pj-font-mono: 'JetBrains Mono', Consolas, monospace; // identifiers and coordinates only
+  --pj-weight-regular: 400;
+  --pj-weight-bold: 600;
+
+  --pj-text-display: 2rem;      --pj-leading-display: 1.2;   // citizen page titles
+  --pj-text-title: 1.5rem;      --pj-leading-title: 1.3;     // staff page titles
+  --pj-text-heading: 1.25rem;   --pj-leading-heading: 1.35;  // section headings
+  --pj-text-lead: 1.125rem;     --pj-leading-lead: 1.45;     // card titles, the one-sentence answer
+  --pj-text-body: 1rem;         --pj-leading-body: 1.5;      // body, forms, citizen tables
+  --pj-text-small: 0.875rem;    --pj-leading-small: 1.45;    // staff tables (compact density only)
+  --pj-text-caption: 0.75rem;   --pj-leading-caption: 1.4;   // captions only; the floor
+
+  // ---- spacing: 8px grid with a 4px half step (spec 3.3) --------------------------------------------------------------
+  --pj-space-1: 0.25rem;  // 4px
+  --pj-space-2: 0.5rem;   // 8px
+  --pj-space-3: 0.75rem;  // 12px
+  --pj-space-4: 1rem;     // 16px
+  --pj-space-5: 1.5rem;   // 24px
+  --pj-space-6: 2rem;     // 32px
+  --pj-space-7: 3rem;     // 48px
+  --pj-space-8: 4rem;     // 64px
+
+  // ---- corners and elevation ------------------------------------------------------------------------------------------
+  --pj-radius-sm: 6px;     // buttons, fields
+  --pj-radius-md: 10px;    // panels, cards, tables
+  --pj-radius-full: 999px; // tags, toggles
+  --pj-shadow-float: 0 1px 2px rgba(14, 58, 82, 0.08), 0 8px 24px rgba(14, 58, 82, 0.14);   // menus, side panel, toasts
+  --pj-shadow-dialog: 0 2px 6px rgba(14, 58, 82, 0.1), 0 24px 48px rgba(14, 58, 82, 0.22);  // dialogs
+  --pj-focus-ring: 2px solid var(--pj-teal-ink);
+  --pj-focus-offset: 2px;  // the ring sits outside the control, against the page (teal on navy is only 2.38:1)
+
+  // ---- density: comfortable by default (spec 3.4) ---------------------------------------------------------------------
+  --pj-control-height: 3rem;     // 48px
+  --pj-row-height: 3.5rem;       // 56px
+  --pj-table-text: var(--pj-text-body);
+  --pj-touch-min: 2.75rem;       // 44px
+
+  // ---- layout (spec 3.5, 4) -------------------------------------------------------------------------------------------
+  --pj-strip-height: 2rem;       // government strip, 32px
+  --pj-bar-height: 3.5rem;       // top bar, 56px
+  --pj-sidebar-rail: 72px;       // sidebar at rest
+  --pj-sidebar-open: 260px;      // sidebar open or pinned
+  --pj-panel-width: 400px;       // side panel
+  --pj-reading-width: 45rem;     // 720px reading and form column
+
+  // ---- motion (spec 3.6) ----------------------------------------------------------------------------------------------
+  --pj-motion-fast: 120ms;   // hover, press
+  --pj-motion-base: 200ms;   // menus, dropdowns, toasts
+  --pj-motion-panel: 280ms;  // side panel, sheets, sidebar
+  --pj-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+// Staff screens on a desktop with a mouse are compact; everything else stays comfortable. A staff shell adds the
+// class; citizen shells never do.
+@media (min-width: 1024px) and (pointer: fine) {
+  .pj-density-compact {
+    --pj-control-height: 2.25rem; // 36px
+    --pj-row-height: 2.5rem;      // 40px
+    --pj-table-text: var(--pj-text-small);
+  }
+}
+
+// Text size control in the government strip (spec 4.1): the whole interface is sized in rem, so the root size scales it.
+html[data-text-size='small'] { font-size: 87.5%; }
+html[data-text-size='large'] { font-size: 112.5%; }
+
+// Anyone who has asked their device for less motion gets none (spec 3.6).
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --pj-motion-fast: 0ms;
+    --pj-motion-base: 0ms;
+    --pj-motion-panel: 0ms;
+  }
+}

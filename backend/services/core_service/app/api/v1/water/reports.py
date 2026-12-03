@@ -10,11 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.water_calc import cycle_for_date, financial_year_start, money, payment_status
 from app.db.session import get_read_db
 from app.db.water_models import (
-    WaterBill, WaterComplaint, WaterConnection, WaterIllegalCase, WaterLedger, WaterMeter, WaterOrder, WaterRoute,
-    utcnow,
+    WaterApplication, WaterApproval, WaterBill, WaterComplaint, WaterConnection, WaterDayClose, WaterIllegalCase, WaterLedger,
+    WaterMeter, WaterOrder, WaterReading, WaterRoute, utcnow,
 )
 from .common import (
-    DUES_BUCKETS, WaterAPIRoute, WaterContext, bad_request, get_setting, local_day_start_utc, today, ward_maps, water_context,
+    ADMIN, DUES_BUCKETS, WaterAPIRoute, WaterContext, bad_request, get_setting, loads, local_day_start_utc, today, ward_maps,
+    water_context,
 )
 from .connections import bulk_balances
 from .meters import route_progress
@@ -345,6 +346,65 @@ async def commissioner_dashboard(ctx: WaterContext = Depends(water_context), db:
     }
 
 
+@router.get("/dashboard/work")
+async def my_work(ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
+    """What is waiting for this person, counted in their own wards: application steps their role completes, approvals they
+    may decide, complaints and illegal-connection cases to work, readings to check, field orders to carry out, and other
+    collectors' day-end closings to count. Each is present only when the person's role does that work; late counts are
+    past their time limit."""
+    from .approvals import _can_decide  # approvals imports the payment and billing modules this one is imported beside
+
+    now = utcnow()
+    out: Dict[str, Dict[str, int]] = {}
+    if ctx.can("application.view"):
+        apps = (await db.execute(select(WaterApplication).where(
+            WaterApplication.tenant_id == ctx.tenant_id, WaterApplication.status == "IN_PROGRESS",
+            ctx.ward_filter(WaterApplication.ward_id)))).scalars().all()
+        mine = late = 0
+        for a in apps:
+            step = next((s for s in loads(a.steps_json, []) if s.get("status") == "CURRENT"), None)
+            if not step or not (ctx.roles & (set(step.get("roles", [])) | ADMIN)):
+                continue
+            mine += 1
+            if step.get("dueAt") and datetime.datetime.fromisoformat(step["dueAt"]) < now:
+                late += 1
+        if mine:
+            out["applications"] = {"count": mine, "late": late}
+    if ctx.can("approval.decide") or ctx.can("tariff.approve"):
+        rows = (await db.execute(select(WaterApproval, WaterConnection.ward_id).outerjoin(
+            WaterConnection, WaterConnection.id == WaterApproval.connection_id).where(
+            WaterApproval.tenant_id == ctx.tenant_id, WaterApproval.status == "PENDING"))).all()
+        n = 0
+        for a, ward_id in rows:
+            if (ward_id and not ctx.in_scope(ward_id)) or a.requested_by == ctx.username:
+                continue
+            if await _can_decide(db, ctx, a):
+                n += 1
+        out["approvals"] = {"count": n, "late": 0}
+    if ctx.can("complaint.work"):
+        open_ = (WaterComplaint.tenant_id == ctx.tenant_id, WaterComplaint.status != "CLOSED", ctx.ward_filter(WaterComplaint.ward_id))
+        out["complaints"] = {"count": await db.scalar(select(func.count()).where(*open_)) or 0,
+                             "late": await db.scalar(select(func.count()).where(*open_, WaterComplaint.sla_due_at < now)) or 0}
+    if ctx.can("illegal.process"):
+        out["illegal"] = {"count": await db.scalar(select(func.count()).where(
+            WaterIllegalCase.tenant_id == ctx.tenant_id, WaterIllegalCase.status == "REPORTED",
+            ctx.ward_filter(WaterIllegalCase.ward_id))) or 0, "late": 0}
+    if ctx.can("reading.review"):
+        out["readings"] = {"count": await db.scalar(select(func.count()).select_from(WaterReading).join(
+            WaterConnection, WaterConnection.id == WaterReading.connection_id).where(
+            WaterReading.tenant_id == ctx.tenant_id, WaterReading.status == "PENDING_REVIEW",
+            ctx.ward_filter(WaterConnection.ward_id))) or 0, "late": 0}
+    if ctx.can("field.execute"):
+        out["orders"] = {"count": await db.scalar(select(func.count()).where(
+            WaterOrder.tenant_id == ctx.tenant_id, WaterOrder.order_type.in_(["DISCONNECTION", "RECONNECTION"]),
+            WaterOrder.status == "PENDING", ctx.ward_filter(WaterOrder.ward_id))) or 0, "late": 0}
+    if ctx.can("dayclose.verify"):
+        out["dayCloses"] = {"count": await db.scalar(select(func.count()).where(
+            WaterDayClose.tenant_id == ctx.tenant_id, WaterDayClose.status == "SUBMITTED",
+            WaterDayClose.collector != ctx.username)) or 0, "late": 0}
+    return out
+
+
 # ------------------------------------------------------------------------------------------------
 # Consumption analysis (WB-54, WB-55)
 # ------------------------------------------------------------------------------------------------
@@ -408,7 +468,12 @@ async def consumption_analysis(ctx: WaterContext = Depends(water_context), db: A
 @router.get("/gis/layers")
 async def gis_layers(ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("connection.view")
-    conns = (await db.execute(select(WaterConnection).where(
+    return await gis_layer_data(db, ctx)
+
+
+async def gis_layer_data(db: AsyncSession, ctx: WaterContext) -> Dict:
+    """The data behind the module's map layers, within the caller's area. Shared with the platform City Map (app/api/v1/gis)."""
+    conns =(await db.execute(select(WaterConnection).where(
         WaterConnection.tenant_id == ctx.tenant_id, WaterConnection.latitude.isnot(None), WaterConnection.longitude.isnot(None),
         ctx.ward_filter(WaterConnection.ward_id)))).scalars().all()
     bal = await bulk_balances(db, ctx.tenant_id, [c.id for c in conns])
@@ -425,9 +490,10 @@ async def gis_layers(ctx: WaterContext = Depends(water_context), db: AsyncSessio
     now = utcnow()
     return {
         "connections": [{"consumerNo": c.consumer_no, "consumerName": c.consumer_name, "lat": c.latitude, "lng": c.longitude,
+                         "wardId": c.ward_id, "upin": c.upin, "address": c.address,
                          "category": c.category_code, "status": c.status, "paymentStatus": payment_status(bal[c.id]),
                          "totalDue": _f(sum((max(bal[c.id][b], Decimal("0")) for b in DUES_BUCKETS), Decimal("0")))} for c in conns],
-        "complaints": [{"complaintNo": c.complaint_no, "type": c.complaint_type, "status": c.status, "lat": c.latitude,
+        "complaints": [{"complaintNo": c.complaint_no, "type": c.complaint_type, "status": c.status, "lat": c.latitude, "connectionId": c.connection_id,
                         "lng": c.longitude, "overdue": c.status != "CLOSED" and now > c.sla_due_at} for c in complaints],
         "illegalCases": [{"caseNo": c.case_no, "status": c.status, "lat": c.latitude, "lng": c.longitude} for c in cases],
         "connectionsWithoutLocation": pending_location,

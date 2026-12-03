@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&display=swap');
 
 :root {
   /* Hake Technologies Official Color Palette (TIDC Deck October 2026) */
@@ -82,9 +82,9 @@ html, body {
 }
 
 /* =========================================================================
-   SUVIDHA Global Standard Pagination Bar (Mandatory Architecture)
+   PUROJAS Global Standard Pagination Bar (Mandatory Architecture)
    ========================================================================= */
-.suvidha-pagination-bar,
+.purojas-pagination-bar,
 .pagination-bar {
   display: flex !important;
   flex-direction: column !important;
@@ -264,11 +264,12 @@ html, body {
 }
 
 // =============================================================================
-// STANDARDIZED SUVIDHA SELECT DROPDOWNS (IMAGE 2 DESIGN SYSTEM SPECIFICATION)
+// STANDARDIZED PUROJAS SELECT DROPDOWNS (IMAGE 2 DESIGN SYSTEM SPECIFICATION)
 // Applied globally to tables, filter bars, pages, forms, and dialogs.
 // =============================================================================
 
-select:not([multiple]),
+// .pj-input selects and the Property Tax screens are left out: the PUROJAS tokens style them (src/styles/ui.scss, ptx.scss).
+select:not([multiple]):not(.pj-input):not(.ptx select):not(.ptx-modal select),
 select.filter-select,
 select.form-control,
 select.form-select,
@@ -328,7 +329,7 @@ select.scope-select,
 .dialog-container,
 .dialog-body,
 .modal-body {
-  select:not([multiple]),
+  select:not([multiple]):not(.pj-input):not(.ptx select):not(.ptx-modal select),
   .dialog-select:is(select),
   .form-select:is(select),
   .form-input:is(select) {
@@ -465,7 +466,7 @@ select.scope-select,
 }
 
 // =============================================================================
-// STANDARDIZED SUVIDHA FILTER BAR & SEARCH BOX (MANDATORY TABLE TOOLBAR SPEC)
+// STANDARDIZED PUROJAS FILTER BAR & SEARCH BOX (MANDATORY TABLE TOOLBAR SPEC)
 // =============================================================================
 .filter-bar,
 .table-filter-bar {

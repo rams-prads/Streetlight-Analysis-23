@@ -1,182 +1,317 @@
+<!-- what happened (a notice issued, a case moved on) stays on the page until dismissed -->
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+
+<!-- ===== Defaulters, with unpaid tax by age ===== -->
 @if (tab() === 'defaulters') {
   @if (ageing(); as a) {
-    <div class="ptx-kpis">
-      @for (b of a.bands; track b) { <div class="ptx-kpi warn"><span>{{ b }}</span><b>₹{{ a.totals[b] | number: '1.0-0' }}</b></div> }
-    </div>
-    <div class="ptx-card flush">
-      <div class="ptx-card-head"><h2>Unpaid tax by ward and age</h2><span class="ptx-muted">As on {{ dmy(a.asOf) }}</span></div>
-      <div class="ptx-table-wrap">
-        <table class="ptx-table compact">
-          <thead><tr><th>{{ i18n.t('ward') }}</th><th class="num">Defaulters</th>@for (b of a.bands; track b) { <th class="num">{{ b }}</th> }<th class="num">{{ i18n.t('totalDue') }}</th></tr></thead>
-          <tbody>
-            @for (w of a.byWard; track w.wardId) {
-              <tr><td>{{ w.wardNumber }} · {{ w.wardName }}</td><td class="num">{{ w.defaulters }}</td>
-                @for (b of a.bands; track b) { <td class="num">₹{{ bandAmount(w, b) | number: '1.0-0' }}</td> }
-                <td class="num"><b>₹{{ w.totalDue | number: '1.0-0' }}</b></td></tr>
-            }
-          </tbody>
-        </table>
+    <section class="ptx-home-panel ptx-ageing" aria-labelledby="ptx-ageing-title">
+      <h2 id="ptx-ageing-title" class="ptx-pay-title">Unpaid tax, by how long it has been owed</h2>
+      <p class="ptx-pay-where">As on {{ a.asOf | pjDate }}.@if (a.note) { {{ a.note }} }</p>
+      <div class="ptx-ageing-bands">
+        @for (b of a.bands; track b) {
+          <pj-figure [label]="b" [value]="a.totals[b] | pjMoney: 'short'" [exact]="a.totals[b] | pjMoney: 'exact'" />
+        }
       </div>
-      <p class="ptx-muted" style="padding: 0 1rem 1rem">{{ a.note }}</p>
-    </div>
+      <details class="ptx-ageing-wards">
+        <summary>By ward</summary>
+        <div class="pj-table-wrap">
+          <table class="pj-table">
+            <caption class="pj-sr-only">Unpaid tax by ward and age</caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ i18n.t('ward') }}</th>
+                <th scope="col" class="pj-num">Owners</th>
+                @for (b of a.bands; track b) { <th scope="col" class="pj-num pj-col-lg">{{ b }}</th> }
+                <th scope="col" class="pj-num">Total owed</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (w of a.byWard; track w.wardId) {
+                <tr>
+                  <td>{{ w.wardNumber }} · {{ w.wardName }}</td>
+                  <td class="pj-num">{{ w.defaulters }}</td>
+                  @for (b of a.bands; track b) { <td class="pj-num pj-col-lg">{{ bandAmount(w, b) | pjMoney: 'short' }}</td> }
+                  <td class="pj-num"><b>{{ w.totalDue | pjMoney: 'short' }}</b></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
   }
-  <div class="ptx-card flush">
-    <div class="ptx-card-head">
-      <div><h2>Defaulters (largest dues first)</h2></div>
-      <div class="ptx-row">
-        <button class="ptx-btn" (click)="loadAgeing()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-        <button class="ptx-btn" (click)="exportDefaulters()" [disabled]="!defaulters().length">{{ i18n.t('exportCsv') }}</button>
-        <button class="ptx-btn primary" (click)="issueFor.set({ upins: [] })">Issue notices</button>
-      </div>
+
+  @let r = defaulters;
+  <section class="ptx-register" aria-label="Owners who owe tax">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search owners who owe tax" placeholder="Property number, owner or address" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+        [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="exportDefaulters()" [disabled]="!r.rows().length">{{ i18n.t('exportCsv') }}</button>
+      @if (can('arrears.manage')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="issueFor.set({ upins: [] })">Issue notices</button>
+      }
     </div>
-    <div class="ptx-filter-bar">
-      <div class="ptx-search">
-        <app-icon name="search" [size]="16"></app-icon>
-        <input [(ngModel)]="af.search" (input)="searchDefaulters()" placeholder="UPIN, owner or address" aria-label="Search defaulters" />
+    <p class="ptx-muted">Largest amounts first.</p>
+
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field [label]="i18n.t('ward')">
+          <select class="pj-input" (change)="r.setFilter('wardId', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().wardId">Any</option>
+            @for (w of access.wards; track w.wardId) { <option [value]="w.wardId" [selected]="r.filters().wardId === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Owes at least (₹)" hint="Leave empty for any amount">
+          <input class="pj-input short" type="number" min="0" step="1" inputmode="numeric" [value]="r.filters().minDue"
+            (change)="r.setFilter('minDue', $any($event.target).value)" />
+        </pj-field>
+        <div class="ptx-filter-panel-actions">
+          <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button>
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+        </div>
       </div>
-      <div class="ptx-filters">
-        <select [(ngModel)]="af.wardId" (change)="defPager.reset(); loadAgeing()" aria-label="Ward">
-          <option value="">{{ i18n.t('ward') }}: {{ i18n.t('all') }}</option>
-          @for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
-        </select>
-        <input type="number" min="0" [(ngModel)]="af.minDue" (change)="defPager.reset(); loadAgeing()" placeholder="Dues at least ₹" aria-label="Minimum due" />
-      </div>
-    </div>
-    <div class="ptx-table-wrap">
-      <table class="ptx-table">
-        <thead><tr><th>{{ i18n.t('upin') }}</th><th>{{ i18n.t('owner') }} / {{ i18n.t('address') }}</th><th>{{ i18n.t('ward') }}</th>
-          <th class="num">Tax due</th><th class="num">{{ i18n.t('interest') }}</th><th class="num">{{ i18n.t('totalDue') }}</th><th>Oldest</th><th>{{ i18n.t('actions') }}</th></tr></thead>
-        <tbody>
-          @for (d of defaulters(); track d.upin) {
+    }
+
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the owners who owe tax" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Owners who owe tax, {{ r.total() }} found</caption>
+          <thead>
             <tr>
-              <td><span class="ptx-mono">{{ d.upin }}</span></td>
-              <td>{{ d.ownerNames }}<br /><small class="ptx-muted">{{ d.address }}</small></td>
-              <td>{{ d.wardNumber }}</td>
-              <td class="num">₹{{ d.arrears + d.current | number: '1.2-2' }}</td>
-              <td class="num">₹{{ d.interest | number: '1.2-2' }}</td>
-              <td class="num"><b>₹{{ d.totalDue | number: '1.2-2' }}</b></td>
-              <td><span class="ptx-chip plain muted">{{ d.ageBand }}</span><br /><small class="ptx-muted">{{ d.oldestAgeDays }} days</small></td>
-              <td>
-                <button class="ptx-btn sm" (click)="issueFor.set({ upins: [d.upin] })">Notice</button>
-                @if (can('approval.request')) { <button class="ptx-btn sm" (click)="waiverFor.set(d.upin)">Waiver / write-off</button> }
-              </td>
+              <th scope="col">Owner and property</th>
+              <th scope="col" class="pj-col-lg">{{ i18n.t('ward') }}</th>
+              <th scope="col" class="pj-num pj-col-md">Tax</th>
+              <th scope="col" class="pj-num pj-col-lg">Interest</th>
+              <th scope="col" class="pj-num">Total owed</th>
+              <th scope="col">Unpaid for</th>
             </tr>
-          } @empty { <tr><td colspan="8" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
-        </tbody>
-      </table>
-    </div>
-    <app-ptx-pager [pager]="defPager" (changed)="loadAgeing()"></app-ptx-pager>
-  </div>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="6" [hideFrom]="{ md: [2], lg: [1, 3] }"></tbody>
+          } @else {
+            <tbody>
+              @for (d of r.rows(); track d.upin) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.upin === d.upin">
+                  <td>
+                    <button type="button" class="pj-row-link" (click)="r.open(d)">{{ d.ownerNames || 'Owner not recorded' }}</button>
+                    <span class="pj-cell-sub">{{ d.upin }}</span>
+                  </td>
+                  <td class="pj-col-lg">{{ d.wardNumber }}</td>
+                  <td class="pj-num pj-col-md">{{ d.arrears + d.current | pjMoney: 'exact' }}</td>
+                  <td class="pj-num pj-col-lg">{{ d.interest | pjMoney: 'exact' }}</td>
+                  <td class="pj-num"><b>{{ d.totalDue | pjMoney: 'exact' }}</b></td>
+                  <td>{{ d.ageBand }}<span class="ptx-cell-note">{{ d.oldestAgeDays | pjPlural: 'day' }}</span></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          @if (r.narrowed()) {
+            <pj-empty-state icon="ri-hand-coin-line" heading="No owners match" text="Try another number or name, or remove a filter.">
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Show everyone who owes tax</button>
+            </pj-empty-state>
+          } @else {
+            <pj-empty-state icon="ri-hand-coin-line" heading="Nobody owes tax" text="Every bill that is due has been paid." />
+          }
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="owner" many="owners"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+  <app-defaulter-panel [row]="r.panelRow()" [open]="r.panelOpen()" [canNotice]="can('arrears.manage')" [canWaive]="can('approval.request')"
+    (closed)="r.closePanel()" (notice)="r.closePanel(); issueFor.set({ upins: [$event] })" (waive)="r.closePanel(); waiverFor.set($event)" />
 }
 
+<!-- ===== Notices ===== -->
 @if (tab() === 'notices') {
   @if (shownNotice(); as n) {
-    <button class="ptx-back" (click)="shownNotice.set(null)"><app-icon name="ri-arrow-left-line" [size]="18"></app-icon> Notices</button>
+    <button type="button" class="pj-btn pj-btn-tertiary ptx-back-link" (click)="shownNotice.set(null)">
+      <app-icon name="ri-arrow-left-line" [size]="18"></app-icon> Back to the notices
+    </button>
     <app-ptx-document kind="NOTICE" [notice]="n"></app-ptx-document>
   } @else {
-    <div class="ptx-card flush">
-      <div class="ptx-card-head">
-        <div><p class="ptx-muted">Demand, reminder, recovery and assessment notices, and whether each was served.</p></div>
-        <div class="ptx-row">
-          <button class="ptx-btn" (click)="loadNotices()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-          <button class="ptx-btn primary" (click)="issueFor.set({ upins: [] })">Issue notices</button>
-        </div>
+    @let r = notices;
+    <section class="ptx-register" aria-label="Notices">
+      <div class="ptx-register-bar">
+        <pj-filter-bar searchLabel="Search notices" placeholder="Notice or property number" [(query)]="r.search" (search)="r.reload()"
+          [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+          [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+        @if (can('arrears.manage')) {
+          <button type="button" class="pj-btn pj-btn-main" (click)="issueFor.set({ upins: [] })">Issue notices</button>
+        }
       </div>
-      <div class="ptx-filter-bar">
-        <div class="ptx-search">
-          <app-icon name="search" [size]="16"></app-icon>
-          <input [(ngModel)]="nf.search" (input)="searchNotices()" placeholder="Notice no. or UPIN" aria-label="Search notices" />
+      <p class="ptx-muted">Demand, reminder, recovery and assessment notices, and whether each one was served.</p>
+
+      @if (r.filtersOpen()) {
+        <div class="ptx-filter-panel" role="group" aria-label="Filters">
+          <pj-field label="Kind">
+            <select class="pj-input" (change)="r.setFilter('type', $any($event.target).value)">
+              <option value="" [selected]="!r.filters().type">Any</option>
+              @for (t of noticeTypes; track t.value) { <option [value]="t.value" [selected]="r.filters().type === t.value">{{ t.label }}</option> }
+            </select>
+          </pj-field>
+          <pj-field label="Served">
+            <select class="pj-input" (change)="r.setFilter('serviceStatus', $any($event.target).value)">
+              <option value="" [selected]="!r.filters().serviceStatus">Any</option>
+              @for (o of serviceOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().serviceStatus === o.value">{{ o.label }}</option> }
+            </select>
+          </pj-field>
+          <pj-field [label]="i18n.t('ward')">
+            <select class="pj-input" (change)="r.setFilter('wardId', $any($event.target).value)">
+              <option value="" [selected]="!r.filters().wardId">Any</option>
+              @for (w of access.wards; track w.wardId) { <option [value]="w.wardId" [selected]="r.filters().wardId === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
+            </select>
+          </pj-field>
+          <div class="ptx-filter-panel-actions">
+            <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button>
+            <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+          </div>
         </div>
-        <div class="ptx-filters">
-          <select [(ngModel)]="nf.type" (change)="noticePager.reset(); loadNotices()" aria-label="Type">
-            <option value="">Type: {{ i18n.t('all') }}</option>
-            <option value="DEMAND">Demand</option><option value="REMINDER">Reminder</option><option value="RECOVERY">Recovery</option><option value="ASSESSMENT">Assessment</option>
-          </select>
-          <select [(ngModel)]="nf.serviceStatus" (change)="noticePager.reset(); loadNotices()" aria-label="Service">
-            <option value="">Served: {{ i18n.t('all') }}</option>
-            <option value="PENDING">Not yet served</option><option value="SERVED">Served</option><option value="NOT_SERVED">Could not serve</option>
-          </select>
-          <select [(ngModel)]="nf.wardId" (change)="noticePager.reset(); loadNotices()" aria-label="Ward">
-            <option value="">{{ i18n.t('ward') }}: {{ i18n.t('all') }}</option>
-            @for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
-          </select>
-        </div>
-      </div>
-      <div class="ptx-table-wrap">
-        <table class="ptx-table">
-          <thead><tr><th>{{ i18n.t('noticeNo') }}</th><th>Type</th><th>{{ i18n.t('upin') }} / {{ i18n.t('address') }}</th><th class="num">{{ i18n.t('amount') }}</th>
-            <th>Issued</th><th>Service</th><th>{{ i18n.t('actions') }}</th></tr></thead>
-          <tbody>
-            @for (n of notices(); track n.id) {
+      }
+
+      @if (r.failed()) {
+        <pj-error-state heading="We could not load the notices" (retry)="r.load()" />
+      } @else {
+        <div class="pj-table-wrap">
+          <table class="pj-table" [attr.aria-busy]="r.loading()">
+            <caption class="pj-sr-only">Notices, {{ r.total() }} found</caption>
+            <thead>
               <tr>
-                <td><span class="ptx-mono">{{ n.noticeNo }}</span></td>
-                <td>{{ n.noticeType.toLowerCase() }}</td>
-                <td>{{ n.upin }}<br /><small class="ptx-muted">{{ n.address }}</small></td>
-                <td class="num">₹{{ n.amount | number: '1.2-2' }}</td>
-                <td>{{ dmy(n.issuedAt) }}</td>
-                <td><span class="ptx-chip" [ngClass]="n.serviceStatus">{{ n.serviceStatus === 'PENDING' ? 'not yet' : n.serviceStatus.replace('_', ' ').toLowerCase() }}</span>
-                  @if (n.servedAt) { <br /><small class="ptx-muted">{{ n.servedBy }} {{ dmy(n.servedAt) }}</small> }
-                  @if (n.notServedReason) { <br /><small class="ptx-muted">{{ n.notServedReason }}</small> }</td>
-                <td>
-                  <button class="ptx-btn sm" (click)="showNotice(n.noticeNo)">{{ i18n.t('view') }} / {{ i18n.t('print') }}</button>
-                  @if (n.serviceStatus === 'PENDING' && can('notice.serve')) { <button class="ptx-btn sm" (click)="serveNotice.set(n)">Record service</button> }
-                </td>
+                <th scope="col">Notice</th>
+                <th scope="col" class="pj-col-md">Property</th>
+                <th scope="col" class="pj-num">{{ i18n.t('amount') }}</th>
+                <th scope="col" class="pj-col-lg">Issued</th>
+                <th scope="col">Served</th>
               </tr>
-            } @empty { <tr><td colspan="7" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
-          </tbody>
-        </table>
-      </div>
-      <app-ptx-pager [pager]="noticePager" (changed)="loadNotices()"></app-ptx-pager>
-    </div>
+            </thead>
+            @if (r.loading()) {
+              <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="5" [hideFrom]="{ md: [1], lg: [3] }"></tbody>
+            } @else {
+              <tbody>
+                @for (n of r.rows(); track n.id) {
+                  <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === n.id">
+                    <td>
+                      <button type="button" class="pj-row-link" (click)="r.open(n)">{{ n.noticeNo }}</button>
+                      <span class="ptx-cell-note">{{ noticeTypeText(n.noticeType) }}</span>
+                    </td>
+                    <td class="pj-col-md"><span class="pj-mono">{{ n.upin }}</span><span class="ptx-cell-note">{{ n.address }}</span></td>
+                    <td class="pj-num">{{ n.amount | pjMoney: 'exact' }}</td>
+                    <td class="pj-col-lg">{{ n.issuedAt | pjDate }}</td>
+                    <td><pj-tag [tone]="serviceTag(n).tone">{{ serviceTag(n).text }}</pj-tag></td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (!r.loading() && !r.rows().length) {
+            @if (r.narrowed()) {
+              <pj-empty-state icon="ri-mail-send-line" heading="No notices match" text="Try another number, or remove a filter.">
+                <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Show all notices</button>
+              </pj-empty-state>
+            } @else {
+              <pj-empty-state icon="ri-mail-send-line" heading="No notices yet" text="Notices appear here once they are issued." />
+            }
+          }
+          <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="notice" many="notices"
+            (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+        </div>
+      }
+    </section>
+    <app-notice-panel [row]="r.panelRow()" [open]="r.panelOpen()" [canServe]="can('notice.serve')" (closed)="r.closePanel()"
+      (show)="r.closePanel(); showNotice($event)" (serve)="r.closePanel(); serveNotice.set($event)" />
   }
 }
 
+<!-- ===== Recovery cases ===== -->
 @if (tab() === 'recovery') {
-  <div class="ptx-card flush">
-    <div class="ptx-card-head">
-      <div><p class="ptx-muted">Opened automatically for large or long-unpaid dues; closed automatically once paid. Each stage is recorded.</p></div>
-      <div class="ptx-row">
-        <button class="ptx-btn" (click)="loadRecovery()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-        <button class="ptx-btn primary" (click)="run('recovery')" [disabled]="busy()">Check for new cases</button>
-      </div>
+  @let r = recovery;
+  <section class="ptx-register" aria-label="Recovery cases">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search recovery cases" placeholder="Case or property number" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+        [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (can('arrears.manage')) {
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="run('recovery')" [disabled]="busy()">Check for new cases</button>
+      }
     </div>
-    <div class="ptx-filter-bar">
-      <div class="ptx-search">
-        <app-icon name="search" [size]="16"></app-icon>
-        <input [(ngModel)]="rf.search" (input)="searchRecovery()" placeholder="Case no. or UPIN" aria-label="Search recovery cases" />
+    <p class="ptx-muted">Opened by themselves for large or long-unpaid dues, and closed by themselves once paid. Each stage is recorded.</p>
+
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Status">
+          <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().status">Any</option>
+            <option value="OPEN" [selected]="r.filters().status === 'OPEN'">Open</option>
+            <option value="CLOSED" [selected]="r.filters().status === 'CLOSED'">Closed</option>
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions">
+          <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button>
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+        </div>
       </div>
-      <div class="ptx-filters">
-        <select [(ngModel)]="rf.status" (change)="recPager.reset(); loadRecovery()" aria-label="Status">
-          <option value="OPEN">Open</option><option value="CLOSED">Closed</option><option value="">{{ i18n.t('all') }}</option>
-        </select>
-      </div>
-    </div>
-    <div class="ptx-table-wrap">
-      <table class="ptx-table">
-        <thead><tr><th>Case</th><th>{{ i18n.t('upin') }}</th><th>Stage</th><th class="num">Due when opened</th><th class="num">Due now</th><th>History</th><th></th></tr></thead>
-        <tbody>
-          @for (c of recovery(); track c.id) {
+    }
+
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the recovery cases" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Recovery cases, {{ r.total() }} found</caption>
+          <thead>
             <tr>
-              <td><span class="ptx-mono">{{ c.caseNo }}</span><br /><small class="ptx-muted">{{ dmy(c.openedAt) }}</small></td>
-              <td>{{ c.upin }}<br /><small class="ptx-muted">ward {{ c.wardNumber }}</small></td>
-              <td><span class="ptx-chip" [ngClass]="c.status">{{ c.stage.replaceAll('_', ' ').toLowerCase() }}</span></td>
-              <td class="num">₹{{ c.duesAtOpen | number: '1.2-2' }}</td>
-              <td class="num">₹{{ c.currentDue | number: '1.2-2' }}</td>
-              <td>@for (s of c.stages; track $index) { <small>{{ dmy(s.at) }} {{ s.stage.replaceAll('_', ' ').toLowerCase() }}: {{ s.remark }}<br /></small> }
-                @if (c.closureReason) { <small><b>Closed:</b> {{ c.closureReason }}</small> }</td>
-              <td>@if (c.status === 'OPEN') {
-                <button class="ptx-btn sm" (click)="advance(c, false)">Next stage</button>
-                <button class="ptx-btn sm" (click)="advance(c, true)">Close</button>
-              }</td>
+              <th scope="col">Case</th>
+              <th scope="col" class="pj-col-md">Property</th>
+              <th scope="col">Stage</th>
+              <th scope="col" class="pj-num pj-col-lg">Owed when opened</th>
+              <th scope="col" class="pj-num">Owed now</th>
+              <th scope="col">{{ i18n.t('status') }}</th>
             </tr>
-          } @empty { <tr><td colspan="7" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
-        </tbody>
-      </table>
-    </div>
-    <app-ptx-pager [pager]="recPager" (changed)="loadRecovery()"></app-ptx-pager>
-  </div>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="6" [hideFrom]="{ md: [1], lg: [3] }"></tbody>
+          } @else {
+            <tbody>
+              @for (c of r.rows(); track c.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === c.id">
+                  <td>
+                    <button type="button" class="pj-row-link" (click)="r.open(c)">{{ c.caseNo }}</button>
+                    <span class="ptx-cell-note">Opened {{ c.openedAt | pjDate }}</span>
+                  </td>
+                  <td class="pj-col-md"><span class="pj-mono">{{ c.upin }}</span><span class="ptx-cell-note">{{ i18n.t('ward') }} {{ c.wardNumber }}</span></td>
+                  <td>{{ stageText(c.stage) }}</td>
+                  <td class="pj-num pj-col-lg">{{ c.duesAtOpen | pjMoney: 'exact' }}</td>
+                  <td class="pj-num">{{ c.currentDue | pjMoney: 'exact' }}</td>
+                  <td><pj-tag [tone]="c.status === 'OPEN' ? 'pending' : 'done'">{{ c.status === 'OPEN' ? 'Open' : 'Closed' }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          @if (r.narrowed()) {
+            <pj-empty-state icon="ri-scales-line" heading="No recovery cases match" text="Try another number, or remove a filter.">
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Show all recovery cases</button>
+            </pj-empty-state>
+          } @else {
+            <pj-empty-state icon="ri-scales-line" heading="No recovery cases" text="A case opens here by itself when dues grow large or stay unpaid for long." />
+          }
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="case" many="cases"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+  <app-recovery-panel [row]="r.panelRow()" [open]="r.panelOpen()" [canAct]="can('arrears.manage')" (closed)="r.closePanel()"
+    (advance)="advance($event, false)" (closeCase)="advance($event, true)" />
 }
 
+<!-- ===== Daily jobs (restyled only) ===== -->
 @if (tab() === 'runs') {
   <div class="ptx-card">
     <h2>Interest, reminders and daily jobs</h2>
@@ -191,7 +326,6 @@
       <div class="ptx-card"><h3>All daily jobs</h3><p class="ptx-muted">Online payment check, finalising cases after the objection period, interest, reminders, recovery and overdue alerts.</p>
         <button class="ptx-btn teal" (click)="run('daily')" [disabled]="busy()">Run all now</button></div>
     </div>
-    @if (runResult()) { <div class="ptx-alert ok" style="margin-top: 0.8rem">{{ runResult() }}</div> }
   </div>
 }
 

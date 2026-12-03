@@ -21,6 +21,8 @@ interface ReportDef {
 })
 export class WaterReportsComponent implements OnInit {
   @Input() access!: WaterAccess;
+  /** The part of the screen chosen in the sidebar (the :view of the route). */
+  @Input() part = '';
   private water = inject(WaterService);
   private dialog = inject(DialogService);
   i18n = inject(WaterI18nService);
@@ -47,6 +49,7 @@ export class WaterReportsComponent implements OnInit {
     const d = new Date();
     const fy = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
     this.q.from = `${fy}-04-01`;
+    if (this.reports.some((r) => r.key === this.part)) this.current.set(this.part);
     this.run();
   }
 

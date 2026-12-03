@@ -19,7 +19,7 @@ from app.db.water_models import (
 from app.schemas.water import BillAdjustmentRequest, BillRunRequest, TariffProposal
 from .common import (
     WaterAPIRoute, WaterContext, apply_advance_credit, audit, bad_request, balances, conflict, dumps,
-    emit_event, get_setting, loads, new_doc_no, not_found, notify, post_ledger, today,
+    emit_event, get_setting, loads, new_doc_no, not_found, notify, page, paginate, post_ledger, today,
     ward_maps, water_context,
 )
 from .connections import bill_dict
@@ -297,21 +297,28 @@ async def run_billing(payload: BillRunRequest, ctx: WaterContext = Depends(water
 
 
 @router.get("/billing/runs")
-async def list_runs(cycle: Optional[str] = Query(None), ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
+async def list_runs(cycle: Optional[str] = Query(None), search: Optional[str] = Query(None),
+                    skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
+                    ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("billing.view")
     stmt = select(WaterBillRun).where(WaterBillRun.tenant_id == ctx.tenant_id)
     if cycle:
         stmt = stmt.where(WaterBillRun.cycle == cycle)
-    rows = (await db.execute(stmt.order_by(WaterBillRun.started_at.desc()).limit(200))).scalars().all()
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        stmt = stmt.where(WaterBillRun.cycle.ilike(like) | WaterBillRun.started_by.ilike(like))
+    found, total = await paginate(db, stmt.order_by(WaterBillRun.started_at.desc()), skip, limit)
+    rows = [r for (r,) in found]
     routes = {r.id: r.code for r in (await db.execute(select(WaterRoute).where(WaterRoute.tenant_id == ctx.tenant_id))).scalars().all()}
-    return [{"id": r.id, "cycle": r.cycle, "routeKey": r.route_key, "routeCode": routes.get(r.route_key, r.route_key),
+    return page([{"id": r.id, "cycle": r.cycle, "routeKey": r.route_key, "routeCode": routes.get(r.route_key, r.route_key),
              "status": r.status, "billsRaised": r.bills_raised, "held": loads(r.held_json, []),
-             "startedBy": r.started_by, "startedAt": r.started_at, "finishedAt": r.finished_at} for r in rows]
+             "startedBy": r.started_by, "startedAt": r.started_at, "finishedAt": r.finished_at} for r in rows], total, skip, limit)
 
 
 @router.get("/bills")
 async def list_bills(cycle: Optional[str] = Query(None), ward_id: Optional[str] = Query(None, alias="wardId"),
-                     q: Optional[str] = Query(None), limit: int = Query(100, ge=1, le=1000),
+                     search: Optional[str] = Query(None), q: Optional[str] = Query(None), basis: Optional[str] = Query(None),
+                     skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                      ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("billing.view")
     stmt = select(WaterBill, WaterConnection).join(WaterConnection, WaterConnection.id == WaterBill.connection_id).where(
@@ -320,11 +327,14 @@ async def list_bills(cycle: Optional[str] = Query(None), ward_id: Optional[str] 
         stmt = stmt.where(WaterBill.cycle == cycle)
     if ward_id:
         stmt = stmt.where(WaterBill.ward_id == ward_id)
-    if q:
-        like = f"%{q.strip()}%"
+    if basis:
+        stmt = stmt.where(WaterBill.basis == basis.upper())
+    text = (search or q or "").strip()  # q is the older name of search
+    if text:
+        like = f"%{text}%"
         stmt = stmt.where(WaterBill.bill_no.ilike(like) | WaterConnection.consumer_no.ilike(like) | WaterConnection.consumer_name.ilike(like))
-    rows = (await db.execute(stmt.order_by(WaterBill.bill_date.desc(), WaterBill.bill_no.desc()).limit(limit))).all()
-    return [{**bill_dict(b), "consumerNo": c.consumer_no, "consumerName": c.consumer_name} for b, c in rows]
+    rows, total = await paginate(db, stmt.order_by(WaterBill.bill_date.desc(), WaterBill.bill_no.desc()), skip, limit)
+    return page([{**bill_dict(b), "consumerNo": c.consumer_no, "consumerName": c.consumer_name} for b, c in rows], total, skip, limit)
 
 
 async def printable_bill(db: AsyncSession, tenant_id: str, bill: WaterBill, conn: WaterConnection) -> Dict:

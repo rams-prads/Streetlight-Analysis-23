@@ -1,12 +1,19 @@
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { DemandNotice, DemandRow, PtxAccess, RateTable } from '../../../core/models/ptx.model';
+import { DemandNotice, DemandRow, Page, PtxAccess, RateTable } from '../../../core/models/ptx.model';
 import { PtxService } from '../../../core/services/ptx.service';
 import { PtxI18nService } from '../../../core/services/ptx-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PtxPagerComponent } from '../shared/ptx-pager.component';
+import { PjDatePipe, PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
+import { moneyExact, plural } from '../../../shared/format/pj-format';
+import {
+  EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent, SkeletonRowsComponent, TagComponent,
+} from '../../../shared/ui';
+import { PtxOutcome, PtxOutcomeComponent, PtxRegister, wardText } from '../shared/ptx-register';
+import { BillPanelComponent, deliveryTag } from './dialogs/bill-panel/bill-panel.component';
 import { PtxDocumentComponent } from '../shared/ptx-document.component';
 import { RateTableDialogComponent } from './dialogs/rate-table-dialog/rate-table-dialog.component';
 import { BillingRunDialogComponent } from './dialogs/billing-run-dialog/billing-run-dialog.component';
@@ -19,7 +26,11 @@ type Tab = 'bills' | 'rates' | 'jobs';
 @Component({
   selector: 'app-ptx-billing',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, PtxPagerComponent, PtxDocumentComponent, RateTableDialogComponent, BillingRunDialogComponent, BillBatchDialogComponent],
+  imports: [
+    CommonModule, FormsModule, IconComponent, PtxPagerComponent, PtxDocumentComponent, RateTableDialogComponent, BillingRunDialogComponent,
+    BillBatchDialogComponent, PjMoneyPipe, PjDatePipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent,
+    EmptyStateComponent, ErrorStateComponent, PaginationComponent, PtxOutcomeComponent, BillPanelComponent,
+  ],
   templateUrl: './ptx-billing.component.html',
 })
 export class PtxBillingComponent implements OnInit {
@@ -34,11 +45,28 @@ export class PtxBillingComponent implements OnInit {
   @Input() view = '';
   tab = signal<Tab>('bills');
   periods: string[] = [];
-  filters = { search: '', period: '', wardId: '', delivery: '' };
+  deliveryTag = deliveryTag;
+  readonly deliveries = [
+    { value: 'PENDING', label: 'Not yet handed out' },
+    { value: 'DELIVERED', label: 'Delivered' },
+    { value: 'NOT_DELIVERED', label: 'Could not deliver' },
+  ];
+  /** The bills register; its summary of deliveries is loaded with it when a period is chosen. */
+  readonly bills = new PtxRegister(
+    (q) => {
+      this.loadSummary();
+      return this.ptx.get<Page<DemandRow>>('/demands', q);
+    },
+    { period: '', wardId: '', delivery: '' },
+    {
+      period: (v) => periodName(v),
+      wardId: (v) => wardText(this.access.wards, v, this.i18n.t('ward')),
+      delivery: (v) => this.deliveries.find((o) => o.value === v)?.label || v,
+    },
+  );
   summary = signal<{ PENDING: number; DELIVERED: number; NOT_DELIVERED: number; total: number } | null>(null);
+  readonly outcome = signal<PtxOutcome | null>(null);
   batchOpen = signal(false);
-  bills = signal<DemandRow[]>([]);
-  billPager = new Pager(10);
   doc = signal<DemandNotice | null>(null);
   tables = signal<RateTable[]>([]);
   viewTable = signal<RateTable | null>(null);
@@ -46,12 +74,10 @@ export class PtxBillingComponent implements OnInit {
   jobPager = new Pager(10);
   rateDialog = signal(false);
   runDialog = signal<'DEMAND' | 'REVISION' | null>(null);
-  loading = signal(false);
-  private searchTimer?: ReturnType<typeof setTimeout>;
 
   ngOnInit(): void {
     this.periods = periodsBack(this.access.currentPeriod, 6);
-    this.filters.period = this.access.currentPeriod;
+    this.bills.filters.update((f) => ({ ...f, period: this.access.currentPeriod }));
     this.setTab((['bills', 'rates', 'jobs'] as Tab[]).includes(this.view as Tab) ? (this.view as Tab) : 'bills');
   }
 
@@ -61,66 +87,55 @@ export class PtxBillingComponent implements OnInit {
 
   setTab(t: Tab): void {
     this.tab.set(t);
-    if (t === 'bills') this.loadBills();
+    if (t === 'bills') this.bills.load();
     if (t === 'rates') this.loadTables();
     if (t === 'jobs') this.loadJobs();
   }
 
-  onSearchInput(): void {
-    if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.applyFilters(), 350);
-  }
-
-  applyFilters(): void {
-    this.billPager.reset();
-    this.loadBills();
-  }
-
   loadSummary(): void {
-    if (!this.filters.period) {
+    const f = this.bills.filters();
+    if (!f.period) {
       this.summary.set(null);
       return;
     }
-    this.ptx.get('/demands/delivery-summary', { period: this.filters.period, wardId: this.filters.wardId }).subscribe({
+    this.ptx.get('/demands/delivery-summary', { period: f.period, wardId: f.wardId }).subscribe({
       next: (s) => this.summary.set(s),
       error: () => this.summary.set(null),
     });
   }
 
-  loadBills(): void {
-    this.loadSummary();
-    this.loading.set(true);
-    this.ptx.get('/demands', { ...this.filters, ...this.billPager.query() }).subscribe({
-      next: (r) => {
-        this.bills.set(r.items);
-        this.billPager.total.set(r.total);
-        this.loading.set(false);
-      },
-      error: (e) => {
-        this.bills.set([]);
-        this.billPager.total.set(0);
-        this.loading.set(false);
-        this.dialog.showToast(errorText(e), 'error');
-      },
-    });
+  /** One sentence on how the period's bills are being handed out. */
+  deliveryLine(s: { PENDING: number; DELIVERED: number; NOT_DELIVERED: number; total: number }): string {
+    const parts = [`${plural(s.DELIVERED, 'delivered', 'delivered')}`, `${plural(s.PENDING, 'still to hand out', 'still to hand out')}`];
+    if (s.NOT_DELIVERED) parts.push(plural(s.NOT_DELIVERED, 'could not be delivered', 'could not be delivered'));
+    return `${periodName(this.bills.filters().period)}: ${plural(s.total, 'bill')}, ${parts.join(', ')}.`;
   }
 
   showBill(no: string): void {
     this.ptx.get<DemandNotice>(`/demands/${encodeURIComponent(no)}`).subscribe({
       next: (d) => this.doc.set(d),
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      error: (e) => this.outcome.set({ tone: 'error', text: `The bill could not be opened: ${errorText(e)}` }),
     });
   }
 
-  async correct(b: { demandNo: string }): Promise<void> {
-    const amount = await this.dialog.prompt({ title: `Correct bill ${b.demandNo}`, message: 'A plus raises the bill and a minus lowers it. The bill itself is not edited: the correction is a separate entry that the Commissioner or Revenue Officer approves.',
-      inputLabel: 'Amount in ₹ (minus lowers the bill)', placeholder: '-120.50', required: true });
+  /** A bill is never edited: the correction is its own entry, approved by the Commissioner or the Revenue Officer. */
+  async correct(b: DemandRow): Promise<void> {
+    this.bills.closePanel();
+    const amount = await this.dialog.prompt({ title: `Correct bill ${b.demandNo}`,
+      message: `The bill is ${moneyExact(b.amount)}. A plus amount raises it and a minus amount lowers it. The bill itself is not changed: the correction is a separate entry that needs approval.`,
+      inputLabel: 'Amount in ₹ (minus lowers the bill)', placeholder: 'For example, -120.50', required: true });
     if (amount === null) return;
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value === 0) {
+      this.outcome.set({ tone: 'error', text: `"${amount}" is not an amount. Nothing was sent; correct the bill again.` });
+      return;
+    }
     const reason = await this.dialog.prompt({ title: 'Why is the bill being corrected?', inputLabel: 'Reason', required: true });
     if (!reason) return;
-    this.ptx.post(`/demands/${encodeURIComponent(b.demandNo)}/corrections`, { amount: Number(amount), reason }).subscribe({
-      next: (r) => this.dialog.showToast(`Sent for approval: the bill would go from ₹${r.billNow} to ₹${r.billAfter}.`, 'success'),
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+    this.ptx.post(`/demands/${encodeURIComponent(b.demandNo)}/corrections`, { amount: value, reason }).subscribe({
+      next: (r) => this.outcome.set({ tone: 'ok',
+        text: `The correction to bill ${b.demandNo} has been sent for approval. Once approved, the bill goes from ${moneyExact(r.billNow)} to ${moneyExact(r.billAfter)}.` }),
+      error: (e) => this.outcome.set({ tone: 'error', text: `The correction to bill ${b.demandNo} was not sent: ${errorText(e)}` }),
     });
   }
 
@@ -172,7 +187,7 @@ export class PtxBillingComponent implements OnInit {
   onRunClosed(ran: boolean): void {
     this.runDialog.set(null);
     if (ran) {
-      if (this.tab() === 'bills') this.loadBills();
+      if (this.tab() === 'bills') this.bills.load();
       if (this.tab() === 'jobs') this.loadJobs();
     }
   }

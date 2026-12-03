@@ -1,74 +1,104 @@
-<div class="ptx-card flush">
-  <div class="ptx-card-head">
-    <div>
-      <h2>Property register</h2>
-      <p class="ptx-muted">Every property has one number (UPIN). Old assessment numbers still work in search. Click a row to open the record.</p>
-    </div>
-    <div class="ptx-row">
-      <button class="ptx-btn" (click)="load()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-      @if (can('reports.view')) { <button class="ptx-btn" (click)="exportRegister()">{{ i18n.t('exportCsv') }}</button> }
-    </div>
+<!-- Property register (PUROJAS spec 7.2): filter bar, table, pagination. A row opens the record panel; "Full record" opens
+     the full record. -->
+<section class="ptx-register" aria-label="Property register">
+  <div class="ptx-register-bar">
+    <pj-filter-bar searchLabel="Search properties" placeholder="For example, 1-2-34, Narsimha or 9100000101" [(query)]="search"
+      (search)="applyFilters()" [filters]="chips()" (filtersClick)="filtersOpen.set(!filtersOpen())" (remove)="removeFilter($event)"
+      [updatedAt]="loadedAt()" (refresh)="load()" />
+    @if (can('reports.view')) {
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="exportRegister()">
+        <app-icon name="ri-download-2-line" [size]="18"></app-icon> Download the register
+      </button>
+    }
   </div>
 
-  <!-- Tier 2: filter and search bar -->
-  <div class="ptx-filter-bar">
-    <div class="ptx-search">
-      <app-icon name="search" [size]="16"></app-icon>
-      <input [(ngModel)]="filters.search" (input)="onSearchInput()" (keyup.enter)="applyFilters()" aria-label="Search properties"
-        placeholder="UPIN, old number, owner name, mobile, door no. or address" />
+  @if (filtersOpen()) {
+    <div class="ptx-filter-panel" role="group" aria-label="Filters">
+      <pj-field [label]="i18n.t('ward')">
+        <select class="pj-input" (change)="setFilter('wardId', $any($event.target).value)">
+          <option value="" [selected]="!filters().wardId">All wards</option>
+          @for (w of access.wards; track w.wardId) {
+            <option [value]="w.wardId" [selected]="filters().wardId === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option>
+          }
+        </select>
+      </pj-field>
+      <pj-field label="Payment">
+        <select class="pj-input" (change)="setFilter('paymentStatus', $any($event.target).value)">
+          @for (o of paymentOptions; track o.value) { <option [value]="o.value" [selected]="filters().paymentStatus === o.value">{{ o.label }}</option> }
+        </select>
+      </pj-field>
+      <pj-field [label]="i18n.t('status')">
+        <select class="pj-input" (change)="setFilter('status', $any($event.target).value)">
+          @for (o of statusOptions; track o.value) { <option [value]="o.value" [selected]="filters().status === o.value">{{ o.label }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="Map location">
+        <select class="pj-input" (change)="setFilter('locationPending', $any($event.target).value)">
+          <option value="" [selected]="!filters().locationPending">Any</option>
+          <option value="true" [selected]="filters().locationPending === 'true'">Still to capture</option>
+        </select>
+      </pj-field>
+      <div class="ptx-filter-panel-actions">
+        @if (chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="clearFilters()">Clear filters</button> }
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="filtersOpen.set(false)">Close filters</button>
+      </div>
     </div>
-    <div class="ptx-filters">
-      <select [(ngModel)]="filters.wardId" (change)="applyFilters()" aria-label="Ward">
-        <option value="">{{ i18n.t('ward') }}: {{ i18n.t('all') }}</option>
-        @for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
-      </select>
-      <select [(ngModel)]="filters.paymentStatus" (change)="applyFilters()" aria-label="Payment status">
-        <option value="">Payment: {{ i18n.t('all') }}</option>
-        <option value="PAID">{{ i18n.t('PAID') }}</option>
-        <option value="DUE">{{ i18n.t('DUE') }} (this period only)</option>
-        <option value="ARREARS">{{ i18n.t('ARREARS') }} (older dues)</option>
-      </select>
-      <select [(ngModel)]="filters.status" (change)="applyFilters()" aria-label="Status">
-        <option value="">{{ i18n.t('status') }}: {{ i18n.t('all') }}</option>
-        <option value="ACTIVE">{{ i18n.t('ACTIVE') }}</option>
-        <option value="RETIRED">Closed (split / merged)</option>
-      </select>
-      <select [(ngModel)]="filters.locationPending" (change)="applyFilters()" aria-label="Map location">
-        <option value="">Map location: {{ i18n.t('all') }}</option>
-        <option value="true">Location still to capture</option>
-      </select>
-    </div>
-  </div>
+  }
 
-  <!-- Tier 3: table -->
-  <div class="ptx-table-wrap">
-    <table class="ptx-table">
-      <thead>
-        <tr>
-          <th>{{ i18n.t('upin') }}</th><th>{{ i18n.t('owner') }}</th><th>{{ i18n.t('address') }}</th><th>{{ i18n.t('ward') }}</th>
-          <th>{{ i18n.t('status') }}</th><th class="num">{{ i18n.t('totalDue') }}</th><th>Payment</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (p of rows(); track p.id) {
-          <tr class="click" (click)="openUpin.set(p.upin)">
-            <td><span class="ptx-mono">{{ p.upin }}</span>@if (p.oldAssessmentNo) {<br /><small class="ptx-muted">Old: {{ p.oldAssessmentNo }}</small>}</td>
-            <td><div class="ptx-who"><span class="ptx-avatar">{{ initials(p.ownerNames) }}</span><span>{{ p.ownerNames || '-' }}</span></div></td>
-            <td>{{ p.address }}@if (p.locationPending) {<br /><span class="ptx-chip DUE">location to capture</span>}
-              @if (p.propertyType === 'VACANT_LAND') {<br /><span class="ptx-chip muted plain">Vacant land</span>}</td>
-            <td>{{ p.wardNumber }} · {{ p.wardName }}</td>
-            <td><span class="ptx-chip" [ngClass]="p.status">{{ i18n.t(p.status) }}</span></td>
-            <td class="num">₹{{ p.totalDue | number: '1.2-2' }}</td>
-            <td><span class="ptx-chip" [ngClass]="p.paymentStatus">{{ i18n.t(p.paymentStatus) }}</span></td>
+  @if (failed()) {
+    <pj-error-state heading="We could not load the properties" (retry)="load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="loading()">
+        <caption class="pj-sr-only">Properties, {{ total() }} found</caption>
+        <thead>
+          <tr>
+            <th scope="col">Owner and property number</th>
+            <th scope="col" class="pj-col-md">{{ i18n.t('address') }}</th>
+            <th scope="col" class="pj-col-lg">{{ i18n.t('ward') }}</th>
+            <th scope="col" class="pj-num">Still due</th>
+            <th scope="col">{{ i18n.t('status') }}</th>
           </tr>
-        } @empty {
-          <tr><td colspan="7" class="ptx-muted">{{ loading() ? i18n.t('loading') : i18n.t('noRecords') }}</td></tr>
+        </thead>
+        @if (loading()) {
+          <tbody pjSkeletonRows [rows]="limit() > 10 ? 10 : limit()" [columns]="5" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+        } @else {
+          <tbody>
+            @for (p of rows(); track p.id) {
+              <tr class="pj-row" [class.selected]="panelOpen() && panelRow()?.upin === p.upin">
+                <td>
+                  <button type="button" class="pj-row-link" (click)="openPanel(p)">{{ p.ownerNames || 'Owner not recorded' }}</button>
+                  <span class="pj-cell-sub">{{ p.upin }}@if (p.oldAssessmentNo) { · old {{ p.oldAssessmentNo }} }</span>
+                </td>
+                <td class="pj-col-md">
+                  {{ p.address }}
+                  @if (p.propertyType === 'VACANT_LAND' || p.locationPending) {
+                    <span class="ptx-cell-note">{{ notes(p) }}</span>
+                  }
+                </td>
+                <td class="pj-col-lg">{{ p.wardNumber }} · {{ p.wardName }}</td>
+                <td class="pj-num">{{ p.totalDue | pjMoney }}</td>
+                <td><pj-tag [tone]="tag(p).tone">{{ i18n.t(tag(p).key) }}</pj-tag></td>
+              </tr>
+            }
+          </tbody>
         }
-      </tbody>
-    </table>
-  </div>
-  <app-ptx-pager [pager]="pager" (changed)="load()"></app-ptx-pager>
-</div>
+      </table>
+      @if (!loading() && !rows().length) {
+        <pj-empty-state icon="ri-home-4-line" heading="No properties match"
+          text="Try a different number, name or address, or remove the filters.">
+          @if (search() || chips().length) {
+            <button type="button" class="pj-btn pj-btn-secondary" (click)="clearAll()">Clear the search and filters</button>
+          }
+        </pj-empty-state>
+      }
+      <pj-pagination [loading]="loading()" [total]="total()" [skip]="skip()" [limit]="limit()" one="property" many="properties"
+        (skipChange)="skip.set($event); load()" (limitChange)="limit.set($event); skip.set(0); load()" />
+    </div>
+  }
+</section>
+
+<app-property-panel [access]="access" [row]="panelRow()" [open]="panelOpen()" (closed)="panelOpen.set(false)" (fullRecord)="openRecord($event)" />
 
 @if (openUpin(); as u) {
   <app-property-detail-dialog [access]="access" [upin]="u" (closed)="onClosed($event)"></app-property-detail-dialog>

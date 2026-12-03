@@ -168,7 +168,7 @@ async def _seed_demo(db: AsyncSession) -> None:
             longitude=None if migrated else lng, location_pending=migrated, category_code=category, pipe_size_mm=pipe,
             is_metered=metered, connection_date=connected_on, status="ACTIVE", route_id=routes[ward_no].id, route_sequence=seq,
             source="MIGRATION" if i % 4 == 0 else "APPLICATION", created_by=SEED_ACTOR,
-            upin=f"TG-GWMC-50600{ward_no % 10}-{100 + i:05d}" if i % 3 == 0 else None, upin_source="APPLICANT" if i % 3 == 0 else None,
+            upin=None, upin_source=None,  # the UPIN is put on by the Property Tax link (api/v1/water/property_link.py), never invented here
         )
         db.add(conn)
         await db.flush()

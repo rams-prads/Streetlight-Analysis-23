@@ -1,165 +1,379 @@
-<div class="wtr-subtabs">
-  <button [class.active]="view() === 'complaints'" (click)="view.set('complaints'); load()">{{ i18n.t('complaints') }}</button>
-  <button [class.active]="view() === 'illegal'" (click)="view.set('illegal'); loadCases()">{{ i18n.t('illegalConnections') }}</button>
-</div>
+<!-- Complaints and illegal connection cases (PUROJAS spec 7.2): each a register with a record panel; the panel opens the full
+     record below, where the work is done. -->
+<app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
 
 @if (view() === 'complaints') {
-  <div class="wtr-grid two">
-    <div class="wtr-card">
-      <h2>{{ i18n.t('raiseComplaint') }} / log a leak</h2>
-      <div class="wtr-form">
-        <label>Type <select [(ngModel)]="form.complaintType">@for (t of types; track t) { <option [value]="t">{{ i18n.t(t) }}</option> }</select></label>
-        <label>Source <select [(ngModel)]="form.source"><option>FIELD</option><option>COUNTER</option><option>CALL_CENTRE</option><option>WHATSAPP</option><option>PORTAL</option><option>APP</option></select></label>
-        <label>{{ i18n.t('consumerNo') }} (optional) <input [(ngModel)]="form.consumerNo" /></label>
-        <label>{{ i18n.t('ward') }} <select [(ngModel)]="form.wardId">@for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }</select></label>
-        <label>Complainant <input [(ngModel)]="form.complainantName" /></label>
-        <label>{{ i18n.t('mobile') }} (gets updates) <input [(ngModel)]="form.complainantMobile" /></label>
-        <label>{{ i18n.t('address') }} / landmark <input [(ngModel)]="form.address" /></label>
-        <label>Photo <input type="file" accept="image/*" capture="environment" (change)="upload($event, form)" /><small>{{ form.photoRef }}</small></label>
-        <label>Location <button class="wtr-btn sm" (click)="locate(form)">Capture GPS</button><small>{{ form.latitude }} {{ form.longitude }}</small></label>
-      </div>
-      <label>Description * <textarea [(ngModel)]="form.description"></textarea></label>
-      <button class="wtr-btn primary" (click)="raise()" [disabled]="(form.description || '').length < 5">{{ i18n.t('submit') }}</button>
+  @let r = complaints;
+  <section class="ptx-register" aria-label="Complaint register">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search complaints" placeholder="Complaint or consumer number, what was said, or where" [(query)]="r.search"
+        (search)="r.reload()" [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+        [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (can('complaint.create')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="adding.set(true)"><app-icon name="ri-add-line" [size]="18"></app-icon> Log a complaint</button>
+      }
     </div>
 
-    <div class="wtr-card">
-      <div class="wtr-row">
-        <label>{{ i18n.t('status') }} <select [(ngModel)]="filters.status" (change)="load()"><option value="OPEN,IN_PROGRESS">Open</option><option value="CLOSED">Closed</option><option value="">{{ i18n.t('all') }}</option></select></label>
-        <label>Type <select [(ngModel)]="filters.type" (change)="load()"><option value="">{{ i18n.t('all') }}</option>@for (t of types; track t) { <option [value]="t">{{ i18n.t(t) }}</option> }</select></label>
-        <label style="flex-direction: row; align-items: center; gap: 0.3rem"><input type="checkbox" [(ngModel)]="filters.overdue" (change)="load()" /> Past SLA</label>
-        <label style="flex-direction: row; align-items: center; gap: 0.3rem"><input type="checkbox" [(ngModel)]="filters.mine" (change)="load()" /> Assigned to me</label>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field [label]="i18n.t('status')">
+          <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+            @for (o of complaintStatuses; track o.value) { <option [value]="o.value" [selected]="r.filters()['status'] === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="About">
+          <select class="pj-input" (change)="r.setFilter('type', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['type']">Anything</option>
+            @for (t of types; track t) { <option [value]="t" [selected]="r.filters()['type'] === t">{{ i18n.t(t) }}</option> }
+          </select>
+        </pj-field>
+        <pj-field [label]="i18n.t('ward')">
+          <select class="pj-input" (change)="r.setFilter('wardId', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['wardId']">All wards</option>
+            @for (w of access.wards; track w.wardId) {
+              <option [value]="w.wardId" [selected]="r.filters()['wardId'] === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option>
+            }
+          </select>
+        </pj-field>
+        <pj-field label="Time limit">
+          <select class="pj-input" (change)="r.setFilter('overdue', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['overdue']">Any</option>
+            <option value="true" [selected]="r.filters()['overdue'] === 'true'">Past the time limit</option>
+          </select>
+        </pj-field>
+        <pj-field label="Given to">
+          <select class="pj-input" (change)="r.setFilter('mine', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['mine']">Anyone</option>
+            <option value="true" [selected]="r.filters()['mine'] === 'true'">Me</option>
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions">
+          @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+        </div>
       </div>
-      <div class="wtr-table-wrap">
-        <table class="wtr-table">
-          <thead><tr><th>{{ i18n.t('complaintNo') }}</th><th>Type</th><th>{{ i18n.t('ward') }}</th><th>Assigned</th><th>SLA</th><th>{{ i18n.t('status') }}</th></tr></thead>
-          <tbody>
-            @for (c of rows(); track c.id) {
-              <tr class="click" (click)="open(c)">
-                <td><b>{{ c.complaintNo }}</b><br /><small class="wtr-muted">{{ c.source }} · {{ dmy(c.createdAt) }}</small></td><td>{{ i18n.t(c.complaintType) }}</td>
-                <td>{{ c.wardNumber }}</td><td>{{ c.assignedTo }}</td>
-                <td>{{ dmy(c.slaDueAt) }} @if (c.overdue) { <span class="wtr-chip overdue">overdue</span> } @if (c.escalationLevel) { <span class="wtr-chip overdue">esc {{ c.escalationLevel }}</span> }</td>
-                <td><span class="wtr-chip" [ngClass]="c.status">{{ c.status }}</span></td>
-              </tr>
-            } @empty { <tr><td colspan="6" class="wtr-muted">{{ i18n.t('noRecords') }}</td></tr> }
-          </tbody>
+    }
+
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the complaints" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Complaints, {{ r.total() }} found</caption>
+          <thead>
+            <tr>
+              <th scope="col">Complaint and number</th>
+              <th scope="col" class="pj-col-md">Where</th>
+              <th scope="col" class="pj-col-lg">With</th>
+              <th scope="col">To be fixed by</th>
+              <th scope="col">{{ i18n.t('status') }}</th>
+            </tr>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="5" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+          } @else {
+            <tbody>
+              @for (c of r.rows(); track c.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.complaintNo === c.complaintNo">
+                  <td>
+                    <button type="button" class="pj-row-link" (click)="r.open(c)">{{ i18n.t(c.complaintType) }}</button>
+                    <span class="pj-cell-sub">{{ c.complaintNo }}@if (c.consumerNo) { · {{ c.consumerNo }} }</span>
+                  </td>
+                  <td class="pj-col-md">
+                    {{ c.address || ('Ward ' + (c.wardNumber ?? '–')) }}
+                    <span class="ptx-cell-note">Received {{ dateText(c.createdAt) }}, {{ sourceText(c.source) }}</span>
+                  </td>
+                  <td class="pj-col-lg">{{ c.assignedTo || '–' }}</td>
+                  <td>
+                    {{ c.status === 'CLOSED' ? '–' : dateText(c.slaDueAt) }}
+                    @if (c.escalationLevel && c.status !== 'CLOSED') { <span class="ptx-cell-note">Moved up to a senior officer</span> }
+                  </td>
+                  <td><pj-tag [tone]="complaintTag(c).tone">{{ complaintTag(c).text }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
         </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-customer-service-2-line" [heading]="r.narrowed() ? 'No complaints match' : 'No complaints'"
+            [text]="r.narrowed() ? 'Try a different number or word, or remove the filters.' : 'Complaints about leaks, supply and bills appear here.'">
+            @if (r.narrowed()) {
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Clear the search and filters</button>
+            }
+          </pj-empty-state>
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="complaint" many="complaints"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
       </div>
-    </div>
-  </div>
+    }
+  </section>
+
+  <app-water-complaint-panel [row]="r.panelRow()" [open]="r.panelOpen()" [canWork]="can('complaint.work')" (closed)="r.closePanel()"
+    (openFull)="openComplaint($event)" />
+  @if (adding()) { <app-water-complaint-form [access]="access" (closed)="complaintLogged($event)" /> }
 }
 
 @if (view() === 'illegal') {
-  <div class="wtr-grid two">
-    <div class="wtr-card">
-      <h2>Report a suspected illegal connection</h2>
-      <div class="wtr-form">
-        <label>{{ i18n.t('ward') }} <select [(ngModel)]="caseForm.wardId">@for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }</select></label>
-        <label>{{ i18n.t('address') }} <input [(ngModel)]="caseForm.address" /></label>
-        <label>Geo-tagged photo * <input type="file" accept="image/*" capture="environment" (change)="upload($event, caseForm)" /><small>{{ caseForm.photoRef }}</small></label>
-        <label>Location * <button class="wtr-btn sm" (click)="locate(caseForm)">Capture GPS</button><small>{{ caseForm.latitude }} {{ caseForm.longitude }}</small></label>
-      </div>
-      <label>Description <textarea [(ngModel)]="caseForm.description"></textarea></label>
-      <button class="wtr-btn primary" (click)="reportCase()" [disabled]="!caseForm.photoRef || caseForm.latitude === null">{{ i18n.t('submit') }}</button>
+  @let r = cases;
+  <section class="ptx-register" aria-label="Illegal connection cases">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search cases" placeholder="Case number, address or what was seen" [(query)]="r.search"
+        (search)="r.reload()" [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+        [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (can('illegal.report')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="adding.set(true)"><app-icon name="ri-add-line" [size]="18"></app-icon> Report a case</button>
+      }
     </div>
-    <div class="wtr-card">
-      <div class="wtr-table-wrap">
-        <table class="wtr-table">
-          <thead><tr><th>Case</th><th>{{ i18n.t('ward') }}</th><th>{{ i18n.t('address') }}</th><th>{{ i18n.t('status') }}</th></tr></thead>
-          <tbody>
-            @for (c of cases(); track c.id) {
-              <tr class="click" (click)="openCase(c)"><td><b>{{ c.caseNo }}</b><br /><small class="wtr-muted">{{ dmy(c.createdAt) }}</small></td><td>{{ c.wardNumber }}</td><td>{{ c.address }}</td><td><span class="wtr-chip" [ngClass]="c.status">{{ c.status }}</span></td></tr>
-            } @empty { <tr><td colspan="4" class="wtr-muted">{{ i18n.t('noRecords') }}</td></tr> }
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-}
 
-@if (selected(); as c) {
-  <div class="wtr-drawer-backdrop" (click)="selected.set(null)"></div>
-  <aside class="wtr-drawer" role="dialog">
-    <div class="wtr-row"><h2>{{ c.complaintNo }} · {{ i18n.t(c.complaintType) }}</h2><span class="wtr-spacer"></span><button class="wtr-btn" (click)="selected.set(null)">{{ i18n.t('close') }}</button></div>
-    <div class="wtr-card wtr-kv">
-      <div><span>{{ i18n.t('status') }}</span><span class="wtr-chip" [ngClass]="c.status">{{ c.status }}</span></div>
-      <div><span>SLA due</span>{{ dmy(c.slaDueAt) }} {{ c.overdue ? '(overdue)' : '' }}</div>
-      <div><span>Assigned</span>{{ c.assignedTo }}</div>
-      <div><span>{{ i18n.t('consumerNo') }}</span>{{ c.consumerNo || '-' }}</div>
-      <div><span>Complainant</span>{{ c.complainantName || '-' }}</div>
-      <div><span>Location</span>{{ c.latitude ?? '-' }}, {{ c.longitude ?? '-' }}</div>
-      <div><span>{{ i18n.t('address') }}</span>{{ c.address || '-' }}</div>
-      <div><span>Description</span>{{ c.description }}</div>
-      @if (c.closingRemark) { <div><span>Closing remark</span>{{ c.closingRemark }}</div> }
-    </div>
-    @if (c.status !== 'CLOSED' && can('complaint.work')) {
-      <div class="wtr-card">
-        <div class="wtr-form">
-          <label>{{ i18n.t('remark') }} * <input [(ngModel)]="act.remark" /></label>
-          <label>Closing photo <input type="file" accept="image/*" capture="environment" (change)="upload($event, act)" /><small>{{ act.photoRef }}</small></label>
-          <label>Reassign to (username) <input [(ngModel)]="act.assignTo" /></label>
-        </div>
-        <div class="wtr-row">
-          @if (c.status === 'OPEN') { <button class="wtr-btn" (click)="action('START')" [disabled]="(act.remark || '').length < 3">Start work</button> }
-          <button class="wtr-btn teal" (click)="action('CLOSE')" [disabled]="!act.photoRef || (act.remark || '').length < 3">Close with photo</button>
-          <button class="wtr-btn" (click)="action('REASSIGN')" [disabled]="!act.assignTo || (act.remark || '').length < 3">Reassign</button>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field [label]="i18n.t('status')">
+          <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+            @for (o of caseStatuses; track o.value) { <option [value]="o.value" [selected]="r.filters()['status'] === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <pj-field [label]="i18n.t('ward')">
+          <select class="pj-input" (change)="r.setFilter('wardId', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['wardId']">All wards</option>
+            @for (w of access.wards; track w.wardId) {
+              <option [value]="w.wardId" [selected]="r.filters()['wardId'] === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option>
+            }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions">
+          @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
         </div>
       </div>
     }
-    <div class="wtr-card">
-      <h3>Timeline (the citizen is informed at each step)</h3>
-      <table class="wtr-table compact"><tbody>@for (t of c.timeline; track $index) { <tr><td>{{ dmy(t.at) }}</td><td>{{ t.action }}</td><td>{{ t.actor }}</td><td>{{ t.remark }}</td></tr> }</tbody></table>
+
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the cases" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Illegal connection cases, {{ r.total() }} found</caption>
+          <thead>
+            <tr>
+              <th scope="col">Where and case number</th>
+              <th scope="col" class="pj-col-md">What was seen</th>
+              <th scope="col" class="pj-col-lg">{{ i18n.t('ward') }}</th>
+              <th scope="col">{{ i18n.t('status') }}</th>
+            </tr>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="4" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+          } @else {
+            <tbody>
+              @for (k of r.rows(); track k.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.caseNo === k.caseNo">
+                  <td>
+                    <button type="button" class="pj-row-link" (click)="r.open(k)">{{ k.address || 'Address not given' }}</button>
+                    <span class="pj-cell-sub">{{ k.caseNo }}</span>
+                  </td>
+                  <td class="pj-col-md">
+                    {{ k.description || '–' }}
+                    <span class="ptx-cell-note">Reported {{ dateText(k.createdAt) }}</span>
+                  </td>
+                  <td class="pj-col-lg">{{ k.wardNumber ?? '–' }}@if (k.wardName) { · {{ k.wardName }} }</td>
+                  <td><pj-tag [tone]="caseTag(k).tone">{{ caseTag(k).text }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-error-warning-line" [heading]="r.narrowed() ? 'No cases match' : 'No cases reported'"
+            [text]="r.narrowed() ? 'Try a different number or word, or remove the filters.' : 'Suspected illegal connections appear here once reported.'">
+            @if (r.narrowed()) {
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Clear the search and filters</button>
+            }
+          </pj-empty-state>
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="case" many="cases"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+
+  <app-illegal-case-panel [row]="r.panelRow()" [open]="r.panelOpen()" [canProcess]="can('illegal.process')" (closed)="r.closePanel()"
+    (openFull)="openCase($event)" />
+  @if (adding()) { <app-illegal-case-form [access]="access" (closed)="caseReported($event)" /> }
+}
+
+<!-- the full complaint: start it, close it with a photo, or pass it on -->
+@if (complaint(); as c) {
+  <div class="wtr-drawer-backdrop" (click)="busy() || complaint.set(null)"></div>
+  <aside class="wtr-drawer" role="dialog" aria-modal="true" [attr.aria-label]="'Complaint ' + c.complaintNo" (keydown.escape)="busy() || complaint.set(null)">
+    <div class="wtr-drawer-head">
+      <div>
+        <h2>{{ i18n.t(c.complaintType) }}</h2>
+        <span class="pj-cell-sub">{{ c.complaintNo }}@if (c.consumerNo) { · {{ c.consumerNo }} }</span>
+        <span class="wtr-drawer-tags"><pj-tag [tone]="complaintTag(c).tone">{{ complaintTag(c).text }}</pj-tag></span>
+      </div>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="complaint.set(null)" [disabled]="busy()">{{ i18n.t('close') }}</button>
     </div>
+    <app-ptx-outcome [outcome]="drawerNotice()" (dismiss)="drawerNotice.set(null)" />
+
+    <dl class="wtr-kv ptx-home-panel wtr-section">
+      <div><dt>What they said</dt><dd>{{ c.description }}</dd></div>
+      <div><dt>Where</dt><dd>{{ c.address || '–' }}@if (c.wardNumber != null) {, ward {{ c.wardNumber }} }</dd></div>
+      <div><dt>Received</dt><dd>{{ dateText(c.createdAt) }}, {{ sourceText(c.source) }}</dd></div>
+      <div><dt>From</dt><dd>{{ c.complainantName || 'Name not given' }}</dd></div>
+      <div><dt>With</dt><dd>{{ c.assignedTo || '–' }}</dd></div>
+      <div><dt>{{ c.status === 'CLOSED' ? 'Closed' : 'To be fixed by' }}</dt><dd>{{ dateText(c.status === 'CLOSED' ? c.closedAt : c.slaDueAt) }}</dd></div>
+      @if (c.closingRemark) { <div><dt>What was done</dt><dd>{{ c.closingRemark }}</dd></div> }
+      @if (c.latitude != null) { <div><dt>Location</dt><dd class="pj-mono">{{ c.latitude }}, {{ c.longitude }}</dd></div> }
+    </dl>
+
+    @if (c.status !== 'CLOSED' && can('complaint.work')) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-cmp-work">
+        <h3 id="wtr-cmp-work" class="wtr-block-title">{{ c.status === 'OPEN' ? 'Start the work, or close it' : 'Close it once fixed' }}</h3>
+        <div class="wtr-inline-form">
+          <pj-field label="Note" hint="The person who complained sees it" [error]="act.tried && (act.remark || '').trim().length < 3 ? 'Write a short note (3 letters or more)' : ''">
+            <textarea class="pj-input" rows="2" [(ngModel)]="act.remark"></textarea>
+          </pj-field>
+          <pj-field label="Photo of the work done" hint="Needed to close it" [error]="act.tried === 'CLOSE' && !act.photoRef ? 'Attach a photo of the work done before closing' : ''">
+            <input class="pj-input" type="file" accept="image/*" capture="environment" (change)="upload($event, act)" />
+          </pj-field>
+          <div class="pj-btn-row">
+            <button type="button" class="pj-btn pj-btn-main" (click)="complaintAction('CLOSE')" [disabled]="busy()">Close it as fixed</button>
+            @if (c.status === 'OPEN') {
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="complaintAction('START')" [disabled]="busy()">Start the work</button>
+            }
+          </div>
+          <pj-field label="Pass it to someone else" hint="Their username" [optional]="true"
+            [error]="act.tried === 'REASSIGN' && !(act.assignTo || '').trim() ? 'Enter the username of the person to pass it to' : ''">
+            <input class="pj-input" [(ngModel)]="act.assignTo" autocomplete="off" />
+          </pj-field>
+          <div class="pj-btn-row">
+            <button type="button" class="pj-btn pj-btn-tertiary" (click)="complaintAction('REASSIGN')" [disabled]="busy()">Pass it on</button>
+          </div>
+        </div>
+      </section>
+    }
+
+    @if (c.timeline?.length) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-cmp-history">
+        <h3 id="wtr-cmp-history" class="wtr-block-title">What happened</h3>
+        <p class="ptx-muted">The person who complained is told at each step.</p>
+        <ol class="wtr-history">
+          @for (t of c.timeline; track $index) {
+            <li><span class="ptx-cell-note">{{ dateText(t.at) }} · {{ t.actor }}</span>{{ actionText(t.action) }}@if (t.remark) {: {{ t.remark }} }</li>
+          }
+        </ol>
+      </section>
+    }
   </aside>
 }
 
-@if (caseSel(); as k) {
-  <div class="wtr-drawer-backdrop" (click)="caseSel.set(null)"></div>
-  <aside class="wtr-drawer" role="dialog">
-    <div class="wtr-row"><h2>{{ k.caseNo }}</h2><span class="wtr-chip" [ngClass]="k.status">{{ k.status }}</span><span class="wtr-spacer"></span><button class="wtr-btn" (click)="caseSel.set(null)">{{ i18n.t('close') }}</button></div>
-    <div class="wtr-card wtr-kv">
-      <div><span>{{ i18n.t('ward') }}</span>{{ k.wardNumber }} {{ k.wardName }}</div>
-      <div><span>Location</span>{{ k.latitude }}, {{ k.longitude }}</div>
-      <div><span>{{ i18n.t('address') }}</span>{{ k.address || '-' }}</div>
-      <div><span>Reported by</span>{{ k.reportedBy }}</div>
-      @if (k.inspection) { <div><span>Inspection</span>{{ k.inspection.confirmedIllegal ? 'Confirmed illegal' : 'Not illegal' }}: {{ k.inspection.findings }}</div> }
-      @if (k.regularisedConsumerNo) { <div><span>Regularised as</span>{{ k.regularisedConsumerNo }} (penalty ₹{{ k.penaltyAmount }})</div> }
-    </div>
-    @if (can('illegal.process') && k.status === 'REPORTED') {
-      <div class="wtr-card">
-        <h3>Record inspection</h3>
-        <div class="wtr-form">
-          <label>Findings * <input [(ngModel)]="inspection.findings" /></label>
-          <label>Confirmed illegal? <select [(ngModel)]="inspection.confirmedIllegal"><option [ngValue]="true">Yes</option><option [ngValue]="false">No</option></select></label>
-          <label>Photo <input type="file" accept="image/*" (change)="upload($event, inspection)" /></label>
-        </div>
-        <button class="wtr-btn teal" (click)="inspect()" [disabled]="(inspection.findings || '').length < 5">{{ i18n.t('save') }}</button>
+<!-- the full case: the inspection, then the decision -->
+@if (kase(); as k) {
+  <div class="wtr-drawer-backdrop" (click)="busy() || kase.set(null)"></div>
+  <aside class="wtr-drawer" role="dialog" aria-modal="true" [attr.aria-label]="'Case ' + k.caseNo" (keydown.escape)="busy() || kase.set(null)">
+    <div class="wtr-drawer-head">
+      <div>
+        <h2>{{ k.address || 'Address not given' }}</h2>
+        <span class="pj-cell-sub">{{ k.caseNo }}</span>
+        <span class="wtr-drawer-tags"><pj-tag [tone]="caseTag(k).tone">{{ caseTag(k).text }}</pj-tag></span>
       </div>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="kase.set(null)" [disabled]="busy()">{{ i18n.t('close') }}</button>
+    </div>
+    <app-ptx-outcome [outcome]="drawerNotice()" (dismiss)="drawerNotice.set(null)" />
+
+    <dl class="wtr-kv ptx-home-panel wtr-section">
+      <div><dt>{{ i18n.t('ward') }}</dt><dd>{{ k.wardNumber ?? '–' }}@if (k.wardName) { · {{ k.wardName }} }</dd></div>
+      <div><dt>Location</dt><dd class="pj-mono">{{ k.latitude }}, {{ k.longitude }}</dd></div>
+      <div><dt>Reported</dt><dd>{{ dateText(k.createdAt) }}@if (k.reportedBy) {, by {{ k.reportedBy }} }</dd></div>
+      @if (k.description) { <div><dt>What was seen</dt><dd>{{ k.description }}</dd></div> }
+      @if (k.inspection) { <div><dt>Inspection</dt><dd>{{ k.inspection.confirmedIllegal ? 'Illegal' : 'Not illegal' }}: {{ k.inspection.findings }}</dd></div> }
+      @if (k.regularisedConsumerNo) { <div><dt>New consumer number</dt><dd class="pj-mono">{{ k.regularisedConsumerNo }}</dd></div> }
+      @if (k.closureRemark) { <div><dt>Decision note</dt><dd>{{ k.closureRemark }}</dd></div> }
+    </dl>
+
+    @if (can('illegal.process') && k.status === 'REPORTED') {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-case-inspect">
+        <h3 id="wtr-case-inspect" class="wtr-block-title">Record the inspection</h3>
+        <div class="wtr-inline-form">
+          <fieldset class="pj-choices">
+            <legend>Is it illegal?</legend>
+            <label class="pj-choice"><input type="radio" name="confirmedIllegal" [value]="true" [(ngModel)]="inspection.confirmedIllegal" /><span>Yes, it is illegal</span></label>
+            <label class="pj-choice"><input type="radio" name="confirmedIllegal" [value]="false" [(ngModel)]="inspection.confirmedIllegal" /><span>No</span></label>
+          </fieldset>
+          <pj-field label="What was found" [error]="inspection.tried ? inspectionProblem() : ''">
+            <textarea class="pj-input" rows="2" [(ngModel)]="inspection.findings"></textarea>
+          </pj-field>
+          <pj-field label="Photo" [hint]="inspection.photoRef ? 'Photo attached' : ''" [optional]="true">
+            <input class="pj-input" type="file" accept="image/*" capture="environment" (change)="upload($event, inspection)" />
+          </pj-field>
+          <div class="pj-btn-row">
+            <button type="button" class="pj-btn pj-btn-main" (click)="inspect()" [disabled]="busy()" [attr.aria-busy]="busy()">Save the inspection</button>
+          </div>
+        </div>
+      </section>
     }
+
     @if (can('illegal.process') && k.status === 'INSPECTED') {
-      <div class="wtr-card">
-        <h3>Decision</h3>
-        <div class="wtr-form">
-          <label>Outcome <select [(ngModel)]="decision.decision"><option value="REGULARISE">Regularise with penalty</option><option value="DISCONNECT">Disconnect</option><option value="CLOSE_NO_ISSUE">Close - no issue</option></select></label>
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-case-decide">
+        <h3 id="wtr-case-decide" class="wtr-block-title">Decide</h3>
+        <div class="wtr-inline-form">
+          <fieldset class="pj-choices">
+            <legend>What happens to it</legend>
+            <label class="pj-choice"><input type="radio" name="decision" value="REGULARISE" [(ngModel)]="decision.decision" /><span>Make it legal, with a penalty</span></label>
+            <label class="pj-choice"><input type="radio" name="decision" value="DISCONNECT" [(ngModel)]="decision.decision" /><span>Cut it off</span></label>
+            <label class="pj-choice"><input type="radio" name="decision" value="CLOSE_NO_ISSUE" [(ngModel)]="decision.decision" /><span>Close it, nothing wrong</span></label>
+          </fieldset>
           @if (decision.decision === 'REGULARISE') {
-            <label>{{ i18n.t('consumerName') }} * <input [(ngModel)]="decision.consumerName" /></label>
-            <label>{{ i18n.t('mobile') }} <input [(ngModel)]="decision.mobileNumber" /></label>
-            <label>{{ i18n.t('doorNo') }} <input [(ngModel)]="decision.doorNo" /></label>
-            <label>{{ i18n.t('category') }} <select [(ngModel)]="decision.categoryCode">@for (c of access.categories; track c.code) { <option [value]="c.code">{{ c.nameEn }}</option> }</select></label>
-            <label>{{ i18n.t('pipeSize') }} <input type="number" [(ngModel)]="decision.pipeSizeMm" /></label>
-            <label>Metered <select [(ngModel)]="decision.isMetered"><option [ngValue]="false">No</option><option [ngValue]="true">Yes</option></select></label>
+            <div class="wtr-form-grid">
+              <pj-field label="Name for the connection" [error]="decisionError('name')"><input class="pj-input" [(ngModel)]="decision.consumerName" autocomplete="off" /></pj-field>
+              <pj-field [label]="i18n.t('mobile')" [optional]="true" [error]="decisionError('mobile')">
+                <input class="pj-input short" [(ngModel)]="decision.mobileNumber" inputmode="numeric" maxlength="10" autocomplete="off" />
+              </pj-field>
+              <pj-field label="Door number" [optional]="true"><input class="pj-input short" [(ngModel)]="decision.doorNo" /></pj-field>
+              <pj-field label="What the water is for">
+                <select class="pj-input" [(ngModel)]="decision.categoryCode">
+                  @for (c of access.categories; track c.code) { <option [value]="c.code">{{ i18n.lang() === 'te' ? c.nameTe : c.nameEn }}</option> }
+                </select>
+              </pj-field>
+              <pj-field label="Pipe size">
+                <select class="pj-input short" [(ngModel)]="decision.pipeSizeMm">
+                  @for (p of [15, 20, 25, 40, 50]; track p) { <option [ngValue]="p">{{ p }} mm</option> }
+                </select>
+              </pj-field>
+              <fieldset class="pj-choices">
+                <legend>Meter</legend>
+                <label class="pj-choice"><input type="radio" name="isMetered" [value]="true" [(ngModel)]="decision.isMetered" /><span>With a meter</span></label>
+                <label class="pj-choice"><input type="radio" name="isMetered" [value]="false" [(ngModel)]="decision.isMetered" /><span>Without a meter</span></label>
+              </fieldset>
+            </div>
           }
           @if (decision.decision === 'DISCONNECT') {
-            <label>Photo * <input type="file" accept="image/*" capture="environment" (change)="upload($event, decision)" /><small>{{ decision.photoRef }}</small></label>
-            <label>GPS * <button class="wtr-btn sm" (click)="locate(decision)">Capture</button><small>{{ decision.latitude }} {{ decision.longitude }}</small></label>
+            <pj-field label="Photo of the cut connection" [hint]="decision.photoRef ? 'Photo attached' : ''" [error]="decisionError('photo')">
+              <input class="pj-input" type="file" accept="image/*" capture="environment" (change)="upload($event, decision)" />
+            </pj-field>
+            <pj-field label="Location" [hint]="decision.latitude != null ? decision.latitude + ', ' + decision.longitude : ''" [error]="decisionError('gps')">
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="locate(decision)">Use this device's location</button>
+            </pj-field>
           }
-          <label>{{ i18n.t('remark') }} * <input [(ngModel)]="decision.remark" /></label>
+          <pj-field label="Note on the decision" [error]="decisionError('remark')">
+            <textarea class="pj-input" rows="2" [(ngModel)]="decision.remark"></textarea>
+          </pj-field>
+          <div class="pj-btn-row">
+            <button type="button" class="pj-btn pj-btn-main" (click)="decide()" [disabled]="busy()" [attr.aria-busy]="busy()">Record the decision</button>
+          </div>
         </div>
-        <button class="wtr-btn primary" (click)="decide()" [disabled]="(decision.remark || '').length < 3">{{ i18n.t('submit') }}</button>
-      </div>
+      </section>
     }
-    <div class="wtr-card">
-      <h3>Timeline</h3>
-      <table class="wtr-table compact"><tbody>@for (t of k.timeline; track $index) { <tr><td>{{ dmy(t.at) }}</td><td>{{ t.action }}</td><td>{{ t.actor }}</td><td>{{ t.remark }}</td></tr> }</tbody></table>
-    </div>
+
+    @if (k.timeline?.length) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-case-history">
+        <h3 id="wtr-case-history" class="wtr-block-title">What happened</h3>
+        <ol class="wtr-history">
+          @for (t of k.timeline; track $index) {
+            <li><span class="ptx-cell-note">{{ dateText(t.at) }} · {{ t.actor }}</span>{{ actionText(t.action) }}@if (t.remark) {: {{ t.remark }} }</li>
+          }
+        </ol>
+      </section>
+    }
   </aside>
 }
