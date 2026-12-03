@@ -18,7 +18,7 @@ export function balanceText(b: FinBalance | null | undefined): string {
 }
 
 export const VOUCHER_TYPE: Record<FinVoucherType, string> = {
-  JOURNAL: 'Journal', RECEIPT: 'Receipt', PAYMENT: 'Payment', CONTRA: 'Cash and bank transfer', OPENING: 'Opening balances',
+  JOURNAL: 'Journal', RECEIPT: 'Receipt', PAYMENT: 'Payment', CONTRA: 'Cash and bank transfer', OPENING: 'Opening balances', CLOSING: 'Year-end close',
 };
 
 export const HEAD_TYPE: Record<FinHeadType, string> = { INCOME: 'Income', EXPENSE: 'Expenditure', LIABILITY: 'Liability', ASSET: 'Asset' };
@@ -50,7 +50,7 @@ export const MODULE_NAME: Record<string, string> = { PTX: 'Property Tax', WTR: '
 
 /** Where a voucher came from, when it was not typed in. */
 export const SOURCE_NAME: Record<string, string> = {
-  PTX: 'Posted from Property Tax', WTR: 'Posted from Water', BANK: 'Made from an online settlement', DEPOSIT: 'Made from a refundable deposit',
+  PTX: 'Posted from Property Tax', WTR: 'Posted from Water', BANK: 'Made from the bank (settlement or statement line)', ACCRUAL: 'Made as a month-end accrual', CLOSING: 'Made by the year-end close', DEPOSIT: 'Made from a refundable deposit',
   BILL: 'Made from a passed bill', PAYMENT: 'Made from a payment order', ADVANCE: 'Made from advance money returned',
 };
 
@@ -108,3 +108,28 @@ export const advanceTag = tagFrom({
 
 export const COMMITMENT_KIND: Record<string, string> = { WORK_ORDER: 'Work order', PURCHASE_ORDER: 'Purchase order', SANCTION: 'Sanction' };
 export const PAY_MODE: Record<string, string> = { E_PAYMENT: 'e-payment', CHEQUE: 'Cheque', TREASURY: 'Treasury' };
+
+/** How a bank match came about. */
+export const MATCH_RULE: Record<string, string> = {
+  REFERENCE: 'Same reference', AMOUNT_DATE: 'Same amount, near date', MANUAL: 'Matched by hand', EARLIER: 'Cleared before the first statement',
+  ENTRY: 'Entered from the statement',
+};
+
+export function reconTag(status: string): { tone: PjTone; text: string } {
+  if (status === 'APPROVED') return { tone: 'done', text: 'Approved' };
+  if (status === 'PREPARED') return { tone: 'pending', text: 'Waiting for approval' };
+  return { tone: 'problem', text: 'Sent back' };
+}
+
+export function closeTag(status: string | null | undefined): { tone: PjTone; text: string } {
+  if (status === 'CLOSED') return { tone: 'done', text: 'Year closed' };
+  if (status === 'PREPARED') return { tone: 'pending', text: 'Close waiting for approval' };
+  if (status === 'REOPENED') return { tone: 'neutral', text: 'Reopened' };
+  if (status === 'REJECTED') return { tone: 'problem', text: 'Close sent back' };
+  return { tone: 'neutral', text: 'Not closed' };
+}
+
+/** Money with a sign as a bank statement reads: money in is plain, money out has a minus. */
+export function signed(amount: number): string {
+  return (amount < 0 ? '− ' : '') + exact.format(Math.abs(amount));
+}

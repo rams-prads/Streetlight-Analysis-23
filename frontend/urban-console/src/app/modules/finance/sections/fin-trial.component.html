@@ -21,6 +21,12 @@
           @for (t of types; track t.value) { <option [value]="t.value" [selected]="r.filters().headType === t.value">{{ t.label }}</option> }
         </select>
       </pj-field>
+      <pj-field label="Year-end close entry">
+        <select class="pj-input" (change)="r.setFilter('includeClosing', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().includeClosing">Counted</option>
+          <option value="false" [selected]="r.filters().includeClosing === 'false'">Left out</option>
+        </select>
+      </pj-field>
       <div class="ptx-filter-panel-actions">
         @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
         <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>

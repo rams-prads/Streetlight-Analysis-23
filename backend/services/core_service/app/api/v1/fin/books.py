@@ -6,15 +6,15 @@ import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.fin_calc import CASH_KINDS, balance_side
 from app.core.module_kit import bad_request, not_found, page, paginate, today
 from app.core.ptx_calc import financial_year_start, money
 from app.db.fin_models import (
-    FinAccountHead, FinAdvance, FinBill, FinBudget, FinFunction, FinFund, FinPayment, FinPaymentItem, FinPeriod, FinReappropriation,
-    FinSourceLink, FinVendor, FinVoucher, FinVoucherLine, FinYear,
+    FinAccountHead, FinAdvance, FinBankMatch, FinBill, FinBudget, FinFunction, FinFund, FinPayment, FinPaymentItem, FinPeriod,
+    FinReappropriation, FinReconciliation, FinSourceLink, FinStatementLine, FinVendor, FinVoucher, FinVoucherLine, FinYear, FinYearClose,
 )
 from app.db.session import get_read_db
 from .common import FinContext, csv_response, fin_context, get_setting
@@ -154,23 +154,25 @@ async def _net_cash(db: AsyncSession, ctx: FinContext, as_of: datetime.date):
     return money(value or 0)
 
 
-def _trial(ctx: FinContext, as_of: datetime.date, fund_id: Optional[str]):
+def _trial(ctx: FinContext, as_of: datetime.date, fund_id: Optional[str], include_closing: bool = True):
     start = financial_year_start(as_of)
     before = _opens(start)
+    # without the year's own closing entry, income and expenditure show as they stood before the year-end close
+    closing = [] if include_closing else [or_(FinVoucher.voucher_type != "CLOSING", FinVoucher.voucher_date < start)]
     return (select(FinVoucherLine.account_head_id.label("head_id"),
                    func.sum(case((before, FinVoucherLine.debit - FinVoucherLine.credit), else_=0)).label("opening"),
                    func.sum(case((before, 0), else_=FinVoucherLine.debit)).label("debit"),
                    func.sum(case((before, 0), else_=FinVoucherLine.credit)).label("credit"),
                    func.sum(FinVoucherLine.debit - FinVoucherLine.credit).label("closing"))
             .join(FinVoucher, FinVoucher.id == FinVoucherLine.voucher_id)
-            .where(*_posted(ctx, fund_id), FinVoucher.voucher_date <= as_of)
+            .where(*_posted(ctx, fund_id), FinVoucher.voucher_date <= as_of, *closing)
             .group_by(FinVoucherLine.account_head_id)).subquery(), start
 
 
-async def _trial_rows(db: AsyncSession, ctx: FinContext, as_of, fund_id, search, head_type):
+async def _trial_rows(db: AsyncSession, ctx: FinContext, as_of, fund_id, search, head_type, include_closing=True):
     ctx.require("books.view")
     as_of = as_of or today()
-    sums, start = _trial(ctx, as_of, fund_id)
+    sums, start = _trial(ctx, as_of, fund_id, include_closing)
     stmt = select(FinAccountHead, sums.c.opening, sums.c.debit, sums.c.credit, sums.c.closing).join(sums, sums.c.head_id == FinAccountHead.id)
     if search and search.strip():
         like = f"%{search.strip()}%"
@@ -199,17 +201,18 @@ async def _trial_rows(db: AsyncSession, ctx: FinContext, as_of, fund_id, search,
 @router.get("/books/trial-balance")
 async def trial_balance(as_of: Optional[datetime.date] = Query(None, alias="asOf"), fund_id: Optional[str] = Query(None, alias="fundId"),
                         search: Optional[str] = Query(None), head_type: Optional[str] = Query(None, alias="headType"),
-                        skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
-                        ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
-    stmt, summary, row = await _trial_rows(db, ctx, as_of, fund_id, search, head_type)
+                        include_closing: bool = Query(True, alias="includeClosing"), skip: int = Query(0, ge=0),
+                        limit: int = Query(50, ge=1, le=100), ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
+    stmt, summary, row = await _trial_rows(db, ctx, as_of, fund_id, search, head_type, include_closing)
     rows, total = await paginate(db, stmt, skip, limit)
     return {**page([row(r) for r in rows], total, skip, limit), "summary": summary}
 
 
 @router.get("/books/trial-balance/export")
 async def export_trial_balance(as_of: Optional[datetime.date] = Query(None, alias="asOf"), fund_id: Optional[str] = Query(None, alias="fundId"),
+                               include_closing: bool = Query(True, alias="includeClosing"),
                                ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
-    stmt, summary, row = await _trial_rows(db, ctx, as_of, fund_id, None, None)
+    stmt, summary, row = await _trial_rows(db, ctx, as_of, fund_id, None, None, include_closing)
     rows = [row(r) for r in (await db.execute(stmt)).all()]
     notes = await _sample_note(db, ctx) + [f"Trial balance from {summary['from']} to {summary['asOf']}"]
     body = [[r["code"], r["name"], r["headType"], f"{r['opening']['amount']:.2f}", r["opening"]["side"], f"{r['debit']:.2f}", f"{r['credit']:.2f}",
@@ -245,6 +248,22 @@ async def _outgoing(db: AsyncSession, ctx: FinContext):
         out["budgetsToApprove"] = await count(FinBudget, FinBudget.status.in_(("SUBMITTED", "COMMITTEE")), FinBudget.prepared_by != ctx.username)
         out["movesToApprove"] = await count(FinReappropriation, FinReappropriation.status == "SUBMITTED",
                                             FinReappropriation.requested_by != ctx.username)
+    return out
+
+
+async def _closing(db: AsyncSession, ctx: FinContext):
+    """Reconciliation and closing work waiting for this person."""
+    async def count(model, *conditions) -> int:
+        return await db.scalar(select(func.count(model.id)).where(model.tenant_id == ctx.tenant_id, *conditions)) or 0
+
+    out = {}
+    if ctx.can("reconcile.prepare"):
+        out["statementLinesToMatch"] = await count(FinStatementLine, ~exists().where(FinBankMatch.statement_line_id == FinStatementLine.id))
+    if ctx.can("reconcile.approve"):
+        out["reconciliationsToApprove"] = await count(FinReconciliation, FinReconciliation.status == "PREPARED",
+                                                      FinReconciliation.prepared_by != ctx.username)
+    if ctx.can("yearclose.approve"):
+        out["yearClosesToApprove"] = await count(FinYearClose, FinYearClose.status == "PREPARED", FinYearClose.prepared_by != ctx.username)
     return out
 
 
@@ -303,6 +322,7 @@ async def dashboard(ctx: FinContext = Depends(fin_context), db: AsyncSession = D
         incoming[key] = total
     out["incoming"] = incoming
     out["outgoing"] = await _outgoing(db, ctx)
+    out["closing"] = await _closing(db, ctx)
     if ctx.can("cashbook.view"):
         month_start = now.replace(day=1)
         flows = (await db.execute(

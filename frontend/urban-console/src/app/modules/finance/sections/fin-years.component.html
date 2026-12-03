@@ -25,7 +25,8 @@
                 <td><button type="button" class="pj-row-link" (click)="r.open(y)">{{ y.code }}</button></td>
                 <td class="pj-col-md">{{ y.startDate | pjDate }} to {{ y.endDate | pjDate }}</td>
                 <td class="pj-num">{{ y.closedMonths }} of 12</td>
-                <td><pj-tag [tone]="y.isCurrent ? 'done' : 'neutral'">{{ y.isCurrent ? 'This year' : 'Open' }}</pj-tag></td>
+                <td>@if (y.closeStatus === 'CLOSED' || y.closeStatus === 'PREPARED') { <pj-tag [tone]="close(y.closeStatus).tone">{{ close(y.closeStatus).text }}</pj-tag> }
+                  @else { <pj-tag [tone]="y.isCurrent ? 'done' : 'neutral'">{{ y.isCurrent ? 'This year' : 'Open' }}</pj-tag> }</td>
               </tr>
             }
           </tbody>

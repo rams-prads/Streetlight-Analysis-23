@@ -31,6 +31,9 @@ import { FinPaymentsComponent } from './sections/fin-payments.component';
 import { FinAdvancesComponent } from './sections/fin-advances.component';
 import { FinVendorsComponent } from './sections/fin-vendors.component';
 import { FinBillSetupComponent } from './sections/fin-bill-setup.component';
+import { FinReconComponent } from './sections/fin-recon.component';
+import { FinClosingComponent } from './sections/fin-closing.component';
+import { FinStatementsComponent } from './sections/fin-statements.component';
 
 /** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
 const PIN_KEY = 'urban_nav_pinned';
@@ -47,7 +50,7 @@ const PIN_KEY = 'urban_nav_pinned';
     IconComponent, PageHeaderComponent, ErrorStateComponent, FinHomeComponent, FinVouchersComponent, FinLedgerComponent,
     FinCashbookComponent, FinTrialComponent, FinChartComponent, FinFundsComponent, FinYearsComponent, FinPostingsComponent,
     FinBankingComponent, FinDepositsComponent, FinBanksComponent, FinPostingSetupComponent, FinBudgetComponent, FinBillsComponent, FinPaymentsComponent,
-    FinAdvancesComponent, FinVendorsComponent, FinBillSetupComponent,
+    FinAdvancesComponent, FinVendorsComponent, FinBillSetupComponent, FinReconComponent, FinClosingComponent, FinStatementsComponent,
   ],
   templateUrl: './finance-shell.component.html',
   styleUrls: ['../property-tax/ptx.scss', './finance.scss'],

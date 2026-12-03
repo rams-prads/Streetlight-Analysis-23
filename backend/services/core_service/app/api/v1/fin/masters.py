@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.fin_calc import CASH_KINDS, HEAD_TYPES, months_of_year
 from app.core.module_kit import bad_request, conflict, not_found, page, paginate, today, utcnow
-from app.db.fin_models import FinAccountHead, FinFunction, FinFund, FinHeadMap, FinPeriod, FinVoucher, FinVoucherLine, FinYear
+from app.db.fin_models import (
+    FinAccountHead, FinFunction, FinFund, FinHeadMap, FinPeriod, FinVoucher, FinVoucherLine, FinYear, FinYearClose,
+)
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
 from app.schemas.fin import CodeNameCreate, CodeNameUpdate, HeadCreate, HeadImport, HeadUpdate, ReasonBody, YearCreate
@@ -317,8 +319,10 @@ async def list_years(search: Optional[str] = Query(None), skip: int = Query(0, g
     items = []
     for (y,) in rows:
         closed = await db.scalar(select(func.count(FinPeriod.id)).where(FinPeriod.year_id == y.id, FinPeriod.status == "CLOSED")) or 0
+        close = await db.scalar(select(FinYearClose.status).where(FinYearClose.year_id == y.id)
+                                .order_by(FinYearClose.prepared_at.desc()).limit(1))
         items.append({"id": y.id, "code": y.code, "startDate": y.start_date, "endDate": y.end_date, "closedMonths": closed,
-                      "isCurrent": y.start_date <= now <= y.end_date})
+                      "isCurrent": y.start_date <= now <= y.end_date, "closeStatus": close})
     return page(items, total, skip, limit)
 
 
@@ -386,6 +390,10 @@ async def close_period(period_id: str, payload: ReasonBody, ctx: FinContext = De
         FinVoucher.voucher_date >= p.start_date, FinVoucher.voucher_date <= p.end_date)) or 0
     if waiting:
         raise conflict(f"{waiting} voucher(s) dated in this month are waiting for approval. Approve or reject them first.")
+    from .closing import month_checks  # closing.py builds on the masters, so it is loaded when needed
+    failed = [c for c in await month_checks(db, ctx, p) if c["blocking"] and not c["ok"]]
+    if failed:
+        raise conflict(f"{failed[0]['label']}: {failed[0]['detail']}")
     p.status, p.changed_by, p.changed_at, p.change_reason = "CLOSED", ctx.username, utcnow(), payload.reason
     audit(db, ctx, "PERIOD_CLOSED", "period", p.id, None, {"month": p.month, "reason": payload.reason})
     await db.commit()
@@ -402,6 +410,8 @@ async def reopen_period(period_id: str, payload: ReasonBody, ctx: FinContext = D
                                                           FinPeriod.start_date > p.end_date).order_by(FinPeriod.start_date.desc()).limit(1))
     if later:
         raise conflict(f"Reopen the later months first: {later} is closed.")
+    if await db.scalar(select(FinYearClose.id).where(FinYearClose.year_id == p.year_id, FinYearClose.status == "CLOSED").limit(1)):
+        raise conflict("The year is closed. Reopen the year itself, under Month and year close.")
     p.status, p.changed_by, p.changed_at, p.change_reason = "OPEN", ctx.username, utcnow(), payload.reason
     audit(db, ctx, "PERIOD_REOPENED", "period", p.id, None, {"month": p.month, "reason": payload.reason})
     await db.commit()

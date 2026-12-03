@@ -33,13 +33,14 @@ export class FinTrialComponent implements OnInit {
   readonly types = Object.entries(HEAD_TYPE).map(([value, label]) => ({ value, label }));
   readonly today = todayIso();
 
-  readonly list = new PjRegister<FinTrialRow, { asOf: string; fundId: string; headType: string }>(
+  readonly list = new PjRegister<FinTrialRow, { asOf: string; fundId: string; headType: string; includeClosing: string }>(
     (q) => this.fin.get<TrialPage>('/books/trial-balance', q).pipe(tap((p) => this.summary.set(p.summary))),
-    { asOf: '', fundId: '', headType: '' },
+    { asOf: '', fundId: '', headType: '', includeClosing: '' },
     {
       asOf: (v) => `Up to ${v}`,
       fundId: (v) => this.funds().find((f) => f.id === v)?.name || 'One fund',
       headType: (v) => HEAD_TYPE[v as keyof typeof HEAD_TYPE] || v,
+      includeClosing: () => 'Before the year-end close',
     },
   );
 
@@ -58,8 +59,8 @@ export class FinTrialComponent implements OnInit {
   }
 
   download(): void {
-    const { asOf, fundId } = this.list.filters();
-    this.fin.download('/books/trial-balance/export', { asOf, fundId }).subscribe({
+    const { asOf, fundId, includeClosing } = this.list.filters();
+    this.fin.download('/books/trial-balance/export', { asOf, fundId, includeClosing }).subscribe({
       next: (b) => saveBlob(b, `trial-balance-${asOf || this.today}.csv`),
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
     });

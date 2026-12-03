@@ -113,3 +113,23 @@ app-finance-shell { display: flex; flex-direction: column; flex: 1; min-height: 
 @media (min-width: 1024px) {
   .fin-line.fin-bill-line { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; }
 }
+
+// ---- banking and closing ---------------------------------------------------------------------------------------------------
+.fin-checks { margin: 0; padding: 0; list-style: none;
+  li { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pj-space-3); padding: var(--pj-space-3) 0; border-bottom: 1px solid var(--pj-line-soft); }
+  li > div { min-width: 0; }
+  li > pj-tag { flex: 0 0 auto; }
+}
+.fin-caption { text-align: left; padding: var(--pj-space-3) var(--pj-space-4); font-weight: var(--pj-weight-bold); }
+.fin label.fin-check { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--pj-space-2); min-height: var(--pj-touch-min);
+  display: flex; font-weight: var(--pj-weight-regular); }
+.fin-choices { display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; legend { padding: 0; font-weight: var(--pj-weight-bold); } }
+.fin .pj-table.fin-statement {
+  tr.fin-group th { background: var(--pj-canvas); text-align: left; }
+  tr.fin-heading td { font-weight: var(--pj-weight-bold); }
+  tr.fin-account td { color: var(--pj-slate); }
+  tr.fin-account .pj-mono { font-size: var(--pj-text-small); }
+  tr.fin-total td { font-weight: var(--pj-weight-bold); border-top: 2px solid var(--pj-navy); }
+}
+.fin-notes { margin: 0; white-space: pre-line; max-width: var(--pj-reading-width); }
+

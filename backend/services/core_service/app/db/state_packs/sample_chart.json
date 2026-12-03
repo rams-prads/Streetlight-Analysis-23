@@ -50,6 +50,11 @@
       "IMPREST": ["Every spend has its voucher"]
     }
   },
+  "closing": {
+    "provisionHead": "3501201",
+    "cashFlow": {"investing": ["4100000", "4200000"], "financing": ["3200000", "3300000"], "nonCash": ["2720000"]},
+    "notes": "SAMPLE notes. Accounts are kept on the accrual basis in double entry.\nTaxes and charges are recorded as income when they are billed."
+  },
   "budget": [
     ["GEN", "1100101", "REV", 42000000], ["GEN", "1100102", "REV", 6500000], ["GEN", "1805001", "REV", 1200000],
     ["WSF", "1401101", "WS", 14000000], ["WSF", "1401105", "WS", 900000],
@@ -120,6 +125,7 @@
     ["3401003", "Retention money held from contractors", "LIABILITY", "3400000", "", "DEPOSIT"],
     ["3500000", "Other liabilities", "LIABILITY", "", "group", ""],
     ["3501001", "Creditors - suppliers and contractors", "LIABILITY", "3500000", "", "PAYABLE"],
+    ["3501201", "Expenses outstanding and provisions", "LIABILITY", "3500000", "", ""],
     ["3501101", "Salaries payable", "LIABILITY", "3500000", "", "PAYABLE"],
     ["3502001", "Income tax deducted at source payable", "LIABILITY", "3500000", "", "PAYABLE"],
     ["3502002", "GST deducted at source payable", "LIABILITY", "3500000", "", "PAYABLE"],
@@ -155,6 +161,7 @@
     ["4600000", "Loans, advances and deposits given", "ASSET", "", "group", ""],
     ["4601001", "Advances to employees", "ASSET", "4600000", "", "ADVANCE_GIVEN"],
     ["4601002", "Imprest with officers", "ASSET", "4600000", "", "ADVANCE_GIVEN"],
-    ["4604001", "Advances to suppliers and contractors", "ASSET", "4600000", "", "ADVANCE_GIVEN"]
+    ["4604001", "Advances to suppliers and contractors", "ASSET", "4600000", "", "ADVANCE_GIVEN"],
+    ["4605001", "Prepaid expenses", "ASSET", "4600000", "", ""]
   ]
 }

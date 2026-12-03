@@ -43,8 +43,9 @@ export class FinVouchersComponent implements OnInit {
   readonly typeOptions = Object.entries(VOUCHER_TYPE).map(([value, label]) => ({ value, label }));
   readonly sourceOptions = [
     { value: 'MANUAL', label: 'Typed in' }, { value: 'PTX', label: 'From Property Tax' }, { value: 'WTR', label: 'From Water' },
-    { value: 'BANK', label: 'Online settlements' }, { value: 'DEPOSIT', label: 'Refundable deposits' },
+    { value: 'BANK', label: 'Bank settlements and statement lines' }, { value: 'DEPOSIT', label: 'Refundable deposits' },
     { value: 'BILL', label: 'Passed bills' }, { value: 'PAYMENT', label: 'Payment orders' }, { value: 'ADVANCE', label: 'Advance money returned' },
+    { value: 'ACCRUAL', label: 'Accruals and provisions' }, { value: 'CLOSING', label: 'Year-end close' },
   ];
 
   readonly list = new PjRegister<FinVoucherRow, { status: string; type: string; fundId: string; source: string; from: string; to: string }>(

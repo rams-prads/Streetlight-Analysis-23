@@ -14,7 +14,7 @@ import { PtxOutcome, PtxOutcomeComponent } from '../../property-tax/shared/ptx-r
 import { FinCsvLoadComponent } from '../dialogs/csv-load/fin-csv-load.component';
 import { FinYearFormComponent } from '../dialogs/year-form/fin-year-form.component';
 import { FinYearPanelComponent } from '../dialogs/year-panel/fin-year-panel.component';
-import { errorText } from '../fin-utils';
+import { closeTag, errorText } from '../fin-utils';
 
 /** Financial years: open one, load its opening balances as a voucher for approval, close months. */
 @Component({
@@ -28,6 +28,7 @@ export class FinYearsComponent implements OnInit {
   readonly access = input.required<FinAccess>();
   private fin = inject(FinService);
   private router = inject(Router);
+  close = closeTag;
 
   readonly list = new PjRegister<FinYear>((q) => this.fin.get<PjPage<FinYear>>('/years', q), {});
   readonly outcome = signal<PtxOutcome | null>(null);

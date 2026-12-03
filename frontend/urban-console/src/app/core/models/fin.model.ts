@@ -41,6 +41,7 @@ export interface FinYear {
   endDate: string;
   closedMonths: number;
   isCurrent: boolean;
+  closeStatus?: string | null;
 }
 
 export interface FinPeriod {
@@ -55,7 +56,7 @@ export interface FinPeriod {
   waitingVouchers: number;
 }
 
-export type FinVoucherType = 'JOURNAL' | 'RECEIPT' | 'PAYMENT' | 'CONTRA' | 'OPENING';
+export type FinVoucherType = 'JOURNAL' | 'RECEIPT' | 'PAYMENT' | 'CONTRA' | 'OPENING' | 'CLOSING';
 export type FinVoucherStatus = 'DRAFT' | 'SUBMITTED' | 'POSTED' | 'REJECTED' | 'DISCARDED';
 
 export interface FinVoucherRow {
@@ -177,6 +178,7 @@ export interface FinDashboard {
   monthsToClose?: string[];
   money?: { held: number; receivedThisMonth: number; paidThisMonth: number };
   incoming?: { toPost?: number; suspense?: number; closesToBank?: number; depositsToConfirm?: number };
+  closing?: { statementLinesToMatch?: number; reconciliationsToApprove?: number; yearClosesToApprove?: number };
   outgoing?: {
     billsToPass?: number; billsReturned?: number; billsToPay?: number; paymentsToApprove?: number; paymentsAtBank?: number;
     payeesToVerify?: number; advancesToApprove?: number; budgetsToApprove?: number; movesToApprove?: number;
@@ -722,3 +724,70 @@ export interface FinDeductionEntry {
   challan: string | null;
   remittedOn: string | null;
 }
+
+// ---- banking and closing ----------------------------------------------------------------------------------------------------
+
+export interface FinReconAccount {
+  id: string; bankName: string; accountNumber: string; accountName: string; accountCode: string; fundName: string; fundId: string; label: string;
+  statementsFrom: string | null; statementsTo: string | null; statementBalance: number | null; bookBalance: number;
+  unmatchedLines: number; unmatchedEntries: number; reconciledTo: string | null; waitingId: string | null;
+}
+export interface FinStatement {
+  id: string; from: string; to: string; openingBalance: number; closingBalance: number; lines: number; fileName: string | null;
+  importedBy: string; importedAt: string; isLatest: boolean; matchedLines?: number;
+}
+export interface FinBankLine {
+  id: string; date: string; amount: number; description: string; reference: string | null;
+  voucher?: { id: string; number: string; status: string } | null;
+}
+export interface FinBankEntry { id: string; date: string; amount: number; voucherId: string; voucherNo: string; narration: string; reference: string | null; }
+export interface FinBankMatchGroup {
+  groupId: string; rule: string; matchedBy: string; matchedAt: string; date: string; amount: number; locked: boolean;
+  lines: FinBankLine[]; entries: FinBankEntry[];
+}
+export interface FinReconFigures {
+  asOf: string; statementBalance: number; bookBalance: number; depositsNotCredited: number; paymentsNotPresented: number;
+  bankCreditsNotBooked: number; bankDebitsNotBooked: number; expected: number; unexplained: number;
+}
+export interface FinReconPosition extends FinReconFigures { outstandingEntries: number; outstandingLines: number; canPrepare: boolean; blocker: string | null; }
+export interface FinReconciliation {
+  id: string; number: string; bankAccountId: string; bankLabel: string; asOf: string; statementBalance: number; bookBalance: number;
+  note: string | null; status: string; preparedBy: string; preparedAt: string; decidedBy: string | null; decidedAt: string | null;
+  remark: string | null; canApprove: boolean; canReject: boolean; canWithdraw: boolean; blocker: string | null;
+  figures?: FinReconFigures & { entries: FinBankEntry[]; lines: FinBankLine[] }; booksChanged?: boolean;
+}
+
+export interface FinCheck { key: string; label: string; ok: boolean; blocking: boolean; detail: string; count: number; section: string; }
+export interface FinMonthView {
+  id: string; month: string; startDate: string; endDate: string; status: string; changedBy: string | null; changedAt: string | null;
+  reason: string | null; checks: FinCheck[]; canClose: boolean; canReopen: boolean;
+}
+export interface FinCloseSetup { requireReconciliation: boolean; billCutoff: string; provisionHead: { id: string; code: string; name: string } | null; }
+export interface FinAccrual {
+  id: string; kind: string; voucherId: string; number: string; voucherDate: string; narration: string; total: number; status: string;
+  reverseOn: string; billNo: string | null; reversal: { id: string; number: string } | null;
+}
+export interface FinProvisionBill {
+  id: string; billNo: string; vendorName: string; narration: string; invoiceDate: string; receivedDate: string; amount: number; status: string;
+}
+export interface FinFundResult { fundId: string; fundCode: string; fundName: string; income: number; expense: number; surplus: number; }
+export interface FinYearClose {
+  id: string; status: string; note: string | null; figures: FinFundResult[]; preparedBy: string; preparedAt: string; decidedBy: string | null;
+  decidedAt: string | null; remark: string | null; canApprove: boolean; canReject: boolean; canReopen: boolean; blocker: string | null;
+}
+export interface FinYearView {
+  id: string; code: string; startDate: string; endDate: string; closed: boolean; billCutoff: string; checks: FinCheck[];
+  figures: FinFundResult[]; openOrders: number; carriedOrders: number; close: FinYearClose | null; canPrepare: boolean;
+}
+
+export interface FinStatementAmount { label?: string; current: number; previous: number; strong?: boolean; }
+export interface FinStatementAccount { id: string; code: string; name: string; current: number; previous: number; }
+export interface FinStatementRow { code: string; name: string; current: number; previous: number; accounts: FinStatementAccount[]; }
+export interface FinStatementSection { key: string; label: string; rows: FinStatementRow[]; total: FinStatementAmount; }
+export interface FinReport {
+  kind: string; title: string; yearId: string; yearCode: string; from: string; to: string; fundName: string; closed: boolean;
+  columns: string[]; hasPrevious: boolean; notes: string; warning: string | null; sample: boolean;
+  sections: FinStatementSection[]; totals: FinStatementAmount[]; check: { ok: boolean; text: string } | null;
+}
+export interface FinCashFlowSetup { investing: { code: string; name: string }[]; financing: { code: string; name: string }[]; nonCash: { code: string; name: string }[]; }
+

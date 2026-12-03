@@ -50,11 +50,11 @@ async def in_force(db: AsyncSession, tenant_id: str, year_id: str) -> Optional[F
 
 
 async def _actuals(db: AsyncSession, tenant_id: str, year: FinYear) -> Dict[Key, Decimal]:
-    """Debits less credits posted in the year; the opening balances are not spending."""
+    """Debits less credits posted in the year; opening balances and year-end closing entries are not spending."""
     L, V = FinVoucherLine, FinVoucher
     rows = await db.execute(select(V.fund_id, L.account_head_id, L.function_id, func.sum(L.debit - L.credit))
                             .join(V, V.id == L.voucher_id)
-                            .where(L.tenant_id == tenant_id, V.status == "POSTED", V.voucher_type != "OPENING",
+                            .where(L.tenant_id == tenant_id, V.status == "POSTED", V.voucher_type.notin_(("OPENING", "CLOSING")),
                                    V.voucher_date >= year.start_date, V.voucher_date <= year.end_date)
                             .group_by(V.fund_id, L.account_head_id, L.function_id))
     return {(f, h, n): money(a or 0) for f, h, n, a in rows.all()}

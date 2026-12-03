@@ -624,3 +624,126 @@ class FinPaymentItem(Base):
     paid_on = Column(Date, nullable=True)
     failure_reason = Column(String(300), nullable=True)
     voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=True)
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 4, banking and closing: bank statements, reconciliation, accruals and the year-end close
+# ------------------------------------------------------------------------------------------------
+
+class FinStatement(Base):
+    """One bank statement loaded for a bank account. Statements follow each other without gaps (FIN-F22)."""
+    __tablename__ = "fin_statements"
+    __table_args__ = (Index("ix_fin_statements_account", "tenant_id", "bank_account_id", "date_from"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bank_account_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    date_from = Column(Date, nullable=False)
+    date_to = Column(Date, nullable=False)
+    opening_balance = Column(MONEY, nullable=False)
+    closing_balance = Column(MONEY, nullable=False)
+    line_count = Column(Integer, nullable=False, default=0)
+    source_name = Column(String(150), nullable=True)
+    imported_by = Column(String(150), nullable=False)
+    imported_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinStatementLine(Base):
+    __tablename__ = "fin_statement_lines"
+    __table_args__ = (Index("ix_fin_statement_lines_account", "tenant_id", "bank_account_id", "line_date"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    statement_id = Column(String(36), ForeignKey("fin_statements.id"), nullable=False, index=True)
+    bank_account_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    line_no = Column(Integer, nullable=False)
+    line_date = Column(Date, nullable=False)
+    description = Column(String(300), nullable=False)
+    reference = Column(String(80), nullable=True)
+    amount = Column(MONEY, nullable=False)  # into the account is positive
+
+
+class FinBankMatch(Base):
+    """One side of a match: statement lines and book entries that share a group_id add up to the same amount."""
+    __tablename__ = "fin_bank_matches"
+    __table_args__ = (UniqueConstraint("tenant_id", "statement_line_id", name="uq_fin_match_statement"),
+                      UniqueConstraint("tenant_id", "voucher_line_id", name="uq_fin_match_entry"),
+                      Index("ix_fin_matches_group", "tenant_id", "group_id"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bank_account_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False, index=True)
+    group_id = Column(String(36), nullable=False)
+    statement_line_id = Column(String(36), ForeignKey("fin_statement_lines.id"), nullable=True)
+    voucher_line_id = Column(String(36), ForeignKey("fin_voucher_lines.id"), nullable=True)
+    rule = Column(String(12), nullable=False)  # REFERENCE, AMOUNT_DATE, MANUAL, EARLIER, ENTRY
+    matched_by = Column(String(150), nullable=False)
+    matched_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinReconciliation(Base):
+    """A reconciliation statement of one bank account as at a date, prepared by one person and approved by another."""
+    __tablename__ = "fin_reconciliations"
+    __table_args__ = (UniqueConstraint("tenant_id", "number", name="uq_fin_reconciliation_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    number = Column(String(20), nullable=False)
+    bank_account_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False, index=True)
+    as_of = Column(Date, nullable=False)
+    statement_balance = Column(MONEY, nullable=False)
+    book_balance = Column(MONEY, nullable=False)
+    snapshot_json = Column(Text, nullable=False)  # the figures and every outstanding item, as signed
+    note = Column(String(500), nullable=True)
+    status = Column(String(10), nullable=False, default="PREPARED")  # PREPARED, APPROVED, REJECTED
+    prepared_by = Column(String(150), nullable=False)
+    prepared_at = Column(DateTime, nullable=False, default=utcnow)
+    decided_by = Column(String(150), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    remark = Column(String(500), nullable=True)
+
+
+class FinAccrual(Base):
+    """A month-end entry that is undone by itself on the first day of the next month: accruals, prepayments and year-end
+    provisions for bills (FIN-F23, F24). The reversal posts when the entry is approved."""
+    __tablename__ = "fin_accruals"
+    __table_args__ = (UniqueConstraint("tenant_id", "voucher_id", name="uq_fin_accrual_voucher"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=False)
+    kind = Column(String(10), nullable=False)  # ACCRUAL, PROVISION
+    bill_id = Column(String(36), ForeignKey("fin_bills.id"), nullable=True, index=True)
+    reverse_on = Column(Date, nullable=False)
+    reversal_voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=True)
+
+
+class FinYearClose(Base):
+    """The year-end close of one financial year: asked for by one person, approved by another (FIN-F24)."""
+    __tablename__ = "fin_year_closes"
+    __table_args__ = (Index("ix_fin_year_closes_year", "tenant_id", "year_id"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    year_id = Column(String(36), ForeignKey("fin_years.id"), nullable=False)
+    status = Column(String(10), nullable=False, default="PREPARED")  # PREPARED, CLOSED, REJECTED, REOPENED
+    figures_json = Column(Text, nullable=False)  # surplus or deficit of each fund as asked for
+    note = Column(String(500), nullable=True)
+    prepared_by = Column(String(150), nullable=False)
+    prepared_at = Column(DateTime, nullable=False, default=utcnow)
+    decided_by = Column(String(150), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    remark = Column(String(500), nullable=True)
+
+
+class FinCarryForward(Base):
+    """An open order moved into the next year by a year-end close, so a reopened year can take it back."""
+    __tablename__ = "fin_carry_forwards"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    year_close_id = Column(String(36), ForeignKey("fin_year_closes.id"), nullable=False, index=True)
+    commitment_id = Column(String(36), ForeignKey("fin_commitments.id"), nullable=False)
+    from_year_id = Column(String(36), ForeignKey("fin_years.id"), nullable=False)
+    to_year_id = Column(String(36), ForeignKey("fin_years.id"), nullable=False)
+    remaining = Column(MONEY, nullable=False)

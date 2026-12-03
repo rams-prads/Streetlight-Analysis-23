@@ -13,7 +13,7 @@ from app.core.ptx_calc import money
 HEAD_TYPES = ("INCOME", "EXPENSE", "LIABILITY", "ASSET")
 # heads that hold money in hand or at the bank: what the cash and bank book shows
 CASH_KINDS = ("CASH", "BANK", "CHEQUES", "GATEWAY")
-VOUCHER_TYPES = {"JOURNAL": "JV", "RECEIPT": "RV", "PAYMENT": "PV", "CONTRA": "CV", "OPENING": "OB"}
+VOUCHER_TYPES = {"JOURNAL": "JV", "RECEIPT": "RV", "PAYMENT": "PV", "CONTRA": "CV", "OPENING": "OB", "CLOSING": "YE"}
 ZERO = Decimal("0.00")
 
 
@@ -185,3 +185,86 @@ def deduction_amount(rate, base, qualifying, threshold) -> Decimal:
 def budget_available(budget, moved, actual, committed, pending) -> Decimal:
     """What is still free on a budget line: the estimate and what was moved in or out, less spent, set aside and waiting."""
     return money(money(budget) + money(moved) - money(actual) - money(committed) - money(pending))
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 4: bank statements and reconciliation (FIN-F22)
+# ------------------------------------------------------------------------------------------------
+
+_DATE_FORMATS = ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d-%b-%Y", "%d %b %Y")
+
+
+def bank_date(text: str) -> datetime.date:
+    """A date as banks write it: 2026-11-30, 30-11-2026, 30/11/2026 or 30 Nov 2026. Day comes before month."""
+    for pattern in _DATE_FORMATS:
+        try:
+            return datetime.datetime.strptime(text.strip(), pattern).date()
+        except ValueError:
+            continue
+    raise ValueError(f"'{text}' is not a date this can read.")
+
+
+def plain_reference(text: str) -> str:
+    """A reference compared without spaces, slashes or case; too short to identify anything is treated as none."""
+    value = re.sub(r"[^A-Z0-9]", "", (text or "").upper())
+    return value if len(value) >= 5 else ""
+
+
+def auto_match(statement: Sequence[Dict], books: Sequence[Dict], days: int) -> List[Tuple[List[str], List[str], str]]:
+    """
+    Pairs unmatched statement lines with unmatched bank-account entries. Each item is {"id", "date", "amount", "reference"} and
+    statement lines also carry "description"; money into the account is positive on both sides. Returns
+    [(statement ids, entry ids, rule)]. Only certain matches are made: the same reference adding to the same amount, or one
+    amount within `days` that has exactly one partner on each side. Everything else waits for a person.
+    """
+    groups: List[Tuple[List[str], List[str], str]] = []
+    used_s, used_b = set(), set()
+
+    def take(s_ids, b_ids, rule):
+        groups.append((list(s_ids), list(b_ids), rule))
+        used_s.update(s_ids)
+        used_b.update(b_ids)
+
+    by_reference: Dict[str, List[Dict]] = {}
+    for entry in books:
+        ref = plain_reference(entry.get("reference"))
+        if ref:
+            by_reference.setdefault(ref, []).append(entry)
+    for ref, entries in by_reference.items():
+        lines = [x for x in statement if x["id"] not in used_s
+                 and (plain_reference(x.get("reference")) == ref or ref in re.sub(r"[^A-Z0-9]", "", (x.get("description") or "").upper()))]
+        entries = [e for e in entries if e["id"] not in used_b]
+        if lines and entries and money(sum((money(x["amount"]) for x in lines), ZERO)) == money(sum((money(e["amount"]) for e in entries), ZERO)):
+            take([x["id"] for x in lines], [e["id"] for e in entries], "REFERENCE")
+
+    def near(a, b) -> bool:
+        return money(a["amount"]) == money(b["amount"]) and abs((a["date"] - b["date"]).days) <= days
+
+    found = True
+    while found:  # a match made can leave another line with only one partner
+        found = False
+        for line in statement:
+            if line["id"] in used_s:
+                continue
+            candidates = [e for e in books if e["id"] not in used_b and near(line, e)]
+            if len(candidates) != 1:
+                continue
+            others = [x for x in statement if x["id"] not in used_s and near(x, candidates[0])]
+            if len(others) == 1:
+                take([line["id"]], [candidates[0]["id"]], "AMOUNT_DATE")
+                found = True
+    return groups
+
+
+def reconciliation(statement_balance, book_balance, unmatched_statement: Sequence, unmatched_books: Sequence) -> Dict[str, Decimal]:
+    """
+    From the balance in the books to the balance on the statement. `unmatched_*` are signed amounts (money in is positive):
+    entries the bank has not shown yet, and bank lines the books do not have yet. `unexplained` must be zero.
+    """
+    not_credited = sum((money(a) for a in unmatched_books if money(a) > 0), ZERO)
+    not_presented = -sum((money(a) for a in unmatched_books if money(a) < 0), ZERO)
+    bank_in = sum((money(a) for a in unmatched_statement if money(a) > 0), ZERO)
+    bank_out = -sum((money(a) for a in unmatched_statement if money(a) < 0), ZERO)
+    expected = money(money(book_balance) - not_credited + not_presented + bank_in - bank_out)
+    return {"depositsNotCredited": money(not_credited), "paymentsNotPresented": money(not_presented), "bankCreditsNotBooked": money(bank_in),
+            "bankDebitsNotBooked": money(bank_out), "expected": expected, "unexplained": money(money(statement_balance) - expected)}

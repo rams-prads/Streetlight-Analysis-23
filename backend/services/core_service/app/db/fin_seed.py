@@ -3,7 +3,8 @@ Module 4 (FIN) start-up data.
 
 Always: the 30 Finance processes in the module catalogue. In development only: the sample chart of accounts, funds, functions,
 the current financial year, finance sign-ins and a few demo vouchers (posted, waiting and draft), so every screen has
-something real to show; later phases add module postings, banking, payees, a budget, bills and payments. A production deployment loads its own chart through Setup.
+something real to show; later phases add module postings, banking, payees, a budget, bills, payments and bank statements. A
+production deployment loads its own chart through Setup.
 """
 import datetime
 import json
@@ -459,6 +460,103 @@ async def _seed_money_out(db: AsyncSession) -> None:
     logger.info("Finance demo: payees, budget, orders, advances, bills and payments seeded.")
 
 
+async def _seed_closing(db: AsyncSession) -> None:
+    """
+    Phase 4 demo: where provisions are held, how the cash flow statement is classified, three statements of the general fund's
+    bank account (the first two reconciled and approved, the last with items waiting) and one accrual. Runs once, and only for
+    the sample chart.
+    """
+    from app.api.v1.fin.closing import make_accrual
+    from app.api.v1.fin.common import FinContext, get_setting, set_setting
+    from app.api.v1.fin.reconciliation import _entries, approve_reconciliation, import_statement, prepare_reconciliation
+    from app.api.v1.fin.vouchers import post_voucher
+    from app.db.fin_models import FinStatement, FinVoucher, FinVoucherLine
+    from app.schemas.fin import ReconciliationIn, StatementIn
+
+    if await db.scalar(select(FinStatement.id).where(FinStatement.tenant_id == TENANT).limit(1)):
+        return
+    if await get_setting(db, TENANT, "chart.source") != "SAMPLE" or not await get_setting(db, TENANT, "posting.beginDate"):
+        return
+    pack = json.loads(SAMPLE_CHART.read_text(encoding="utf-8"))
+    heads = {h.code: h for h in (await db.execute(select(FinAccountHead).where(FinAccountHead.tenant_id == TENANT))).scalars().all()}
+    for code, name, head_type, parent, group, kind in pack["heads"]:
+        if code not in heads:
+            heads[code] = FinAccountHead(tenant_id=TENANT, code=code, name=name, head_type=head_type, parent_code=parent or None,
+                                         is_posting=group != "group", kind=kind)
+            db.add(heads[code])
+    await db.flush()
+    closing = pack["closing"]
+    now = today()
+    start = financial_year_start(now)
+    year = f"{start.year}-{str(start.year + 1)[-2:]}"
+    set_setting(db, TENANT, "closing.provisionHeadId", heads[closing["provisionHead"]].id, SEED_ACTOR, "Demo closing rules")
+    set_setting(db, TENANT, "statements.cashFlow", closing["cashFlow"], SEED_ACTOR, "Demo cash flow classification")
+    set_setting(db, TENANT, "statements.notes", {year: closing["notes"]}, SEED_ACTOR, "Demo notes")
+    await db.commit()
+
+    def person(username, role):
+        return FinContext(tenant_id=TENANT, user={}, username=username, roles={role}, ip="127.0.0.1")
+
+    accountant = person("accountant@gwmc.gov.in", "accountant")
+    officer = person("accounts.officer@gwmc.gov.in", "accounts_officer")
+    month_start = now.replace(day=1)
+    ends = []  # the last day of the three latest complete months of this year
+    day = month_start - datetime.timedelta(days=1)
+    while day > start and len(ends) < 3:
+        ends.insert(0, day)
+        day = day.replace(day=1) - datetime.timedelta(days=1)
+    bank = await db.scalar(select(FinBankAccount).where(FinBankAccount.tenant_id == TENANT,
+                                                        FinBankAccount.account_head_id == heads["4502101"].id))
+    if bank is None or not ends:
+        return
+    entries = await _entries(db, accountant, bank.account_head_id, FinVoucher.voucher_date <= ends[-1])
+    opening = sum((line.debit - line.credit for line in (await db.execute(
+        select(FinVoucherLine).join(FinVoucher, FinVoucher.id == FinVoucherLine.voucher_id).where(
+            FinVoucherLine.tenant_id == TENANT, FinVoucherLine.account_head_id == bank.account_head_id, FinVoucher.status == "POSTED",
+            FinVoucher.voucher_type == "OPENING"))).scalars().all()), Decimal("0"))
+    # the last payment of the latest month has not reached the bank yet
+    held = next((e["id"] for e in reversed(entries) if e["amount"] < 0 and e["date"] >= ends[-1].replace(day=1)), None)
+    bank_side = []
+    for e in entries:
+        cleared = e["date"] + datetime.timedelta(days=1)
+        if e["id"] != held and cleared <= ends[-1]:
+            bank_side.append((cleared, ("NEFT " if e["amount"] < 0 else "CR ") + e["narration"][:70], e["reference"] or "", e["amount"]))
+    last_month = ends[-1].replace(day=1)
+    bank_side.append((last_month.replace(day=20), "BANK CHARGES AND GST", "CHG-DEMO-01", Decimal("-590.00")))
+    bank_side.append((ends[-1], "INTEREST CREDITED ON BALANCE", "INT-DEMO-01", Decimal("12345.00")))
+    from_day, balance = start, opening
+    for number, to_day in enumerate(ends):
+        rows = sorted((x for x in bank_side if from_day <= x[0] <= to_day), key=lambda x: x[0])
+        closing_balance = balance + sum((x[3] for x in rows), Decimal("0"))
+        text = "\n".join(["date,description,reference,withdrawal,deposit"] + [
+            f"{d.isoformat()},\"{words.replace(chr(34), chr(39))}\",{ref},{-amount if amount < 0 else ''},{amount if amount > 0 else ''}"
+            for d, words, ref, amount in rows])
+        await import_statement(db, accountant, StatementIn(
+            bank_account_id=bank.id, date_from=from_day, date_to=to_day, opening_balance=balance, closing_balance=closing_balance,
+            csv=text if rows else "", file_name=f"demo-statement-{to_day:%Y-%m}.csv"))
+        if number < len(ends) - 1:
+            row = await prepare_reconciliation(db, accountant, ReconciliationIn(bank_account_id=bank.id, as_of=to_day, note="Demo"))
+            await approve_reconciliation(db, officer, row)
+        await db.commit()
+        from_day, balance = to_day + datetime.timedelta(days=1), closing_balance
+
+    if len(ends) >= 2:  # electricity used in the month before last and billed later: recorded then, undone the next day
+        function = await db.scalar(select(FinFunction.id).where(FinFunction.tenant_id == TENANT, FinFunction.code == "WS"))
+        fund = await db.scalar(select(FinFund.id).where(FinFund.tenant_id == TENANT, FinFund.code == "GEN"))
+        when = ends[-2]
+        period = await db.scalar(select(FinPeriod).where(FinPeriod.tenant_id == TENANT, FinPeriod.start_date <= when, FinPeriod.end_date >= when))
+        if period is not None and period.status == "OPEN":
+            lines = [{"account_head_id": heads[code].id, "function_id": function, "ward_id": None, "debit": Decimal(debit),
+                      "credit": Decimal(credit), "narration": None} for code, debit, credit in
+                     (("2301001", "218640", "0"), (closing["provisionHead"], "0", "218640"))]
+            voucher = await make_accrual(db, accountant, voucher_date=when, fund_id=fund, reference=None, kind="ACCRUAL",
+                                         narration=f"Electricity for water pumping in {when:%B}, bill not yet received",
+                                         source_key="ACCRUAL:DEMO", lines=lines)
+            await post_voucher(db, officer, voucher)
+            await db.commit()
+    logger.info("Finance demo: bank statements, reconciliations and an accrual seeded.")
+
+
 async def seed_fin_data(db: AsyncSession) -> None:
     await _sync_components(db)
     if settings.ENVIRONMENT != "development":
@@ -472,3 +570,4 @@ async def seed_fin_data(db: AsyncSession) -> None:
         logger.info("Finance sample chart, sign-ins and demo vouchers seeded (development only).")
     await _seed_money_in(db)
     await _seed_money_out(db)
+    await _seed_closing(db)

@@ -74,6 +74,15 @@ PERMISSIONS: Dict[str, Set[str]] = {
     # whoever prepared a payment never approves it (enforced in payments.py)
     "payments.approve": ACCOUNTS_OFFICER | COMMISSIONER,
     "payments.record": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "reconcile.view": BOOKKEEPERS | CASHIER,
+    "reconcile.prepare": ACCOUNTANT | ACCOUNTS_OFFICER,
+    # whoever prepared a reconciliation never approves it (enforced in reconciliation.py)
+    "reconcile.approve": ACCOUNTS_OFFICER | COMMISSIONER,
+    "close.view": BOOKKEEPERS,
+    "yearclose.prepare": ACCOUNTS_OFFICER,
+    "yearclose.approve": COMMISSIONER,
+    "statements.view": BOOKKEEPERS,
+    "statements.manage": ACCOUNTS_OFFICER,
     "audit.view": AUDITOR | COMMISSIONER,
     "settings.manage": ADMIN,
 }
@@ -93,6 +102,18 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "bills.creditorHeadId": None,
     # pre-audit points to confirm, by bill type; "ALL" applies to every bill
     "bills.checklist": {},
+    # how many days apart a bank line and a book entry of the same amount may be and still match by themselves
+    "banking.matchDays": 3,
+    # true: a month cannot be closed until every bank account that moved has an approved reconciliation
+    "closing.requireReconciliation": False,
+    # month and day up to which bills of the year just ended are still expected (state rule)
+    "closing.billCutoff": "04-30",
+    # the account that holds provisions made for bills at the year end
+    "closing.provisionHeadId": None,
+    # account or group codes for the cash flow statement; everything else on the balance sheet is operating
+    "statements.cashFlow": {"investing": [], "financing": [], "nonCash": []},
+    # notes printed under the statements, by year code
+    "statements.notes": {},
 }
 
 

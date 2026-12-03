@@ -67,6 +67,17 @@ export const FIN_NAV: FinNavGroup[] = [
     ],
   },
   {
+    key: 'closing', en: 'Banking and closing', te: 'బ్యాంకు, ముగింపు',
+    items: [
+      { section: 'reconciliation', icon: 'ri-arrow-left-right-line', en: 'Bank reconciliation', te: 'బ్యాంకు సమన్వయం', permission: 'reconcile.view',
+        hint: 'Bank statements against the books, line by line' },
+      { section: 'closing', icon: 'ri-lock-2-line', en: 'Month and year close', te: 'నెల, సంవత్సర ముగింపు', permission: 'close.view',
+        hint: 'What stands between the books and closing them' },
+      { section: 'statements', icon: 'ri-file-chart-line', en: 'Financial statements', te: 'ఆర్థిక నివేదికలు', permission: 'statements.view',
+        hint: 'Income and expenditure, balance sheet, receipts and payments, cash flow' },
+    ],
+  },
+  {
     key: 'setup', en: 'Setup', te: 'అమరిక',
     items: [
       { section: 'chart', icon: 'ri-node-tree', en: 'Chart of accounts', te: 'ఖాతాల పట్టిక', permission: 'masters.view',

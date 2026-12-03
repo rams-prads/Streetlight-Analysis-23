@@ -412,6 +412,9 @@ async def load_opening(payload: OpeningIn, ctx: FinContext = Depends(fin_context
     if year is None:
         raise bad_request("Choose a financial year.")
     fund = await _fund(db, ctx.tenant_id, payload.fund_id)
+    if await db.scalar(select(FinVoucher.id).where(FinVoucher.tenant_id == ctx.tenant_id, FinVoucher.fund_id == fund.id,
+                                                   FinVoucher.status == "POSTED", FinVoucher.voucher_date < year.start_date).limit(1)):
+        raise conflict(f"The books already hold earlier years of {fund.name}, and their balances carry forward by themselves.")
     existing = await db.scalar(select(FinVoucher).where(
         FinVoucher.tenant_id == ctx.tenant_id, FinVoucher.voucher_type == "OPENING", FinVoucher.fund_id == fund.id,
         FinVoucher.voucher_date == year.start_date, FinVoucher.status.in_(("DRAFT", "SUBMITTED", "POSTED", "REJECTED")),

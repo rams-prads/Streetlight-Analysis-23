@@ -9,8 +9,8 @@ The single general ledger of the city. Requirements: SRS v2 section 16 (processe
 | 1. Books | Chart of accounts, funds, functions, years and months, maker-checker vouchers, opening balances, ledger, cash and bank book, trial balance | F01, F02 (funds) | Built |
 | 2. Money in | Daily summary vouchers from Property Tax and Water, exceptions, bank deposits (adds day-close-to-bank to Water), receipt realisation, deposit register, bank accounts | F07–F10 | Built |
 | 3. Money out | Vendors, budget and budget control, bills with deductions, two-person payments, advances and imprest | F03–F05, F11–F14 | Built |
-| 4. Banking and closing | Bank statements and reconciliation, month and year close, financial statements | F22–F25 | Next |
-| 5. Statutory and assets | Grants, payroll posting, fixed assets, borrowings, stock value, GST and GST TDS | F06, F15–F21 | |
+| 4. Banking and closing | Bank statements and reconciliation, month-end checks and accruals, year-end close with provisions, the four financial statements | F22–F25 | Built |
+| 5. Statutory and assets | Grants, payroll posting, fixed assets, borrowings, stock value, GST and GST TDS | F06, F15–F21 | Next |
 | 6. Oversight | Audit, publication, dashboards, rating pack, bonds and escrow | F26–F30 | |
 
 Decisions: books are kept in PUROJAS (an export for another system can be added later); a sample chart, clearly marked, until the official one is loaded; module money arrives as one summary voucher per module, day and type.
@@ -48,12 +48,25 @@ Decisions: books are kept in PUROJAS (an export for another system can be added 
 - Tax and cess deducted are remitted through payment orders; module refunds the books owe are paid the same way.
 - An advance is approved by a second person, paid through a payment order and comes back from the payee's bills or as money received. An imprest stays outstanding and is topped up by recoupment bills.
 
+## Rules for banking and closing
+
+- Statements of a bank account follow each other without a gap, each opening with what the last closed with, and are saved only if the opening balance and the lines give the closing balance. Only the latest can be removed, and not once a reconciliation rests on it.
+- Lines match by themselves only when there is no doubt: the same reference adding to the same amount, or one amount within `banking.matchDays` (3) with a single partner on each side. By hand, both sides must be equal. Entries on one side alone match only if they cancel out, or cleared before the first statement loaded.
+- Something only the bank knew (charges, interest, a direct credit) is entered from the line as a voucher for approval, and answers to the line once posted. Accounts that hold module balances cannot be used.
+- A reconciliation as at a date is prepared when nothing is unexplained, approved by someone else, and refused if the books or matches changed in between. What it covers cannot then be unmatched.
+- A month cannot be closed with vouchers waiting for approval; a missing reconciliation blocks it only if the city's rule says so. Unfinished vouchers, unposted module money, suspense and unpassed bills are warned about.
+- An accrual or prepayment is dated in a month that has ended, uses no cash, bank or module account, and when approved its reversal posts on the first day of the next month.
+- A bill dated in a year, received by the cut-off (30 April by default) and not in that year's books gets a provision dated 31 March, reversed on 1 April.
+- The last month of a year is closed only by the year-end close: asked for by the accounts officer, approved by the commissioner. It moves each fund's income and expenditure into the municipal fund balance with closing vouchers, closes March and carries open orders into the next year. Balances carry forward by themselves, so opening balances are loaded only for the first year in the books.
+- Reopening a year (commissioner, with a reason) reverses the closing vouchers, opens March and brings the orders back.
+- The statements come from posted vouchers, by fund or all together, beside the year before, with accounts under their major group and notes per year. Which groups count as investing, financing or non-cash in the cash flow is a setting. A year not yet closed is marked provisional.
+
 ## Where things are
 
-- API: `backend/services/core_service/app/api/v1/fin/` (`masters`, `vouchers`, `books`; money in: `sources` reads the modules, `posting`, `banking`, `deposits`, `nightly`; money out: `vendors`, `budget`, `bills`, `payments`, `advances`), pure rules in `app/core/fin_calc.py`, tables in `app/db/fin_models.py`.
+- API: `backend/services/core_service/app/api/v1/fin/` (`masters`, `vouchers`, `books`; money in: `sources` reads the modules, `posting`, `banking`, `deposits`, `nightly`; money out: `vendors`, `budget`, `bills`, `payments`, `advances`; banking and closing: `reconciliation`, `closing`, `statements`), pure rules in `app/core/fin_calc.py`, tables in `app/db/fin_models.py`.
 - A new module joins by adding its reader to `MODULES` in `sources.py` and its account mapping to the state pack.
 - Seed: `app/db/fin_seed.py` and `app/db/state_packs/sample_chart.json` (development only, except the 30 module components).
-- Console: `frontend/urban-console/src/app/modules/finance/` (Books, Money in, Money out, Setup).
+- Console: `frontend/urban-console/src/app/modules/finance/` (Books, Money in, Money out, Banking and closing, Setup).
 - Roles: `accountant`, `accounts_officer`, `internal_auditor`, `commissioner`, `cashier`, and `department_officer` (sends the department's own bills); permissions appear in the Roles & Permission Matrix.
 
 ## Test
@@ -66,9 +79,11 @@ python -m pytest tests/fin -q
 ## Still needed
 
 - From the city: official chart of accounts and statement formats, audited opening trial balance, approval limits, bank accounts, the date module money should post from.
-- Bank deposits are confirmed by hand; matching against bank statements comes with phase 4.
+- Bank deposits are still confirmed by hand; the bank statement then matches them. Statements arrive as a CSV file: there is no direct bank feed (E-04).
+- Statement layouts and notes follow the sample chart; the state manual's own formats and schedules are needed, as are its rules for the cut-off, provisions and cash flow classification.
+- Not built: accounting units with their own books and the elimination of dealings between them (wards are a tag on voucher lines), an export of statements in the state's own layout, and e-signing of reconciliations or accounts.
 - Deduction rates, thresholds and pre-audit points in the sample pack: confirm with the tax adviser and current government orders.
 - Stand-ins: PAN, GSTIN and bank details are checked for shape and verified by a person, not against government or bank services; payment orders download as a file (no digital signature, bank, treasury or PFMS connection); the deductions export gives the figures for returns and certificates but files and prints nothing.
-- Not yet built: departments entering their own estimates (the accounts section enters or loads them), payment advice sent to payees, the paid status shown back on Property Tax and Water refunds, matching supply bills to stores records (Module INV), salary bills (phase 5 with payroll), and carrying open orders into the next year (phase 4).
+- Not yet built: departments entering their own estimates (the accounts section enters or loads them), payment advice sent to payees, the paid status shown back on Property Tax and Water refunds, matching supply bills to stores records (Module INV), and salary bills (phase 5 with payroll).
 - Database migrations before real books go live (the repository has none).
 - Menu and page titles are in English and Telugu; the text inside Finance screens is English only.

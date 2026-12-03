@@ -344,3 +344,70 @@ class PaymentResultIn(CamelModel):
     paid_on: datetime.date
     utr: Optional[str] = Field(None, max_length=60)
     failure_reason: Optional[str] = Field(None, max_length=300)
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 4: bank statements, closing and statements
+# ------------------------------------------------------------------------------------------------
+
+class StatementIn(CamelModel):
+    bank_account_id: str
+    date_from: datetime.date = Field(..., alias="from")
+    date_to: datetime.date = Field(..., alias="to")
+    opening_balance: Decimal = Field(..., max_digits=16, decimal_places=2)
+    closing_balance: Decimal = Field(..., max_digits=16, decimal_places=2)
+    csv: str = Field("", max_length=2_000_000, description="Columns: date,description,reference,withdrawal,deposit")
+    file_name: Optional[str] = Field(None, max_length=150)
+
+
+class MatchIn(CamelModel):
+    bank_account_id: str
+    statement_line_ids: List[str] = Field(default_factory=list, max_length=200)
+    entry_ids: List[str] = Field(default_factory=list, max_length=200)
+
+
+class BankEntryIn(CamelModel):
+    head_id: str
+    function_id: str
+    narration: str = Field(..., min_length=5, max_length=500)
+
+
+class ReconciliationIn(CamelModel):
+    bank_account_id: str
+    as_of: datetime.date
+    note: Optional[str] = Field(None, max_length=500)
+
+
+class CloseSetupIn(CamelModel):
+    require_reconciliation: bool
+    bill_cutoff: str = Field(..., pattern=r"^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$")
+    provision_head_id: Optional[str] = None
+    reason: str = Field(..., min_length=5, max_length=500)
+
+
+class AccrualIn(CamelModel):
+    voucher_date: datetime.date
+    fund_id: str
+    narration: str = Field(..., min_length=5, max_length=1000)
+    reference: Optional[str] = Field(None, max_length=80)
+    lines: List[VoucherLineIn] = Field(..., min_length=2, max_length=100)
+
+
+class ProvisionIn(CamelModel):
+    bill_ids: List[str] = Field(..., min_length=1, max_length=200)
+
+
+class YearCloseIn(CamelModel):
+    note: Optional[str] = Field(None, max_length=500)
+
+
+class CashFlowSetupIn(CamelModel):
+    investing: List[str] = Field(default_factory=list, max_length=200)
+    financing: List[str] = Field(default_factory=list, max_length=200)
+    non_cash: List[str] = Field(default_factory=list, max_length=200)
+
+
+class NotesIn(CamelModel):
+    year_id: str
+    text: str = Field("", max_length=20000)
+

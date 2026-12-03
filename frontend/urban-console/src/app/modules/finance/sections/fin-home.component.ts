@@ -63,8 +63,12 @@ export class FinHomeComponent implements OnInit {
     if (w?.myRejected) out.push({ id: 'rejected', label: 'Your vouchers sent back to you', count: w.myRejected, go: 'vouchers?status=REJECTED', tag: 'Correct', tone: 'problem' });
     if (w?.myDrafts) out.push({ id: 'drafts', label: 'Your drafts not yet sent', count: w.myDrafts, go: 'vouchers?status=DRAFT' });
     if (w?.mySent) out.push({ id: 'sent', label: 'Your vouchers waiting for someone else', count: w.mySent, go: 'vouchers?status=SUBMITTED' });
+    const c = d.closing;
+    if (c?.yearClosesToApprove) out.push({ id: 'yearok', label: 'Year-end close waiting for your approval', count: c.yearClosesToApprove, go: 'closing?tab=year' });
+    if (c?.reconciliationsToApprove) out.push({ id: 'recok', label: 'Bank reconciliations waiting for your approval', count: c.reconciliationsToApprove, go: 'reconciliation' });
+    if (c?.statementLinesToMatch) out.push({ id: 'match', label: 'Bank statement lines not yet in the books', count: c.statementLinesToMatch, go: 'reconciliation' });
     if (d.monthsToClose?.length) {
-      out.push({ id: 'close', label: `Months to close, from ${monthName(d.monthsToClose[0])}`, count: d.monthsToClose.length, go: 'years', tag: 'Late', tone: 'pending' });
+      out.push({ id: 'close', label: `Months to close, from ${monthName(d.monthsToClose[0])}`, count: d.monthsToClose.length, go: 'closing', tag: 'Late', tone: 'pending' });
     }
     return out;
   });
