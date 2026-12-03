@@ -631,6 +631,17 @@ async def ward_maps(db: AsyncSession, tenant_id: str):
     return wards, zones
 
 
+async def paginate(db: AsyncSession, stmt, skip: int, limit: int):
+    """Returns (rows, total) for list endpoints with search, skip and limit (AGENTS.md 3.1)."""
+    total = await db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+    rows = (await db.execute(stmt.offset(skip).limit(limit))).all()
+    return rows, total
+
+
+def page(items: List[Any], total: int, skip: int, limit: int) -> Dict:
+    return {"items": items, "total": total, "skip": skip, "limit": limit}
+
+
 def bad_request(message: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
 

@@ -29,8 +29,8 @@ export interface WaterNavGroup {
 }
 
 export const WATER_HOME: WaterNavItem = {
-  section: 'overview', icon: 'ri-home-5-line', labelKey: 'overview', en: 'Overview', anyOf: ['reports.view'],
-  hint: 'Connections, billing and collection at a glance',
+  section: 'overview', icon: 'ri-home-5-line', labelKey: 'overview', en: 'Overview', anyOf: ['connection.view'],
+  hint: 'The work waiting for you, and how collection stands',
 };
 
 export const WATER_NAV: WaterNavGroup[] = [
@@ -78,7 +78,7 @@ export const WATER_NAV: WaterNavGroup[] = [
     key: 'collection', en: 'Collection', te: 'వసూలు',
     items: [
       { section: 'collection', view: 'counter', icon: 'ri-hand-coin-line', en: 'Take a payment', anyOf: ['payment.collect'],
-        hint: 'Cash, cheque, demand draft, UPI or card, with a printed receipt' },
+        hint: 'Cash, cheque, demand draft or UPI, with a printed receipt' },
       { section: 'collection', view: 'receipts', icon: 'ri-file-paper-2-line', labelKey: 'receipts', en: 'Receipts', anyOf: ['payment.collect', 'payment.reconcile'],
         hint: 'Every receipt, with reprints and cancellations' },
       { section: 'collection', view: 'online', icon: 'ri-smartphone-line', en: 'Online payment', anyOf: ['payment.collect', 'payment.reconcile'],

@@ -97,12 +97,16 @@ export class WaterShellComponent implements OnInit, OnDestroy {
     return list.find((i) => i.section === this.section() && (i.view || '') === this.view()) || null;
   });
   showHome = computed(() => waterAllowed(WATER_HOME, this.perms()));
+  /** Staff work in the compact density on a desktop; citizens keep the comfortable one (spec 3.3). */
+  isStaff = computed(() => this.perms().has('connection.view'));
   roleLabel = computed(() => {
     const r = WATER_ROLE_LABEL[waterMainRole(this.access()?.roles ?? [])];
     return r ? (this.i18n.lang() === 'te' ? r.te : r.en) : '';
   });
   firstName = computed(() => {
-    const raw = this.auth.userProfile()?.name || '';
+    // the same name the top bar shows (some sign-ins carry it as fullName)
+    const p: any = this.auth.userProfile();
+    const raw = p?.name || p?.fullName || '';
     const name = String(raw).replace(/\(.*\)/, '').trim();
     const words = name.split(/[\s,]+/).filter(Boolean);
     return words.find((w) => w.length > 2 && !w.endsWith('.')) || words[0] || '';
@@ -229,6 +233,12 @@ export class WaterShellComponent implements OnInit, OnDestroy {
       return;
     }
     this.router.navigate(['/modules/wtr', i.section, ...(i.view ? [i.view] : [])]);
+  }
+
+  /** Links from the home page and other screens: "section" or "section/view". */
+  go(key: string): void {
+    const [section, view] = key.split('/');
+    this.router.navigate(['/modules/wtr', section, ...(view ? [view] : [])]);
   }
 
   greeting(): string {

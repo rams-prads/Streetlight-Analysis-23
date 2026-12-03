@@ -1,0 +1,83 @@
+<!-- Take a payment, second step: whose connection, what is owed (exact to the paisa), then how it was paid. -->
+@if (conn(); as c) {
+  <div class="ptx-pay">
+    <section class="ptx-home-panel ptx-pay-owed" aria-labelledby="wtr-pay-who">
+      <h2 id="wtr-pay-who" class="ptx-pay-title">{{ c.consumerName || 'Name not recorded' }}</h2>
+      <p class="ptx-pay-where">{{ address(c) }} · {{ i18n.t('ward') }} {{ c.wardNumber }}<br /><span class="pj-mono">{{ c.consumerNo }}</span></p>
+      @if (c.status === 'DISCONNECTED' || c.status === 'TEMP_DISCONNECTED') {
+        <p class="ptx-panel-note">The supply is cut. Once the dues and the reconnection fee are paid, the reconnection order starts.</p>
+      }
+
+      @if (owed().length) {
+        <h3 class="ptx-pay-sub">What is owed</h3>
+        <pj-summary-list [rows]="owed()" />
+      }
+      <p class="ptx-pay-total"><span>To clear everything</span><b>{{ c.dues.netPayable | pjMoney: 'exact' }}</b></p>
+      @if (c.dues.netPayable <= 0) { <p class="ptx-panel-note">Nothing is due. Any amount taken is kept for future bills.</p> }
+    </section>
+
+    <form class="ptx-home-panel ptx-pay-form" (submit)="$event.preventDefault(); pay()" novalidate aria-labelledby="wtr-pay-how">
+      <h2 id="wtr-pay-how" class="ptx-pay-title">The payment</h2>
+      <pj-error-summary [errors]="errors()" />
+
+      <pj-field label="Amount received (₹)" [hint]="partNote()" [error]="err('pay-amount')">
+        <input id="pay-amount" class="pj-input short" type="number" min="1" step="0.01" inputmode="decimal" name="amount" [(ngModel)]="form.amount" />
+      </pj-field>
+
+      <fieldset class="pj-choices">
+        <legend>How they paid</legend>
+        @for (m of modes; track m.value) {
+          <label class="pj-choice"><input type="radio" name="mode" [value]="m.value" [(ngModel)]="form.paymentMode" /><span>{{ m.label }}</span></label>
+        }
+      </fieldset>
+
+      @if (needsInstrument()) {
+        <pj-field [label]="form.paymentMode === 'DD' ? 'Demand draft number' : 'Cheque number'" [error]="err('pay-instrument-no')">
+          <input id="pay-instrument-no" class="pj-input" name="instrumentNo" [(ngModel)]="form.instrumentNo" autocomplete="off" />
+        </pj-field>
+        <pj-field label="Bank" [error]="err('pay-bank')">
+          <input id="pay-bank" class="pj-input" name="instrumentBank" [(ngModel)]="form.instrumentBank" />
+        </pj-field>
+        <pj-field label="Date on it" [error]="err('pay-instrument-date')">
+          <input id="pay-instrument-date" class="pj-input short" type="date" name="instrumentDate" [(ngModel)]="form.instrumentDate" />
+        </pj-field>
+      }
+      @if (form.paymentMode === 'UPI') {
+        <pj-field label="UPI reference" hint="From the payer's app" [optional]="true">
+          <input id="pay-upi" class="pj-input" name="upiRef" [(ngModel)]="form.instrumentNo" autocomplete="off" />
+        </pj-field>
+      }
+
+      <pj-field label="Where it was paid">
+        <select id="pay-channel" class="pj-input" name="channel" [(ngModel)]="form.channel">
+          <option value="COUNTER">At the counter</option>
+          <option value="FIELD">In the field (collector)</option>
+          <option value="CSC">At a Meeseva or CSC centre</option>
+        </select>
+      </pj-field>
+      <pj-field label="Paid by" hint="The name to print on the receipt" [optional]="true">
+        <input id="pay-name" class="pj-input" name="payerName" [(ngModel)]="form.payerName" autocomplete="off" />
+      </pj-field>
+      <pj-field label="Payer's mobile number" hint="The receipt is sent to it by SMS" [optional]="true" [error]="err('pay-mobile')">
+        <input id="pay-mobile" class="pj-input short" name="payerMobile" [(ngModel)]="form.payerMobile" inputmode="numeric" maxlength="10" autocomplete="off" />
+      </pj-field>
+
+      <div class="pj-btn-row">
+        <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy()" [attr.aria-busy]="busy()">
+          {{ busy() ? 'Recording the payment…' : 'Record ' + money(form.amount) + ' and print the receipt' }}
+        </button>
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="cancel.emit()" [disabled]="busy()">Choose another connection</button>
+      </div>
+    </form>
+  </div>
+
+  <pj-confirm-dialog [open]="askingExtra()" heading="Take more than is owed?" [destructive]="false"
+    [confirmLabel]="'Take ' + money(form.amount)" cancelLabel="Change the amount" (confirm)="askingExtra.set(false); send()" (cancel)="askingExtra.set(false)">
+    {{ money(form.amount) }} is more than the {{ money(c.dues.netPayable) }} owed. The extra is kept for future bills.
+  </pj-confirm-dialog>
+} @else {
+  <div class="ptx-home-panel ptx-panel-loading ptx-pay-loading" aria-live="polite">
+    <span class="pj-sr-only">Looking up the connection…</span>
+    <pj-skeleton width="40%" height="1.5rem" /><pj-skeleton width="65%" /><pj-skeleton width="50%" />
+  </div>
+}

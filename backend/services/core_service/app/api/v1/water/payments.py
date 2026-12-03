@@ -20,7 +20,7 @@ from app.schemas.water import (
 )
 from .common import (
     WaterAPIRoute, WaterContext, audit, bad_request, balances, bucket_component, conflict, dues_total, dumps,
-    emit_event, get_setting, load_connection, loads, local_day_start_utc, new_doc_no, not_found, notify, post_ledger, timeline,
+    emit_event, get_setting, load_connection, loads, local_day_start_utc, new_doc_no, not_found, notify, page, paginate, post_ledger, timeline,
     today,
     water_context,
 )
@@ -352,8 +352,8 @@ async def get_intent(order_id: str, ctx: WaterContext = Depends(water_context), 
 
 @router.get("/receipts")
 async def list_receipts(date_from: Optional[datetime.date] = Query(None, alias="from"), date_to: Optional[datetime.date] = Query(None, alias="to"),
-                        q: Optional[str] = Query(None), mode: Optional[str] = Query(None), collector: Optional[str] = Query(None),
-                        limit: int = Query(200, ge=1, le=2000),
+                        search: Optional[str] = Query(None), q: Optional[str] = Query(None), mode: Optional[str] = Query(None),
+                        collector: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                         ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("billing.view")
     stmt = (select(WaterReceipt, WaterConnection.consumer_no, WaterApplication.application_no)
@@ -368,12 +368,14 @@ async def list_receipts(date_from: Optional[datetime.date] = Query(None, alias="
         stmt = stmt.where(WaterReceipt.payment_mode == mode.upper())
     if collector:
         stmt = stmt.where(WaterReceipt.collected_by == collector)
-    if q:
-        like = f"%{q.strip()}%"
+    text = (search or q or "").strip()  # q is the older name of search
+    if text:
+        like = f"%{text}%"
         stmt = stmt.where(or_(WaterReceipt.receipt_no.ilike(like), WaterConnection.consumer_no.ilike(like),
-                              WaterApplication.application_no.ilike(like), WaterReceipt.gateway_txn_id.ilike(like)))
-    rows = (await db.execute(stmt.order_by(WaterReceipt.created_at.desc()).limit(limit))).all()
-    return [receipt_dict(r, c, a) for r, c, a in rows]
+                              WaterApplication.application_no.ilike(like), WaterReceipt.gateway_txn_id.ilike(like),
+                              WaterReceipt.payer_name.ilike(like)))
+    rows, total = await paginate(db, stmt.order_by(WaterReceipt.created_at.desc()), skip, limit)
+    return page([receipt_dict(r, c, a) for r, c, a in rows], total, skip, limit)
 
 
 @router.get("/receipts/{receipt_no}")
@@ -506,7 +508,9 @@ async def submit_day_close(payload: DayCloseSubmit, ctx: WaterContext = Depends(
 
 
 @router.get("/day-close")
-async def list_day_closes(status: Optional[str] = Query(None), ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
+async def list_day_closes(status: Optional[str] = Query(None), search: Optional[str] = Query(None),
+                          skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
+                          ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     if not ctx.can("dayclose.verify"):
         ctx.require("dayclose.submit")
     stmt = select(WaterDayClose).where(WaterDayClose.tenant_id == ctx.tenant_id)
@@ -514,8 +518,10 @@ async def list_day_closes(status: Optional[str] = Query(None), ctx: WaterContext
         stmt = stmt.where(WaterDayClose.collector == ctx.username)
     if status:
         stmt = stmt.where(WaterDayClose.status == status.upper())
-    rows = (await db.execute(stmt.order_by(WaterDayClose.close_date.desc()).limit(200))).scalars().all()
-    return [day_close_dict(d) for d in rows]
+    if search and search.strip():
+        stmt = stmt.where(WaterDayClose.collector.ilike(f"%{search.strip()}%"))
+    rows, total = await paginate(db, stmt.order_by(WaterDayClose.close_date.desc()), skip, limit)
+    return page([day_close_dict(d) for (d,) in rows], total, skip, limit)
 
 
 @router.post("/day-close/{close_id}/verify")

@@ -3,20 +3,34 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { tap } from 'rxjs';
 import { ConnectionDetail, ConnectionSummary, WaterAccess, WaterBill } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
-import { PtxPagerComponent } from '../../property-tax/shared/ptx-pager.component';
+import { PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
+import {
+  EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PJ_PAGE_SIZES, PaginationComponent, SkeletonRowsComponent,
+  TagComponent,
+} from '../../../shared/ui';
+import { PtxRegister, wardText } from '../../property-tax/shared/ptx-register';
+import { ConnectionPanelComponent, addressText, connectionTag } from '../dialogs/connection-panel/connection-panel.component';
 import { WaterDocumentComponent } from '../water-document.component';
-import { ClientPager, downloadCsv, dmy, errorText, todayIso } from '../water-utils';
+import { dmy, errorText, saveBlob, todayIso } from '../water-utils';
 
-/** Connection register: search (WB-07), record, dues, bills, statement, readings, history (WB-08), meters (WB-10, WB-11). */
+/**
+ * Connection register (WB-07; PUROJAS spec 7.2), laid out like the Property Tax register: search by consumer number, old
+ * number, name, mobile, address or UPIN, filters as removable chips, paging, and a record panel from the right. The panel's
+ * "Full record" opens the record drawer: dues, bills, statement, readings, history (WB-08) and meters (WB-10, WB-11).
+ */
 @Component({
   selector: 'app-water-connections',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, PtxPagerComponent, WaterDocumentComponent],
+  imports: [
+    CommonModule, FormsModule, IconComponent, PjMoneyPipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent,
+    EmptyStateComponent, ErrorStateComponent, PaginationComponent, ConnectionPanelComponent, WaterDocumentComponent,
+  ],
   templateUrl: './water-connections.component.html',
 })
 export class WaterConnectionsComponent implements OnInit {
@@ -28,12 +42,36 @@ export class WaterConnectionsComponent implements OnInit {
   i18n = inject(WaterI18nService);
   dmy = dmy;
 
-  filters = { q: '', wardId: '', status: '', category: '', paymentStatus: '', locationPending: '' };
-  rows = signal<ConnectionSummary[]>([]);
-  pager = new ClientPager<ConnectionSummary>();
-  loading = signal(false);
-  private searchTimer?: ReturnType<typeof setTimeout>;
+  readonly statusOptions = [
+    { value: '', label: 'Any' },
+    { value: 'ACTIVE', label: 'Supplied' },
+    { value: 'TEMP_DISCONNECTED', label: 'Disconnected for now' },
+    { value: 'DISCONNECTED', label: 'Disconnected' },
+    { value: 'CLOSED', label: 'Closed' },
+  ];
+  readonly paymentOptions = [
+    { value: '', label: 'Any' },
+    { value: 'PAID', label: 'Paid' },
+    { value: 'DUE', label: 'This bill due' },
+    { value: 'ARREARS', label: 'Older dues (arrears)' },
+  ];
 
+  /** A consumer number asked for in the address (?consumerNo=), opened once the list has loaded. */
+  private wanted: string | null = null;
+
+  readonly list = new PtxRegister(
+    (q) => this.water.searchConnections(q).pipe(tap((page) => this.openWanted(page.items))),
+    { wardId: '', status: '', category: '', paymentStatus: '', locationPending: '' },
+    {
+      wardId: (v) => wardText(this.access.wards, v, this.i18n.t('ward')),
+      status: (v) => this.statusOptions.find((o) => o.value === v)?.label || v,
+      category: (v) => this.categoryName(v),
+      paymentStatus: (v) => this.paymentOptions.find((o) => o.value === v)?.label || v,
+      locationPending: () => 'Map location still to capture',
+    },
+  );
+
+  /** The full record, opened from the panel (or straight away when the connection is not in the list). */
   selected = signal<ConnectionDetail | null>(null);
   tab = signal<string>('details');
   bills = signal<WaterBill[]>([]);
@@ -50,6 +88,7 @@ export class WaterConnectionsComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
 
   ngOnInit(): void {
+    this.list.limit.set(PJ_PAGE_SIZES[2]);
     // ?consumerNo= opens that connection: on arrival, and again when the top bar's search picks another one while this page is open
     let shown: string | null | undefined;
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
@@ -58,55 +97,60 @@ export class WaterConnectionsComponent implements OnInit {
       const first = shown === undefined;
       shown = q;
       if (q) {
-        this.filters.q = q;
-        this.open(q);
+        this.list.search.set(q);
+        this.wanted = q;
       }
-      if (first || q) this.search();
+      if (first || q) this.list.reload();
     });
-  }
-
-  /** Two letters for the avatar beside a name. */
-  initials(name?: string | null): string {
-    const words = String(name || '').replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean);
-    return ((words[0]?.[0] || '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase() || '·';
   }
 
   can(p: string): boolean {
     return this.access.permissions.includes(p);
   }
 
-  search(): void {
-    this.loading.set(true);
-    const f = this.filters;
-    this.water
-      .searchConnections({ q: f.q, wardId: f.wardId, status: f.status, category: f.category, paymentStatus: f.paymentStatus,
-        locationPending: f.locationPending, limit: 200 })
-      .subscribe({
-        next: (r) => {
-          this.rows.set(r);
-          this.pager.restart(r);
-          this.loading.set(false);
-        },
-        error: (e) => {
-          this.loading.set(false);
-          this.dialog.showToast(errorText(e), 'error');
-        },
-      });
+  categoryName(code: string): string {
+    const c = this.access.categories.find((x) => x.code === code);
+    return c ? (this.i18n.lang() === 'te' ? c.nameTe : c.nameEn) : code;
   }
 
-  /** Typing in the search box searches a moment after the last key. */
-  onSearchInput(): void {
-    if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.search(), 350);
+  tagOf(c: ConnectionSummary) {
+    return connectionTag(c);
   }
 
-  export(): void {
-    downloadCsv(`water-connections-${todayIso()}`, this.rows(), [
-      { key: 'consumerNo', label: 'Consumer no' }, { key: 'oldConsumerNo', label: 'Old consumer no' },
-      { key: 'consumerName', label: 'Name' }, { key: 'address', label: 'Address' }, { key: 'wardNumber', label: 'Ward' },
-      { key: 'categoryCode', label: 'Category' }, { key: 'pipeSizeMm', label: 'Pipe mm' }, { key: 'isMetered', label: 'Metered' },
-      { key: 'status', label: 'Status' }, { key: 'totalDue', label: 'Total due' }, { key: 'paymentStatus', label: 'Payment status' },
-    ]);
+  tagText(c: ConnectionSummary): string {
+    const t = connectionTag(c);
+    return t.text ?? this.i18n.t(t.key!);
+  }
+
+  address = addressText;
+
+  /** What kind of connection, in a few words, under the address. */
+  kind(c: ConnectionSummary): string {
+    return `${this.categoryName(c.categoryCode)} · ${c.pipeSizeMm} mm · ${c.isMetered ? 'meter' : 'no meter'}`;
+  }
+
+  /** A connection asked for by number opens in the panel; one not in the list opens as the full record. */
+  private openWanted(rows: ConnectionSummary[]): void {
+    const no = this.wanted;
+    if (!no) return;
+    this.wanted = null;
+    const want = no.toUpperCase();
+    const row = rows.find((c) => c.consumerNo.toUpperCase() === want || (c.oldConsumerNo || '').toUpperCase() === want);
+    if (row) this.list.open(row);
+    else this.open(no);
+  }
+
+  /** The panel's "Full record": the panel closes first, so the record drawer is not hidden behind it. */
+  openRecord(consumerNo: string): void {
+    this.list.closePanel();
+    this.open(consumerNo);
+  }
+
+  exportRegister(): void {
+    this.water.getBlob('/export/connections?format=csv').subscribe({
+      next: (b) => saveBlob(b, `water-connection-register-${todayIso()}.csv`),
+      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+    });
   }
 
   open(consumerNo: string): void {
@@ -180,7 +224,7 @@ export class WaterConnectionsComponent implements OnInit {
       next: (r) => {
         this.dialog.showToast(`${r.message}: ${r.changedFields.join(', ')}`, 'success');
         this.open(c.consumerNo);
-        this.search();
+        this.list.load();
       },
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
     });

@@ -54,6 +54,14 @@ class ConnectionSummary(CamelModel):
     payment_status: str = "PAID"
 
 
+class ConnectionPage(CamelModel):
+    """One page of the connection register, with how many match in all."""
+    items: List[ConnectionSummary]
+    total: int
+    skip: int = 0
+    limit: int = 50
+
+
 class DuesStatus(CamelModel):
     consumer_no: str
     status: str

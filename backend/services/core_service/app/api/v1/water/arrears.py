@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.water_calc import AGE_BANDS, age_band, age_outstanding, money
@@ -13,7 +13,7 @@ from app.db.water_models import WaterApproval, WaterBill, WaterConnection, Water
 from app.schemas.water import FieldProof, WaiverRequest
 from .common import (
     WaterAPIRoute, WaterContext, apply_advance_credit, audit, bad_request, balances, conflict, dues_total, dumps,
-    emit_event, get_setting, load_connection, loads, new_doc_no, not_found, notify, post_ledger, timeline, to_utc_naive, today,
+    emit_event, get_setting, load_connection, loads, new_doc_no, not_found, notify, page, paginate, post_ledger, timeline, to_utc_naive, today,
     ward_maps, water_context,
 )
 from .connections import bulk_balances, record_change
@@ -148,6 +148,7 @@ async def reminders_run(ctx: WaterContext = Depends(water_context), db: AsyncSes
 
 @router.get("/arrears/ageing")
 async def arrears_ageing(ward_id: Optional[str] = Query(None, alias="wardId"), min_due: float = Query(0, alias="minDue"),
+                         search: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                          ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     if not ctx.can("arrears.manage"):
         ctx.require("reports.view")
@@ -183,12 +184,16 @@ async def arrears_ageing(ward_id: Optional[str] = Query(None, alias="wardId"), m
             "totalDue": float(total_due), "oldestAgeDays": age["oldestAgeDays"], "ageBand": age_band(age["oldestAgeDays"]),
         })
     defaulters.sort(key=lambda d: (-d["totalDue"], -d["oldestAgeDays"]))
+    # the bands and wards always cover every defaulter; only the list of defaulters is searched and paged
+    text = (search or "").strip().lower()
+    listed = [d for d in defaulters if not text or text in (d["consumerNo"] or "").lower() or text in (d["consumerName"] or "").lower()]
     return {
         "asOf": as_of, "bands": [label for label, _, _ in AGE_BANDS],
         "totals": {k: float(v) for k, v in totals.items()},
         "byWard": sorted([{k: (float(v) if isinstance(v, Decimal) else v) for k, v in w.items()} for w in by_ward.values()],
                          key=lambda w: (w["wardNumber"] or 0)),
-        "defaulters": defaulters,
+        "defaulterCount": len(defaulters),
+        "defaulters": page(listed[skip:skip + limit], len(listed), skip, limit),
         "note": "Principal (arrears + current) is aged by bill due date; penalty and fees are shown separately.",
     }
 
@@ -289,6 +294,7 @@ async def disconnection_run(ctx: WaterContext = Depends(water_context), db: Asyn
 
 @router.get("/orders")
 async def list_orders(order_type: Optional[str] = Query(None, alias="type"), status: Optional[str] = Query(None),
+                      search: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                       ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("connection.view")
     stmt = select(WaterOrder, WaterConnection).join(WaterConnection, WaterConnection.id == WaterOrder.connection_id).where(
@@ -297,9 +303,13 @@ async def list_orders(order_type: Optional[str] = Query(None, alias="type"), sta
         stmt = stmt.where(WaterOrder.order_type == order_type.upper())
     if status:
         stmt = stmt.where(WaterOrder.status.in_([s.strip().upper() for s in status.split(",")]))
-    rows = (await db.execute(stmt.order_by(WaterOrder.created_at.desc()).limit(500))).all()
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        stmt = stmt.where(or_(WaterOrder.order_no.ilike(like), WaterConnection.consumer_no.ilike(like),
+                              WaterConnection.consumer_name.ilike(like)))
+    rows, total = await paginate(db, stmt.order_by(WaterOrder.created_at.desc()), skip, limit)
     wards, _ = await ward_maps(db, ctx.tenant_id)
-    return [order_dict(o, c, wards) for o, c in rows]
+    return page([order_dict(o, c, wards) for o, c in rows], total, skip, limit)
 
 
 @router.post("/orders/{order_no}/execute")

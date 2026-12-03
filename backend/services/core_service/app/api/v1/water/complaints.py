@@ -13,7 +13,7 @@ from app.db.water_models import WaterCategory, WaterComplaint, WaterConnection, 
 from app.schemas.water import ComplaintAction, ComplaintCreate, IllegalDecision, IllegalInspection, IllegalReport
 from .common import (
     OFFICER, WaterAPIRoute, WaterContext, audit, bad_request, dumps, emit_event, get_setting, loads,
-    new_consumer_no, new_doc_no, not_found, notify, post_ledger, timeline, today, ward_maps, water_context,
+    new_consumer_no, new_doc_no, not_found, notify, page, paginate, post_ledger, timeline, today, ward_maps, water_context,
 )
 
 router = APIRouter(route_class=WaterAPIRoute)
@@ -107,7 +107,9 @@ async def raise_complaint(payload: ComplaintCreate, ctx: WaterContext = Depends(
 
 @router.get("/complaints")
 async def list_complaints(status: Optional[str] = Query(None), complaint_type: Optional[str] = Query(None, alias="type"),
-                          mine: bool = Query(False), overdue: bool = Query(False), q: Optional[str] = Query(None),
+                          mine: bool = Query(False), overdue: bool = Query(False), search: Optional[str] = Query(None),
+                          q: Optional[str] = Query(None), ward_id: Optional[str] = Query(None, alias="wardId"),
+                          skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                           ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     if not ctx.can("reports.view"):
         ctx.require("complaint.work")
@@ -122,13 +124,16 @@ async def list_complaints(status: Optional[str] = Query(None), complaint_type: O
         stmt = stmt.where(WaterComplaint.assigned_to == ctx.username)
     if overdue:
         stmt = stmt.where(WaterComplaint.status != "CLOSED", WaterComplaint.sla_due_at < utcnow())
-    if q:
-        like = f"%{q.strip()}%"
+    if ward_id:
+        stmt = stmt.where(WaterComplaint.ward_id == ward_id)
+    text = (search or q or "").strip()  # q is the older name of search
+    if text:
+        like = f"%{text}%"
         stmt = stmt.where(or_(WaterComplaint.complaint_no.ilike(like), WaterComplaint.description.ilike(like),
-                              WaterConnection.consumer_no.ilike(like)))
-    rows = (await db.execute(stmt.order_by(WaterComplaint.created_at.desc()).limit(500))).all()
+                              WaterConnection.consumer_no.ilike(like), WaterComplaint.address.ilike(like)))
+    rows, total = await paginate(db, stmt.order_by(WaterComplaint.created_at.desc()), skip, limit)
     wards, _ = await ward_maps(db, ctx.tenant_id)
-    return [complaint_dict(c, wards, consumer_no) for c, consumer_no in rows]
+    return page([complaint_dict(c, wards, consumer_no) for c, consumer_no in rows], total, skip, limit)
 
 
 async def _timeline_of(db: AsyncSession, entity_id: str):
@@ -253,7 +258,9 @@ async def report_illegal(payload: IllegalReport, ctx: WaterContext = Depends(wat
 
 
 @router.get("/illegal-cases")
-async def list_illegal(status: Optional[str] = Query(None), ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
+async def list_illegal(status: Optional[str] = Query(None), search: Optional[str] = Query(None),
+                       ward_id: Optional[str] = Query(None, alias="wardId"), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
+                       ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     if not ctx.can("reports.view"):
         ctx.require("illegal.process")
     stmt = select(WaterIllegalCase).where(WaterIllegalCase.tenant_id == ctx.tenant_id)
@@ -261,14 +268,21 @@ async def list_illegal(status: Optional[str] = Query(None), ctx: WaterContext = 
         stmt = stmt.where(ctx.ward_filter(WaterIllegalCase.ward_id))
     if status:
         stmt = stmt.where(WaterIllegalCase.status.in_([s.strip().upper() for s in status.split(",")]))
-    rows = (await db.execute(stmt.order_by(WaterIllegalCase.created_at.desc()).limit(500))).scalars().all()
+    if ward_id:
+        stmt = stmt.where(WaterIllegalCase.ward_id == ward_id)
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        stmt = stmt.where(or_(WaterIllegalCase.case_no.ilike(like), WaterIllegalCase.address.ilike(like),
+                              WaterIllegalCase.description.ilike(like)))
+    found, total = await paginate(db, stmt.order_by(WaterIllegalCase.created_at.desc()), skip, limit)
+    rows = [c for (c,) in found]
     wards, _ = await ward_maps(db, ctx.tenant_id)
     numbers = {}
     for c in rows:
         if c.connection_id:
             conn = await db.get(WaterConnection, c.connection_id)
             numbers[c.id] = conn.consumer_no if conn else None
-    return [case_dict(c, wards, numbers.get(c.id)) for c in rows]
+    return page([case_dict(c, wards, numbers.get(c.id)) for c in rows], total, skip, limit)
 
 
 async def _load_case(db: AsyncSession, ctx: WaterContext, case_no: str) -> WaterIllegalCase:

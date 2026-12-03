@@ -1,201 +1,249 @@
-@if (showNew()) {
-  <div class="ptx-card">
-    <h3>{{ i18n.t('newApplication') }} - new water connection</h3>
-    <div class="ptx-form">
-      <label>Channel
-        <select [(ngModel)]="form.channel"><option>COUNTER</option><option>CSC</option><option>PORTAL</option><option>APP</option></select>
-      </label>
-      <label>Applicant name * <input [(ngModel)]="form.applicantName" /></label>
-      <label>{{ i18n.t('mobile') }} * <input [(ngModel)]="form.mobileNumber" inputmode="numeric" /></label>
-      <label>Email <input [(ngModel)]="form.email" /></label>
-      <label>Aadhaar (stored masked) <input [(ngModel)]="form.aadhaarNumber" inputmode="numeric" maxlength="14" /></label>
-      <label>{{ i18n.t('ward') }} *
-        <select [(ngModel)]="form.wardId">@for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }</select>
-      </label>
-      <label>{{ i18n.t('doorNo') }} <input [(ngModel)]="form.doorNo" /></label>
-      <label>{{ i18n.t('address') }} * <input [(ngModel)]="form.address" /></label>
-      <label>Locality <input [(ngModel)]="form.locality" /></label>
-      <label>Pincode <input [(ngModel)]="form.pincode" /></label>
-      <label>Latitude <input type="number" step="0.000001" [(ngModel)]="form.latitude" /></label>
-      <label>Longitude <input type="number" step="0.000001" [(ngModel)]="form.longitude" /></label>
-      <label>Old property tax assessment no. <input [(ngModel)]="form.oldAssessmentNo" /></label>
-      <label>UPIN (if known) <input [(ngModel)]="form.upin" /></label>
-      <label>{{ i18n.t('category') }} *
-        <select [(ngModel)]="form.categoryCode">@for (c of access.categories; track c.code) { <option [value]="c.code">{{ i18n.lang() === 'te' ? c.nameTe : c.nameEn }}</option> }</select>
-      </label>
-      <label>{{ i18n.t('pipeSize') }} *
-        <select [(ngModel)]="form.pipeSizeMm">@for (p of [15, 20, 25, 40, 50]; track p) { <option [ngValue]="p">{{ p }} mm</option> }</select>
-      </label>
-      <label>Metered *
-        <select [(ngModel)]="form.isMetered"><option [ngValue]="true">{{ i18n.t('metered') }}</option><option [ngValue]="false">{{ i18n.t('nonMetered') }}</option></select>
-      </label>
-      <label>Documents <input type="file" accept="image/*,application/pdf" (change)="upload($event, form, 'documents')" /><small>{{ form.documents }}</small></label>
-    </div>
-    <label style="flex-direction: row; align-items: center; gap: 0.5rem">
-      <input type="checkbox" [(ngModel)]="form.consent" /> Applicant consents to GWMC using these details for the water connection (DPDP Act 2023)
-    </label>
-    <div class="ptx-row">
-      <button class="ptx-btn" (click)="locate(form)">Use my GPS</button>
-      <button class="ptx-btn" (click)="checkDuplicates()">Check for existing connection</button>
-      <button class="ptx-btn primary" (click)="submitNew()" [disabled]="busy() || !form.consent">{{ i18n.t('submit') }}</button>
-    </div>
-    @if (warnings().length) {
-      <div class="ptx-alert error">
-        Possible duplicate:
-        @for (w of warnings(); track w.consumerNo) { <span class="ptx-chip ARREARS">{{ w.consumerNo }} {{ w.consumerName }} · {{ w.reason }}{{ w.distanceM !== null && w.distanceM !== undefined ? ' · ' + w.distanceM + ' m' : '' }}</span> }
-      </div>
+<!-- Application register (PUROJAS spec 7.2): filter bar, table, pagination. A row opens the record panel; "Work on it" opens
+     the full application below, where its current step is completed. -->
+@let r = list;
+<app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+
+<section class="ptx-register" aria-label="Application register">
+  <div class="ptx-register-bar">
+    <pj-filter-bar searchLabel="Search applications" placeholder="Application or consumer number, applicant's name or address" [(query)]="r.search"
+      (search)="r.reload()" [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+      [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    @if (can('application.create')) {
+      <button type="button" class="pj-btn pj-btn-main" (click)="filing.set(true)">
+        <app-icon name="ri-add-line" [size]="18"></app-icon> New connection
+      </button>
     }
   </div>
+
+  @if (r.filtersOpen()) {
+    <div class="ptx-filter-panel" role="group" aria-label="Filters">
+      <pj-field [label]="i18n.t('status')">
+        <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+          @for (o of statusOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().status === o.value">{{ o.label }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="For">
+        <select class="pj-input" (change)="r.setFilter('appType', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().appType">Anything</option>
+          @for (t of types; track t.value) { <option [value]="t.value" [selected]="r.filters().appType === t.value">{{ t.label }}</option> }
+        </select>
+      </pj-field>
+      <pj-field [label]="i18n.t('ward')">
+        <select class="pj-input" (change)="r.setFilter('wardId', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().wardId">All wards</option>
+          @for (w of access.wards; track w.wardId) {
+            <option [value]="w.wardId" [selected]="r.filters().wardId === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option>
+          }
+        </select>
+      </pj-field>
+      <div class="ptx-filter-panel-actions">
+        @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+      </div>
+    </div>
+  }
+
+  @if (r.failed()) {
+    <pj-error-state heading="We could not load the applications" (retry)="r.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="r.loading()">
+        <caption class="pj-sr-only">Applications, {{ r.total() }} found</caption>
+        <thead>
+          <tr>
+            <th scope="col">Applicant and number</th>
+            <th scope="col" class="pj-col-md">For</th>
+            <th scope="col" class="pj-col-lg">{{ i18n.t('ward') }}</th>
+            <th scope="col">Waiting on</th>
+            <th scope="col">{{ i18n.t('status') }}</th>
+          </tr>
+        </thead>
+        @if (r.loading()) {
+          <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="5" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+        } @else {
+          <tbody>
+            @for (a of r.rows(); track a.id) {
+              <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.applicationNo === a.applicationNo">
+                <td>
+                  <button type="button" class="pj-row-link" (click)="r.open(a)">{{ a.applicantName || 'Name not recorded' }}</button>
+                  <span class="pj-cell-sub">{{ a.applicationNo }}@if (a.consumerNo) { · {{ a.consumerNo }} }</span>
+                </td>
+                <td class="pj-col-md">
+                  {{ typeText(a.appType) }}
+                  <span class="ptx-cell-note">Filed {{ dateText(a.createdAt) }}, {{ channelText(a.channel) }}</span>
+                </td>
+                <td class="pj-col-lg">{{ a.wardNumber ?? '–' }}@if (a.wardName) { · {{ a.wardName }} }</td>
+                <td>
+                  {{ stepText(a) }}
+                  @if (overdue(a)) {
+                    <span class="ptx-cell-note">Past its time limit@if (a.escalationLevel) {, moved up }</span>
+                  } @else if (stepOf(a)?.dueAt) {
+                    <span class="ptx-cell-note">By {{ dateText(stepOf(a)!.dueAt) }}</span>
+                  }
+                </td>
+                <td><pj-tag [tone]="overdue(a) ? 'problem' : tagOf(a).tone">{{ overdue(a) ? 'Late' : tagOf(a).text }}</pj-tag></td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      @if (!r.loading() && !r.rows().length) {
+        <pj-empty-state icon="ri-file-list-3-line" [heading]="r.narrowed() ? 'No applications match' : 'No applications yet'"
+          [text]="r.narrowed() ? 'Try a different number or name, or remove the filters.' : 'Applications for new connections, changes and disconnections appear here.'">
+          @if (r.narrowed()) {
+            <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Clear the search and filters</button>
+          }
+        </pj-empty-state>
+      }
+      <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="application" many="applications"
+        (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+    </div>
+  }
+</section>
+
+<app-application-panel [row]="r.panelRow()" [open]="r.panelOpen()" (closed)="r.closePanel()" (openFull)="openFull($event)" />
+
+@if (filing()) {
+  <app-water-application-form [access]="access" (closed)="filed($event)" />
 }
 
-<div class="ptx-card flush">
-  <div class="ptx-card-head">
-    <div>
-      <h2>Application register</h2>
-      <p class="ptx-muted">New connections, changes of owner or category, and temporary or permanent disconnections. Click a row to follow the steps.</p>
-    </div>
-    <div class="ptx-row">
-      <button class="ptx-btn" (click)="load()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-      @if (can('application.create')) {
-        <button class="ptx-btn primary" (click)="showNew.set(!showNew())">+ {{ i18n.t('newApplication') }}</button>
-      }
-    </div>
-  </div>
-
-  <div class="ptx-filter-bar">
-    <div class="ptx-search">
-      <app-icon name="search" [size]="16"></app-icon>
-      <input [(ngModel)]="filters.q" (input)="onSearchInput()" (keyup.enter)="load()" aria-label="Search applications"
-        placeholder="Application no, name or consumer no" />
-    </div>
-    <div class="ptx-filters">
-      <select [(ngModel)]="filters.status" (change)="load()" aria-label="Status">
-        <option value="">{{ i18n.t('status') }}: {{ i18n.t('all') }}</option>
-        <option value="IN_PROGRESS">In progress</option>
-        <option value="COMPLETED">Completed</option>
-        <option value="REJECTED">Rejected</option>
-      </select>
-      <select [(ngModel)]="filters.appType" (change)="load()" aria-label="Type">
-        <option value="">Type: {{ i18n.t('all') }}</option>
-        @for (t of ['NEW_CONNECTION', 'OWNER_CHANGE', 'CATEGORY_CHANGE', 'PIPE_SIZE_CHANGE', 'TEMP_DISCONNECTION', 'TEMP_RECONNECTION', 'PERM_DISCONNECTION']; track t) {
-          <option [value]="t">{{ t }}</option>
-        }
-      </select>
-    </div>
-  </div>
-
-  <div class="ptx-table-wrap">
-    <table class="ptx-table">
-      <thead><tr><th>{{ i18n.t('applicationNo') }}</th><th>Type</th><th>Applicant / consumer</th><th>{{ i18n.t('ward') }}</th><th>Current step</th><th>{{ i18n.t('status') }}</th><th>Filed</th></tr></thead>
-      <tbody>
-        @for (a of pager.rows(); track a.id) {
-          <tr class="click" (click)="open(a.applicationNo)">
-            <td><b>{{ a.applicationNo }}</b></td><td>{{ a.appType }}</td><td>{{ a.applicantName || '-' }} {{ a.consumerNo ? '· ' + a.consumerNo : '' }}</td>
-            <td>{{ a.wardNumber }}</td><td>{{ a.currentStep || '-' }} @if (a.escalationLevel) { <span class="ptx-chip overdue">escalated {{ a.escalationLevel }}</span> }</td>
-            <td><span class="ptx-chip" [ngClass]="a.status">{{ a.status }}</span></td><td>{{ dmy(a.createdAt) }}</td>
-          </tr>
-        } @empty { <tr><td colspan="7" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
-      </tbody>
-    </table>
-  </div>
-  <app-ptx-pager [pager]="pager"></app-ptx-pager>
-</div>
-
 @if (selected(); as a) {
-  <div class="wtr-drawer-backdrop" (click)="selected.set(null)"></div>
-  <aside class="wtr-drawer" role="dialog">
-    <div class="ptx-row">
-      <div><h2>{{ a.applicationNo }} · {{ a.appType }}</h2><span class="ptx-chip" [ngClass]="a.status">{{ a.status }}</span></div>
-      <span class="ptx-spacer"></span>
-      <button class="ptx-btn" (click)="selected.set(null)">{{ i18n.t('close') }}</button>
+  <div class="wtr-drawer-backdrop" (click)="close()"></div>
+  <aside class="wtr-drawer" role="dialog" aria-modal="true" [attr.aria-label]="'Application ' + a.applicationNo" (keydown.escape)="close()">
+    <div class="wtr-drawer-head">
+      <div>
+        <h2>{{ a.applicantName || a.applicationNo }}</h2>
+        <span class="pj-cell-sub">{{ a.applicationNo }}@if (a.consumerNo) { · {{ a.consumerNo }} }</span>
+        <span class="wtr-drawer-tags">
+          <pj-tag tone="neutral">{{ typeText(a.appType) }}</pj-tag>
+          <pj-tag [tone]="tagOf(a).tone">{{ tagOf(a).text }}</pj-tag>
+          @if (overdue(a)) { <pj-tag tone="problem">Late</pj-tag> }
+        </span>
+      </div>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="close()">{{ i18n.t('close') }}</button>
     </div>
-    <div class="ptx-card ptx-kv">
-      <div><span>Applicant</span>{{ a.applicantName || '-' }}</div>
-      <div><span>{{ i18n.t('mobile') }}</span>{{ a.mobileMasked || '-' }}</div>
-      <div><span>Aadhaar</span>{{ a.aadhaarMasked || '-' }}</div>
-      <div><span>{{ i18n.t('consumerNo') }}</span>{{ a.consumerNo || '-' }}</div>
-      <div><span>{{ i18n.t('address') }}</span>{{ a.address }}</div>
-      <div><span>{{ i18n.t('ward') }}</span>{{ a.wardNumber }} {{ a.wardName }}</div>
-      <div><span>Channel</span>{{ a.channel }}</div>
-      <div><span>Documents</span>{{ a.documents.length }}</div>
-    </div>
+
+    <app-ptx-outcome [outcome]="stepNotice()" (dismiss)="stepNotice.set(null)" />
+
+    <dl class="wtr-kv ptx-home-panel wtr-section">
+      <div><dt>{{ i18n.t('mobile') }}</dt><dd class="pj-mono">{{ a.mobileMasked || '–' }}</dd></div>
+      <div><dt>Aadhaar</dt><dd class="pj-mono">{{ a.aadhaarMasked || 'Not given' }}</dd></div>
+      <div><dt>{{ i18n.t('address') }}</dt><dd>{{ a.address || '–' }}</dd></div>
+      <div><dt>{{ i18n.t('ward') }}</dt><dd>{{ a.wardNumber ?? '–' }}@if (a.wardName) { · {{ a.wardName }} }</dd></div>
+      <div><dt>Filed</dt><dd>{{ dateText(a.createdAt) }}, {{ channelText(a.channel) }}</dd></div>
+      <div><dt>Documents</dt><dd>{{ a.documents.length ? a.documents.length + ' attached' : 'None attached' }}</dd></div>
+    </dl>
+
     @if (a.warnings.length) {
-      <div class="ptx-alert error">Existing connection nearby / same address:
-        @for (w of a.warnings; track w.consumerNo) { <span class="ptx-chip ARREARS">{{ w.consumerNo }} · {{ w.reason }}</span> }
+      <div class="ptx-alert warn" role="note">
+        <b>There may already be a connection here.</b>
+        <ul class="wtr-history">
+          @for (w of a.warnings; track w.consumerNo) {
+            <li><span class="pj-mono">{{ w.consumerNo }}</span> {{ w.consumerName }}, {{ w.reason }}@if (w.distanceM != null) {, {{ w.distanceM }} m away }</li>
+          }
+        </ul>
       </div>
     }
 
-    <div class="ptx-card">
-      <h3>Workflow</h3>
-      <ul class="ptx-steps">
+    <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-app-steps">
+      <h3 id="wtr-app-steps" class="wtr-block-title">Steps</h3>
+      <ol class="wtr-steps">
         @for (s of a.steps; track s.code) {
           <li>
-            <span class="ptx-chip" [ngClass]="s.status">{{ s.status }}</span>
+            <pj-tag [tone]="stepTone(s.status)">{{ stepTagText(s.status) }}</pj-tag>
             <b>{{ s.label }}</b>
-            <small class="ptx-muted">SLA {{ s.slaHours }} h{{ s.dueAt && s.status === 'CURRENT' ? ' · due ' + dmy(s.dueAt) : '' }}{{ s.doneBy ? ' · ' + s.doneBy + ' ' + dmy(s.doneAt) : '' }}{{ s.status === 'SKIPPED' ? ' · switched off (link not active in Release 1)' : '' }}</small>
-            @if (s.escalatedTo) { <span class="ptx-chip overdue">→ {{ s.escalatedTo }}</span> }
+            <span class="ptx-cell-note">{{ stepNote(s) }}@if (s.escalatedTo) { · moved up to {{ s.escalatedTo }} }@if (s.remark) { · “{{ s.remark }}” }</span>
           </li>
         }
-      </ul>
-    </div>
+      </ol>
+    </section>
 
     @if (a.estimate) {
-      <div class="ptx-card">
-        <h3>Estimate (from fee table)</h3>
-        <table class="ptx-table compact">
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-app-charges">
+        <h3 id="wtr-app-charges" class="wtr-block-title">Charges</h3>
+        <table class="pj-table">
+          <caption class="pj-sr-only">Charges for this application</caption>
           <tbody>
-            @for (e of a.estimate; track e.component) { <tr><td>{{ e.label }}</td><td class="num">₹{{ e.amount | number: '1.2-2' }}</td></tr> }
+            @for (e of a.estimate; track e.component) { <tr><td>{{ e.label }}</td><td class="pj-num">{{ e.amount | pjMoney: 'exact' }}</td></tr> }
           </tbody>
-          <tfoot><tr><td>{{ i18n.t('total') }} (paid ₹{{ a.amountPaid | number: '1.2-2' }})</td><td class="num">₹{{ a.estimateTotal | number: '1.2-2' }}</td></tr></tfoot>
+          <tfoot>
+            <tr><td>Total</td><td class="pj-num">{{ a.estimateTotal | pjMoney: 'exact' }}</td></tr>
+            <tr><td>Paid</td><td class="pj-num">{{ a.amountPaid | pjMoney: 'exact' }}</td></tr>
+          </tfoot>
         </table>
         @if ((a.amountOutstanding ?? 0) > 0 && can('payment.collect')) {
-          <button class="ptx-btn primary" (click)="collect(a)">Collect ₹{{ a.amountOutstanding | number: '1.2-2' }}</button>
+          <div class="pj-btn-row">
+            <button type="button" class="pj-btn pj-btn-main" (click)="askingCollect.set(true)" [disabled]="busy()">Take {{ money(a.amountOutstanding) }} in cash</button>
+          </div>
         }
-      </div>
+      </section>
     }
 
-    @if (a.status === 'IN_PROGRESS' && currentStep(a); as step) {
-      <div class="ptx-card">
-        <h3>{{ step.label }}</h3>
+    @if (a.status === 'IN_PROGRESS' && stepOf(a); as step) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-app-now">
+        <h3 id="wtr-app-now" class="wtr-block-title">Now: {{ step.label }}</h3>
         @if (!canAct(a)) {
-          <p class="ptx-muted">This step is done by: {{ step.roles.join(', ') }}.</p>
+          <p class="ptx-muted">This step is done by the {{ roleText(step.roles) }}.</p>
         } @else {
-          <div class="ptx-form">
+          <form class="wtr-inline-form" (submit)="$event.preventDefault(); doAction('COMPLETE_STEP')" novalidate>
             @if (step.code === 'SITE_INSPECTION') {
-              <label>Road cutting (metres) <input type="number" min="0" [(ngModel)]="act.roadCuttingMetres" /></label>
+              <pj-field label="Road to be cut (metres)" hint="Charged by the metre; 0 if none">
+                <input class="pj-input short" type="number" min="0" name="roadCutting" [(ngModel)]="act.roadCuttingMetres" />
+              </pj-field>
             }
             @if (step.code === 'WORK_ORDER' && a.details?.isMetered) {
-              <label>{{ i18n.t('serialNo') }} * <input [(ngModel)]="act.meter.serialNo" /></label>
-              <label>{{ i18n.t('make') }} * <input [(ngModel)]="act.meter.make" /></label>
-              <label>Size (mm) * <input type="number" [(ngModel)]="act.meter.sizeMm" /></label>
-              <label>Seal no. <input [(ngModel)]="act.meter.sealNo" /></label>
-              <label>Initial reading <input type="number" [(ngModel)]="act.meter.initialReading" /></label>
-              <label>Fixed on <input type="date" [(ngModel)]="act.meter.fixedOn" /></label>
+              <div class="wtr-form-grid">
+                <pj-field [label]="i18n.t('serialNo')"><input class="pj-input" name="serialNo" [(ngModel)]="act.meter.serialNo" /></pj-field>
+                <pj-field [label]="i18n.t('make')"><input class="pj-input" name="make" [(ngModel)]="act.meter.make" /></pj-field>
+                <pj-field label="Size (mm)"><input class="pj-input short" type="number" name="sizeMm" [(ngModel)]="act.meter.sizeMm" /></pj-field>
+                <pj-field label="Seal number" [optional]="true"><input class="pj-input" name="sealNo" [(ngModel)]="act.meter.sealNo" /></pj-field>
+                <pj-field label="Reading when fixed"><input class="pj-input short" type="number" name="initialReading" [(ngModel)]="act.meter.initialReading" /></pj-field>
+                <pj-field label="Fixed on"><input class="pj-input short" type="date" name="fixedOn" [(ngModel)]="act.meter.fixedOn" /></pj-field>
+              </div>
             }
             @if (step.code === 'FIELD_EXECUTION' && a.appType === 'PERM_DISCONNECTION') {
-              <label>Final meter reading <input type="number" [(ngModel)]="act.finalReading" /></label>
+              <pj-field label="Last meter reading" [optional]="true">
+                <input class="pj-input short" type="number" name="finalReading" [(ngModel)]="act.finalReading" />
+              </pj-field>
             }
             @if (['SITE_INSPECTION', 'WORK_ORDER', 'FIELD_EXECUTION'].includes(step.code)) {
-              <label>Photo <input type="file" accept="image/*" capture="environment" (change)="upload($event, act, 'photoRef')" /><small>{{ act.photoRef }}</small></label>
-              <label>GPS <button class="ptx-btn sm" (click)="locate(act)">Capture</button><small>{{ act.latitude }} {{ act.longitude }}</small></label>
+              <pj-field label="Photo from the site" [hint]="act.photoRef ? 'Photo attached' : ''" [optional]="true">
+                <input class="pj-input" type="file" accept="image/*" capture="environment" (change)="upload($event)" />
+              </pj-field>
+              <pj-field label="Location" [hint]="act.latitude != null ? act.latitude + ', ' + act.longitude : ''" [optional]="true">
+                <button type="button" class="pj-btn pj-btn-secondary" (click)="locate()">Use this device's location</button>
+              </pj-field>
             }
-            <label>{{ i18n.t('remark') }} * <input [(ngModel)]="act.remark" /></label>
-          </div>
-          <div class="ptx-row">
-            <button class="ptx-btn teal" (click)="doAction('COMPLETE_STEP')" [disabled]="busy() || (act.remark || '').length < 3">Complete step</button>
-            <button class="ptx-btn danger" (click)="doAction('REJECT')" [disabled]="busy() || (act.remark || '').length < 3">{{ i18n.t('reject') }}</button>
-          </div>
+            <pj-field label="Note" hint="Kept on the record; shown to the applicant if it is turned down" [error]="act.tried ? remarkError() : ''">
+              <textarea class="pj-input" rows="2" name="remark" [(ngModel)]="act.remark"></textarea>
+            </pj-field>
+            <div class="pj-btn-row">
+              <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy()" [attr.aria-busy]="busy()">{{ busy() ? 'Saving…' : 'Mark this step done' }}</button>
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="remarkError() ? act.tried = true : askingReject.set(true)" [disabled]="busy()">Turn it down</button>
+            </div>
+          </form>
         }
-      </div>
+      </section>
     }
 
     @if (a.timeline?.length) {
-      <div class="ptx-card">
-        <h3>Timeline</h3>
-        <table class="ptx-table compact">
-          <tbody>@for (t of a.timeline; track $index) { <tr><td>{{ dmy(t.at) }}</td><td>{{ t.action }}</td><td>{{ t.actor }}</td><td>{{ t.remark }}</td></tr> }</tbody>
-        </table>
-      </div>
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-app-history">
+        <h3 id="wtr-app-history" class="wtr-block-title">What happened</h3>
+        <ol class="wtr-history">
+          @for (t of a.timeline; track $index) {
+            <li><span class="ptx-cell-note">{{ dateText(t.at) }} · {{ t.actor }}</span>{{ actionText(t.action) }}@if (t.remark) {: {{ t.remark }} }</li>
+          }
+        </ol>
+      </section>
     }
   </aside>
+
+  <pj-confirm-dialog [open]="askingCollect()" heading="Take the charges in cash?" [destructive]="false"
+    [confirmLabel]="'Take ' + money(a.amountOutstanding)" cancelLabel="Go back" (confirm)="collect()" (cancel)="askingCollect.set(false)">
+    {{ money(a.amountOutstanding) }} for application {{ a.applicationNo }}, paid in full. A receipt is issued.
+  </pj-confirm-dialog>
+  <pj-confirm-dialog [open]="askingReject()" heading="Turn down this application?" confirmLabel="Turn it down" cancelLabel="Go back"
+    (confirm)="askingReject.set(false); doAction('REJECT')" (cancel)="askingReject.set(false)">
+    {{ a.applicantName || 'The applicant' }} is told by SMS, with your note as the reason. This cannot be undone.
+  </pj-confirm-dialog>
 }

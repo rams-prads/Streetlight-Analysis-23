@@ -10,11 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.water_calc import cycle_for_date, financial_year_start, money, payment_status
 from app.db.session import get_read_db
 from app.db.water_models import (
-    WaterBill, WaterComplaint, WaterConnection, WaterIllegalCase, WaterLedger, WaterMeter, WaterOrder, WaterRoute,
-    utcnow,
+    WaterApplication, WaterApproval, WaterBill, WaterComplaint, WaterConnection, WaterDayClose, WaterIllegalCase, WaterLedger,
+    WaterMeter, WaterOrder, WaterReading, WaterRoute, utcnow,
 )
 from .common import (
-    DUES_BUCKETS, WaterAPIRoute, WaterContext, bad_request, get_setting, local_day_start_utc, today, ward_maps, water_context,
+    ADMIN, DUES_BUCKETS, WaterAPIRoute, WaterContext, bad_request, get_setting, loads, local_day_start_utc, today, ward_maps,
+    water_context,
 )
 from .connections import bulk_balances
 from .meters import route_progress
@@ -343,6 +344,65 @@ async def commissioner_dashboard(ctx: WaterContext = Depends(water_context), db:
                                    "assignedTo": c.assigned_to, "escalationLevel": c.escalation_level} for c in overdue[:15]],
         "connectionsByStatus": status_counts,
     }
+
+
+@router.get("/dashboard/work")
+async def my_work(ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
+    """What is waiting for this person, counted in their own wards: application steps their role completes, approvals they
+    may decide, complaints and illegal-connection cases to work, readings to check, field orders to carry out, and other
+    collectors' day-end closings to count. Each is present only when the person's role does that work; late counts are
+    past their time limit."""
+    from .approvals import _can_decide  # approvals imports the payment and billing modules this one is imported beside
+
+    now = utcnow()
+    out: Dict[str, Dict[str, int]] = {}
+    if ctx.can("application.view"):
+        apps = (await db.execute(select(WaterApplication).where(
+            WaterApplication.tenant_id == ctx.tenant_id, WaterApplication.status == "IN_PROGRESS",
+            ctx.ward_filter(WaterApplication.ward_id)))).scalars().all()
+        mine = late = 0
+        for a in apps:
+            step = next((s for s in loads(a.steps_json, []) if s.get("status") == "CURRENT"), None)
+            if not step or not (ctx.roles & (set(step.get("roles", [])) | ADMIN)):
+                continue
+            mine += 1
+            if step.get("dueAt") and datetime.datetime.fromisoformat(step["dueAt"]) < now:
+                late += 1
+        if mine:
+            out["applications"] = {"count": mine, "late": late}
+    if ctx.can("approval.decide") or ctx.can("tariff.approve"):
+        rows = (await db.execute(select(WaterApproval, WaterConnection.ward_id).outerjoin(
+            WaterConnection, WaterConnection.id == WaterApproval.connection_id).where(
+            WaterApproval.tenant_id == ctx.tenant_id, WaterApproval.status == "PENDING"))).all()
+        n = 0
+        for a, ward_id in rows:
+            if (ward_id and not ctx.in_scope(ward_id)) or a.requested_by == ctx.username:
+                continue
+            if await _can_decide(db, ctx, a):
+                n += 1
+        out["approvals"] = {"count": n, "late": 0}
+    if ctx.can("complaint.work"):
+        open_ = (WaterComplaint.tenant_id == ctx.tenant_id, WaterComplaint.status != "CLOSED", ctx.ward_filter(WaterComplaint.ward_id))
+        out["complaints"] = {"count": await db.scalar(select(func.count()).where(*open_)) or 0,
+                             "late": await db.scalar(select(func.count()).where(*open_, WaterComplaint.sla_due_at < now)) or 0}
+    if ctx.can("illegal.process"):
+        out["illegal"] = {"count": await db.scalar(select(func.count()).where(
+            WaterIllegalCase.tenant_id == ctx.tenant_id, WaterIllegalCase.status == "REPORTED",
+            ctx.ward_filter(WaterIllegalCase.ward_id))) or 0, "late": 0}
+    if ctx.can("reading.review"):
+        out["readings"] = {"count": await db.scalar(select(func.count()).select_from(WaterReading).join(
+            WaterConnection, WaterConnection.id == WaterReading.connection_id).where(
+            WaterReading.tenant_id == ctx.tenant_id, WaterReading.status == "PENDING_REVIEW",
+            ctx.ward_filter(WaterConnection.ward_id))) or 0, "late": 0}
+    if ctx.can("field.execute"):
+        out["orders"] = {"count": await db.scalar(select(func.count()).where(
+            WaterOrder.tenant_id == ctx.tenant_id, WaterOrder.order_type.in_(["DISCONNECTION", "RECONNECTION"]),
+            WaterOrder.status == "PENDING", ctx.ward_filter(WaterOrder.ward_id))) or 0, "late": 0}
+    if ctx.can("dayclose.verify"):
+        out["dayCloses"] = {"count": await db.scalar(select(func.count()).where(
+            WaterDayClose.tenant_id == ctx.tenant_id, WaterDayClose.status == "SUBMITTED",
+            WaterDayClose.collector != ctx.username)) or 0, "late": 0}
+    return out
 
 
 # ------------------------------------------------------------------------------------------------

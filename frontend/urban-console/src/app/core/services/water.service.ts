@@ -4,6 +4,7 @@ import { Observable, defer } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { KeycloakAuthService } from './keycloak.service';
 import { environment } from '../../../environments/environment';
+import { Page } from '../models/ptx.model';
 import {
   ConnectionDetail,
   ConnectionSummary,
@@ -88,8 +89,9 @@ export class WaterService {
   }
 
   // ---- connections (WB-01..WB-08, WB-IR-01) ----
-  searchConnections(query: { [key: string]: any }): Observable<ConnectionSummary[]> {
-    return this.get<ConnectionSummary[]>('/connections', query);
+  /** One page of the connection register, with how many match in all. */
+  searchConnections(query: { [key: string]: any }): Observable<Page<ConnectionSummary>> {
+    return this.get<Page<ConnectionSummary>>('/connections', query);
   }
 
   connection(consumerNo: string): Observable<ConnectionDetail> {
@@ -112,28 +114,28 @@ export class WaterService {
     return this.get<WaterReceipt>(`/receipts/${encodeURIComponent(receiptNo)}`);
   }
 
-  readings(query: { [key: string]: any }): Observable<WaterReading[]> {
-    return this.get<WaterReading[]>('/readings', query);
+  readings(query: { [key: string]: any }): Observable<Page<WaterReading>> {
+    return this.get<Page<WaterReading>>('/readings', query);
   }
 
   routes(cycle?: string): Observable<RouteProgress[]> {
     return this.get<RouteProgress[]>('/routes', { cycle });
   }
 
-  applications(query: { [key: string]: any } = {}): Observable<WaterApplication[]> {
-    return this.get<WaterApplication[]>('/applications', query);
+  applications(query: { [key: string]: any } = {}): Observable<Page<WaterApplication>> {
+    return this.get<Page<WaterApplication>>('/applications', query);
   }
 
   approvals(status = 'PENDING'): Observable<WaterApproval[]> {
     return this.get<WaterApproval[]>('/approvals', { status });
   }
 
-  complaints(query: { [key: string]: any } = {}): Observable<WaterComplaint[]> {
-    return this.get<WaterComplaint[]>('/complaints', query);
+  complaints(query: { [key: string]: any } = {}): Observable<Page<WaterComplaint>> {
+    return this.get<Page<WaterComplaint>>('/complaints', query);
   }
 
-  orders(query: { [key: string]: any } = {}): Observable<WaterOrder[]> {
-    return this.get<WaterOrder[]>('/orders', query);
+  orders(query: { [key: string]: any } = {}): Observable<Page<WaterOrder>> {
+    return this.get<Page<WaterOrder>>('/orders', query);
   }
 
   /** Photo / document upload to separate storage (WB-NF-65). Returns the stored reference. */

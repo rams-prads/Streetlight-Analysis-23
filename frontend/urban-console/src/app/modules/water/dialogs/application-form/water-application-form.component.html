@@ -1,0 +1,117 @@
+<!-- New water connection, filed at the counter (WB-04). -->
+<div class="ptx-modal-backdrop" (click)="closed.emit(null)"></div>
+<section class="ptx-modal" role="dialog" aria-modal="true" aria-labelledby="wtr-app-title">
+  <div class="ptx-modal-head">
+    <h2 id="wtr-app-title">New water connection</h2>
+  </div>
+  <div class="ptx-modal-body">
+    <form class="ptx-modal-form" (submit)="$event.preventDefault(); submit()" novalidate>
+      <pj-error-summary [errors]="errors()" />
+      @if (note()) { <p class="ptx-alert warn" role="status">{{ note() }}</p> }
+
+      <h3 class="wtr-form-sub">The applicant</h3>
+      <div class="wtr-form-grid">
+        <pj-field label="Applicant's name" [error]="err('app-name')">
+          <input id="app-name" class="pj-input" name="applicantName" [(ngModel)]="form.applicantName" autocomplete="off" />
+        </pj-field>
+        <pj-field label="Mobile number" hint="Updates are sent here by SMS" [error]="err('app-mobile')">
+          <input id="app-mobile" class="pj-input short" name="mobileNumber" [(ngModel)]="form.mobileNumber" inputmode="numeric" maxlength="10" autocomplete="off" />
+        </pj-field>
+        <pj-field label="Email" [optional]="true">
+          <input id="app-email" class="pj-input" type="email" name="email" [(ngModel)]="form.email" autocomplete="off" />
+        </pj-field>
+        <pj-field label="Aadhaar number" hint="Only the last 4 digits are kept" [optional]="true" [error]="err('app-aadhaar')">
+          <input id="app-aadhaar" class="pj-input short" name="aadhaarNumber" [(ngModel)]="form.aadhaarNumber" inputmode="numeric" maxlength="14" autocomplete="off" />
+        </pj-field>
+        <pj-field label="Where they applied">
+          <select id="app-channel" class="pj-input" name="channel" [(ngModel)]="form.channel">
+            <option value="COUNTER">At the counter</option>
+            <option value="CSC">At a Meeseva or CSC centre</option>
+            <option value="PORTAL">Online, entered for them</option>
+          </select>
+        </pj-field>
+      </div>
+
+      <h3 class="wtr-form-sub">Where the connection is wanted</h3>
+      <div class="wtr-form-grid">
+        <pj-field [label]="i18n.t('ward')" [error]="err('app-ward')">
+          <select id="app-ward" class="pj-input" name="wardId" [(ngModel)]="form.wardId">
+            <option value="">Choose the ward</option>
+            @for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Door number" [optional]="true">
+          <input id="app-door" class="pj-input short" name="doorNo" [(ngModel)]="form.doorNo" />
+        </pj-field>
+        <pj-field [label]="i18n.t('address')" [error]="err('app-address')">
+          <input id="app-address" class="pj-input" name="address" [(ngModel)]="form.address" />
+        </pj-field>
+        <pj-field label="Locality" [optional]="true">
+          <input id="app-locality" class="pj-input" name="locality" [(ngModel)]="form.locality" />
+        </pj-field>
+        <pj-field label="Pincode" [optional]="true">
+          <input id="app-pincode" class="pj-input short" name="pincode" [(ngModel)]="form.pincode" inputmode="numeric" maxlength="6" />
+        </pj-field>
+        <pj-field label="Property number (UPIN)" hint="From the property tax bill, if they have it" [optional]="true">
+          <input id="app-upin" class="pj-input" name="upin" [(ngModel)]="form.upin" autocomplete="off" />
+        </pj-field>
+        <pj-field label="Old property tax assessment number" [optional]="true">
+          <input id="app-old-assessment" class="pj-input" name="oldAssessmentNo" [(ngModel)]="form.oldAssessmentNo" autocomplete="off" />
+        </pj-field>
+        <pj-field label="Location" [hint]="form.latitude !== '' ? form.latitude + ', ' + form.longitude : 'Captured on site if left empty'" [optional]="true">
+          <button id="app-gps" type="button" class="pj-btn pj-btn-secondary" (click)="locate()">Use this device's location</button>
+        </pj-field>
+      </div>
+      <div class="pj-btn-row">
+        <button type="button" class="pj-btn pj-btn-tertiary" (click)="checkDuplicates()">Look for a connection already at this address</button>
+      </div>
+      @if (warnings(); as w) {
+        @if (w.length) {
+          <div class="ptx-alert warn" role="status">
+            <b>There may already be a connection here.</b> The application can still be filed; the warning stays on it.
+            <ul class="wtr-history">
+              @for (x of w; track x.consumerNo) {
+                <li><span class="pj-mono">{{ x.consumerNo }}</span> {{ x.consumerName }}, {{ x.reason }}@if (x.distanceM != null) {, {{ x.distanceM }} m away }</li>
+              }
+            </ul>
+          </div>
+        } @else {
+          <p class="ptx-alert ok" role="status">No connection found at this address or nearby.</p>
+        }
+      }
+
+      <h3 class="wtr-form-sub">The connection</h3>
+      <div class="wtr-form-grid">
+        <pj-field label="What the water is for" [error]="err('app-category')">
+          <select id="app-category" class="pj-input" name="categoryCode" [(ngModel)]="form.categoryCode">
+            @for (c of access.categories; track c.code) { <option [value]="c.code">{{ i18n.lang() === 'te' ? c.nameTe : c.nameEn }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Pipe size">
+          <select id="app-pipe" class="pj-input short" name="pipeSizeMm" [(ngModel)]="form.pipeSizeMm">
+            @for (p of pipeSizes; track p) { <option [ngValue]="p">{{ p }} mm</option> }
+          </select>
+        </pj-field>
+        <fieldset class="pj-choices">
+          <legend>Meter</legend>
+          <label class="pj-choice"><input type="radio" name="isMetered" [value]="true" [(ngModel)]="form.isMetered" /><span>With a meter</span></label>
+          <label class="pj-choice"><input type="radio" name="isMetered" [value]="false" [(ngModel)]="form.isMetered" /><span>Without a meter</span></label>
+        </fieldset>
+        <pj-field label="Documents" [hint]="form.documents.length ? form.documents.length + (form.documents.length === 1 ? ' document' : ' documents') + ' attached' : 'Proof of address and ownership, as a photo or PDF'" [optional]="true">
+          <input id="app-docs" class="pj-input" type="file" accept="image/*,application/pdf" (change)="upload($event)" [disabled]="uploading()" />
+        </pj-field>
+      </div>
+
+      <label class="pj-choice wtr-consent" [class.invalid]="!!err('app-consent')">
+        <input id="app-consent" type="checkbox" name="consent" [(ngModel)]="form.consent" />
+        <span>The applicant agrees to these details being used for the water connection (DPDP Act 2023)</span>
+      </label>
+      @if (err('app-consent')) { <span class="pj-field-error">{{ err('app-consent') }}</span> }
+    </form>
+  </div>
+  <div class="ptx-modal-foot pj-btn-row">
+    <button type="button" class="pj-btn pj-btn-main" (click)="submit()" [disabled]="busy() || uploading()" [attr.aria-busy]="busy()">
+      {{ busy() ? 'Filing the application…' : 'File the application' }}</button>
+    <button type="button" class="pj-btn pj-btn-secondary" (click)="closed.emit(null)" [disabled]="busy()">Go back</button>
+  </div>
+</section>

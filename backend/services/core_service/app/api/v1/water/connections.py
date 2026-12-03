@@ -15,7 +15,7 @@ from app.db.water_models import (
     WaterReading, WaterRoute,
 )
 from app.schemas.water import (
-    ConnectionDetail, ConnectionSummary, ConnectionUpdate, DuesStatus, DuplicateCheckRequest,
+    ConnectionDetail, ConnectionPage, ConnectionSummary, ConnectionUpdate, DuesStatus, DuplicateCheckRequest,
 )
 from .common import (
     DEFAULT_SETTINGS, PERMISSIONS, WaterAPIRoute, WaterContext, audit, bad_request, balances,
@@ -141,21 +141,25 @@ async def my_water_access(ctx: WaterContext = Depends(water_context), db: AsyncS
     }
 
 
-@router.get("/connections", response_model=List[ConnectionSummary])
+@router.get("/connections", response_model=ConnectionPage)
 async def search_connections(
-    q: Optional[str] = Query(None, description="Consumer no, old consumer no, name, mobile or address"),
+    search: Optional[str] = Query(None, description="Consumer no, old consumer no, name, mobile, address or UPIN"),
+    q: Optional[str] = Query(None, description="Older name for search"),
     ward_id: Optional[str] = Query(None, alias="wardId"),
     status: Optional[str] = Query(None),
     category: Optional[str] = Query(None),
     payment_state: Optional[str] = Query(None, alias="paymentStatus", description="PAID, DUE or ARREARS"),
     location_pending: Optional[bool] = Query(None, alias="locationPending"),
     limit: int = Query(50, ge=1, le=500),
-    offset: int = Query(0, ge=0),
+    skip: Optional[int] = Query(None, ge=0),
+    offset: int = Query(0, ge=0, description="Older name for skip"),
     ctx: WaterContext = Depends(water_context),
     db: AsyncSession = Depends(get_read_db),
 ):
-    """Connection search by consumer number, old number, name, mobile or address (WB-07, WB-IR-01)."""
+    """Connection search by consumer number, old number, name, mobile or address (WB-07, WB-IR-01), one page at a time."""
     ctx.require("connection.view")
+    q = search if search is not None else q
+    offset = skip if skip is not None else offset
     stmt = select(WaterConnection).where(WaterConnection.tenant_id == ctx.tenant_id, ctx.ward_filter(WaterConnection.ward_id))
     if ctx.sub_tenant_id:
         stmt = stmt.where(or_(WaterConnection.sub_tenant_id == ctx.sub_tenant_id, WaterConnection.sub_tenant_id.is_(None)))
@@ -180,16 +184,22 @@ async def search_connections(
         stmt = stmt.where(WaterConnection.category_code == category.upper())
     if location_pending is not None:
         stmt = stmt.where(WaterConnection.location_pending.is_(location_pending))
-    stmt = stmt.order_by(WaterConnection.consumer_no)
+    total = None
     if not payment_state:
-        stmt = stmt.limit(limit).offset(offset)
+        total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
+        stmt = stmt.order_by(WaterConnection.consumer_no).limit(limit).offset(offset)
+    else:
+        stmt = stmt.order_by(WaterConnection.consumer_no)
     conns = (await db.execute(stmt)).scalars().all()
     wards, _ = await ward_maps(db, ctx.tenant_id)
     bal = await bulk_balances(db, ctx.tenant_id, [c.id for c in conns])
     rows = [summary_of(c, wards, bal[c.id]) for c in conns]
     if payment_state:
-        rows = [r for r in rows if r.payment_status == payment_state.upper()][offset:offset + limit]
-    return rows
+        # how a bill stands is worked out from the ledger, so this filter runs here, after the balances
+        rows = [r for r in rows if r.payment_status == payment_state.upper()]
+        total = len(rows)
+        rows = rows[offset:offset + limit]
+    return ConnectionPage(items=rows, total=total or 0, skip=offset, limit=limit)
 
 
 @router.post("/connections/duplicate-check")
