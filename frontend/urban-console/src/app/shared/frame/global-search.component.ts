@@ -1,15 +1,17 @@
 import { Component, ElementRef, HostListener, ViewChild, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, of } from 'rxjs';
+import { Subject, forkJoin, of } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, map, switchMap, tap } from 'rxjs/operators';
 import { IconComponent } from '../components/icon/icon.component';
 import { GisService } from '../../core/services/gis.service';
+import { FinService } from '../../core/services/fin.service';
+import { KeycloakAuthService } from '../../core/services/keycloak.service';
 import { SUPER_ADMIN_SECTIONS } from '../../core/models/super-admin.model';
 import { FrameContextService } from './frame-context.service';
 
 interface Hit {
-  kind: 'property' | 'connection' | 'ward' | 'page';
+  kind: 'property' | 'connection' | 'ward' | 'page' | 'voucher' | 'account';
   label: string;
   sub: string;
   icon: string;
@@ -71,6 +73,8 @@ const LIMIT = 8;
 })
 export class GlobalSearchComponent {
   private gis = inject(GisService);
+  private fin = inject(FinService);
+  private auth = inject(KeycloakAuthService);
   private router = inject(Router);
   private host = inject(ElementRef<HTMLElement>);
   private ctx = inject(FrameContextService);
@@ -84,7 +88,14 @@ export class GlobalSearchComponent {
   active = signal(0);
   private terms$ = new Subject<string>();
 
-  placeholder = computed(() => (this.ctx.isSuperAdmin() ? 'Search administration pages' : 'Search properties, connections, wards'));
+  placeholder = computed(() => {
+    if (this.inFinance()) return 'Search vouchers and accounts';
+    return this.ctx.isSuperAdmin() ? 'Search administration pages' : 'Search properties, connections, wards';
+  });
+
+  private inFinance(): boolean {
+    return this.auth.activeModule().code === 'FIN';
+  }
   showList = computed(() => this.focused() && this.query().trim().length >= MIN_CHARS);
   announcement = computed(() => {
     if (!this.showList() || this.loading()) return '';
@@ -110,10 +121,30 @@ export class GlobalSearchComponent {
   }
 
   private find(q: string) {
+    if (this.inFinance()) return this.findInBooks(q);
     if (this.ctx.isSuperAdmin()) return of(this.adminPages(q));
     return this.gis.search(q, 0, LIMIT).pipe(
       map((r) => r.items.map((i) => this.toHit(i))),
       catchError(() => of([] as Hit[])),
+    );
+  }
+
+  /** In Finance, the top bar finds vouchers (number, purpose, reference) and accounts (name, code). */
+  private findInBooks(q: string) {
+    return forkJoin({
+      vouchers: this.fin.findVouchers(q, 4).pipe(catchError(() => of([]))),
+      heads: this.fin.findHeads(q, {}, 4).pipe(catchError(() => of([]))),
+    }).pipe(
+      map(({ vouchers, heads }): Hit[] => [
+        ...vouchers.map((v): Hit => ({
+          kind: 'voucher', label: v.voucherNo || `Draft ${v.draftNo}`, sub: v.narration, icon: 'ri-file-list-3-line', kindText: 'Voucher',
+          go: () => this.router.navigate(['/modules/fin', 'vouchers'], { queryParams: { id: v.id } }),
+        })),
+        ...heads.map((h): Hit => ({
+          kind: 'account', label: h.name, sub: h.code, icon: 'ri-book-open-line', kindText: 'Account',
+          go: () => this.router.navigate(['/modules/fin', 'ledger'], { queryParams: { headId: h.id } }),
+        })),
+      ]),
     );
   }
 

@@ -1,0 +1,49 @@
+@if (chosen(); as c) {
+  <div class="fin-back">
+    <button type="button" class="pj-btn pj-btn-tertiary" (click)="back()"><app-icon name="ri-arrow-left-s-line" [size]="20"></app-icon> All cash and bank accounts</button>
+    <h2>{{ c.name }}</h2>
+  </div>
+  <app-fin-ledger [access]="access()" [fixed]="c" />
+} @else {
+  @let r = list;
+  <section class="ptx-register" aria-label="Cash and bank accounts">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search accounts" placeholder="Account name or code" [(query)]="r.search" (search)="r.reload()" [showFilters]="false"
+        [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    </div>
+    @if (held(); as h) {
+      <dl class="fin-summary">
+        <div class="strong"><dt>Held in all cash and bank accounts</dt><dd>₹{{ balance(h) }}</dd></div>
+      </dl>
+    }
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the cash and bank accounts" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Cash and bank accounts, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Account</th><th scope="col" class="pj-col-md">Kind</th><th scope="col" class="pj-num">Balance</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="5" [columns]="3" [hideFrom]="{ md: [1], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (a of r.rows(); track a.id) {
+                <tr class="pj-row">
+                  <td><button type="button" class="pj-row-link" (click)="chosen.set(a)">{{ a.name }}</button><span class="pj-cell-sub">{{ a.code }}</span></td>
+                  <td class="pj-col-md">{{ kind[a.kind] }}</td>
+                  <td class="pj-num">{{ balance(a.balance) }}</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-bank-line" [heading]="r.narrowed() ? 'No accounts match' : 'No cash or bank accounts'"
+            [text]="r.narrowed() ? 'Try a different name or code.' : 'Mark accounts as cash or bank in the chart of accounts.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="account" many="accounts"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}

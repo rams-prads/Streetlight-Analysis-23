@@ -1,0 +1,40 @@
+<pj-page-header [title]="greeting()" [hint]="answer()" tenancy="Level 2 — City / ULB municipal body">
+  @if (actions()[1]; as a) {
+    <button type="button" class="pj-btn pj-btn-secondary" (click)="navigate.emit(a.go)"><app-icon [name]="a.icon" [size]="18"></app-icon> {{ a.label }}</button>
+  }
+  @if (actions()[0]; as a) {
+    <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit(a.go)"><app-icon [name]="a.icon" [size]="18"></app-icon> {{ a.label }}</button>
+  }
+</pj-page-header>
+
+@if (failed()) {
+  <pj-error-state heading="We could not load your work" (retry)="load()" />
+} @else if (!dash()) {
+  <section class="ptx-section" aria-busy="true">
+    <pj-skeleton width="12rem" height="1.5rem" />
+    <pj-skeleton shape="block" height="8rem" />
+  </section>
+} @else {
+  <section class="ptx-section" aria-labelledby="fin-home-tasks">
+    <div class="ptx-section-head"><h2 id="fin-home-tasks">Needs your attention</h2></div>
+    @if (tasks().length) {
+      <pj-task-list [tasks]="tasks()" (open)="openTask($event)" />
+    } @else {
+      <div class="ptx-home-panel"><pj-empty-state icon="ri-checkbox-circle-line" heading="You’re all caught up" text="Nothing is waiting for you right now." /></div>
+    }
+  </section>
+
+  @if (dash()!.money; as m) {
+    <section class="ptx-section" aria-labelledby="fin-home-money">
+      <div class="ptx-section-head">
+        <h2 id="fin-home-money">Cash and bank</h2>
+        <span class="ptx-muted">From posted vouchers · transfers between your own accounts left out</span>
+      </div>
+      <div class="pj-figures">
+        <pj-figure label="Held now" [value]="m.held | pjMoney: 'short'" [exact]="m.held | pjMoney: 'exact'" context="Cash, cheques in hand and banks" />
+        <pj-figure label="Received this month" [value]="m.receivedThisMonth | pjMoney: 'short'" [exact]="m.receivedThisMonth | pjMoney: 'exact'" context="Into cash and bank accounts" />
+        <pj-figure label="Paid this month" [value]="m.paidThisMonth | pjMoney: 'short'" [exact]="m.paidThisMonth | pjMoney: 'exact'" context="Out of cash and bank accounts" />
+      </div>
+    </section>
+  }
+}

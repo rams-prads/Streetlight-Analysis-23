@@ -1,0 +1,163 @@
+"""
+Shared plumbing for the Finance & Accounting API (Module 4): request context, permissions, settings, number series and audit.
+Finance records belong to the city, which is the data tenant (X-Tenant-ID), as in Property Tax and Water.
+"""
+import copy
+import csv
+import io
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
+
+from fastapi import Depends, Request
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.auth import get_current_tenant, get_current_user
+from app.core.module_kit import dumps, forbidden, loads, today
+from app.core.permission_overrides import get_overrides
+from app.db.fin_models import FinAuditLog, FinCounter, FinSetting
+from app.db.session import get_read_db
+
+ADMIN = {"super_admin", "system_admin"}
+COMMISSIONER = {"commissioner"}
+ACCOUNTANT = {"accountant"}
+ACCOUNTS_OFFICER = {"accounts_officer"}
+AUDITOR = {"internal_auditor"}
+CASHIER = {"cashier"}
+BOOKKEEPERS = ACCOUNTANT | ACCOUNTS_OFFICER | AUDITOR | COMMISSIONER
+STAFF = ADMIN | BOOKKEEPERS | CASHIER
+
+PERMISSIONS: Dict[str, Set[str]] = {
+    "masters.view": STAFF,
+    "masters.manage": ACCOUNTS_OFFICER,
+    "period.close": ACCOUNTS_OFFICER,
+    "period.reopen": COMMISSIONER,
+    "voucher.view": BOOKKEEPERS,
+    "voucher.prepare": ACCOUNTANT | ACCOUNTS_OFFICER,
+    # whoever approves, it is never the person who prepared the voucher (enforced in vouchers.py, even for an administrator)
+    "voucher.approve": ACCOUNTS_OFFICER | COMMISSIONER,
+    "opening.load": ACCOUNTS_OFFICER,
+    "books.view": BOOKKEEPERS,
+    "cashbook.view": BOOKKEEPERS | CASHIER,
+    "audit.view": AUDITOR | COMMISSIONER,
+    "settings.manage": ADMIN,
+}
+
+DEFAULT_SETTINGS: Dict[str, Any] = {
+    # highest voucher total each role may approve; null means no limit
+    "approval.limits": {"accounts_officer": 1000000, "commissioner": None},
+    # NONE until a chart is loaded, then SAMPLE (the demo chart) or OFFICIAL (the city's own)
+    "chart.source": "NONE",
+}
+
+
+def permission_catalog() -> Dict[str, Set[str]]:
+    return {key: roles | ADMIN for key, roles in PERMISSIONS.items()}
+
+
+def role_catalog() -> Set[str]:
+    return ADMIN | set().union(*PERMISSIONS.values())
+
+
+@dataclass
+class FinContext:
+    tenant_id: str
+    user: Dict[str, Any]
+    username: str
+    roles: Set[str]
+    ip: Optional[str] = None
+    extra: Dict[str, Any] = field(default_factory=dict)
+
+    def can(self, permission: str) -> bool:
+        if self.roles & ADMIN:
+            return True
+        overrides = self.extra.get("overrides", {}).get(permission, {})
+        defaults = PERMISSIONS.get(permission, set())
+        for role in self.roles:
+            if role in overrides:
+                if overrides[role]:
+                    return True
+            elif role in defaults:
+                return True
+        return False
+
+    def require(self, permission: str) -> None:
+        if not self.can(permission):
+            raise forbidden(f"Your role does not allow this action ({permission}). Ask the accounts section administrator for access.")
+
+
+async def fin_context(request: Request, tenant_id: str = Depends(get_current_tenant), user: Dict = Depends(get_current_user),
+                      db: AsyncSession = Depends(get_read_db)) -> FinContext:
+    roles = set(user.get("realm_access", {}).get("roles", []) or [])
+    if user.get("role"):
+        roles.add(user["role"])
+    username = user.get("preferred_username") or user.get("email") or user.get("sub") or "unknown"
+    ctx = FinContext(tenant_id=tenant_id, user=user, username=username, roles=roles, ip=request.client.host if request.client else None)
+    ctx.extra["overrides"] = await get_overrides(db, tenant_id, "FIN")
+    return ctx
+
+
+async def get_setting(db: AsyncSession, tenant_id: str, key: str) -> Any:
+    row = await db.scalar(select(FinSetting).where(FinSetting.tenant_id == tenant_id, FinSetting.key == key,
+                                                   FinSetting.effective_from <= today())
+                          .order_by(FinSetting.effective_from.desc(), FinSetting.created_at.desc()).limit(1))
+    if row is not None:
+        return loads(row.value_json)
+    return copy.deepcopy(DEFAULT_SETTINGS[key])
+
+
+def set_setting(db: AsyncSession, tenant_id: str, key: str, value: Any, actor: str, reason: str) -> None:
+    db.add(FinSetting(tenant_id=tenant_id, key=key, value_json=dumps(value), effective_from=today(), reason=reason, created_by=actor))
+
+
+async def next_number(db: AsyncSession, tenant_id: str, name: str) -> int:
+    row = await db.scalar(select(FinCounter).where(FinCounter.tenant_id == tenant_id, FinCounter.name == name).with_for_update())
+    if row is None:
+        row = FinCounter(tenant_id=tenant_id, name=name, value=0)
+        db.add(row)
+        await db.flush()
+    row.value = (row.value or 0) + 1
+    await db.flush()
+    return row.value
+
+
+def audit(db: AsyncSession, ctx: FinContext, action: str, entity_type: str, entity_id: Optional[str], old: Any = None, new: Any = None) -> None:
+    db.add(FinAuditLog(tenant_id=ctx.tenant_id, actor=ctx.username, ip_address=ctx.ip, action=action, entity_type=entity_type,
+                       entity_id=entity_id, old_json=None if old is None else dumps(old), new_json=None if new is None else dumps(new)))
+
+
+def _cell(value: Any) -> Any:
+    # a spreadsheet would run text that starts like a formula
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t"):
+        return "'" + value
+    return value
+
+
+def csv_response(filename: str, header: Sequence[str], rows: Iterable[Sequence[Any]], notes: Optional[List[str]] = None) -> StreamingResponse:
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    for note in notes or []:
+        writer.writerow([_cell(note)])
+    writer.writerow(header)
+    for row in rows:
+        writer.writerow([_cell(v) for v in row])
+    return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+def read_csv(text: str, required: Sequence[str]) -> List[Dict[str, str]]:
+    """Rows of an uploaded CSV keyed by lower-case column name. Raises ValueError naming what is missing."""
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    names = [(n or "").strip().lower() for n in (reader.fieldnames or [])]
+    missing = [c for c in required if c.lower() not in names]
+    if missing:
+        raise ValueError(f"The file needs these columns in its first line: {', '.join(required)}. Missing: {', '.join(missing)}.")
+    rows = []
+    for raw in reader:
+        row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items() if k is not None}
+        if any(row.values()):
+            rows.append(row)
+    if not rows:
+        raise ValueError("The file has a heading line but no rows.")
+    return rows

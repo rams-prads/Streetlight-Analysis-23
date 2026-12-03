@@ -38,6 +38,14 @@ export function ptxPage(segments: UrlSegment[]): UrlMatchResult | null {
   return { consumed: segments, posParams };
 }
 
+/** Finance pages: modules/fin/:section with an optional :view (for example vouchers/new). */
+export function finPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'fin') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
 /** Water pages: modules/wtr/:section with an optional :view (a part of the section chosen in the sidebar). */
 export function waterPage(segments: UrlSegment[]): UrlMatchResult | null {
   if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'wtr') return null;
@@ -68,6 +76,13 @@ export const routes: Routes = [
     matcher: waterPage,
     canActivate: [authGuard],
     loadComponent: () => import('./modules/water/water-shell.component').then((m) => m.WaterShellComponent),
+  },
+  // Module 4 - Finance & Accounting (lazy loaded)
+  { path: 'modules/fin', redirectTo: 'modules/fin/home', pathMatch: 'full' },
+  {
+    matcher: finPage,
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/finance/finance-shell.component').then((m) => m.FinanceShellComponent),
   },
   // City Map: one map every module publishes its layers to (SRS v2 4.2), for staff and citizens (lazy loaded with the map library)
   {

@@ -1,0 +1,82 @@
+@let r = list;
+<section class="ptx-register" aria-label="Trial balance">
+  <div class="ptx-register-bar">
+    <pj-filter-bar searchLabel="Search accounts" placeholder="Account name or code" [(query)]="r.search" (search)="r.reload()" [filters]="r.chips()"
+      (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    <button type="button" class="pj-btn pj-btn-secondary" (click)="download()"><app-icon name="ri-download-2-line" [size]="18"></app-icon> Download</button>
+  </div>
+
+  @if (r.filtersOpen()) {
+    <div class="ptx-filter-panel" role="group" aria-label="Filters">
+      <pj-field label="Up to date" hint="Blank: today"><input class="pj-input" type="date" [max]="today" [value]="r.filters().asOf" (change)="r.setFilter('asOf', $any($event.target).value)" /></pj-field>
+      <pj-field label="Fund">
+        <select class="pj-input" (change)="r.setFilter('fundId', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().fundId">All funds</option>
+          @for (f of funds(); track f.id) { <option [value]="f.id" [selected]="r.filters().fundId === f.id">{{ f.name }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="Kind of account">
+        <select class="pj-input" (change)="r.setFilter('headType', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().headType">All</option>
+          @for (t of types; track t.value) { <option [value]="t.value" [selected]="r.filters().headType === t.value">{{ t.label }}</option> }
+        </select>
+      </pj-field>
+      <div class="ptx-filter-panel-actions">
+        @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+      </div>
+    </div>
+  }
+
+  @if (summary(); as s) {
+    <dl class="fin-summary">
+      <div><dt>Period</dt><dd>{{ s.from | pjDate }} to {{ s.asOf | pjDate }}</dd></div>
+      <div><dt>Total of debit balances</dt><dd>{{ paise(s.closingDebit) || '0.00' }}</dd></div>
+      <div><dt>Total of credit balances</dt><dd>{{ paise(s.closingCredit) || '0.00' }}</dd></div>
+      <div><dt>Check</dt><dd><pj-tag [tone]="s.balanced ? 'done' : 'problem'">{{ s.balanced ? 'The two sides agree' : 'The sides differ' }}</pj-tag></dd></div>
+    </dl>
+  }
+
+  @if (r.failed()) {
+    <pj-error-state heading="We could not load the trial balance" (retry)="r.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="r.loading()">
+        <caption class="pj-sr-only">Trial balance, {{ r.total() }} accounts</caption>
+        <thead>
+          <tr>
+            <th scope="col">Account</th>
+            <th scope="col" class="pj-num pj-col-lg">Opening</th>
+            <th scope="col" class="pj-num pj-col-md">Debits</th>
+            <th scope="col" class="pj-num pj-col-md">Credits</th>
+            <th scope="col" class="pj-num">Closing balance</th>
+          </tr>
+        </thead>
+        @if (r.loading()) {
+          <tbody pjSkeletonRows [rows]="10" [columns]="5" [hideFrom]="{ md: [2, 3], lg: [1] }"></tbody>
+        } @else {
+          <tbody>
+            @for (a of r.rows(); track a.headId) {
+              <tr class="pj-row">
+                <td>
+                  <button type="button" class="pj-row-link" (click)="openLedger(a.headId)">{{ a.name }}</button>
+                  <span class="pj-cell-sub">{{ a.code }}</span>
+                </td>
+                <td class="pj-num pj-col-lg">{{ balance(a.opening) }}</td>
+                <td class="pj-num pj-col-md">{{ paise(a.debit) }}</td>
+                <td class="pj-num pj-col-md">{{ paise(a.credit) }}</td>
+                <td class="pj-num">{{ balance(a.closing) }}</td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      @if (!r.loading() && !r.rows().length) {
+        <pj-empty-state icon="ri-scales-3-line" [heading]="r.narrowed() ? 'No accounts match' : 'Nothing in the books yet'"
+          [text]="r.narrowed() ? 'Try a different name or code, or remove the filters.' : 'Accounts appear here once vouchers are posted.'" />
+      }
+      <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="account" many="accounts"
+        (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+    </div>
+  }
+</section>

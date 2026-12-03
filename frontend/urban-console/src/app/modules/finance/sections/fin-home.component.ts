@@ -1,0 +1,89 @@
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { FinAccess, FinDashboard } from '../../../core/models/fin.model';
+import { FinService } from '../../../core/services/fin.service';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { PageHeaderComponent } from '../../../shared/frame/page-header.component';
+import { PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
+import { moneyShort, plural } from '../../../shared/format/pj-format';
+import { EmptyStateComponent, ErrorStateComponent, FigureComponent, PjTask, SkeletonComponent, TaskListComponent } from '../../../shared/ui';
+import { monthName } from '../fin-utils';
+
+interface Action {
+  label: string;
+  icon: string;
+  go: string;
+}
+
+/**
+ * Finance home (PUROJAS spec 7.1): a one-sentence answer under the greeting, the main action on the right, the work waiting for
+ * this person, then at most three figures about the money held and moving.
+ */
+@Component({
+  selector: 'app-fin-home',
+  standalone: true,
+  imports: [IconComponent, PageHeaderComponent, TaskListComponent, FigureComponent, EmptyStateComponent, ErrorStateComponent, SkeletonComponent,
+    PjMoneyPipe],
+  templateUrl: './fin-home.component.html',
+})
+export class FinHomeComponent implements OnInit {
+  readonly access = input.required<FinAccess>();
+  readonly greeting = input('');
+  readonly roleLine = input('');
+  readonly navigate = output<string>();
+
+  private fin = inject(FinService);
+  readonly dash = signal<FinDashboard | null>(null);
+  readonly failed = signal(false);
+
+  readonly tasks = computed<(PjTask & { go: string })[]>(() => {
+    const d = this.dash();
+    if (!d) return [];
+    const w = d.work;
+    const out: (PjTask & { go: string })[] = [];
+    if (d.setup.hasChart && !d.setup.yearCode) out.push({ id: 'year', label: 'Open the current financial year', go: 'years', tag: 'Needed', tone: 'problem' });
+    else if (d.setup.yearCode && !d.setup.openingPosted) {
+      out.push({ id: 'opening', label: `Opening balances for ${d.setup.yearCode} are not in the books`, go: 'years', tag: 'Needed', tone: 'pending' });
+    }
+    if (w?.toApprove) out.push({ id: 'approve', label: 'Vouchers waiting for your approval', count: w.toApprove, go: 'approvals' });
+    if (w?.myRejected) out.push({ id: 'rejected', label: 'Your vouchers sent back to you', count: w.myRejected, go: 'vouchers?status=REJECTED', tag: 'Correct', tone: 'problem' });
+    if (w?.myDrafts) out.push({ id: 'drafts', label: 'Your drafts not yet sent', count: w.myDrafts, go: 'vouchers?status=DRAFT' });
+    if (w?.mySent) out.push({ id: 'sent', label: 'Your vouchers waiting for someone else', count: w.mySent, go: 'vouchers?status=SUBMITTED' });
+    if (d.monthsToClose?.length) {
+      out.push({ id: 'close', label: `Months to close, from ${monthName(d.monthsToClose[0])}`, count: d.monthsToClose.length, go: 'years', tag: 'Late', tone: 'pending' });
+    }
+    return out;
+  });
+
+  readonly answer = computed(() => {
+    const d = this.dash();
+    if (!d) return this.roleLine();
+    const parts: string[] = [];
+    if (d.money) parts.push(`${moneyShort(d.money.held)} held in cash and at banks.`);
+    const n = this.tasks().length;
+    parts.push(n ? `${plural(n, 'thing needs', 'things need')} your attention.` : 'Nothing is waiting for you.');
+    return parts.join(' ');
+  });
+
+  readonly actions = computed<Action[]>(() => {
+    const can = (p: string) => this.access().permissions.includes(p);
+    const list: Action[] = [];
+    if (can('voucher.approve') && this.dash()?.work?.toApprove) list.push({ label: 'Approve vouchers', icon: 'ri-checkbox-circle-line', go: 'approvals' });
+    if (can('voucher.prepare')) list.push({ label: 'New voucher', icon: 'ri-add-line', go: 'vouchers/new' });
+    if (can('cashbook.view')) list.push({ label: 'Cash and bank book', icon: 'ri-bank-line', go: 'cashbook' });
+    return list.slice(0, 2);
+  });
+
+  ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    this.failed.set(false);
+    this.fin.get<FinDashboard>('/dashboard').subscribe({ next: (d) => this.dash.set(d), error: () => this.failed.set(true) });
+  }
+
+  openTask(row: PjTask): void {
+    const t = this.tasks().find((x) => x.id === row.id);
+    if (t) this.navigate.emit(t.go);
+  }
+}

@@ -1,0 +1,94 @@
+@if (view() === 'new') {
+  <app-fin-voucher-form [editId]="editId()" (closed)="leaveForm($event)" />
+} @else {
+  @let r = list;
+  <section class="ptx-register" [attr.aria-label]="approvals() ? 'Vouchers waiting for approval' : 'Voucher register'">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search vouchers" placeholder="Number, purpose, reference or who prepared it" [(query)]="r.search"
+        (search)="r.reload()" [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+        [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    </div>
+
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        @if (!approvals()) {
+          <pj-field label="Status">
+            <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+              @for (o of statusOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().status === o.value">{{ o.label }}</option> }
+            </select>
+          </pj-field>
+        }
+        <pj-field label="Kind">
+          <select class="pj-input" (change)="r.setFilter('type', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().type">Any</option>
+            @for (o of typeOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().type === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Fund">
+          <select class="pj-input" (change)="r.setFilter('fundId', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().fundId">All funds</option>
+            @for (f of funds(); track f.id) { <option [value]="f.id" [selected]="r.filters().fundId === f.id">{{ f.name }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="From date"><input class="pj-input" type="date" [value]="r.filters().from" (change)="r.setFilter('from', $any($event.target).value)" /></pj-field>
+        <pj-field label="To date"><input class="pj-input" type="date" [value]="r.filters().to" (change)="r.setFilter('to', $any($event.target).value)" /></pj-field>
+        <div class="ptx-filter-panel-actions">
+          @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+        </div>
+      </div>
+    }
+
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the vouchers" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Vouchers, {{ r.total() }} found</caption>
+          <thead>
+            <tr>
+              <th scope="col">What it is for</th>
+              <th scope="col" class="pj-col-md">Date</th>
+              <th scope="col" class="pj-col-lg">Kind and fund</th>
+              <th scope="col" class="pj-num">Amount</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="8" [columns]="5" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+          } @else {
+            <tbody>
+              @for (v of r.rows(); track v.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === v.id">
+                  <td>
+                    <button type="button" class="pj-row-link" (click)="r.open(v)">{{ v.narration }}</button>
+                    <span class="pj-cell-sub">{{ v.voucherNo || 'Draft ' + v.draftNo }}</span>
+                  </td>
+                  <td class="pj-col-md fin-nowrap">{{ v.voucherDate | pjDate }}</td>
+                  <td class="pj-col-lg">{{ v.isReversal ? 'Reversal' : typeName[v.voucherType] }}<span class="fin-note">{{ v.fundName }}</span></td>
+                  <td class="pj-num">{{ v.total | pjMoney: 'exact' }}</td>
+                  <td>
+                    <pj-tag [tone]="tag(v).tone">{{ tag(v).text }}</pj-tag>
+                    @if (approvals()) { <span class="fin-note">{{ v.blocker || 'From ' + by(v.preparedBy) }}</span> }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-file-list-3-line"
+            [heading]="r.narrowed() ? 'No vouchers match' : approvals() ? 'Nothing is waiting' : 'No vouchers yet'"
+            [text]="r.narrowed() ? 'Try a different number or words, or remove the filters.' : approvals() ? 'Vouchers sent for approval appear here.' : 'Prepare the first voucher, or load the opening balances under Financial years.'">
+            @if (r.narrowed()) { <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Clear the search and filters</button> }
+          </pj-empty-state>
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="voucher" many="vouchers"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+
+  <app-fin-voucher-panel [voucherId]="r.panelRow()?.id || ''" [open]="r.panelOpen()" (closed)="closePanel()" (changed)="r.load()"
+    (edit)="edit($event)" (show)="openId($event)" />
+}

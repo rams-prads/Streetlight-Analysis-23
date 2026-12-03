@@ -1,0 +1,105 @@
+import { Component, DestroyRef, OnInit, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import { FinAccess, FinCodeName, FinVoucherRow } from '../../../core/models/fin.model';
+import { FinService } from '../../../core/services/fin.service';
+import { PjDatePipe, PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
+import {
+  EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent, PjPage, PjRegister, SkeletonRowsComponent,
+  TagComponent,
+} from '../../../shared/ui';
+import { FinVoucherFormComponent } from '../dialogs/voucher-form/fin-voucher-form.component';
+import { FinVoucherPanelComponent } from '../dialogs/voucher-panel/fin-voucher-panel.component';
+import { VOUCHER_TYPE, voucherTag, who } from '../fin-utils';
+
+/**
+ * Voucher register, and the approvals queue (the same list of vouchers waiting for a second person). A row opens the voucher in
+ * the side panel; "New voucher" and "Change it" open the form in place of the list.
+ */
+@Component({
+  selector: 'app-fin-vouchers',
+  standalone: true,
+  imports: [PjDatePipe, PjMoneyPipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent, EmptyStateComponent,
+    ErrorStateComponent, PaginationComponent, FinVoucherFormComponent, FinVoucherPanelComponent],
+  templateUrl: './fin-vouchers.component.html',
+})
+export class FinVouchersComponent implements OnInit {
+  readonly access = input.required<FinAccess>();
+  readonly view = input('');
+  readonly approvals = input(false);
+
+  private fin = inject(FinService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
+
+  readonly funds = signal<FinCodeName[]>([]);
+  readonly editId = signal('');
+
+  readonly statusOptions = [
+    { value: '', label: 'Any' }, { value: 'DRAFT', label: 'Draft' }, { value: 'SUBMITTED', label: 'Waiting for approval' },
+    { value: 'POSTED', label: 'Posted' }, { value: 'REJECTED', label: 'Sent back' }, { value: 'DISCARDED', label: 'Discarded' },
+  ];
+  readonly typeOptions = Object.entries(VOUCHER_TYPE).map(([value, label]) => ({ value, label }));
+
+  readonly list = new PjRegister<FinVoucherRow, { status: string; type: string; fundId: string; from: string; to: string }>(
+    (q) => this.fin.get<PjPage<FinVoucherRow>>('/vouchers', { ...q, ...(this.approvals() ? { status: 'SUBMITTED' } : {}) }),
+    { status: '', type: '', fundId: '', from: '', to: '' },
+    {
+      status: (v) => this.statusOptions.find((o) => o.value === v)?.label || v,
+      type: (v) => this.typeOptions.find((o) => o.value === v)?.label || v,
+      fundId: (v) => this.funds().find((f) => f.id === v)?.name || 'One fund',
+      from: (v) => `From ${v}`,
+      to: (v) => `To ${v}`,
+    },
+  );
+
+  tag = voucherTag;
+  typeName = VOUCHER_TYPE;
+  by = who;
+
+  ngOnInit(): void {
+    if (this.view() === 'new') {
+      this.editId.set(this.route.snapshot.queryParamMap.get('edit') || '');
+      return;
+    }
+    this.fin.funds().subscribe({ next: (f) => this.funds.set(f), error: () => this.funds.set([]) });
+    this.list.limit.set(20);
+    let first = true;
+    // ?status= narrows the list (links from the home page) and ?id= opens a voucher (links and the top bar's search)
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((p) => {
+      const status = p.get('status') || '';
+      const id = p.get('id');
+      if (first || status !== this.list.filters().status) {
+        first = false;
+        this.list.filters.update((f) => ({ ...f, status }));
+        this.list.reload();
+      }
+      if (id) this.openId(id);
+    });
+  }
+
+  can(p: string): boolean {
+    return this.access().permissions.includes(p);
+  }
+
+  openId(id: string): void {
+    this.list.open({ id } as FinVoucherRow);
+  }
+
+  edit(id: string): void {
+    this.list.closePanel();
+    this.router.navigate(['/modules/fin', 'vouchers', 'new'], { queryParams: { edit: id } });
+  }
+
+  leaveForm(id: string): void {
+    this.router.navigate(['/modules/fin', 'vouchers'], { queryParams: id ? { id } : {} });
+  }
+
+  closePanel(): void {
+    this.list.closePanel();
+    if (this.route.snapshot.queryParamMap.has('id')) {
+      this.router.navigate([], { relativeTo: this.route, queryParams: { id: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+  }
+}

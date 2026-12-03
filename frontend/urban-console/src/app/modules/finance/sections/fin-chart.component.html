@@ -1,0 +1,76 @@
+@let r = list;
+<section class="ptx-register" aria-label="Chart of accounts">
+  <app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+  <div class="ptx-register-bar">
+    <pj-filter-bar searchLabel="Search accounts" placeholder="Account name or code" [(query)]="r.search" (search)="r.reload()" [filters]="r.chips()"
+      (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    @if (can('masters.manage')) {
+      <button type="button" class="pj-btn pj-btn-main" (click)="add()"><app-icon name="ri-add-line" [size]="18"></app-icon> Add an account</button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="startLoad()"><app-icon name="ri-upload-2-line" [size]="18"></app-icon> Load a file</button>
+    }
+    <button type="button" class="pj-btn pj-btn-secondary" (click)="download()"><app-icon name="ri-download-2-line" [size]="18"></app-icon> Download</button>
+  </div>
+
+  @if (r.filtersOpen()) {
+    <div class="ptx-filter-panel" role="group" aria-label="Filters">
+      <pj-field label="Kind of account">
+        <select class="pj-input" (change)="r.setFilter('headType', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().headType">All</option>
+          @for (t of types; track t.value) { <option [value]="t.value" [selected]="r.filters().headType === t.value">{{ t.label }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="Show">
+        <select class="pj-input" (change)="r.setFilter('postingOnly', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().postingOnly">Groups and accounts</option>
+          <option value="true" [selected]="r.filters().postingOnly === 'true'">Only accounts that take entries</option>
+        </select>
+      </pj-field>
+      <div class="ptx-filter-panel-actions">
+        @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+      </div>
+    </div>
+  }
+
+  @if (r.failed()) {
+    <pj-error-state heading="We could not load the chart of accounts" (retry)="r.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="r.loading()">
+        <caption class="pj-sr-only">Accounts, {{ r.total() }} found</caption>
+        <thead>
+          <tr><th scope="col">Account</th><th scope="col" class="pj-col-md">Type</th><th scope="col" class="pj-col-lg">Used for</th><th scope="col">Status</th></tr>
+        </thead>
+        @if (r.loading()) {
+          <tbody pjSkeletonRows [rows]="10" [columns]="4" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+        } @else {
+          <tbody>
+            @for (h of r.rows(); track h.id) {
+              <tr class="pj-row" [class.fin-group]="!h.isPosting">
+                <td [class.fin-child]="!!h.parentCode"><button type="button" class="pj-row-link" (click)="show(h)">{{ h.name }}</button><span class="pj-cell-sub">{{ h.code }}</span></td>
+                <td class="pj-col-md">{{ typeName[h.headType] }}</td>
+                <td class="pj-col-lg">{{ h.kind ? kindName[h.kind] : '' }}</td>
+                <td><pj-tag [tone]="!h.isActive ? 'problem' : h.isPosting ? 'done' : 'neutral'">{{ !h.isActive ? 'Closed' : h.isPosting ? 'In use' : 'Group' }}</pj-tag></td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      @if (!r.loading() && !r.rows().length) {
+        <pj-empty-state icon="ri-node-tree" [heading]="r.narrowed() ? 'No accounts match' : 'No chart of accounts yet'"
+          [text]="r.narrowed() ? 'Try a different name or code, or remove the filters.' : 'Load the city’s chart from a file to start the books.'" />
+      }
+      <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="account" many="accounts"
+        (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+    </div>
+  }
+</section>
+
+<app-fin-head-form [open]="formOpen()" [head]="editing()" [canEdit]="can('masters.manage')" (closed)="formOpen.set(false)" (saved)="saved($event)" />
+
+<app-fin-csv-load [open]="loadOpen()" heading="Load a chart of accounts" columns="code,name,type,parentCode,posting,kind"
+  help="Every row is checked first. If any row is wrong, nothing is loaded. Accounts already in the chart are updated."
+  [busy]="loadBusy()" [problem]="loadProblem()" (send)="load($event)" (closed)="loadOpen.set(false)">
+  <label class="pj-choice"><input type="checkbox" [(ngModel)]="official" /><span>This is the city’s official chart (unused sample accounts are closed)</span></label>
+  <pj-field label="Why it is being loaded"><input class="pj-input" [(ngModel)]="reason" maxlength="500" /></pj-field>
+</app-fin-csv-load>

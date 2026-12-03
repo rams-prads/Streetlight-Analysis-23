@@ -1,0 +1,87 @@
+// Module 4 (FIN) styles. The Finance shell loads Property Tax's stylesheet first, as Water does, so the modules share the
+// sidebar, page header, registers and panels. Only what is particular to the books lives here. Mobile first.
+
+app-finance-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+.fin .fin-sample {
+  display: flex; flex-direction: row; align-items: center; gap: var(--pj-space-2); margin: 0; padding: var(--pj-space-2) var(--pj-space-4);
+  background: var(--pj-pending-bg); color: var(--pj-pending-ink); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md);
+  font-size: var(--pj-text-small);
+}
+.fin-nowrap { white-space: nowrap; }
+.fin-note { display: block; color: var(--pj-slate); font-size: var(--pj-text-small); }
+.fin-pad { padding: var(--pj-space-5); display: flex; flex-direction: column; gap: var(--pj-space-3); }
+.fin-narrow { max-width: var(--pj-reading-width); }
+.fin-problem { margin: 0; padding: var(--pj-space-3); background: var(--pj-problem-bg); color: var(--pj-problem-ink); border-radius: var(--pj-radius-sm); }
+.fin-subhead { margin: var(--pj-space-3) 0 0; font-size: var(--pj-text-body); }
+
+// ---- account picker -------------------------------------------------------------------------------------------------------
+.fin-picker { display: block; position: relative; min-width: 0; }
+.fin-picker .pj-input { width: 100%; }
+.fin-picker-list {
+  position: absolute; z-index: 20; left: 0; right: 0; max-height: 18rem; overflow: auto; margin: var(--pj-space-1) 0 0; padding: var(--pj-space-1);
+  list-style: none; background: var(--pj-surface); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); box-shadow: var(--pj-shadow-float);
+  li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--pj-space-1) var(--pj-space-3); min-height: var(--pj-touch-min);
+    align-items: center; padding: var(--pj-space-2) var(--pj-space-3); border-radius: var(--pj-radius-sm); cursor: pointer; }
+  li.active, li:hover { background: var(--pj-selected); }
+  li .pj-mono { color: var(--pj-slate); font-size: var(--pj-text-small); }
+  .fin-picker-none { color: var(--pj-slate); cursor: default; }
+}
+.fin-choose { max-width: var(--pj-reading-width); }
+
+// ---- voucher form ---------------------------------------------------------------------------------------------------------
+.fin-form { display: flex; flex-direction: column; gap: var(--pj-space-4); min-width: 0; }
+.fin-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pj-space-4); }
+.fin-lines { display: flex; flex-direction: column; }
+.fin-line {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pj-space-3); align-items: end; margin: 0; padding: var(--pj-space-4);
+  border: 0; border-bottom: 1px solid var(--pj-line-soft); min-width: 0;
+}
+.fin-line-remove { justify-self: end; }
+.fin-amount { text-align: right; font-variant-numeric: tabular-nums; }
+.fin-totals { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2) var(--pj-space-5); padding: var(--pj-space-4);
+  font-variant-numeric: tabular-nums;
+  > button { margin-right: auto; }
+}
+.fin-agrees { display: inline-flex; align-items: center; gap: var(--pj-space-1); color: var(--pj-done-ink); font-weight: var(--pj-weight-bold); }
+.fin-differs { color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
+
+// ---- side panels ----------------------------------------------------------------------------------------------------------
+.fin-panel { display: flex; flex-direction: column; gap: var(--pj-space-3); min-width: 0; }
+.fin-foot { display: flex; flex-wrap: wrap; gap: var(--pj-space-2); }
+.fin-panel-lines, .fin-history, .fin-months { margin: 0; padding: 0; list-style: none; }
+.fin-panel-lines li { display: flex; justify-content: space-between; gap: var(--pj-space-3); padding: var(--pj-space-3) 0; border-bottom: 1px solid var(--pj-line-soft); }
+.fin-panel-lines li > div:first-child { min-width: 0; }
+.fin-panel-lines .pj-cell-sub { display: block; color: var(--pj-slate); font-family: var(--pj-font-mono); font-size: var(--pj-text-small); }
+.fin-panel-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: var(--pj-weight-bold); }
+.fin-side { display: block; color: var(--pj-slate); font-size: var(--pj-text-small); font-weight: var(--pj-weight-regular); }
+.fin-history li { padding: var(--pj-space-2) 0; border-bottom: 1px solid var(--pj-line-soft); }
+.fin-ask { display: flex; flex-direction: column; gap: var(--pj-space-3); padding: var(--pj-space-3); background: var(--pj-canvas); border-radius: var(--pj-radius-md); }
+.fin-months li { padding: var(--pj-space-2) 0; border-bottom: 1px solid var(--pj-line-soft); }
+.fin-month-row { display: flex; align-items: center; gap: var(--pj-space-3); min-height: var(--pj-touch-min); > span { flex: 1; min-width: 0; } }
+
+// ---- books ----------------------------------------------------------------------------------------------------------------
+.fin-summary {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--pj-space-3); margin: 0;
+  div { padding: var(--pj-space-3) var(--pj-space-4); background: var(--pj-surface); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); }
+  dt { color: var(--pj-slate); font-size: var(--pj-text-small); }
+  dd { margin: 0; font-weight: var(--pj-weight-bold); font-variant-numeric: tabular-nums; }
+  div.strong { border-color: var(--pj-navy); }
+}
+.fin-back { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-3); h2 { margin: 0; font-size: var(--pj-text-heading); } }
+.fin .pj-table tr.fin-group td { background: var(--pj-canvas); }
+.fin .pj-table td.fin-child { padding-left: var(--pj-space-6); }
+.fin-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pj-space-6); min-width: 0; }
+
+@media (min-width: 768px) {
+  .fin-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fin-wide { grid-column: 1 / -1; }
+  .fin-line { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fin-line-account { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  .fin-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fin-line { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .fin-line-account { grid-column: auto; }
+  .fin-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

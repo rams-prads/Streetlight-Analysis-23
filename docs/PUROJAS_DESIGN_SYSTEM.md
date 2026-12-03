@@ -225,6 +225,7 @@ Built once as standalone Angular components under `src/app/shared/ui/`, used by 
 | Money on overviews and figures | Below ₹1,00,000 whole rupees; ₹1,00,000 to below ₹1 crore in lakh with one decimal; ₹1 crore and above in crore with one decimal; drop a trailing ".0" | ₹27,456 · ₹1.9 L · ₹2 L · ₹2.7 Cr |
 | Money in staff tables | Whole rupees, Indian grouping | ₹18,727 |
 | Money where it changes hands | Exact to the paisa: bills, receipts, payment screens, the amount due in a record panel | ₹18,726.81 |
+| Money in the accounting books | Exact to the paisa in vouchers, ledgers, cash and bank book and trial balance: Debit and Credit columns without ₹, blank for nothing; balances carry Dr or Cr | 9,62,500.00 · 1,08,09,860.00 Dr |
 | Grouping | Indian lakh/crore everywhere | ₹25,00,000 (not ₹2,500,000) |
 | Percentages | Whole numbers; "under 1%" between 0 and 1; never "100%" until it is complete (99.5–99.9 shows 99%) | 64% |
 | Durations | Whole units in words | 21 days late · 3 hours late |

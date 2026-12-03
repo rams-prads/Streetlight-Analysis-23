@@ -19,6 +19,8 @@ from app.api.v1.ptx import router as ptx_router
 from app.db.ptx_seed import seed_ptx_data
 from app.api.v1.gis import router as gis_router
 from app.db.gis_seed import seed_gis_data
+from app.api.v1.fin import router as fin_router
+from app.db.fin_seed import seed_fin_data
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("urban-core")
@@ -57,6 +59,13 @@ async def lifespan(app: FastAPI):
             await seed_ptx_data(session)
     except Exception:
         logger.exception("Property tax module seed failed; the rest of the service continues.")
+
+    # Module 4 (Finance): the 30 processes always; sample chart and demo books in development only
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_fin_data(session)
+    except Exception:
+        logger.exception("Finance module seed failed; the rest of the service continues.")
 
     # City Map: approximate outlines drawn from the records above, until the city imports surveyed shapes
     try:
@@ -122,6 +131,7 @@ app.include_router(admin_router, prefix=settings.API_V1_STR)
 app.include_router(water_router, prefix=settings.API_V1_STR)
 app.include_router(ptx_router, prefix=settings.API_V1_STR)
 app.include_router(gis_router, prefix=settings.API_V1_STR)
+app.include_router(fin_router, prefix=settings.API_V1_STR)
 
 @app.get("/health", tags=["Health"])
 async def health_check():

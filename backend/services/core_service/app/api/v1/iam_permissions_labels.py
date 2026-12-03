@@ -76,4 +76,18 @@ PERMISSION_LABELS: Dict[str, Dict[str, str]] = {
         "audit.view": "View the audit trail",
         "migration.run": "Run a data migration batch",
     },
+    "FIN": {
+        "masters.view": "View the chart of accounts, funds and financial years",
+        "masters.manage": "Change the chart of accounts, funds, functions and financial years",
+        "period.close": "Close an accounting month",
+        "period.reopen": "Reopen a closed month",
+        "voucher.view": "View vouchers",
+        "voucher.prepare": "Prepare, change and reverse vouchers",
+        "voucher.approve": "Approve or reject vouchers prepared by others",
+        "opening.load": "Load opening balances",
+        "books.view": "View ledgers and the trial balance",
+        "cashbook.view": "View the cash and bank book",
+        "audit.view": "View the audit trail",
+        "settings.manage": "Manage module settings and rules",
+    },
 }
