@@ -49,6 +49,16 @@ export class FinHomeComponent implements OnInit {
     if (m?.toPost) out.push({ id: 'post', label: 'Module entries not yet posted', count: m.toPost, go: 'postings' });
     if (m?.closesToBank) out.push({ id: 'bank', label: 'Counted day closings to take to the bank', count: m.closesToBank, go: 'banking' });
     if (m?.depositsToConfirm) out.push({ id: 'confirm', label: 'Bank deposits to confirm', count: m.depositsToConfirm, go: 'banking?tab=deposits' });
+    const p = d.outgoing;
+    if (p?.billsToPass) out.push({ id: 'pass', label: 'Bills waiting to be passed', count: p.billsToPass, go: 'bills?status=SUBMITTED' });
+    if (p?.paymentsToApprove) out.push({ id: 'payok', label: 'Payment orders waiting for your approval', count: p.paymentsToApprove, go: 'payments?tab=orders&status=PREPARED' });
+    if (p?.advancesToApprove) out.push({ id: 'advok', label: 'Advances waiting for your approval', count: p.advancesToApprove, go: 'advances?status=REQUESTED' });
+    if (p?.budgetsToApprove) out.push({ id: 'budget', label: 'Budget estimates waiting for an approval', count: p.budgetsToApprove, go: 'budget?tab=estimates' });
+    if (p?.movesToApprove) out.push({ id: 'moves', label: 'Budget moves waiting for your approval', count: p.movesToApprove, go: 'budget?tab=moves' });
+    if (p?.payeesToVerify) out.push({ id: 'payees', label: 'Payees waiting to be verified', count: p.payeesToVerify, go: 'vendors?status=PENDING' });
+    if (p?.billsReturned) out.push({ id: 'returned', label: 'Your bills sent back to you', count: p.billsReturned, go: 'bills?status=RETURNED', tag: 'Correct', tone: 'problem' });
+    if (p?.billsToPay) out.push({ id: 'topay', label: 'Passed bills to be paid', count: p.billsToPay, go: 'payments' });
+    if (p?.paymentsAtBank) out.push({ id: 'atbank', label: 'Payments with the bank, result to record', count: p.paymentsAtBank, go: 'payments?tab=orders&status=APPROVED' });
     if (w?.toApprove) out.push({ id: 'approve', label: 'Vouchers waiting for your approval', count: w.toApprove, go: 'approvals' });
     if (w?.myRejected) out.push({ id: 'rejected', label: 'Your vouchers sent back to you', count: w.myRejected, go: 'vouchers?status=REJECTED', tag: 'Correct', tone: 'problem' });
     if (w?.myDrafts) out.push({ id: 'drafts', label: 'Your drafts not yet sent', count: w.myDrafts, go: 'vouchers?status=DRAFT' });
@@ -73,6 +83,7 @@ export class FinHomeComponent implements OnInit {
     const can = (p: string) => this.access().permissions.includes(p);
     const list: Action[] = [];
     if (can('voucher.approve') && this.dash()?.work?.toApprove) list.push({ label: 'Approve vouchers', icon: 'ri-checkbox-circle-line', go: 'approvals' });
+    if (can('bills.prepare') && !can('voucher.prepare')) list.push({ label: 'New bill', icon: 'ri-add-line', go: 'bills/new' });
     if (can('voucher.prepare')) list.push({ label: 'New voucher', icon: 'ri-add-line', go: 'vouchers/new' });
     if (can('cashbook.view')) list.push({ label: 'Cash and bank book', icon: 'ri-bank-line', go: 'cashbook' });
     return list.slice(0, 2);

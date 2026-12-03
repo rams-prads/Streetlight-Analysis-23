@@ -224,7 +224,7 @@ async def scenario():
                     "receivedOn": now, "fundId": funds["GEN"], "functionId": functions["PWR"], "moneyHeadId": heads["4502101"],
                     "liabilityHeadId": heads["3401002"]}
             offered = await api.get("/fin/heads", "accountant", kind="DEPOSIT", notModuleHeld=True)
-            assert [h["code"] for h in offered["items"]] == ["3401002"], "Water's deposit account is not offered"
+            assert [h["code"] for h in offered["items"]] == ["3401002", "3401003"], "Water's deposit account is not offered"
             await api.post("/fin/deposits", "accountant", {**body, "liabilityHeadId": heads["3401001"]}, expect=400)
             deposit = await api.post("/fin/deposits", "accountant", body)
             assert deposit["status"] == "AWAITING" and deposit["held"] == 0

@@ -1,0 +1,156 @@
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+<app-fin-tabs [tabs]="tabs" [(value)]="tab" label="Part of payments" />
+
+@if (tab() === 'waiting') {
+  @let r = waiting;
+  <app-fin-tabs [tabs]="kinds()" [(value)]="kind" label="What is waiting" />
+  <section class="ptx-register" aria-label="Waiting to be paid">
+    <pj-filter-bar searchLabel="Search what is waiting" placeholder="Payee or number" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load what is waiting" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Waiting to be paid, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Payee and what for</th><th scope="col" class="pj-col-md">Since</th><th scope="col" class="pj-col-lg">Account</th><th scope="col" class="pj-num">Amount</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="4" [columns]="4" [hideFrom]="{ md: [2], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (x of r.rows(); track x.refId) {
+                <tr [class.selected]="isChosen(x)">
+                  <td>
+                    <div class="fin-pick">
+                      @if (can('payments.prepare')) {
+                        <input type="checkbox" [checked]="isChosen(x)" (change)="choose(x, $any($event.target).checked)" [attr.aria-label]="'Pay ' + x.payee + ', ' + x.reference" />
+                      }
+                      <div><b>{{ x.payee }}</b><span class="pj-cell-sub">{{ x.reference }} · {{ x.fundCode }}</span><span class="fin-note">{{ x.detail }}</span>
+                        @if (x.problem) { <pj-tag tone="problem">{{ x.problem }}</pj-tag> }</div>
+                    </div>
+                  </td>
+                  <td class="pj-col-md fin-nowrap">{{ x.date | pjDate }}</td>
+                  <td class="pj-col-lg">@if (x.accountNumber) { <span class="pj-mono">{{ x.accountNumber }} · {{ x.ifsc }}</span> } @else { <span class="fin-note">{{ x.needsPayee ? 'Given on the order' : 'None' }}</span> }</td>
+                  <td class="pj-num">{{ x.amount | pjMoney: 'exact' }}</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-check-double-line" [heading]="r.narrowed() ? 'Nothing matches' : 'Nothing waiting here'"
+            [text]="r.narrowed() ? 'Try a different payee or number.' : 'Passed bills, approved advances, tax deducted and module refunds wait here to be paid.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="item" many="items"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+  @if (chosen().length) {
+    <div class="fin-chosen" role="status">
+      <span><b>{{ money(chosenTotal()) }}</b> chosen, {{ chosen().length }} {{ chosen().length === 1 ? 'item' : 'items' }}</span>
+      <button type="button" class="pj-btn pj-btn-main" (click)="newOpen.set(true)">Prepare a payment order</button>
+    </div>
+  }
+} @else if (tab() === 'orders') {
+  @let r = orders;
+  <section class="ptx-register" aria-label="Payment orders">
+    <pj-filter-bar searchLabel="Search payment orders" placeholder="Order number, payee, bill or bank reference" [(query)]="r.search" (search)="r.reload()"
+      [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Status">
+          <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+            @for (o of statusOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().status === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the payment orders" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Payment orders, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Payees and order</th><th scope="col" class="pj-col-md">Prepared</th><th scope="col" class="pj-col-lg">From</th><th scope="col" class="pj-num">Total</th><th scope="col">Status</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="4" [columns]="5" [hideFrom]="{ md: [2], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (p of r.rows(); track p.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === p.id">
+                  <td><button type="button" class="pj-row-link" (click)="r.open(p)">{{ p.payees }}</button><span class="pj-cell-sub">{{ p.paymentNo }}</span><span class="fin-note">{{ p.narration }}</span></td>
+                  <td class="pj-col-md fin-nowrap">{{ p.preparedAt | pjDate }}</td>
+                  <td class="pj-col-lg">{{ p.bankLabel }}</td>
+                  <td class="pj-num">{{ p.total | pjMoney: 'exact' }}</td>
+                  <td><pj-tag [tone]="tagOf(p.status).tone">{{ tagOf(p.status).text }}</pj-tag>@if (p.failed) { <span class="fin-note">{{ p.failed }} not paid</span> }</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-send-plane-line" [heading]="r.narrowed() ? 'No orders match' : 'No payment orders yet'"
+            [text]="r.narrowed() ? 'Try different words or remove the filters.' : 'Choose what to pay under “To pay” and prepare an order.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="order" many="orders"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+} @else {
+  @let r = deductions;
+  <section class="ptx-register" aria-label="Deductions from bills">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search deductions" placeholder="Bill, payee, PAN or section" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="export()"><app-icon name="ri-download-2-line" [size]="18"></app-icon> Export for returns</button>
+    </div>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Deduction">
+          <select class="pj-input" (change)="r.setFilter('category', $any($event.target).value)">
+            @for (o of categoryOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().category === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the deductions" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Deductions, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Payee and deduction</th><th scope="col" class="pj-col-md">Bill passed</th><th scope="col" class="pj-num pj-col-lg">On</th><th scope="col" class="pj-num">Deducted</th><th scope="col">Where it is</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="5" [columns]="5" [hideFrom]="{ md: [2], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (d of r.rows(); track d.id) {
+                <tr>
+                  <td><b>{{ d.vendorName }}</b><span class="pj-cell-sub">{{ d.pan || 'No PAN' }}</span><span class="fin-note">{{ d.name }}</span></td>
+                  <td class="pj-col-md fin-nowrap">{{ d.passedOn | pjDate }}<span class="pj-cell-sub">{{ d.billNo }}</span></td>
+                  <td class="pj-num pj-col-lg">{{ d.base | pjMoney: 'exact' }}<span class="fin-note">at {{ d.rate }}%</span></td>
+                  <td class="pj-num">{{ d.amount | pjMoney: 'exact' }}</td>
+                  <td>@if (d.state === 'TO_REMIT') { <pj-tag tone="pending">To be remitted</pj-tag> } @else if (d.state === 'REMITTED') { <pj-tag tone="done">Remitted</pj-tag><span class="fin-note">{{ d.challan }} · {{ d.remittedOn | pjDate }}</span> }
+                    @else { <pj-tag tone="neutral">{{ d.state === 'HELD' ? 'Held as deposit' : 'Kept as income or owed' }}</pj-tag> }</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-percent-line" [heading]="r.narrowed() ? 'No deductions match' : 'Nothing deducted yet'"
+            [text]="r.narrowed() ? 'Try different words or remove the filters.' : 'Tax, cess and retention taken from passed bills appear here.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="deduction" many="deductions"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}
+
+<app-fin-payment-new [open]="newOpen()" [items]="chosen()" (closed)="newOpen.set(false)" (saved)="ordered()" />
+<app-fin-payment-panel [paymentId]="orders.panelRow()?.id || ''" [open]="orders.panelOpen()" (closed)="orders.closePanel()" (changed)="orders.load()" (voucher)="openVoucher($event)" />
+<app-fin-voucher-panel [voucherId]="voucherId()" [open]="voucherOpen()" (closed)="voucherOpen.set(false)" (changed)="orders.load()" (show)="openVoucher($event)" (edit)="voucherOpen.set(false)" />

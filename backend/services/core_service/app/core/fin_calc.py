@@ -3,6 +3,7 @@ Pure accounting rules for Module 4 (no database): what makes a voucher valid, ho
 balances read. Everything money is Decimal, to the paisa.
 """
 import calendar
+import re
 import datetime
 from decimal import Decimal
 from typing import Dict, List, Sequence, Tuple
@@ -144,3 +145,43 @@ def entry_legs(entry: Dict, banked: bool = False) -> List[Tuple[str, Decimal]]:
     if other is not None:
         legs.append((other, -amount))
     return legs
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 3: payee identifiers, bill deductions and budget availability
+# ------------------------------------------------------------------------------------------------
+
+PAN_PATTERN = r"^[A-Z]{3}[ABCFGHLJPT][A-Z][0-9]{4}[A-Z]$"
+GSTIN_PATTERN = r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"
+_BASE36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def gstin_check_digit(first14: str) -> str:
+    total = 0
+    for index, char in enumerate(first14):
+        product = _BASE36.index(char) * (1 if index % 2 == 0 else 2)
+        total += product // 36 + product % 36
+    return _BASE36[(36 - total % 36) % 36]
+
+
+def gstin_problem(gstin: str, pan: str = None) -> str:
+    """Why a GSTIN cannot be right, or an empty string. This checks its shape; it does not ask the GST network."""
+    if not re.match(GSTIN_PATTERN, gstin):
+        return "That is not the shape of a GSTIN (15 characters, for example 36ABCDE1234F1Z5)."
+    if gstin_check_digit(gstin[:14]) != gstin[14]:
+        return "The last character of the GSTIN does not match the rest. Check it against the certificate."
+    if pan and gstin[2:12] != pan:
+        return "The GSTIN belongs to a different PAN."
+    return ""
+
+
+def deduction_amount(rate, base, qualifying, threshold) -> Decimal:
+    """`rate` percent of `base`, when the qualifying value (the contract, or the bill itself) is above the threshold."""
+    if money(qualifying) <= money(threshold or 0):
+        return ZERO
+    return money(money(base) * Decimal(str(rate)) / Decimal("100"))
+
+
+def budget_available(budget, moved, actual, committed, pending) -> Decimal:
+    """What is still free on a budget line: the estimate and what was moved in or out, less spent, set aside and waiting."""
+    return money(money(budget) + money(moved) - money(actual) - money(committed) - money(pending))

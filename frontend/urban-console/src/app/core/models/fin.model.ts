@@ -177,6 +177,10 @@ export interface FinDashboard {
   monthsToClose?: string[];
   money?: { held: number; receivedThisMonth: number; paidThisMonth: number };
   incoming?: { toPost?: number; suspense?: number; closesToBank?: number; depositsToConfirm?: number };
+  outgoing?: {
+    billsToPass?: number; billsReturned?: number; billsToPay?: number; paymentsToApprove?: number; paymentsAtBank?: number;
+    payeesToVerify?: number; advancesToApprove?: number; budgetsToApprove?: number; movesToApprove?: number;
+  };
 }
 
 export type FinModuleCode = 'PTX' | 'WTR';
@@ -339,4 +343,382 @@ export interface FinDeposit {
   receiptVoucherId: string;
   receiptVoucherNo: string;
   entries?: { kind: 'REFUND' | 'FORFEIT'; amount: number; date: string; reason: string; voucherId: string; voucherNo: string; voucherStatus: string; reversed: boolean }[];
+}
+
+// ---- money out ------------------------------------------------------------------------------------------------------
+
+export type FinVendorStatus = 'PENDING' | 'ACTIVE' | 'BLOCKED';
+
+export interface FinVendor {
+  id: string;
+  vendorNo: string;
+  kind: string;
+  kindName: string;
+  name: string;
+  pan: string | null;
+  gstin: string | null;
+  address: string | null;
+  mobile: string | null;
+  email: string | null;
+  bankName: string | null;
+  accountNumber: string | null;
+  ifsc: string | null;
+  tdsRuleId: string | null;
+  tdsRuleName?: string | null;
+  gstTds: boolean;
+  status: FinVendorStatus;
+  statusReason: string | null;
+  changedBy: string;
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+  hasBank: boolean;
+  can?: { edit: boolean; verify: boolean; block: boolean };
+  verifyBlocker?: string | null;
+}
+
+export interface FinRule {
+  id: string;
+  code: string;
+  name: string;
+  category: 'INCOME_TAX' | 'GST_TDS' | 'LABOUR_CESS' | 'RETENTION' | 'OTHER';
+  categoryName: string;
+  section: string | null;
+  basis: 'GROSS' | 'TAXABLE';
+  rate: number;
+  threshold: number;
+  billTypes: string[];
+  headId: string;
+  accountCode: string;
+  accountName: string;
+  isActive: boolean;
+}
+
+export interface FinBillSetup {
+  overspend: 'BLOCK' | 'ESCALATE' | 'OFF';
+  creditorHead: { id: string; code: string; name: string } | null;
+  checklist: { [billType: string]: string[] };
+  billTypes: { id: string; name: string }[];
+}
+
+export interface FinBudget {
+  id: string;
+  yearId: string;
+  yearCode: string;
+  version: number;
+  kind: 'ORIGINAL' | 'REVISED';
+  status: 'DRAFT' | 'SUBMITTED' | 'COMMITTEE' | 'APPROVED' | 'SUPERSEDED';
+  lines: number;
+  income: number;
+  expenditure: number;
+  capital: number;
+  preparedBy: string;
+  committeeRef: string | null;
+  committeeDate: string | null;
+  councilRef: string | null;
+  councilDate: string | null;
+  remark: string | null;
+  can: { edit: boolean; submit: boolean; committee: boolean; council: boolean; sendBack: boolean };
+  blocker: string | null;
+  loaded?: number;
+}
+
+export interface FinBudgetLine {
+  id: string;
+  fundId: string;
+  fundCode: string;
+  accountHeadId: string;
+  accountCode: string;
+  accountName: string;
+  headType: FinHeadType;
+  functionId: string;
+  functionName: string;
+  amount: number;
+  note: string | null;
+  actualSoFar: number;
+  lastYear: number | null;
+}
+
+export interface FinPositionRow {
+  fundId: string;
+  fundCode: string;
+  accountHeadId: string;
+  accountCode: string;
+  accountName: string;
+  functionId: string;
+  functionName: string;
+  budget: number;
+  moved: number;
+  actual: number;
+  committed: number;
+  pending: number;
+  available: number;
+  usedPercent: number | null;
+}
+
+export interface FinPositionPage {
+  items: FinPositionRow[];
+  total: number;
+  skip: number;
+  limit: number;
+  totals: { budget: number; moved: number; actual: number; committed: number; pending: number; available: number };
+  yearId: string;
+  yearCode: string;
+  inForce: boolean;
+  overspend: 'BLOCK' | 'ESCALATE' | 'OFF';
+}
+
+export interface FinMove {
+  id: string;
+  number: string;
+  fundCode: string;
+  from: string;
+  to: string;
+  amount: number;
+  reason: string;
+  status: 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+  requestedBy: string;
+  decidedBy: string | null;
+  remark: string | null;
+  canDecide: boolean;
+}
+
+export interface FinCommitment {
+  id: string;
+  number: string;
+  kind: 'WORK_ORDER' | 'PURCHASE_ORDER' | 'SANCTION';
+  reference: string;
+  vendorId: string;
+  vendorName: string;
+  fundId: string;
+  fundCode: string;
+  accountHeadId: string;
+  accountCode: string;
+  accountName: string;
+  functionId: string;
+  functionName: string;
+  amount: number;
+  billed: number;
+  remaining: number;
+  orderDate: string;
+  description: string;
+  status: 'OPEN' | 'CLOSED';
+  closeReason: string | null;
+  overBudgetReason: string | null;
+  createdBy: string;
+}
+
+export type FinBillType = 'WORKS' | 'SUPPLY' | 'LEGAL' | 'ENERGY' | 'SCHEME' | 'IMPREST' | 'OTHER';
+export type FinBillStatus = 'DRAFT' | 'SUBMITTED' | 'RETURNED' | 'PASSED' | 'CANCELLED';
+export type FinPaymentStatus = 'NOT_DUE' | 'TO_PAY' | 'IN_PAYMENT' | 'PAID' | 'SETTLED';
+
+export interface FinBillRow {
+  id: string;
+  billNo: string;
+  billType: FinBillType;
+  typeName: string;
+  vendorId: string;
+  vendorName: string;
+  fundId: string;
+  fundCode: string;
+  invoiceNo: string;
+  invoiceDate: string;
+  receivedDate: string;
+  narration: string;
+  gross: number;
+  net: number;
+  status: FinBillStatus;
+  paymentStatus: FinPaymentStatus;
+  preparedBy: string;
+  daysWaiting: number;
+}
+
+export interface FinBillDeduction {
+  ruleId: string;
+  code: string;
+  name: string;
+  category: string;
+  rate: number;
+  base: number;
+  computed: number;
+  amount: number;
+}
+
+export interface FinBudgetCheck {
+  accountCode: string;
+  accountName: string;
+  functionName: string;
+  wanted: number;
+  available: number;
+  short: number;
+}
+
+export interface FinBill extends FinBillRow {
+  vendor: FinVendor;
+  fundName: string;
+  gstAmount: number;
+  deducted: number;
+  recovered: number;
+  grnRef: string | null;
+  documentRef: string | null;
+  commitmentId: string | null;
+  imprestId: string | null;
+  order: { number: string; reference: string; amount: number } | null;
+  lines: { accountHeadId: string; accountCode: string; accountName: string; functionId: string; functionName: string; wardId: string | null; wardLabel: string | null; amount: number; description: string | null }[];
+  deductions: FinBillDeduction[];
+  recoveries: { advanceId: string; number: string; amount: number }[];
+  adjustReason: string | null;
+  overBudgetReason: string | null;
+  returnReason: string | null;
+  checklist: string[];
+  confirmed: string[];
+  passedBy: string | null;
+  passedAt: string | null;
+  voucher: { id: string; number: string; reversed: boolean } | null;
+  payment: { id: string; number: string; item: string; status: string; utr: string | null; paidOn: string | null; failureReason: string | null } | null;
+  budget: FinBudgetCheck[];
+  overBudget: boolean;
+  history: { action: string; by: string; at: string; detail: any }[];
+  blocker: string | null;
+  can: { edit: boolean; submit: boolean; discard: boolean; pass: boolean; return: boolean };
+}
+
+export interface FinBillPreview {
+  gross: number;
+  net: number;
+  deducted: number;
+  recovered: number;
+  deductions: FinBillDeduction[];
+  recoveries: { advanceId: string; number: string; free: number; suggested: number; amount: number }[];
+  changed: boolean;
+  overspend: 'BLOCK' | 'ESCALATE' | 'OFF';
+  budget: FinBudgetCheck[];
+  order: string | null;
+  checklist: string[];
+}
+
+export type FinAdvanceKind = 'MOBILISATION' | 'SUPPLIER' | 'STAFF' | 'IMPREST';
+
+export interface FinAdvance {
+  id: string;
+  number: string;
+  kind: FinAdvanceKind;
+  kindName: string;
+  vendorId: string;
+  vendorName: string;
+  fundId: string;
+  fundCode: string;
+  functionName: string;
+  accountCode: string;
+  accountName: string;
+  amount: number;
+  recoveryPercent: number;
+  purpose: string;
+  reference: string | null;
+  dueDate: string | null;
+  status: 'REQUESTED' | 'APPROVED' | 'REJECTED';
+  state: 'REQUESTED' | 'REJECTED' | 'TO_PAY' | 'OUTSTANDING' | 'CLOSED';
+  paid: number;
+  recovered: number;
+  waiting: number;
+  outstanding: number;
+  overdue: boolean;
+  requestedBy: string;
+  decidedBy: string | null;
+  remark: string | null;
+  recoveries?: { amount: number; date: string; billId: string | null; from: string; status: string; voucherId: string | null; voucherNo: string | null }[];
+  payment?: { id: string; number: string; status: string; utr: string | null; paidOn: string | null } | null;
+  blocker?: string | null;
+  can?: { approve: boolean; reject: boolean; receive: boolean };
+}
+
+export type FinPayKind = 'BILL' | 'ADVANCE' | 'DEDUCTION' | 'REFUND';
+
+export interface FinPayable {
+  kind: FinPayKind;
+  refId: string;
+  reference: string;
+  payee: string;
+  detail: string;
+  amount: number;
+  date: string;
+  fundId: string;
+  fundCode: string;
+  accountNumber: string | null;
+  ifsc: string | null;
+  needsPayee: boolean;
+  problem: string | null;
+}
+
+export interface FinPayingBank {
+  id: string;
+  label: string;
+  fundId: string;
+  fundCode: string;
+  balance: number;
+  ordered: number;
+  free: number;
+}
+
+export interface FinPaymentRow {
+  id: string;
+  paymentNo: string;
+  bankLabel: string;
+  fundCode: string;
+  mode: 'E_PAYMENT' | 'CHEQUE' | 'TREASURY';
+  instrumentNo: string | null;
+  narration: string;
+  total: number;
+  status: 'PREPARED' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'COMPLETED';
+  preparedBy: string;
+  preparedAt: string;
+  decidedBy: string | null;
+  remark: string | null;
+  count: number;
+  payees: string;
+  paid: number;
+  failed: number;
+  waiting: number;
+}
+
+export interface FinPaymentItem {
+  id: string;
+  kind: FinPayKind;
+  kindName: string;
+  refId: string;
+  reference: string;
+  payeeName: string;
+  accountNumber: string | null;
+  ifsc: string | null;
+  amount: number;
+  status: 'PENDING' | 'PAID' | 'FAILED' | 'DROPPED';
+  utr: string | null;
+  paidOn: string | null;
+  failureReason: string | null;
+  voucherId: string | null;
+  voucherNo: string | null;
+}
+
+export interface FinPayment extends FinPaymentRow {
+  items: FinPaymentItem[];
+  blocker: string | null;
+  can: { approve: boolean; reject: boolean; cancel: boolean; record: boolean; file: boolean };
+  postedVoucherNo?: string | null;
+}
+
+export interface FinDeductionEntry {
+  id: string;
+  billId: string;
+  billNo: string;
+  passedOn: string;
+  vendorName: string;
+  pan: string | null;
+  name: string;
+  categoryName: string;
+  section: string | null;
+  base: number;
+  rate: number;
+  amount: number;
+  state: 'HELD' | 'KEPT' | 'REMITTED' | 'TO_REMIT';
+  challan: string | null;
+  remittedOn: string | null;
 }

@@ -44,6 +44,7 @@ export class FinVouchersComponent implements OnInit {
   readonly sourceOptions = [
     { value: 'MANUAL', label: 'Typed in' }, { value: 'PTX', label: 'From Property Tax' }, { value: 'WTR', label: 'From Water' },
     { value: 'BANK', label: 'Online settlements' }, { value: 'DEPOSIT', label: 'Refundable deposits' },
+    { value: 'BILL', label: 'Passed bills' }, { value: 'PAYMENT', label: 'Payment orders' }, { value: 'ADVANCE', label: 'Advance money returned' },
   ];
 
   readonly list = new PjRegister<FinVoucherRow, { status: string; type: string; fundId: string; source: string; from: string; to: string }>(

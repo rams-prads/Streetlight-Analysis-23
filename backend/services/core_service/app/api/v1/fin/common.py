@@ -25,11 +25,13 @@ ACCOUNTANT = {"accountant"}
 ACCOUNTS_OFFICER = {"accounts_officer"}
 AUDITOR = {"internal_auditor"}
 CASHIER = {"cashier"}
+# a department that sends its own bills to the accounts section
+DEPARTMENT = {"department_officer"}
 BOOKKEEPERS = ACCOUNTANT | ACCOUNTS_OFFICER | AUDITOR | COMMISSIONER
 STAFF = ADMIN | BOOKKEEPERS | CASHIER
 
 PERMISSIONS: Dict[str, Set[str]] = {
-    "masters.view": STAFF,
+    "masters.view": STAFF | DEPARTMENT,
     "masters.manage": ACCOUNTS_OFFICER,
     "period.close": ACCOUNTS_OFFICER,
     "period.reopen": COMMISSIONER,
@@ -50,6 +52,28 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "banking.confirm": ACCOUNTS_OFFICER | COMMISSIONER,
     "deposits.view": BOOKKEEPERS | CASHIER,
     "deposits.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "vendors.view": STAFF | DEPARTMENT,
+    "vendors.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
+    # whoever entered a payee's details never verifies them (enforced in vendors.py)
+    "vendors.verify": ACCOUNTS_OFFICER | COMMISSIONER,
+    "budget.view": BOOKKEEPERS | DEPARTMENT,
+    "budget.prepare": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "budget.approve": ACCOUNTS_OFFICER | COMMISSIONER,
+    "budget.override": COMMISSIONER,
+    "commitments.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "bills.view": BOOKKEEPERS | CASHIER | DEPARTMENT,
+    "bills.viewAll": BOOKKEEPERS | CASHIER,
+    "bills.prepare": ACCOUNTANT | ACCOUNTS_OFFICER | DEPARTMENT,
+    "bills.pass": ACCOUNTS_OFFICER | COMMISSIONER,
+    "bills.setup": ACCOUNTS_OFFICER,
+    "advances.view": BOOKKEEPERS | CASHIER,
+    "advances.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "advances.approve": ACCOUNTS_OFFICER | COMMISSIONER,
+    "payments.view": BOOKKEEPERS | CASHIER,
+    "payments.prepare": ACCOUNTANT | ACCOUNTS_OFFICER,
+    # whoever prepared a payment never approves it (enforced in payments.py)
+    "payments.approve": ACCOUNTS_OFFICER | COMMISSIONER,
+    "payments.record": ACCOUNTANT | ACCOUNTS_OFFICER,
     "audit.view": AUDITOR | COMMISSIONER,
     "settings.manage": ADMIN,
 }
@@ -63,6 +87,12 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "posting.beginDate": None,
     # per module: {"fundId", "functionId", "remittanceBankId", "onlineBankId"}
     "posting.modules": {},
+    # what happens when a bill or order needs more than the budget has left: BLOCK, ESCALATE (the commissioner may allow) or OFF
+    "budget.overspend": "BLOCK",
+    # the account that holds what is owed on passed bills
+    "bills.creditorHeadId": None,
+    # pre-audit points to confirm, by bill type; "ALL" applies to every bill
+    "bills.checklist": {},
 }
 
 

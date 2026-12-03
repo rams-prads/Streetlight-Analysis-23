@@ -28,6 +28,8 @@ EDITABLE = ("DRAFT", "REJECTED")
 MODULE_SOURCES = ("PTX", "WTR")
 # called with (db, ctx, voucher) after a voucher is posted by approval, so other parts of Finance can act on it
 POSTED_HOOKS: list = []
+# called with (db, ctx, voucher) before a reversal is prepared; each returns why it may not be reversed, or None
+REVERSAL_GUARDS: list = []
 
 
 # ------------------------------------------------------------------------------------------------
@@ -123,6 +125,17 @@ async def submit_voucher(db: AsyncSession, ctx: FinContext, voucher: FinVoucher)
     audit(db, ctx, "VOUCHER_SENT", "voucher", voucher.id)
 
 
+async def limit_blocker(db: AsyncSession, ctx: FinContext, total, what: str) -> Optional[str]:
+    """Why this amount is above what this person's role may approve, or None."""
+    if ctx.roles & {"super_admin", "system_admin"}:
+        return None
+    limits = await get_setting(db, ctx.tenant_id, "approval.limits")
+    allowed = [limits.get(role, 0) for role in ctx.roles if role in limits]
+    if allowed and None not in allowed and money(total) > Decimal(str(max(allowed))):
+        return f"This {what} is above your approval limit of ₹{max(allowed):,.0f}. It needs a higher authority."
+    return None
+
+
 async def approve_blocker(db: AsyncSession, ctx: FinContext, voucher: FinVoucher) -> Optional[str]:
     """Why this person may not approve this voucher, or None when they may."""
     if voucher.status != "SUBMITTED":
@@ -131,26 +144,25 @@ async def approve_blocker(db: AsyncSession, ctx: FinContext, voucher: FinVoucher
         return "Your role does not approve vouchers."
     if voucher.prepared_by == ctx.username:
         return "You prepared this voucher, so someone else must approve it."
-    if ctx.roles & {"super_admin", "system_admin"}:
-        return None
-    limits = await get_setting(db, ctx.tenant_id, "approval.limits")
-    allowed = [limits.get(role, 0) for role in ctx.roles if role in limits]
-    if allowed and None not in allowed and money(voucher.total) > Decimal(str(max(allowed))):
-        return f"This voucher is above your approval limit of ₹{max(allowed):,.0f}. It needs a higher authority."
-    return None
+    return await limit_blocker(db, ctx, voucher.total, "voucher")
 
 
 async def post_voucher(db: AsyncSession, ctx: FinContext, voucher: FinVoucher, remark: Optional[str] = None) -> None:
     blocker = await approve_blocker(db, ctx, voucher)
     if blocker:
         raise forbidden(blocker) if voucher.status == "SUBMITTED" else conflict(blocker)
+    await write_to_books(db, ctx, voucher, ctx.username, remark)
+
+
+async def write_to_books(db: AsyncSession, ctx: FinContext, voucher: FinVoucher, decided_by: str, remark: Optional[str] = None) -> None:
+    """Numbers and posts a voucher that has been approved: either just now, or earlier on the thing it records (a payment)."""
     period = await period_for(db, ctx.tenant_id, voucher.voucher_date)
     await prepare_lines(db, ctx.tenant_id, voucher.voucher_type, await _lines_of(db, voucher.id))
     fund = await _fund(db, ctx.tenant_id, voucher.fund_id)
     year = await db.scalar(select(FinYear).where(FinYear.id == period.year_id))
     sequence = await next_number(db, ctx.tenant_id, f"v:{voucher.voucher_type}:{fund.code}:{year.code}")
     voucher.voucher_no = voucher_number(voucher.voucher_type, fund.code, year.code, sequence)
-    voucher.status, voucher.decided_by, voucher.decided_at, voucher.decision_remark = "POSTED", ctx.username, utcnow(), remark
+    voucher.status, voucher.decided_by, voucher.decided_at, voucher.decision_remark = "POSTED", decided_by, utcnow(), remark
     if voucher.reversal_of_id:
         original = await _voucher(db, ctx, voucher.reversal_of_id, lock=True)
         if original.reversed_by_id:
@@ -198,7 +210,7 @@ def voucher_row(v: FinVoucher, fund: FinFund) -> Dict:
 async def list_vouchers(search: Optional[str] = Query(None), status: Optional[str] = Query(None),
                         voucher_type: Optional[str] = Query(None, alias="type"), fund_id: Optional[str] = Query(None, alias="fundId"),
                         date_from: Optional[datetime.date] = Query(None, alias="from"), date_to: Optional[datetime.date] = Query(None, alias="to"),
-                        source: Optional[str] = Query(None, description="MANUAL, PTX, WTR, BANK or DEPOSIT"),
+                        source: Optional[str] = Query(None, description="MANUAL, PTX, WTR, BANK, DEPOSIT, BILL, PAYMENT or ADVANCE"),
                         skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                         ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("voucher.view")
@@ -376,6 +388,10 @@ async def reverse_voucher(voucher_id: str, payload: ReversalIn, ctx: FinContext 
         raise conflict("This voucher came from a module. Correct the bill or receipt there; the correction posts by itself.")
     if await _open_reversal(db, original):
         raise conflict("A reversal of this voucher is already being processed.")
+    for guard in REVERSAL_GUARDS:
+        reason = await guard(db, ctx, original)
+        if reason:
+            raise conflict(reason)
     if payload.reversal_date < original.voucher_date:
         raise bad_request("A reversal cannot be dated before the voucher it reverses.")
     # reversing opening balances stays an opening entry, so a corrected load still reads as what the year opened with

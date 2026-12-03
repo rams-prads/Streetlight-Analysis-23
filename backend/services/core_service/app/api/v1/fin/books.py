@@ -12,7 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.fin_calc import CASH_KINDS, balance_side
 from app.core.module_kit import bad_request, not_found, page, paginate, today
 from app.core.ptx_calc import financial_year_start, money
-from app.db.fin_models import FinAccountHead, FinFunction, FinFund, FinPeriod, FinSourceLink, FinVoucher, FinVoucherLine, FinYear
+from app.db.fin_models import (
+    FinAccountHead, FinAdvance, FinBill, FinBudget, FinFunction, FinFund, FinPayment, FinPaymentItem, FinPeriod, FinReappropriation,
+    FinSourceLink, FinVendor, FinVoucher, FinVoucherLine, FinYear,
+)
 from app.db.session import get_read_db
 from .common import FinContext, csv_response, fin_context, get_setting
 from .posting import begin_date
@@ -216,6 +219,35 @@ async def export_trial_balance(as_of: Optional[datetime.date] = Query(None, alia
     return csv_response("trial-balance.csv", ["code", "account", "type", "opening", "drCr", "debit", "credit", "closing", "drCr"], body, notes)
 
 
+async def _outgoing(db: AsyncSession, ctx: FinContext):
+    """Money going out that is waiting for this person."""
+    async def count(model, *conditions) -> int:
+        return await db.scalar(select(func.count(model.id)).where(model.tenant_id == ctx.tenant_id, *conditions)) or 0
+
+    out = {}
+    if ctx.can("bills.pass"):
+        out["billsToPass"] = await count(FinBill, FinBill.status == "SUBMITTED", FinBill.prepared_by != ctx.username)
+    if ctx.can("bills.prepare"):
+        out["billsReturned"] = await count(FinBill, FinBill.status == "RETURNED", FinBill.prepared_by == ctx.username)
+    if ctx.can("payments.prepare"):
+        taken = select(FinPaymentItem.ref_id).where(FinPaymentItem.tenant_id == ctx.tenant_id, FinPaymentItem.kind == "BILL",
+                                                    FinPaymentItem.status.in_(("PENDING", "PAID")))
+        out["billsToPay"] = await count(FinBill, FinBill.status == "PASSED", FinBill.net > 0, FinBill.id.notin_(taken))
+    if ctx.can("payments.approve"):
+        out["paymentsToApprove"] = await count(FinPayment, FinPayment.status == "PREPARED", FinPayment.prepared_by != ctx.username)
+    if ctx.can("payments.record"):
+        out["paymentsAtBank"] = await count(FinPayment, FinPayment.status == "APPROVED")
+    if ctx.can("vendors.verify"):
+        out["payeesToVerify"] = await count(FinVendor, FinVendor.status == "PENDING", FinVendor.changed_by != ctx.username)
+    if ctx.can("advances.approve"):
+        out["advancesToApprove"] = await count(FinAdvance, FinAdvance.status == "REQUESTED", FinAdvance.requested_by != ctx.username)
+    if ctx.can("budget.approve"):
+        out["budgetsToApprove"] = await count(FinBudget, FinBudget.status.in_(("SUBMITTED", "COMMITTEE")), FinBudget.prepared_by != ctx.username)
+        out["movesToApprove"] = await count(FinReappropriation, FinReappropriation.status == "SUBMITTED",
+                                            FinReappropriation.requested_by != ctx.username)
+    return out
+
+
 @router.get("/dashboard")
 async def dashboard(ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
     """The work waiting for this person, the money held, and whether the books are set up."""
@@ -270,6 +302,7 @@ async def dashboard(ctx: FinContext = Depends(fin_context), db: AsyncSession = D
             total += await db.scalar(stmt) or 0
         incoming[key] = total
     out["incoming"] = incoming
+    out["outgoing"] = await _outgoing(db, ctx)
     if ctx.can("cashbook.view"):
         month_start = now.replace(day=1)
         flows = (await db.execute(

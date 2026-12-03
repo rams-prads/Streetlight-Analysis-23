@@ -102,3 +102,14 @@ app-finance-shell { display: flex; flex-direction: column; flex: 1; min-height: 
   li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-3); padding: var(--pj-space-2) 0; border-top: 1px solid var(--pj-line-soft);
     > span:first-child { flex: 1; min-width: 0; } }
 }
+
+// ---- money out ------------------------------------------------------------------------------------------------------------
+.fin-figure { width: 10rem; flex: 0 0 auto; align-self: center; }
+.fin-panel-lines li .fin-figure + * { flex: 0 0 auto; }
+.fin-pick { display: flex; align-items: flex-start; gap: var(--pj-space-2); min-height: var(--pj-touch-min); }
+.fin-chosen { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pj-space-3);
+  padding: var(--pj-space-3) var(--pj-space-4); background: var(--pj-surface); border: 1px solid var(--pj-navy); border-radius: var(--pj-radius-md); }
+.fin .ptx-page > .fin-chosen { flex-direction: row; }
+@media (min-width: 1024px) {
+  .fin-line.fin-bill-line { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; }
+}

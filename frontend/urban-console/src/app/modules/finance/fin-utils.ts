@@ -26,7 +26,7 @@ export const HEAD_TYPE: Record<FinHeadType, string> = { INCOME: 'Income', EXPENS
 export const HEAD_KIND: Record<string, string> = {
   '': 'Ordinary account', CASH: 'Cash in hand', BANK: 'Bank account', CHEQUES: 'Cheques in hand', GATEWAY: 'Online collections awaiting settlement',
   RECEIVABLE: 'Money owed to the city', PAYABLE: 'Money the city owes', DEPOSIT: 'Deposit held', DEPOSIT_CLEARING: 'Deposit billed, not yet held',
-  ADVANCE: 'Advance received', SUSPENSE: 'Suspense', MUNICIPAL_FUND: 'Municipal fund',
+  ADVANCE: 'Advance received', ADVANCE_GIVEN: 'Advance or imprest given', SUSPENSE: 'Suspense', MUNICIPAL_FUND: 'Municipal fund',
 };
 
 export function voucherTag(v: Pick<FinVoucherRow, 'status' | 'isReversed' | 'isReversal'>): { tone: PjTone; text: string } {
@@ -51,9 +51,60 @@ export const MODULE_NAME: Record<string, string> = { PTX: 'Property Tax', WTR: '
 /** Where a voucher came from, when it was not typed in. */
 export const SOURCE_NAME: Record<string, string> = {
   PTX: 'Posted from Property Tax', WTR: 'Posted from Water', BANK: 'Made from an online settlement', DEPOSIT: 'Made from a refundable deposit',
+  BILL: 'Made from a passed bill', PAYMENT: 'Made from a payment order', ADVANCE: 'Made from advance money returned',
 };
 
 export const day = (value: string | null | undefined) => (value ? dateText(value) : '');
 
 /** Who did it, without the mail domain: "accounts.officer". */
 export const who = (username: string | null | undefined) => (username || '').split('@')[0];
+
+export interface FinTag {
+  tone: PjTone;
+  text: string;
+}
+
+const tagFrom = (map: Record<string, FinTag>) => (key: string): FinTag => map[key] || { tone: 'neutral', text: key };
+
+export const vendorTag = tagFrom({
+  ACTIVE: { tone: 'done', text: 'Verified' }, PENDING: { tone: 'pending', text: 'To be verified' }, BLOCKED: { tone: 'problem', text: 'Blocked' },
+});
+
+export const budgetTag = tagFrom({
+  DRAFT: { tone: 'neutral', text: 'Being prepared' }, SUBMITTED: { tone: 'pending', text: 'With the Standing Committee' },
+  COMMITTEE: { tone: 'pending', text: 'With the Council' }, APPROVED: { tone: 'done', text: 'In force' }, SUPERSEDED: { tone: 'neutral', text: 'Replaced' },
+});
+
+export const moveTag = tagFrom({
+  SUBMITTED: { tone: 'pending', text: 'Waiting for approval' }, APPROVED: { tone: 'done', text: 'Approved' }, REJECTED: { tone: 'problem', text: 'Refused' },
+});
+
+/** A bill shows where it is in one tag: with the pre-auditor, owed, or paid. */
+export function billTag(b: { status: string; paymentStatus: string }): FinTag {
+  if (b.status === 'PASSED') {
+    if (b.paymentStatus === 'PAID') return { tone: 'done', text: 'Paid' };
+    if (b.paymentStatus === 'SETTLED') return { tone: 'done', text: 'Settled' };
+    return b.paymentStatus === 'IN_PAYMENT' ? { tone: 'pending', text: 'On a payment order' } : { tone: 'pending', text: 'To be paid' };
+  }
+  if (b.status === 'SUBMITTED') return { tone: 'pending', text: 'Waiting to be passed' };
+  if (b.status === 'RETURNED') return { tone: 'problem', text: 'Sent back' };
+  return { tone: 'neutral', text: b.status === 'DRAFT' ? 'Draft' : 'Cancelled' };
+}
+
+export const paymentTag = tagFrom({
+  PREPARED: { tone: 'pending', text: 'Waiting for approval' }, APPROVED: { tone: 'pending', text: 'With the bank' }, COMPLETED: { tone: 'done', text: 'Completed' },
+  REJECTED: { tone: 'problem', text: 'Refused' }, CANCELLED: { tone: 'neutral', text: 'Cancelled' },
+});
+
+export const itemTag = tagFrom({
+  PENDING: { tone: 'pending', text: 'Waiting' }, PAID: { tone: 'done', text: 'Paid' }, FAILED: { tone: 'problem', text: 'Not paid' },
+  DROPPED: { tone: 'neutral', text: 'Dropped' },
+});
+
+export const advanceTag = tagFrom({
+  REQUESTED: { tone: 'pending', text: 'Waiting for approval' }, REJECTED: { tone: 'problem', text: 'Refused' }, TO_PAY: { tone: 'pending', text: 'To be paid' },
+  OUTSTANDING: { tone: 'pending', text: 'Outstanding' }, CLOSED: { tone: 'done', text: 'Closed' },
+});
+
+export const COMMITMENT_KIND: Record<string, string> = { WORK_ORDER: 'Work order', PURCHASE_ORDER: 'Purchase order', SANCTION: 'Sanction' };
+export const PAY_MODE: Record<string, string> = { E_PAYMENT: 'e-payment', CHEQUE: 'Cheque', TREASURY: 'Treasury' };

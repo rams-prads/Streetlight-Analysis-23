@@ -52,6 +52,21 @@ export const FIN_NAV: FinNavGroup[] = [
     ],
   },
   {
+    key: 'outgoing', en: 'Money out', te: 'వెళ్లే డబ్బు',
+    items: [
+      { section: 'budget', icon: 'ri-calculator-line', en: 'Budget', te: 'బడ్జెట్', permission: 'budget.view',
+        hint: 'Estimates, what is spent and set aside, and what is still free' },
+      { section: 'bills', icon: 'ri-bill-line', en: 'Bills', te: 'బిల్లులు', permission: 'bills.view',
+        hint: 'Bills from entry through pre-audit to payment' },
+      { section: 'payments', icon: 'ri-send-plane-line', en: 'Payments', te: 'చెల్లింపులు', permission: 'payments.view',
+        hint: 'What is waiting to be paid, payment orders, and what was deducted' },
+      { section: 'advances', icon: 'ri-hand-coin-line', en: 'Advances and imprest', te: 'అడ్వాన్సులు, ఇంప్రెస్ట్', permission: 'advances.view',
+        hint: 'Money given in advance and what is still to come back' },
+      { section: 'vendors', icon: 'ri-contacts-book-line', en: 'Payees', te: 'చెల్లింపుదారులు', permission: 'vendors.view',
+        hint: 'Contractors, suppliers, advocates, utilities and staff who are paid' },
+    ],
+  },
+  {
     key: 'setup', en: 'Setup', te: 'అమరిక',
     items: [
       { section: 'chart', icon: 'ri-node-tree', en: 'Chart of accounts', te: 'ఖాతాల పట్టిక', permission: 'masters.view',
@@ -62,6 +77,8 @@ export const FIN_NAV: FinNavGroup[] = [
         hint: 'The city’s bank accounts and the ledger account behind each' },
       { section: 'posting-setup', icon: 'ri-settings-3-line', en: 'Posting setup', te: 'నమోదు అమరికలు', permission: 'postings.view',
         hint: 'Which account each kind of module money goes to' },
+      { section: 'bill-setup', icon: 'ri-percent-line', en: 'Bills and deductions', te: 'బిల్లులు, కోతలు', permission: 'bills.setup',
+        hint: 'The budget rule, pre-audit points and deductions made from bills' },
       { section: 'years', icon: 'ri-calendar-line', en: 'Financial years', te: 'ఆర్థిక సంవత్సరాలు', permission: 'masters.view',
         hint: 'Open years, load opening balances and close months' },
     ],

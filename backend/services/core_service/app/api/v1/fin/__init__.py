@@ -3,11 +3,12 @@ Module 4 (FIN) - Finance & Accounting API, mounted at /api/v1/fin. The single ge
 
 Phase 1 (the books): chart of accounts, funds, functions, financial years, maker-checker double-entry vouchers, opening
 balances, ledger, cash and bank book and trial balance. Phase 2 (money in): daily vouchers posted from Property Tax and Water,
-bank accounts, bank deposits and online settlements, receipt realisation and refundable deposits.
+bank accounts, bank deposits and online settlements, receipt realisation and refundable deposits. Phase 3 (money out): the
+payee master, budget and budget control, bills with deductions, advances and imprest, and payment orders.
 """
 from fastapi import APIRouter
 
-from . import banking, books, deposits, masters, posting, vouchers
+from . import advances, banking, bills, books, budget, deposits, masters, payments, posting, vendors, vouchers
 
 router = APIRouter(prefix="/fin")
 router.include_router(masters.router, tags=["Finance - Chart, funds and years"])
@@ -16,3 +17,8 @@ router.include_router(books.router, tags=["Finance - Books"])
 router.include_router(posting.router, tags=["Finance - Module postings"])
 router.include_router(banking.router, tags=["Finance - Banking"])
 router.include_router(deposits.router, tags=["Finance - Deposits"])
+router.include_router(vendors.router, tags=["Finance - Payees"])
+router.include_router(budget.router, tags=["Finance - Budget"])
+router.include_router(bills.router, tags=["Finance - Bills"])
+router.include_router(advances.router, tags=["Finance - Advances"])
+router.include_router(payments.router, tags=["Finance - Payments"])

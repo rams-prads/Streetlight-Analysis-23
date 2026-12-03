@@ -79,7 +79,7 @@ export class FinDepositNewComponent {
             this.liabilities.set(r.liabilities);
             this.form.fundId = r.funds[0]?.id || '';
             this.form.functionId = r.functions[0]?.id || '';
-            this.form.liabilityHeadId = r.liabilities[r.liabilities.length - 1]?.id || '';
+            this.form.liabilityHeadId = r.liabilities[0]?.id || '';
           },
           error: (e) => this.problem.set(errorText(e)),
         });

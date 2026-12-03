@@ -29,6 +29,37 @@
       "AH-WTR-3402": "3504101", "AH-WTR-3403": "3508001"
     }}
   },
+  "deductionNote": "SAMPLE rates and thresholds. Confirm every deduction with the tax adviser and current government orders before use.",
+  "deductions": [
+    ["TDS-194C", "Income tax on contract payments (firms and companies)", "INCOME_TAX", "194C", "TAXABLE", "2", "30000", [], "3502001"],
+    ["TDS-194C-IND", "Income tax on contract payments (individuals)", "INCOME_TAX", "194C", "TAXABLE", "1", "30000", [], "3502001"],
+    ["TDS-194J", "Income tax on professional fees", "INCOME_TAX", "194J", "TAXABLE", "10", "30000", [], "3502001"],
+    ["GST-TDS", "GST deducted at source", "GST_TDS", "CGST s.51", "TAXABLE", "2", "250000", [], "3502002"],
+    ["CESS", "Labour welfare cess", "LABOUR_CESS", "BOCW Cess", "TAXABLE", "1", "0", ["WORKS"], "3502003"],
+    ["RETENTION", "Retention money on works", "RETENTION", "", "GROSS", "5", "0", ["WORKS"], "3401003"],
+    ["PENALTY", "Penalty for delay or shortfall", "OTHER", "", "GROSS", "0", "0", [], "1808002"]
+  ],
+  "bills": {
+    "creditorHead": "3501001",
+    "checklist": {
+      "ALL": ["The invoice is in the payee's name and its figures add up", "A sanction or order is on file"],
+      "WORKS": ["Measurement book entries are checked", "The quality certificate is attached"],
+      "SUPPLY": ["The goods received note matches the purchase order"],
+      "LEGAL": ["The case number and the stage billed for are confirmed"],
+      "ENERGY": ["The meter readings match the bill"],
+      "IMPREST": ["Every spend has its voucher"]
+    }
+  },
+  "budget": [
+    ["GEN", "1100101", "REV", 42000000], ["GEN", "1100102", "REV", 6500000], ["GEN", "1805001", "REV", 1200000],
+    ["WSF", "1401101", "WS", 14000000], ["WSF", "1401105", "WS", 900000],
+    ["GEN", "2101001", "GAD", 12500000], ["GEN", "2102001", "GAD", 900000], ["GEN", "2201001", "GAD", 350000],
+    ["GEN", "2201201", "GAD", 180000], ["GEN", "2202101", "REV", 400000], ["GEN", "2205101", "ACC", 600000],
+    ["GEN", "2301001", "WS", 3000000], ["GEN", "2301001", "SL", 2400000], ["GEN", "2305002", "PWR", 3500000],
+    ["GEN", "2701001", "REV", 1800000], ["GEN", "2701002", "REV", 400000], ["GEN", "2701003", "REV", 300000],
+    ["GEN", "4103001", "PWR", 15000000], ["WSF", "2305001", "WS", 1600000], ["WSF", "2301001", "WS", 2800000],
+    ["WSF", "2701001", "WS", 200000], ["GRT", "4103001", "PWR", 5000000]
+  ],
   "heads": [
     ["1100000", "Tax revenue", "INCOME", "", "group", ""],
     ["1100101", "Property tax", "INCOME", "1100000", "", ""],
@@ -53,6 +84,7 @@
     ["1800000", "Other income", "INCOME", "", "group", ""],
     ["1805001", "Interest and penalty on dues", "INCOME", "1800000", "", ""],
     ["1808001", "Miscellaneous income", "INCOME", "1800000", "", ""],
+    ["1808002", "Penalties recovered from suppliers and contractors", "INCOME", "1800000", "", ""],
     ["2100000", "Establishment expenses", "EXPENSE", "", "group", ""],
     ["2101001", "Salaries and wages", "EXPENSE", "2100000", "", ""],
     ["2102001", "Allowances and benefits", "EXPENSE", "2100000", "", ""],
@@ -60,6 +92,7 @@
     ["2201001", "Rent, rates and taxes", "EXPENSE", "2200000", "", ""],
     ["2201201", "Telephone and internet", "EXPENSE", "2200000", "", ""],
     ["2202101", "Printing and stationery", "EXPENSE", "2200000", "", ""],
+    ["2205101", "Legal fees", "EXPENSE", "2200000", "", ""],
     ["2300000", "Operations and maintenance", "EXPENSE", "", "group", ""],
     ["2301001", "Power and fuel", "EXPENSE", "2300000", "", ""],
     ["2305001", "Repairs - water supply", "EXPENSE", "2300000", "", ""],
@@ -84,16 +117,20 @@
     ["3400000", "Deposits received", "LIABILITY", "", "group", ""],
     ["3401001", "Water security deposits", "LIABILITY", "3400000", "", "DEPOSIT"],
     ["3401002", "Earnest money and contractor deposits", "LIABILITY", "3400000", "", "DEPOSIT"],
+    ["3401003", "Retention money held from contractors", "LIABILITY", "3400000", "", "DEPOSIT"],
     ["3500000", "Other liabilities", "LIABILITY", "", "group", ""],
     ["3501001", "Creditors - suppliers and contractors", "LIABILITY", "3500000", "", "PAYABLE"],
     ["3501101", "Salaries payable", "LIABILITY", "3500000", "", "PAYABLE"],
-    ["3502001", "Tax deducted at source and other deductions payable", "LIABILITY", "3500000", "", "PAYABLE"],
+    ["3502001", "Income tax deducted at source payable", "LIABILITY", "3500000", "", "PAYABLE"],
+    ["3502002", "GST deducted at source payable", "LIABILITY", "3500000", "", "PAYABLE"],
+    ["3502003", "Labour welfare cess payable", "LIABILITY", "3500000", "", "PAYABLE"],
     ["3504101", "Advance received from taxpayers and consumers", "LIABILITY", "3500000", "", "ADVANCE"],
     ["3504102", "Water deposits billed and not yet held", "LIABILITY", "3500000", "", "DEPOSIT_CLEARING"],
     ["3508001", "Refunds payable", "LIABILITY", "3500000", "", "PAYABLE"],
     ["3509001", "Suspense - entries awaiting an account", "LIABILITY", "3500000", "", "SUSPENSE"],
     ["4100000", "Fixed assets", "ASSET", "", "group", ""],
     ["4102001", "Buildings", "ASSET", "4100000", "", ""],
+    ["4103001", "Roads, drains and bridges", "ASSET", "4100000", "", ""],
     ["4104001", "Plant and machinery", "ASSET", "4100000", "", ""],
     ["4200000", "Investments", "ASSET", "", "group", ""],
     ["4201001", "Fixed deposits with banks", "ASSET", "4200000", "", ""],
@@ -116,7 +153,8 @@
     ["4502102", "Water supply fund bank account", "ASSET", "4500000", "", "BANK"],
     ["4504001", "Grants bank account", "ASSET", "4500000", "", "BANK"],
     ["4600000", "Loans, advances and deposits given", "ASSET", "", "group", ""],
-    ["4601001", "Advances to employees", "ASSET", "4600000", "", ""],
-    ["4604001", "Advances to suppliers and contractors", "ASSET", "4600000", "", ""]
+    ["4601001", "Advances to employees", "ASSET", "4600000", "", "ADVANCE_GIVEN"],
+    ["4601002", "Imprest with officers", "ASSET", "4600000", "", "ADVANCE_GIVEN"],
+    ["4604001", "Advances to suppliers and contractors", "ASSET", "4600000", "", "ADVANCE_GIVEN"]
   ]
 }

@@ -57,6 +57,10 @@ export class FinService {
     return this.track(this.http.put<T>(`${this.baseUrl}${path}`, body, { headers: this.headers() }));
   }
 
+  remove<T = any>(path: string): Observable<T> {
+    return this.track(this.http.delete<T>(`${this.baseUrl}${path}`, { headers: this.headers() }));
+  }
+
   /** A file the server writes (CSV exports). */
   download(path: string, query: { [key: string]: any } = {}): Observable<Blob> {
     return this.track(this.http.get(`${this.baseUrl}${path}`, { headers: this.headers(), params: this.params(query), responseType: 'blob' }));

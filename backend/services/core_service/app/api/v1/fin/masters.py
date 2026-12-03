@@ -2,7 +2,7 @@
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.fin_calc import CASH_KINDS, HEAD_TYPES, months_of_year
@@ -15,7 +15,7 @@ from .common import FinContext, PERMISSIONS, audit, csv_response, fin_context, g
 
 router = APIRouter()
 
-HEAD_KINDS = CASH_KINDS + ("RECEIVABLE", "PAYABLE", "DEPOSIT", "DEPOSIT_CLEARING", "ADVANCE", "SUSPENSE", "MUNICIPAL_FUND", "")
+HEAD_KINDS = CASH_KINDS + ("RECEIVABLE", "PAYABLE", "DEPOSIT", "DEPOSIT_CLEARING", "ADVANCE", "ADVANCE_GIVEN", "SUSPENSE", "MUNICIPAL_FUND", "")
 
 
 @router.get("/access")
@@ -56,11 +56,17 @@ def module_balance_heads(tenant_id: str):
     return select(FinHeadMap.account_head_id).where(FinHeadMap.tenant_id == tenant_id, FinHeadMap.source_code.like("BUCKET:%"))
 
 
+def spendable_heads():
+    """What a bill, order or budget line can be charged to: an expense, or an asset that is not money, a receivable or an advance."""
+    return or_(FinAccountHead.head_type == "EXPENSE", and_(FinAccountHead.head_type == "ASSET", FinAccountHead.kind == ""))
+
+
 @router.get("/heads")
 async def list_heads(search: Optional[str] = Query(None), head_type: Optional[str] = Query(None, alias="headType"),
                      posting_only: bool = Query(False, alias="postingOnly"), active_only: bool = Query(False, alias="activeOnly"),
                      cash_only: bool = Query(False, alias="cashOnly"), kind: Optional[str] = Query(None),
-                     not_module_held: bool = Query(False, alias="notModuleHeld"), skip: int = Query(0, ge=0),
+                     not_module_held: bool = Query(False, alias="notModuleHeld"),
+                     spendable: bool = Query(False, description="Accounts a bill can be charged to"), skip: int = Query(0, ge=0),
                      limit: int = Query(50, ge=1, le=100), ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("masters.view")
     stmt = _head_query(ctx, search, head_type, posting_only, active_only, cash_only)
@@ -68,6 +74,8 @@ async def list_heads(search: Optional[str] = Query(None), head_type: Optional[st
         stmt = stmt.where(FinAccountHead.kind == kind)
     if not_module_held:
         stmt = stmt.where(FinAccountHead.id.notin_(module_balance_heads(ctx.tenant_id)))
+    if spendable:
+        stmt = stmt.where(spendable_heads())
     rows, total = await paginate(db, stmt, skip, limit)
     return page([head_dict(r[0]) for r in rows], total, skip, limit)
 

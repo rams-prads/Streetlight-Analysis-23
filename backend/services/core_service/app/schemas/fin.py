@@ -1,7 +1,7 @@
 """Request bodies for Module 4 (Finance & Accounting), mounted at /api/v1/fin."""
 import datetime
 from decimal import Decimal
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -163,3 +163,184 @@ class DepositEntryIn(CamelModel):
     reason: str = Field(..., min_length=5, max_length=300)
     function_id: str
     account_head_id: str = Field(..., description="Cash or bank account for a refund; income account for a forfeiture")
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 3, money out
+# ------------------------------------------------------------------------------------------------
+
+class VendorIn(CamelModel):
+    kind: Literal["SUPPLIER", "CONTRACTOR", "ADVOCATE", "UTILITY", "EMPLOYEE", "OTHER"]
+    name: str = Field(..., min_length=3, max_length=150)
+    pan: Optional[str] = Field(None, max_length=10)
+    gstin: Optional[str] = Field(None, max_length=15)
+    address: Optional[str] = Field(None, max_length=300)
+    mobile: Optional[str] = Field(None, max_length=15, pattern=r"^([0-9]{10})?$")
+    email: Optional[str] = Field(None, max_length=150)
+    bank_name: Optional[str] = Field(None, max_length=120)
+    account_number: Optional[str] = Field(None, max_length=30, pattern=r"^([0-9]{6,30})?$")
+    ifsc: Optional[str] = Field(None, max_length=11)
+    tds_rule_id: Optional[str] = None
+    gst_tds: bool = False
+
+
+class BlockIn(CamelModel):
+    blocked: bool
+    reason: str = Field(..., min_length=5, max_length=300)
+
+
+class RuleIn(CamelModel):
+    code: str = Field(..., min_length=2, max_length=20, pattern=r"^[0-9A-Za-z\-]+$")
+    name: str = Field(..., min_length=3, max_length=150)
+    category: Literal["INCOME_TAX", "GST_TDS", "LABOUR_CESS", "RETENTION", "OTHER"]
+    section: Optional[str] = Field(None, max_length=30)
+    basis: Literal["GROSS", "TAXABLE"] = "TAXABLE"
+    rate: Decimal = Field(..., ge=0, le=100, max_digits=7, decimal_places=3)
+    threshold: Decimal = Field(Decimal("0"), ge=0, max_digits=14, decimal_places=2)
+    bill_types: List[str] = Field(default_factory=list)
+    head_id: str
+    is_active: bool = True
+
+
+class BillSetupIn(CamelModel):
+    overspend: Literal["BLOCK", "ESCALATE", "OFF"]
+    creditor_head_id: str
+    checklist: Dict[str, List[str]] = Field(default_factory=dict)
+    reason: str = Field(..., min_length=5, max_length=300)
+
+
+class BudgetCreate(CamelModel):
+    year_id: str
+
+
+class BudgetLineIn(CamelModel):
+    fund_id: str
+    account_head_id: str
+    function_id: str
+    amount: Decimal = Field(..., ge=0, max_digits=16, decimal_places=2)
+    note: Optional[str] = Field(None, max_length=300)
+
+
+class BudgetImport(CamelModel):
+    csv: str = Field(..., min_length=10, max_length=2_000_000, description="Columns: fund,code,function,amount")
+
+
+class ResolutionIn(CamelModel):
+    reference: str = Field(..., min_length=2, max_length=80)
+    date: datetime.date
+
+
+class ReappropriationIn(CamelModel):
+    fund_id: str
+    from_head_id: str
+    from_function_id: str
+    to_head_id: str
+    to_function_id: str
+    amount: Decimal = Field(..., gt=0, max_digits=16, decimal_places=2)
+    reason: str = Field(..., min_length=5, max_length=500)
+
+
+class CommitmentIn(CamelModel):
+    kind: Literal["WORK_ORDER", "PURCHASE_ORDER", "SANCTION"]
+    reference: str = Field(..., min_length=2, max_length=80)
+    vendor_id: str
+    fund_id: str
+    account_head_id: str
+    function_id: str
+    amount: Decimal = Field(..., gt=0, max_digits=16, decimal_places=2)
+    order_date: datetime.date
+    description: str = Field(..., min_length=5, max_length=500)
+    over_budget_reason: Optional[str] = Field(None, max_length=500)
+
+
+class BillLineIn(CamelModel):
+    account_head_id: str
+    function_id: str
+    ward_id: Optional[str] = None
+    amount: Decimal = Field(..., gt=0, max_digits=16, decimal_places=2)
+    description: Optional[str] = Field(None, max_length=300)
+
+
+class BillDeductionIn(CamelModel):
+    rule_id: str
+    amount: Decimal = Field(..., ge=0, max_digits=16, decimal_places=2)
+
+
+class BillRecoveryIn(CamelModel):
+    advance_id: str
+    amount: Decimal = Field(..., ge=0, max_digits=16, decimal_places=2)
+
+
+class BillFigures(CamelModel):
+    """What the deductions, recoveries, net amount and budget check are worked out from."""
+    bill_type: Literal["WORKS", "SUPPLY", "LEGAL", "ENERGY", "SCHEME", "IMPREST", "OTHER"]
+    vendor_id: str
+    commitment_id: Optional[str] = None
+    imprest_id: Optional[str] = None
+    fund_id: str
+    gst_amount: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=2)
+    lines: List[BillLineIn] = Field(..., min_length=1, max_length=50)
+    # only the figures the preparer changed (and any hand-entered recovery); the rest are as the rules work them out
+    deductions: Optional[List[BillDeductionIn]] = None
+    recoveries: Optional[List[BillRecoveryIn]] = None
+
+
+class BillIn(BillFigures):
+    invoice_no: str = Field(..., min_length=1, max_length=60)
+    invoice_date: datetime.date
+    received_date: datetime.date
+    narration: str = Field(..., min_length=5, max_length=500)
+    grn_ref: Optional[str] = Field(None, max_length=80)
+    document_ref: Optional[str] = Field(None, max_length=120)
+    adjust_reason: Optional[str] = Field(None, max_length=500)
+    over_budget_reason: Optional[str] = Field(None, max_length=500)
+    submit: bool = False
+
+
+class BillPassIn(CamelModel):
+    confirmed: List[str] = Field(default_factory=list, description="The pre-audit points checked")
+    remark: Optional[str] = Field(None, max_length=500)
+
+
+class AdvanceIn(CamelModel):
+    kind: Literal["MOBILISATION", "SUPPLIER", "STAFF", "IMPREST"]
+    vendor_id: str
+    fund_id: str
+    function_id: str
+    head_id: str
+    amount: Decimal = Field(..., gt=0, max_digits=16, decimal_places=2)
+    recovery_percent: Decimal = Field(Decimal("0"), ge=0, le=100, max_digits=5, decimal_places=2)
+    purpose: str = Field(..., min_length=5, max_length=500)
+    reference: Optional[str] = Field(None, max_length=80)
+    due_date: Optional[datetime.date] = None
+
+
+class AdvanceReturnIn(CamelModel):
+    amount: Decimal = Field(..., gt=0, max_digits=16, decimal_places=2)
+    received_on: datetime.date
+    money_head_id: str
+    reference: Optional[str] = Field(None, max_length=80)
+
+
+class PaymentItemIn(CamelModel):
+    kind: Literal["BILL", "ADVANCE", "DEDUCTION", "REFUND"]
+    ref_id: str
+    payee_name: Optional[str] = Field(None, max_length=150)
+    account_number: Optional[str] = Field(None, max_length=30, pattern=r"^([0-9]{6,30})?$")
+    ifsc: Optional[str] = Field(None, max_length=11)
+
+
+class PaymentIn(CamelModel):
+    bank_account_id: str
+    mode: Literal["E_PAYMENT", "CHEQUE", "TREASURY"]
+    instrument_no: Optional[str] = Field(None, max_length=60)
+    narration: str = Field(..., min_length=5, max_length=500)
+    items: List[PaymentItemIn] = Field(..., min_length=1, max_length=100)
+
+
+class PaymentResultIn(CamelModel):
+    item_ids: List[str] = Field(..., min_length=1, max_length=100)
+    paid: bool
+    paid_on: datetime.date
+    utr: Optional[str] = Field(None, max_length=60)
+    failure_reason: Optional[str] = Field(None, max_length=300)

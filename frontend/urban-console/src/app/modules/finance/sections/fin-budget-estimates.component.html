@@ -1,0 +1,105 @@
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+
+<div class="fin-switches">
+  <pj-field label="Financial year">
+    <select class="pj-input" (change)="pickYear($any($event.target).value)">
+      @for (y of years(); track y.id) { <option [value]="y.id" [selected]="y.id === yearId()">{{ y.code }}</option> }
+    </select>
+  </pj-field>
+  @if ((versions()?.length || 0) > 1) {
+    <pj-field label="Version">
+      <select class="pj-input" (change)="pickVersion($any($event.target).value)">
+        @for (b of versions(); track b.id) { <option [value]="b.id" [selected]="b.id === budget()?.id">{{ b.kind === 'ORIGINAL' ? 'Original' : 'Revised' }} {{ b.version }} · {{ tagOf(b.status).text }}</option> }
+      </select>
+    </pj-field>
+  }
+  @if (canStart()) {
+    <button type="button" class="pj-btn pj-btn-secondary" [disabled]="busy()" (click)="start()">{{ versions()?.length ? 'Start revised estimates' : 'Prepare estimates' }}</button>
+  }
+</div>
+
+@if (failed()) {
+  <pj-error-state heading="We could not load the budget" (retry)="load()" />
+} @else if (!versions()) {
+  <div aria-busy="true"><pj-skeleton shape="block" height="9rem" /></div>
+} @else if (!budget()) {
+  <pj-empty-state icon="ri-calculator-line" heading="No estimates for this year" text="Prepare them here; once the Council approves, orders and bills are checked against them." />
+} @else if (budget(); as b) {
+  <section class="ptx-home-panel fin-pad" aria-label="These estimates">
+    <div class="fin-run">
+      <div><b>{{ b.kind === 'ORIGINAL' ? 'Original estimates' : 'Revised estimates' }} for {{ b.yearCode }}</b> <pj-tag [tone]="tagOf(b.status).tone">{{ tagOf(b.status).text }}</pj-tag>
+        <span class="fin-note">{{ describe(b) }}</span></div>
+      <div class="fin-foot">
+        @if (b.can.committee) { <button type="button" class="pj-btn pj-btn-main" (click)="openStep('committee')">Record Standing Committee approval</button> }
+        @if (b.can.council) { <button type="button" class="pj-btn pj-btn-main" (click)="openStep('council')">Record Council approval</button> }
+        @if (b.can.sendBack) { <button type="button" class="pj-btn pj-btn-secondary" (click)="openStep('send-back')">Send back</button> }
+        @if (b.can.submit) { <button type="button" class="pj-btn pj-btn-main" [disabled]="busy()" (click)="submit()">Send for approval</button> }
+        @if (b.can.edit) {
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="openLine(null)">Add a line</button>
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="importOpen.set(true)">Load a file</button>
+          <button type="button" class="pj-btn pj-btn-secondary" [disabled]="busy()" (click)="projections()">Add module revenue</button>
+        }
+      </div>
+    </div>
+    @if (b.remark && b.status === 'DRAFT') { <p class="fin-problem">Sent back: {{ b.remark }}</p> }
+    @if (b.blocker) { <p class="fin-note">{{ b.blocker }}</p> }
+    <dl class="fin-summary">
+      <div><dt>Income</dt><dd>{{ money(b.income) }}</dd></div>
+      <div><dt>Expenditure</dt><dd>{{ money(b.expenditure) }}</dd></div>
+      <div><dt>Capital</dt><dd>{{ money(b.capital) }}</dd></div>
+    </dl>
+  </section>
+
+  @let r = lines;
+  <section class="ptx-register" aria-label="Budget lines">
+    <pj-filter-bar searchLabel="Search lines" placeholder="Account, code or function" [(query)]="r.search" (search)="r.reload()"
+      [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" />
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Kind">
+          <select class="pj-input" (change)="r.setFilter('headType', $any($event.target).value)">
+            @for (o of typeOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().headType === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the lines" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Budget lines, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Account and function</th><th scope="col" class="pj-col-lg">Fund</th><th scope="col" class="pj-num">Estimate</th>
+            <th scope="col" class="pj-num pj-col-md">This year so far</th><th scope="col" class="pj-num pj-col-lg">Year before</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="8" [columns]="5" [hideFrom]="{ md: [1, 4], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (l of r.rows(); track l.id) {
+                <tr [class.pj-row]="b.can.edit">
+                  <td>@if (b.can.edit) { <button type="button" class="pj-row-link" (click)="openLine(l)">{{ l.accountName }}</button> } @else { <b>{{ l.accountName }}</b> }
+                    <span class="pj-cell-sub">{{ l.accountCode }}</span><span class="fin-note">{{ l.functionName }}</span></td>
+                  <td class="pj-col-lg">{{ l.fundCode }}</td>
+                  <td class="pj-num">{{ l.amount | pjMoney: 'exact' }}</td>
+                  <td class="pj-num pj-col-md">{{ l.actualSoFar | pjMoney: 'exact' }}</td>
+                  <td class="pj-num pj-col-lg">{{ l.lastYear === null ? '—' : (l.lastYear | pjMoney: 'exact') }}</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-calculator-line" [heading]="r.narrowed() ? 'No lines match' : 'No lines yet'"
+            [text]="r.narrowed() ? 'Try different words or remove the filters.' : 'Add lines one by one or load the departments’ file.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="line" many="lines"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}
+
+<app-fin-budget-line [open]="lineOpen()" [budgetId]="budget()?.id || ''" [line]="editing()" (closed)="lineOpen.set(false)" (saved)="saved($event)" />
+<app-fin-budget-import [open]="importOpen()" [budgetId]="budget()?.id || ''" (closed)="importOpen.set(false)" (saved)="saved($event)" />
+<app-fin-resolution [open]="stepOpen()" [step]="step()" [budgetId]="budget()?.id || ''" (closed)="stepOpen.set(false)" (saved)="saved($event, 'Recorded.')" />

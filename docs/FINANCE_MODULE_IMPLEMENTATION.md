@@ -8,8 +8,8 @@ The single general ledger of the city. Requirements: SRS v2 section 16 (processe
 |---|---|---|---|
 | 1. Books | Chart of accounts, funds, functions, years and months, maker-checker vouchers, opening balances, ledger, cash and bank book, trial balance | F01, F02 (funds) | Built |
 | 2. Money in | Daily summary vouchers from Property Tax and Water, exceptions, bank deposits (adds day-close-to-bank to Water), receipt realisation, deposit register, bank accounts | F07–F10 | Built |
-| 3. Money out | Vendors, budget and budget control, bills with deductions, two-person payments, advances and imprest | F03–F05, F11–F14 | Next |
-| 4. Banking and closing | Bank statements and reconciliation, month and year close, financial statements | F22–F25 | |
+| 3. Money out | Vendors, budget and budget control, bills with deductions, two-person payments, advances and imprest | F03–F05, F11–F14 | Built |
+| 4. Banking and closing | Bank statements and reconciliation, month and year close, financial statements | F22–F25 | Next |
 | 5. Statutory and assets | Grants, payroll posting, fixed assets, borrowings, stock value, GST and GST TDS | F06, F15–F21 | |
 | 6. Oversight | Audit, publication, dashboards, rating pack, bonds and escrow | F26–F30 | |
 
@@ -36,13 +36,25 @@ Decisions: books are kept in PUROJAS (an export for another system can be added 
 - Water's connection deposits are read from the Water ledger. Earnest money, security and retention deposits are kept in Finance; receiving, refunding and forfeiting each need an approved voucher.
 - Module vouchers cannot be edited or reversed in Finance; the correction is made in the module and posts across.
 
+## Rules for money out
+
+- One payee record per PAN, shared by every kind of bill. A payee is used only after someone other than the person who entered the details has verified them; any change sends it back to be verified.
+- The budget goes from estimates to the Standing Committee and the Council (their resolutions are recorded; whoever prepared the estimates cannot record them). A revision starts from the figures in force and replaces them when approved.
+- Free budget on a line is the estimate, plus or minus approved re-appropriations, less spent, set aside on open orders, and waiting on bills. Orders and bills beyond it are refused, or allowed by the commissioner with a reason (a setting).
+- Works and supply bills are paid against an order, which set the budget aside; supply bills also need the goods received note.
+- Deductions and advance recoveries are worked out from the rules; a changed figure needs a reason. The pre-audit points for the kind of bill are all confirmed before it is passed, never by the person who entered it, and within the approval limit.
+- Passing a bill posts one journal voucher (expense, deductions, advance recovered, amount owed) and holds retention money as a deposit. A passed bill is undone by reversing that voucher, which is refused once anything from it is paid, remitted or released.
+- A payment order is paid from one bank account of one fund, cannot exceed what is free in it, and is approved by someone other than the preparer. The books move only when the bank's result is recorded, only for what was paid; what failed waits again.
+- Tax and cess deducted are remitted through payment orders; module refunds the books owe are paid the same way.
+- An advance is approved by a second person, paid through a payment order and comes back from the payee's bills or as money received. An imprest stays outstanding and is topped up by recoupment bills.
+
 ## Where things are
 
-- API: `backend/services/core_service/app/api/v1/fin/` (`masters`, `vouchers`, `books`; money in: `sources` reads the modules, `posting`, `banking`, `deposits`, `nightly`), pure rules in `app/core/fin_calc.py`, tables in `app/db/fin_models.py`.
+- API: `backend/services/core_service/app/api/v1/fin/` (`masters`, `vouchers`, `books`; money in: `sources` reads the modules, `posting`, `banking`, `deposits`, `nightly`; money out: `vendors`, `budget`, `bills`, `payments`, `advances`), pure rules in `app/core/fin_calc.py`, tables in `app/db/fin_models.py`.
 - A new module joins by adding its reader to `MODULES` in `sources.py` and its account mapping to the state pack.
 - Seed: `app/db/fin_seed.py` and `app/db/state_packs/sample_chart.json` (development only, except the 30 module components).
-- Console: `frontend/urban-console/src/app/modules/finance/` (Books, Money in, Setup).
-- Roles: `accountant`, `accounts_officer`, `internal_auditor`, `commissioner`, `cashier`; permissions appear in the Roles & Permission Matrix.
+- Console: `frontend/urban-console/src/app/modules/finance/` (Books, Money in, Money out, Setup).
+- Roles: `accountant`, `accounts_officer`, `internal_auditor`, `commissioner`, `cashier`, and `department_officer` (sends the department's own bills); permissions appear in the Roles & Permission Matrix.
 
 ## Test
 
@@ -55,5 +67,8 @@ python -m pytest tests/fin -q
 
 - From the city: official chart of accounts and statement formats, audited opening trial balance, approval limits, bank accounts, the date module money should post from.
 - Bank deposits are confirmed by hand; matching against bank statements comes with phase 4.
+- Deduction rates, thresholds and pre-audit points in the sample pack: confirm with the tax adviser and current government orders.
+- Stand-ins: PAN, GSTIN and bank details are checked for shape and verified by a person, not against government or bank services; payment orders download as a file (no digital signature, bank, treasury or PFMS connection); the deductions export gives the figures for returns and certificates but files and prints nothing.
+- Not yet built: departments entering their own estimates (the accounts section enters or loads them), payment advice sent to payees, the paid status shown back on Property Tax and Water refunds, matching supply bills to stores records (Module INV), salary bills (phase 5 with payroll), and carrying open orders into the next year (phase 4).
 - Database migrations before real books go live (the repository has none).
 - Menu and page titles are in English and Telugu; the text inside Finance screens is English only.

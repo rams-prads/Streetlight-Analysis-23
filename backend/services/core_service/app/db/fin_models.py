@@ -335,3 +335,292 @@ class FinDepositEntry(Base):
     reason = Column(String(300), nullable=False)
     voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=False)
     created_by = Column(String(150), nullable=False)
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 3, money out: payees, budget, commitments, bills, advances and payments
+# ------------------------------------------------------------------------------------------------
+
+class FinVendor(Base):
+    """One payee master for suppliers, contractors, advocates, utilities and staff (FIN-F03), shared by every module."""
+    __tablename__ = "fin_vendors"
+    __table_args__ = (UniqueConstraint("tenant_id", "vendor_no", name="uq_fin_vendor_no"),
+                      UniqueConstraint("tenant_id", "pan", name="uq_fin_vendor_pan"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    vendor_no = Column(String(20), nullable=False)
+    kind = Column(String(12), nullable=False)  # SUPPLIER, CONTRACTOR, ADVOCATE, UTILITY, EMPLOYEE, OTHER
+    name = Column(String(150), nullable=False)
+    pan = Column(String(10), nullable=True)
+    gstin = Column(String(15), nullable=True)
+    address = Column(String(300), nullable=True)
+    mobile = Column(String(15), nullable=True)
+    email = Column(String(150), nullable=True)
+    bank_name = Column(String(120), nullable=True)
+    account_number = Column(String(30), nullable=True)
+    ifsc = Column(String(11), nullable=True)
+    tds_rule_id = Column(String(36), nullable=True)  # the income-tax deduction that applies to this payee
+    gst_tds = Column(Boolean, nullable=False, default=False)
+    status = Column(String(8), nullable=False, default="PENDING")  # PENDING, ACTIVE, BLOCKED
+    status_reason = Column(String(300), nullable=True)
+    changed_by = Column(String(150), nullable=False)  # whoever last entered the details never verifies them
+    verified_by = Column(String(150), nullable=True)
+    verified_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinDeductionRule(Base):
+    """A deduction made from bills: tax deducted at source, GST TDS, labour cess, retention money, other recoveries (FIN-F12)."""
+    __tablename__ = "fin_deduction_rules"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_fin_rule_code"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    code = Column(String(20), nullable=False)
+    name = Column(String(150), nullable=False)
+    category = Column(String(12), nullable=False)  # INCOME_TAX, GST_TDS, LABOUR_CESS, RETENTION, OTHER
+    section = Column(String(30), nullable=True)
+    basis = Column(String(8), nullable=False, default="TAXABLE")  # GROSS, TAXABLE (without GST)
+    rate = Column(Numeric(7, 3), nullable=False, default=0)
+    threshold = Column(MONEY, nullable=False, default=0)  # applies only above this contract or bill value
+    bill_types = Column(String(120), nullable=False, default="")  # for cess and retention: which bills; blank means all
+    head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)  # where the deducted money is credited
+    is_active = Column(Boolean, nullable=False, default=True)
+
+
+class FinBudget(Base):
+    """One version of a year's budget: the original estimates, then revised estimates (FIN-F04)."""
+    __tablename__ = "fin_budgets"
+    __table_args__ = (UniqueConstraint("tenant_id", "year_id", "version", name="uq_fin_budget_version"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    year_id = Column(String(36), ForeignKey("fin_years.id"), nullable=False)
+    version = Column(Integer, nullable=False)
+    kind = Column(String(8), nullable=False)  # ORIGINAL, REVISED
+    status = Column(String(10), nullable=False, default="DRAFT")  # DRAFT, SUBMITTED, COMMITTEE, APPROVED, SUPERSEDED
+    prepared_by = Column(String(150), nullable=False)
+    submitted_at = Column(DateTime, nullable=True)
+    committee_ref = Column(String(80), nullable=True)
+    committee_date = Column(Date, nullable=True)
+    committee_by = Column(String(150), nullable=True)
+    council_ref = Column(String(80), nullable=True)
+    council_date = Column(Date, nullable=True)
+    council_by = Column(String(150), nullable=True)
+    remark = Column(String(500), nullable=True)  # why it was sent back
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinBudgetLine(Base):
+    __tablename__ = "fin_budget_lines"
+    __table_args__ = (UniqueConstraint("budget_id", "fund_id", "account_head_id", "function_id", name="uq_fin_budget_line"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    budget_id = Column(String(36), ForeignKey("fin_budgets.id"), nullable=False, index=True)
+    fund_id = Column(String(36), ForeignKey("fin_funds.id"), nullable=False)
+    account_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    function_id = Column(String(36), ForeignKey("fin_functions.id"), nullable=False)
+    amount = Column(MONEY, nullable=False)
+    note = Column(String(300), nullable=True)
+
+
+class FinReappropriation(Base):
+    """Budget moved from one line to another, in force once someone else approves it (FIN-F05)."""
+    __tablename__ = "fin_reappropriations"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    budget_id = Column(String(36), ForeignKey("fin_budgets.id"), nullable=False, index=True)
+    number = Column(String(20), nullable=False)
+    fund_id = Column(String(36), ForeignKey("fin_funds.id"), nullable=False)
+    from_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    from_function_id = Column(String(36), ForeignKey("fin_functions.id"), nullable=False)
+    to_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    to_function_id = Column(String(36), ForeignKey("fin_functions.id"), nullable=False)
+    amount = Column(MONEY, nullable=False)
+    reason = Column(String(500), nullable=False)
+    status = Column(String(10), nullable=False, default="SUBMITTED")  # SUBMITTED, APPROVED, REJECTED
+    requested_by = Column(String(150), nullable=False)
+    decided_by = Column(String(150), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    remark = Column(String(500), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinCommitment(Base):
+    """Budget set aside for a work order, purchase order or sanction until bills use it up (FIN-F05)."""
+    __tablename__ = "fin_commitments"
+    __table_args__ = (UniqueConstraint("tenant_id", "number", name="uq_fin_commitment_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    number = Column(String(20), nullable=False)
+    kind = Column(String(15), nullable=False)  # WORK_ORDER, PURCHASE_ORDER, SANCTION
+    reference = Column(String(80), nullable=False)
+    vendor_id = Column(String(36), ForeignKey("fin_vendors.id"), nullable=False)
+    year_id = Column(String(36), ForeignKey("fin_years.id"), nullable=False)
+    fund_id = Column(String(36), ForeignKey("fin_funds.id"), nullable=False)
+    account_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    function_id = Column(String(36), ForeignKey("fin_functions.id"), nullable=False)
+    amount = Column(MONEY, nullable=False)
+    order_date = Column(Date, nullable=False)
+    description = Column(String(500), nullable=False)
+    status = Column(String(10), nullable=False, default="OPEN")  # OPEN, CLOSED
+    close_reason = Column(String(300), nullable=True)
+    over_budget_reason = Column(String(500), nullable=True)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinBill(Base):
+    """A bill to be paid: entered, sent for pre-audit, passed (which puts it in the books), then paid (FIN-F11)."""
+    __tablename__ = "fin_bills"
+    __table_args__ = (UniqueConstraint("tenant_id", "bill_no", name="uq_fin_bill_no"), Index("ix_fin_bills_status", "tenant_id", "status"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bill_no = Column(String(30), nullable=False)
+    bill_type = Column(String(10), nullable=False)  # WORKS, SUPPLY, LEGAL, ENERGY, SCHEME, IMPREST, OTHER
+    vendor_id = Column(String(36), ForeignKey("fin_vendors.id"), nullable=False, index=True)
+    commitment_id = Column(String(36), ForeignKey("fin_commitments.id"), nullable=True, index=True)
+    imprest_id = Column(String(36), nullable=True)  # the imprest an IMPREST bill tops up
+    fund_id = Column(String(36), ForeignKey("fin_funds.id"), nullable=False)
+    invoice_no = Column(String(60), nullable=False)
+    invoice_date = Column(Date, nullable=False)
+    received_date = Column(Date, nullable=False)
+    narration = Column(String(500), nullable=False)
+    grn_ref = Column(String(80), nullable=True)  # goods received note, for supply bills
+    document_ref = Column(String(120), nullable=True)  # the file in Document Management
+    gross = Column(MONEY, nullable=False)  # including GST
+    gst_amount = Column(MONEY, nullable=False, default=0)
+    deductions_total = Column(MONEY, nullable=False, default=0)
+    recovery_total = Column(MONEY, nullable=False, default=0)
+    net = Column(MONEY, nullable=False)
+    status = Column(String(10), nullable=False, default="DRAFT")  # DRAFT, SUBMITTED, RETURNED, PASSED, CANCELLED
+    over_budget_reason = Column(String(500), nullable=True)
+    adjust_reason = Column(String(500), nullable=True)  # why a computed deduction or recovery was changed
+    checklist_json = Column(Text, nullable=True)  # what the pre-audit confirmed
+    return_reason = Column(String(500), nullable=True)
+    prepared_by = Column(String(150), nullable=False)
+    prepared_at = Column(DateTime, nullable=False, default=utcnow)
+    submitted_at = Column(DateTime, nullable=True)
+    passed_by = Column(String(150), nullable=True)
+    passed_at = Column(DateTime, nullable=True)
+    voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=True)
+    creditor_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=True)
+
+
+class FinBillLine(Base):
+    __tablename__ = "fin_bill_lines"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bill_id = Column(String(36), ForeignKey("fin_bills.id"), nullable=False, index=True)
+    line_no = Column(Integer, nullable=False)
+    account_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    function_id = Column(String(36), ForeignKey("fin_functions.id"), nullable=False)
+    ward_id = Column(String(36), nullable=True)
+    amount = Column(MONEY, nullable=False)
+    description = Column(String(300), nullable=True)
+
+
+class FinBillDeduction(Base):
+    __tablename__ = "fin_bill_deductions"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bill_id = Column(String(36), ForeignKey("fin_bills.id"), nullable=False, index=True)
+    rule_id = Column(String(36), ForeignKey("fin_deduction_rules.id"), nullable=False)
+    category = Column(String(12), nullable=False)
+    base = Column(MONEY, nullable=False)
+    rate = Column(Numeric(7, 3), nullable=False)
+    computed = Column(MONEY, nullable=False)
+    amount = Column(MONEY, nullable=False)
+    head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+
+
+class FinAdvance(Base):
+    """Money given before it is earned or spent: mobilisation, supplier and staff advances, and imprest (FIN-F14)."""
+    __tablename__ = "fin_advances"
+    __table_args__ = (UniqueConstraint("tenant_id", "number", name="uq_fin_advance_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    number = Column(String(20), nullable=False)
+    kind = Column(String(12), nullable=False)  # MOBILISATION, SUPPLIER, STAFF, IMPREST
+    vendor_id = Column(String(36), ForeignKey("fin_vendors.id"), nullable=False, index=True)
+    fund_id = Column(String(36), ForeignKey("fin_funds.id"), nullable=False)
+    function_id = Column(String(36), ForeignKey("fin_functions.id"), nullable=False)
+    head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    amount = Column(MONEY, nullable=False)
+    recovery_percent = Column(Numeric(6, 2), nullable=False, default=0)  # of each bill of the payee
+    purpose = Column(String(500), nullable=False)
+    reference = Column(String(80), nullable=True)
+    due_date = Column(Date, nullable=True)
+    status = Column(String(10), nullable=False, default="REQUESTED")  # REQUESTED, APPROVED, REJECTED
+    requested_by = Column(String(150), nullable=False)
+    decided_by = Column(String(150), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    remark = Column(String(500), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinAdvanceRecovery(Base):
+    """Part of an advance got back: from a bill, or as money received. Counts once its voucher is posted."""
+    __tablename__ = "fin_advance_recoveries"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    advance_id = Column(String(36), ForeignKey("fin_advances.id"), nullable=False, index=True)
+    bill_id = Column(String(36), ForeignKey("fin_bills.id"), nullable=True, index=True)
+    voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=True)
+    amount = Column(MONEY, nullable=False)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinPayment(Base):
+    """A payment order on one bank account: prepared, approved by someone else, then the bank's result recorded (FIN-F13)."""
+    __tablename__ = "fin_payments"
+    __table_args__ = (UniqueConstraint("tenant_id", "payment_no", name="uq_fin_payment_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    payment_no = Column(String(30), nullable=False)
+    bank_account_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    fund_id = Column(String(36), ForeignKey("fin_funds.id"), nullable=False)
+    mode = Column(String(10), nullable=False)  # E_PAYMENT, CHEQUE, TREASURY
+    instrument_no = Column(String(60), nullable=True)
+    narration = Column(String(500), nullable=False)
+    total = Column(MONEY, nullable=False)
+    status = Column(String(10), nullable=False, default="PREPARED")  # PREPARED, APPROVED, REJECTED, CANCELLED, COMPLETED
+    prepared_by = Column(String(150), nullable=False)
+    prepared_at = Column(DateTime, nullable=False, default=utcnow)
+    decided_by = Column(String(150), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    remark = Column(String(500), nullable=True)
+
+
+class FinPaymentItem(Base):
+    __tablename__ = "fin_payment_items"
+    __table_args__ = (Index("ix_fin_payment_ref", "tenant_id", "kind", "ref_id"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    payment_id = Column(String(36), ForeignKey("fin_payments.id"), nullable=False, index=True)
+    kind = Column(String(10), nullable=False)  # BILL, ADVANCE, DEDUCTION, REFUND
+    ref_id = Column(String(36), nullable=False)
+    reference = Column(String(80), nullable=False)
+    payee_name = Column(String(150), nullable=False)
+    account_number = Column(String(30), nullable=True)
+    ifsc = Column(String(11), nullable=True)
+    amount = Column(MONEY, nullable=False)
+    head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)  # what paying it clears
+    function_id = Column(String(36), ForeignKey("fin_functions.id"), nullable=False)
+    status = Column(String(8), nullable=False, default="PENDING")  # PENDING, PAID, FAILED, DROPPED
+    utr = Column(String(60), nullable=True)
+    paid_on = Column(Date, nullable=True)
+    failure_reason = Column(String(300), nullable=True)
+    voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=True)

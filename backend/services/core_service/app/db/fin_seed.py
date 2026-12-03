@@ -3,7 +3,7 @@ Module 4 (FIN) start-up data.
 
 Always: the 30 Finance processes in the module catalogue. In development only: the sample chart of accounts, funds, functions,
 the current financial year, finance sign-ins and a few demo vouchers (posted, waiting and draft), so every screen has
-something real to show. A production deployment loads its own chart through Setup.
+something real to show; later phases add module postings, banking, payees, a budget, bills and payments. A production deployment loads its own chart through Setup.
 """
 import datetime
 import json
@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.core.ptx_calc import financial_year_start
 from app.core.security import hash_password
 from app.core.module_kit import today
-from app.db.fin_models import FinAccountHead, FinBankAccount, FinCounter, FinFunction, FinFund, FinPeriod, FinSourceLink, FinYear
+from app.db.fin_models import FinAccountHead, FinBankAccount, FinCounter, FinDeductionRule, FinFunction, FinFund, FinPeriod, FinSourceLink, FinYear
 from app.db.models import ComponentModel, ModuleModel, User
 
 logger = logging.getLogger("urban-fin")
@@ -66,6 +66,7 @@ FIN_USERS = [
     ("accountant@gwmc.gov.in", "P. Madhavi (Accountant)", "accountant"),
     ("accounts.officer@gwmc.gov.in", "G. Ravinder (Accounts Officer)", "accounts_officer"),
     ("internal.auditor@gwmc.gov.in", "N. Farida (Internal Auditor)", "internal_auditor"),
+    ("engineering.dept@gwmc.gov.in", "S. Prakash (Engineering)", "department_officer"),
 ]
 # people who already have a sign-in for other modules and also work in Finance
 ALSO_FINANCE = ["cashier@gwmc.gov.in", "commissioner@gwmc.gov.in"]
@@ -304,6 +305,160 @@ async def _seed_money_in(db: AsyncSession) -> None:
     await _seed_banking_demo(db, officer, commissioner, funds, functions, heads)
 
 
+async def _seed_money_out(db: AsyncSession) -> None:
+    """
+    Phase 3 demo: deduction rules and pre-audit points (marked sample), payees, an approved budget, orders, advances, bills at
+    different stages and payment orders. Runs once, and only for the sample chart.
+    """
+    from app.api.v1.fin.advances import decide_advance, make_advance
+    from app.api.v1.fin.bills import checklist_for, enter_bill, pass_bill, submit_bill
+    from app.api.v1.fin.budget import committee_approval, council_approval, make_commitment, put_line, start_budget, submit_budget, year_of
+    from app.api.v1.fin.common import FinContext, get_setting, set_setting
+    from app.api.v1.fin.payments import approve, make_payment, record_result
+    from app.api.v1.fin.vendors import create_vendor, verify_vendor
+    from app.core.fin_calc import gstin_check_digit
+    from app.schemas.fin import (
+        AdvanceIn, BillIn, BudgetCreate, CommitmentIn, PaymentIn, PaymentResultIn, ResolutionIn, VendorIn,
+    )
+
+    if await db.scalar(select(FinDeductionRule.id).where(FinDeductionRule.tenant_id == TENANT).limit(1)):
+        return
+    if await get_setting(db, TENANT, "chart.source") != "SAMPLE" or not await get_setting(db, TENANT, "posting.beginDate"):
+        return
+    pack = json.loads(SAMPLE_CHART.read_text(encoding="utf-8"))
+    heads = {h.code: h for h in (await db.execute(select(FinAccountHead).where(FinAccountHead.tenant_id == TENANT))).scalars().all()}
+    for code, name, head_type, parent, group, kind in pack["heads"]:
+        if code not in heads:
+            heads[code] = FinAccountHead(tenant_id=TENANT, code=code, name=name, head_type=head_type, parent_code=parent or None,
+                                         is_posting=group != "group", kind=kind)
+            db.add(heads[code])
+        elif kind == "ADVANCE_GIVEN" and not heads[code].kind:
+            heads[code].kind = kind
+        elif code == "3502001":
+            heads[code].name = name
+    await db.flush()
+    funds = {f.code: f.id for f in (await db.execute(select(FinFund).where(FinFund.tenant_id == TENANT))).scalars().all()}
+    functions = {f.code: f.id for f in (await db.execute(select(FinFunction).where(FinFunction.tenant_id == TENANT))).scalars().all()}
+    rules = {}
+    for code, name, category, section, basis, rate, threshold, types, head in pack["deductions"]:
+        rules[code] = FinDeductionRule(tenant_id=TENANT, code=code, name=name, category=category, section=section or None, basis=basis,
+                                       rate=Decimal(rate), threshold=Decimal(threshold), bill_types=",".join(types), head_id=heads[head].id)
+        db.add(rules[code])
+    set_setting(db, TENANT, "bills.creditorHeadId", heads[pack["bills"]["creditorHead"]].id, SEED_ACTOR, pack["deductionNote"])
+    set_setting(db, TENANT, "bills.checklist", pack["bills"]["checklist"], SEED_ACTOR, "Demo pre-audit points")
+    await db.commit()
+
+    def person(username, role):
+        return FinContext(tenant_id=TENANT, user={}, username=username, roles={role}, ip="127.0.0.1")
+
+    accountant = person("accountant@gwmc.gov.in", "accountant")
+    officer = person("accounts.officer@gwmc.gov.in", "accounts_officer")
+    commissioner = person("commissioner@gwmc.gov.in", "commissioner")
+    now = today()
+    start = financial_year_start(now)
+
+    def back(days: int) -> datetime.date:
+        return max(now - datetime.timedelta(days=days), start)
+
+    def gstin(pan: str) -> str:
+        first = f"36{pan}1Z"
+        return first + gstin_check_digit(first)
+
+    async def payee(kind, name, pan=None, tds=None, gst=False, registered=False, account=None, verified=True):
+        made = await create_vendor(VendorIn(
+            kind=kind, name=name, pan=pan, gstin=gstin(pan) if registered else None, address="Warangal (demo)",
+            bank_name="Sample Payee Bank" if account else None, account_number=account, ifsc="SAMP0000009" if account else None,
+            tds_rule_id=rules[tds].id if tds else None, gst_tds=gst), ctx=accountant, db=db)
+        if verified:
+            await verify_vendor(made["id"], ctx=officer, db=db)
+        return made["id"]
+
+    balaji = await payee("CONTRACTOR", "Sri Balaji Constructions (demo)", "AAHFS1234K", "TDS-194C", True, True, "200000100001")
+    stationery = await payee("SUPPLIER", "Warangal Stationery Mart (demo)", "ABCPW4321L", "TDS-194C-IND", False, True, "200000100002")
+    advocate = await payee("ADVOCATE", "K. Srinivas, Advocate (demo)", "BKLPK5678M", "TDS-194J", False, False, "200000100003")
+    power = await payee("UTILITY", "Northern Power Distribution (demo)", account="200000100004")
+    anitha = await payee("EMPLOYEE", "R. Anitha, Office Superintendent (demo)", account="200000100005")
+    await payee("SUPPLIER", "Bhadrakali Electricals (demo)", "AACFB8765N", "TDS-194C", False, True, "200000100006", verified=False)
+
+    # this year's budget, approved
+    year = await year_of(db, TENANT)
+    budget = await start_budget(BudgetCreate(year_id=year.id), ctx=accountant, db=db)
+    from app.db.fin_models import FinBudget
+    row = await db.scalar(select(FinBudget).where(FinBudget.id == budget["id"]))
+    for fund, head, function, amount in pack["budget"]:
+        await put_line(db, accountant, row, funds[fund], heads[head], functions[function], amount)
+    await db.commit()
+    await submit_budget(row.id, ctx=accountant, db=db)
+    await committee_approval(row.id, ResolutionIn(reference="Resolution 12 (demo)", date=start), ctx=officer, db=db)
+    await council_approval(row.id, ResolutionIn(reference="Resolution 4 (demo)", date=start), ctx=commissioner, db=db)
+
+    async def order(kind, reference, vendor, head, function, amount, description):
+        c = await make_commitment(db, accountant, CommitmentIn(
+            kind=kind, reference=reference, vendor_id=vendor, fund_id=funds["GEN"], account_head_id=heads[head].id,
+            function_id=functions[function], amount=Decimal(amount), order_date=back(40), description=description))
+        await db.commit()
+        return c.id
+
+    works = await order("WORK_ORDER", "WO/PWR/18 (demo)", balaji, "4103001", "PWR", "4800000", "Subedari storm water drain, 1.2 km")
+    supplies = await order("PURCHASE_ORDER", "PO/REV/07 (demo)", stationery, "2202101", "REV", "150000", "Receipt books and demand notice forms")
+
+    async def advance(kind, vendor, head, function, amount, percent, purpose):
+        a = await make_advance(db, accountant, AdvanceIn(
+            kind=kind, vendor_id=vendor, fund_id=funds["GEN"], function_id=functions[function], head_id=heads[head].id, amount=Decimal(amount),
+            recovery_percent=Decimal(percent), purpose=purpose))
+        await db.flush()
+        await decide_advance(db, commissioner, a.id, True, None)
+        await db.commit()
+        return a.id
+
+    mobilisation = await advance("MOBILISATION", balaji, "4604001", "PWR", "480000", "20", "Mobilisation advance for the Subedari drain")
+    imprest = await advance("IMPREST", anitha, "4601002", "GAD", "25000", "0", "Office imprest for petty expenses")
+
+    bank = await db.scalar(select(FinBankAccount).where(FinBankAccount.tenant_id == TENANT, FinBankAccount.fund_id == funds["GEN"]).limit(1))
+
+    async def pay(items, narration, utr=None):
+        payment = await make_payment(db, accountant, PaymentIn(bank_account_id=bank.id, mode="E_PAYMENT", narration=narration, items=items))
+        if utr:
+            await approve(db, officer, payment)
+            from app.db.fin_models import FinPaymentItem
+            ids = list((await db.execute(select(FinPaymentItem.id).where(FinPaymentItem.payment_id == payment.id))).scalars().all())
+            await record_result(db, accountant, payment, PaymentResultIn(item_ids=ids, paid=True, paid_on=now, utr=utr))
+        await db.commit()
+
+    await pay([{"kind": "ADVANCE", "ref_id": mobilisation}, {"kind": "ADVANCE", "ref_id": imprest}], "Approved advances", "SAMPUTR000001")
+
+    async def bill(bill_type, vendor, head, function, amount, gst, invoice, narration, *, passer=None, send=True, **more):
+        made = await enter_bill(BillIn(
+            bill_type=bill_type, vendor_id=vendor, fund_id=funds["GEN"], invoice_no=invoice, invoice_date=back(12), received_date=back(6),
+            narration=narration, gst_amount=Decimal(gst),
+            lines=[{"account_head_id": heads[head].id, "function_id": functions[function], "amount": Decimal(amount)}], **more),
+            ctx=accountant, db=db)
+        if send:
+            from app.db.fin_models import FinBill
+            row = await db.scalar(select(FinBill).where(FinBill.id == made["id"]))
+            await submit_bill(db, accountant, row)
+            if passer:
+                await pass_bill(db, passer, row, await checklist_for(db, TENANT, bill_type))
+            await db.commit()
+        return made["id"]
+
+    await bill("WORKS", balaji, "4103001", "PWR", "1180000", "180000", "SBC/26/041", "First running bill, Subedari storm water drain",
+               passer=commissioner, commitment_id=works, document_ref="MB 14, page 22 (demo)")
+    paid = await bill("SUPPLY", stationery, "2202101", "REV", "59000", "9000", "WSM-1182", "Receipt books and demand notice forms",
+                      passer=officer, commitment_id=supplies, grn_ref="GRN-0031 (demo)")
+    await pay([{"kind": "BILL", "ref_id": paid}], "Stationery supply bill", "SAMPUTR000002")
+    await bill("LEGAL", advocate, "2205101", "ACC", "75000", "0", "KS/2026/19", "Fees for appearance in the land acquisition appeal")
+    await bill("IMPREST", anitha, "2201001", "GAD", "8450", "0", "IMP-NOV (demo)", "Petty office expenses from the imprest", imprest_id=imprest)
+    await bill("ENERGY", power, "2301001", "SL", "214300", "0", "NPD-554120", "Street lighting electricity for the month", send=False)
+
+    from app.db.fin_models import FinBill, FinBillDeduction
+    tax = (await db.execute(select(FinBillDeduction.id).where(FinBillDeduction.bill_id == paid, FinBillDeduction.amount > 0,
+                                                              FinBillDeduction.category == "INCOME_TAX"))).scalars().all()
+    if tax:  # one remittance waiting for approval
+        await pay([{"kind": "DEDUCTION", "ref_id": i, "payee_name": "Income Tax Department"} for i in tax], "Income tax deducted at source")
+    logger.info("Finance demo: payees, budget, orders, advances, bills and payments seeded.")
+
+
 async def seed_fin_data(db: AsyncSession) -> None:
     await _sync_components(db)
     if settings.ENVIRONMENT != "development":
@@ -316,3 +471,4 @@ async def seed_fin_data(db: AsyncSession) -> None:
             await _seed_vouchers(db)
         logger.info("Finance sample chart, sign-ins and demo vouchers seeded (development only).")
     await _seed_money_in(db)
+    await _seed_money_out(db)

@@ -52,6 +52,11 @@
         @if (current(); as c) {
           @if (c.section !== 'home' && !view()) {
             <pj-page-header [title]="label(c)" [hint]="c.hint" tenancy="Level 2 — City / ULB municipal body">
+              @if (c.section === 'bills' && a.permissions.includes('bills.prepare')) {
+                <button type="button" class="pj-btn pj-btn-main" (click)="go('bills/new')">
+                  <app-icon name="ri-add-line" [size]="18"></app-icon> New bill
+                </button>
+              }
               @if (c.section === 'vouchers' && a.permissions.includes('voucher.prepare')) {
                 <button type="button" class="pj-btn pj-btn-main" (click)="go('vouchers/new')">
                   <app-icon name="ri-add-line" [size]="18"></app-icon> New voucher
@@ -84,6 +89,12 @@
               @case ('deposits') { <app-fin-deposits [access]="a" /> }
               @case ('banks') { <app-fin-banks [access]="a" /> }
               @case ('posting-setup') { <app-fin-posting-setup [access]="a" /> }
+              @case ('budget') { <app-fin-budget [access]="a" /> }
+              @case ('bills') { <app-fin-bills [access]="a" [view]="view()" /> }
+              @case ('payments') { <app-fin-payments [access]="a" /> }
+              @case ('advances') { <app-fin-advances [access]="a" /> }
+              @case ('vendors') { <app-fin-vendors [access]="a" /> }
+              @case ('bill-setup') { <app-fin-bill-setup [access]="a" /> }
             }
           }
         </main>
