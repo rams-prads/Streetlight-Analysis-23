@@ -777,7 +777,8 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
         add_event(db, actor, t, "CLOSED", f"Not rated within {days} days of being fixed", from_status="RESOLVED", to_status="CLOSED")
         closed += 1
     await db.commit()
-    return {"escalated": escalated, "closed": closed}
+    from .rti import run_rti_jobs  # RTI deadlines run on the same timer
+    return {"escalated": escalated, "closed": closed, **(await run_rti_jobs(db, tenant_id, actor))}
 
 
 @router.post("/jobs/run")

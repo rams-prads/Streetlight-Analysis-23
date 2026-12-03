@@ -17,6 +17,13 @@ import { GrvExtensionsComponent } from './sections/grv-extensions.component';
 import { GrvDashboardComponent } from './sections/grv-dashboard.component';
 import { GrvAdminComponent } from './sections/grv-admin.component';
 import { GrvCitizenComponent } from './sections/grv-citizen.component';
+import { RtiApplicationsComponent } from './sections/rti-applications.component';
+import { RtiAppealsComponent } from './sections/rti-appeals.component';
+import { RtiApplyComponent } from './sections/rti-apply.component';
+import { RtiDisclosuresComponent } from './sections/rti-disclosures.component';
+import { RtiDashboardComponent } from './sections/rti-dashboard.component';
+import { RtiUnitsComponent } from './sections/rti-units.component';
+import { RtiRulesComponent } from './sections/rti-rules.component';
 
 /** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
 const PIN_KEY = 'urban_nav_pinned';
@@ -31,7 +38,8 @@ const PIN_KEY = 'urban_nav_pinned';
   encapsulation: ViewEncapsulation.None,
   imports: [
     IconComponent, PageHeaderComponent, GrvHomeComponent, GrvTicketsComponent, GrvIntakeComponent, GrvExtensionsComponent,
-    GrvDashboardComponent, GrvAdminComponent, GrvCitizenComponent,
+    GrvDashboardComponent, GrvAdminComponent, GrvCitizenComponent, RtiApplicationsComponent, RtiAppealsComponent, RtiApplyComponent,
+    RtiDisclosuresComponent, RtiDashboardComponent, RtiUnitsComponent, RtiRulesComponent,
   ],
   templateUrl: './grv-shell.component.html',
   styleUrls: ['../property-tax/ptx.scss', '../water/water.scss', './grv.scss'],
@@ -76,7 +84,7 @@ export class GrvShellComponent implements OnInit, OnDestroy {
   );
   showHome = computed(() => grvAllowed(GRV_HOME, this.perms()));
   /** Staff work in the compact density on a desktop; citizens keep the comfortable one. */
-  isStaff = computed(() => this.perms().has('ticket.view'));
+  isStaff = computed(() => this.perms().has('ticket.view') || this.perms().has('rti.view'));
   roleLabel = computed(() => {
     const r = GRV_ROLE_LABEL[grvMainRole(this.access()?.roles ?? [])];
     return r ? this.i18n.L(r.en, r.te) : '';

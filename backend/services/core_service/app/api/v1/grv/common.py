@@ -18,7 +18,7 @@ from app.core.auth import get_current_tenant, get_current_user
 from app.core.permission_overrides import get_overrides
 from app.db.gis_models import GisGeometry
 from app.db.grv_models import (
-    GrvCategory, GrvCounter, GrvDepartment, GrvNotification, GrvSetting, GrvTicket, GrvTicketEvent, utcnow,
+    GrvCategory, GrvCounter, GrvDepartment, GrvNotification, GrvRtiUnit, GrvSetting, GrvTicket, GrvTicketEvent, utcnow,
 )
 from app.db.models import User, Ward, Zone
 from app.db.session import get_read_db
@@ -40,6 +40,10 @@ DEPT_FIELD_MARK = "_grv_dept_field"
 OFFICER = {"water_officer", "revenue_officer", "engineering_officer", "health_officer", "town_planner", DEPT_OFFICER_MARK}
 FIELD = {"water_field_staff", "revenue_inspector", "sanitary_inspector", "assistant_engineer", DEPT_FIELD_MARK}
 CITIZEN = {"citizen"}
+# RTI: being named on an RTI unit (grv_rti_units) as its PIO, an assistant PIO or its first appellate authority gives these.
+PIO = {"_rti_pio"}
+APIO = {"_rti_apio"}
+APPELLATE = {"_rti_appellate"}
 STAFF = ADMIN | COMMISSIONER | NODAL | INTAKE | OFFICER | FIELD
 CITY_WIDE = ADMIN | COMMISSIONER | NODAL
 
@@ -62,6 +66,17 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "log.view": NODAL | COMMISSIONER,
     "jobs.run": NODAL | COMMISSIONER,
     "citizen.self": CITIZEN,
+    # Right to Information (GRV-G20..G25); NODAL is the corporation's RTI cell
+    "rti.apply": CITIZEN | INTAKE | NODAL | APIO,
+    "rti.view": NODAL | COMMISSIONER | PIO | APIO | APPELLATE,
+    "rti.view_all": NODAL | COMMISSIONER,
+    "rti.route": NODAL | PIO,
+    "rti.reply": PIO,
+    "rti.fee_record": INTAKE | NODAL | APIO | PIO,
+    "rti.appeal_decide": APPELLATE,
+    "rti.sic_record": NODAL,
+    "rti.disclosure_manage": NODAL | PIO,
+    "rti.units_manage": NODAL,
 }
 
 OPEN_STATES = ("OPEN", "ASSIGNED", "IN_PROGRESS", "REOPENED")
@@ -83,11 +98,15 @@ class GrvContext:
     ip: Optional[str]
     officer_of: Set[str] = field(default_factory=set)  # department codes where this person receives complaints
     field_of: Set[str] = field(default_factory=set)  # department codes where this person is field staff
+    pio_of: Set[str] = field(default_factory=set)  # RTI unit codes where this person is the PIO
+    apio_of: Set[str] = field(default_factory=set)
+    appellate_of: Set[str] = field(default_factory=set)
     extra: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def effective_roles(self) -> Set[str]:
         marks = ({DEPT_OFFICER_MARK} if self.officer_of else set()) | ({DEPT_FIELD_MARK} if self.field_of else set())
+        marks |= (PIO if self.pio_of else set()) | (APIO if self.apio_of else set()) | (APPELLATE if self.appellate_of else set())
         return self.roles | marks
 
     def can(self, permission: str) -> bool:
@@ -114,7 +133,8 @@ class GrvContext:
 
     @property
     def is_citizen_only(self) -> bool:
-        return bool(self.roles) and self.roles <= CITIZEN and not self.officer_of and not self.field_of
+        return (bool(self.roles) and self.roles <= CITIZEN and not self.officer_of and not self.field_of
+                and not (self.pio_of or self.apio_of or self.appellate_of))
 
     @property
     def departments(self) -> Set[str]:
@@ -162,6 +182,13 @@ async def grv_context(
             ctx.officer_of.add(d.code)
         if username in loads(d.field_usernames_json, []):
             ctx.field_of.add(d.code)
+    for u in (await db.execute(select(GrvRtiUnit).where(GrvRtiUnit.tenant_id == tenant_id, GrvRtiUnit.is_active.is_(True)))).scalars().all():
+        if u.pio_username == username:
+            ctx.pio_of.add(u.code)
+        if username in loads(u.apio_usernames_json, []):
+            ctx.apio_of.add(u.code)
+        if u.appellate_username == username:
+            ctx.appellate_of.add(u.code)
     return ctx
 
 
@@ -178,6 +205,25 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "audit": {"lowRating": 2, "sampleEvery": 5},
     "extension": {"maxHours": 168, "maxCount": 2},
     "otp": {"minutes": 10, "maxPerHour": 5, "maxAttempts": 5},
+    # Right to Information Act 2005 and the state's RTI fee rules
+    "rti.fees": {"application": 10, "perPage": 2, "bplExempt": True},
+    "rti.time": {"replyDays": 30, "lifeLibertyHours": 48, "apioExtraDays": 5, "transferDays": 5, "firstAppealWithinDays": 30,
+                 "firstAppealDecideDays": 30, "firstAppealMaxDays": 45, "secondAppealWithinDays": 90, "complianceDays": 15,
+                 "reminderDays": 5},
+    "rti.refusalGrounds": [
+        {"code": "8(1)(a)", "en": "Would harm the sovereignty, security or economic interests of the State"},
+        {"code": "8(1)(b)", "en": "Forbidden from publication by a court"},
+        {"code": "8(1)(c)", "en": "Would breach the privilege of Parliament or the State Legislature"},
+        {"code": "8(1)(d)", "en": "Commercial confidence, trade secrets or intellectual property of a third party"},
+        {"code": "8(1)(e)", "en": "Held in a fiduciary relationship"},
+        {"code": "8(1)(g)", "en": "Would endanger the life or safety of a person"},
+        {"code": "8(1)(h)", "en": "Would impede an investigation or prosecution"},
+        {"code": "8(1)(j)", "en": "Personal information with no public interest, an unwarranted invasion of privacy"},
+        {"code": "9", "en": "Would infringe a copyright held by someone other than the State"},
+        {"code": "7(9)", "en": "Asked-for form would divert resources disproportionately (offered in another form)"},
+        {"code": "2(f)", "en": "Not information as defined in the Act (an opinion, a question why, or something to be created)"},
+    ],
+    "rti.secondAppeal": {"commission": "Telangana State Information Commission", "linked": False},
 }
 
 SETTING_DESCRIPTIONS: Dict[str, str] = {
@@ -189,6 +235,10 @@ SETTING_DESCRIPTIONS: Dict[str, str] = {
     "audit": "Quality checks: every complaint rated this low or lower, and every Nth resolved complaint, is checked",
     "extension": "Most extra time one request may ask for, and how many extensions a complaint may have",
     "otp": "One-time code validity, codes per mobile per hour, and wrong tries allowed",
+    "rti.fees": "RTI fees in rupees: the application fee, the fee per page copied, and whether people below the poverty line pay nothing",
+    "rti.time": "RTI time limits in days: reply (or hours where life or liberty is at stake), extra days when an assistant PIO receives it, transfer to another office, appeals and complying with an appeal order",
+    "rti.refusalGrounds": "Grounds a PIO may give for refusing information, in whole or in part (Sections 8, 9, 7(9) and 2(f) of the Act)",
+    "rti.secondAppeal": "The Information Commission that hears second appeals, and whether its system is linked (until then a stand-in records them)",
 }
 
 

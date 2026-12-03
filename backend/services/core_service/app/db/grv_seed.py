@@ -37,6 +37,7 @@ GRV_USERS = [
     ("ee.engineering@gwmc.gov.in", "V. Prasad (Executive Engineer)", "engineering_officer"),
     ("ae.roads@gwmc.gov.in", "S. Kavitha (Assistant Engineer, Roads)", "assistant_engineer"),
     ("ae.electrical@gwmc.gov.in", "M. Ravi (Assistant Engineer, Electrical)", "assistant_engineer"),
+    ("addl.commissioner@gwmc.gov.in", "K. Srinivasa Rao (Additional Commissioner)", "additional_commissioner"),  # RTI first appeals
 ]
 # Accounts made by the Water and Property Tax seeds that also work complaints
 SHARED_ACCOUNTS = ["water.officer@gwmc.gov.in", "water.fieldstaff@gwmc.gov.in", "commissioner@gwmc.gov.in", "csc.operator@gwmc.gov.in",
@@ -260,12 +261,15 @@ async def _seed_demo(db: AsyncSession) -> None:
 
 
 async def seed_grv_data(db: AsyncSession) -> None:
+    from app.db.grv_rti_seed import seed_rti_data
     created = await _seed_reference(db)
     if created:
         logger.info("Grievance module reference data (departments, complaint kinds, time limits) seeded.")
     if settings.ENVIRONMENT != "development":
+        await seed_rti_data(db, development=False)
         return
     await _seed_accounts(db)
     done = await db.scalar(select(GrvCounter.value).where(GrvCounter.tenant_id == TENANT, GrvCounter.name == "seed_done"))
     if not done and created:
         await _seed_demo(db)
+    await seed_rti_data(db, development=True)

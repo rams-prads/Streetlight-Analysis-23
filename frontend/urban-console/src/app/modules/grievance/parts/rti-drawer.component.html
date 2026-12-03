@@ -1,0 +1,252 @@
+<div class="wtr-drawer-backdrop" (click)="close()"></div>
+<aside class="wtr-drawer grv-drawer" role="dialog" aria-modal="true" [attr.aria-label]="L('RTI application', 'RTI దరఖాస్తు') + ' ' + rtiNo()" (keydown.escape)="close()">
+  @if (a(); as a) {
+    <div class="wtr-drawer-head">
+      <div>
+        <h2>{{ a.subject }}</h2>
+        <span class="pj-cell-sub pj-mono">{{ a.rtiNo }}</span>
+        <span class="wtr-drawer-tags">
+          <pj-tag [tone]="tag()!.tone">{{ tag()!.text }}</pj-tag>
+          @if (a.lifeLiberty) { <pj-tag tone="problem">{{ L('Life or liberty: 48 hours', 'ప్రాణం/స్వేచ్ఛ: 48 గంటలు') }}</pj-tag> }
+          @if (a.isBpl) { <pj-tag tone="info">{{ L('Below poverty line', 'దారిద్ర్యరేఖ దిగువ') }}</pj-tag> }
+          @if (a.deemedRefusal) { <pj-tag tone="problem">{{ L('No reply in time', 'గడువులో సమాధానం లేదు') }}</pj-tag> }
+          @if (a.appealLevel) { <pj-tag tone="pending">{{ a.appealLevel === 2 ? L('Second appeal', 'రెండవ అప్పీలు') : L('First appeal', 'మొదటి అప్పీలు') }}</pj-tag> }
+        </span>
+      </div>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="close()" [disabled]="busy()">{{ L('Close', 'మూసివేయండి') }}</button>
+    </div>
+
+    <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+
+    @if (a.status === 'FEE_DUE' && !staff()) {
+      <p class="pj-citizen-note warn">{{ L('Your application is saved but not sent yet. Pay the fee of', 'మీ దరఖాస్తు నమోదైంది, ఇంకా పంపలేదు. రుసుము') }} {{ rupees(a.feeAmount) }} {{ L('to send it to the Public Information Officer. The 30 days start then.', 'చెల్లించాక ప్రజా సమాచార అధికారికి వెళ్తుంది. 30 రోజులు అప్పటినుండి.') }}</p>
+    }
+    @if (a.status === 'COPY_FEE_DUE') {
+      <p class="pj-citizen-note warn">{{ L('The information runs to', 'సమాచారం') }} {{ a.copyPages }} {{ L('pages. The fee for copies is', 'పేజీలు. ప్రతుల రుసుము') }} {{ rupees(a.copyFee) }}. {{ L('The time limit is paused until it is paid.', 'చెల్లించే వరకు గడువు ఆగుతుంది.') }}</p>
+    }
+    @if (a.deemedRefusal && a.status === 'WITH_PIO' && !staff()) {
+      <p class="pj-citizen-note warn">{{ L('No reply came within the time limit. The law treats this as a refusal, and you may file a first appeal.', 'గడువులో సమాధానం రాలేదు. ఇది నిరాకరణగా పరిగణించబడుతుంది; మీరు మొదటి అప్పీలు చేయవచ్చు.') }}</p>
+    }
+
+    <dl class="wtr-kv ptx-home-panel wtr-section">
+      <div class="grv-kv-wide"><dt>{{ L('Information asked for', 'కోరిన సమాచారం') }}</dt><dd>{{ a.information }}</dd></div>
+      <div><dt>{{ L('From', 'దరఖాస్తుదారు') }}</dt><dd>{{ a.applicantName }}@if (a.mobileMasked) { · <span class="pj-mono">{{ a.mobileMasked }}</span> }
+        <span class="ptx-cell-note">{{ a.address }}</span></dd></div>
+      <div><dt>{{ L('Received', 'అందింది') }}</dt><dd>{{ whenText(a.createdAt) }}, {{ channelText(a.channel).toLowerCase() }}@if (staff() && a.createdByName) { <span class="ptx-cell-note">by {{ a.createdByName }}{{ a.receivedByApio ? ' (assistant PIO: 5 more days)' : '' }}</span> }</dd></div>
+      <div><dt>{{ L('Fee', 'రుసుము') }}</dt><dd>{{ fee() }}@if (a.feeReference) { <span class="ptx-cell-note pj-mono">{{ a.feeReference }}</span> }@if (staff() && a.bplCardNo) { <span class="ptx-cell-note">BPL card {{ a.bplCardNo }}</span> }</dd></div>
+      <div><dt>{{ L('With', 'ఎవరి వద్ద') }}</dt><dd>{{ i18n.L(a.unitEn || '–', a.unitTe) }}<span class="ptx-cell-note">{{ L('Public Information Officer', 'ప్రజా సమాచార అధికారి') }}: {{ a.pioName || '–' }}</span></dd></div>
+      <div><dt>{{ a.repliedAt ? L('Answered', 'సమాధానం') : L('Reply due by', 'సమాధాన గడువు') }}</dt>
+        <dd>{{ a.repliedAt ? whenText(a.repliedAt) : a.dueAt ? whenText(a.dueAt) : '–' }} <span class="ptx-cell-note" [class.grv-late]="a.late">{{ due() }}</span></dd></div>
+      @if (a.copyPages) { <div><dt>{{ L('Copies', 'ప్రతులు') }}</dt><dd>{{ a.copyPages }} {{ L('pages', 'పేజీలు') }}, {{ a.copyFeeStatus === 'EXEMPT' ? L('free', 'ఉచితం') : rupees(a.copyFee) + (a.copyFeeStatus === 'PAID' ? L(', paid', ', చెల్లించారు') : L(', not paid yet', ', ఇంకా చెల్లించలేదు')) }}</dd></div> }
+      @if (a.transferredTo) { <div class="grv-kv-wide"><dt>{{ L('Transferred to', 'బదిలీ') }}</dt><dd>{{ a.transferredTo }}</dd></div> }
+    </dl>
+
+    @if (a.decision) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="rti-reply">
+        <h3 id="rti-reply" class="wtr-block-title">{{ L('The reply', 'సమాధానం') }}: {{ decisionText(a.decision) }}</h3>
+        <p>{{ a.replyText }}</p>
+        @if (a.refusalGrounds.length) {
+          <p class="ptx-muted">{{ L('Withheld under', 'నిలిపివేసిన సెక్షన్') }}:</p>
+          <ul class="grv-similar">@for (g of a.refusalGrounds; track g) { <li><b>{{ g }}</b> {{ groundName(g) }}</li> }</ul>
+        }
+        @if (a.documents.length) {
+          <ul class="rti-docs">
+            @for (d of a.documents; track d.ref + d.name) {
+              <li><button type="button" class="pj-btn pj-btn-secondary" (click)="download(d)"><app-icon name="ri-download-2-line" [size]="18"></app-icon> {{ d.name }}</button></li>
+            }
+          </ul>
+        }
+        <p class="ptx-cell-note">{{ whenText(a.repliedAt) }}@if (a.repliedByName) { · {{ a.repliedByName }} }@if (a.appellateName && !a.appealLevel) { · {{ L('Not satisfied? Appeal to', 'సంతృప్తి లేదా? అప్పీలు:') }} {{ a.appellateName }} {{ L('within 30 days.', '30 రోజుల్లో.') }} }</p>
+      </section>
+    }
+
+    @if (choices().length) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="rti-act">
+        <h3 id="rti-act" class="wtr-block-title">{{ L('What would you like to do?', 'మీరు ఏమి చేయాలనుకుంటున్నారు?') }}</h3>
+        <div class="grv-choices" role="group">
+          @for (c of choices(); track c.kind) {
+            <button type="button" class="pj-btn" [class.pj-btn-main]="isChosen(c)" [class.pj-btn-secondary]="!isChosen(c)" [attr.aria-pressed]="isChosen(c)" (click)="toggle(c)">
+              <app-icon [name]="c.icon" [size]="18"></app-icon> {{ L(c.en, c.te) }}
+            </button>
+          }
+        </div>
+        @if (chosen() && !chosen()!.appeal) { <ng-container *ngTemplateOutlet="form" /> }
+      </section>
+    }
+
+    @if (a.appeals.length) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="rti-appeals">
+        <h3 id="rti-appeals" class="wtr-block-title">{{ L('Appeals', 'అప్పీళ్లు') }}</h3>
+        @for (p of a.appeals; track p.id) {
+          <div class="rti-appeal">
+            <div class="rti-appeal-head">
+              <b>{{ p.level === 1 ? L('First appeal', 'మొదటి అప్పీలు') : L('Second appeal', 'రెండవ అప్పీలు') }}</b>
+              <span class="pj-mono ptx-cell-note">{{ p.appealNo }}</span>
+              <pj-tag [tone]="appealTag(p).tone">{{ appealTag(p).text }}</pj-tag>
+            </div>
+            <dl class="wtr-kv">
+              <div class="grv-kv-wide"><dt>{{ L('Grounds', 'కారణాలు') }}</dt><dd>{{ p.grounds }}@if (p.delayReason) { <span class="ptx-cell-note">{{ L('Late because', 'ఆలస్యానికి కారణం') }}: {{ p.delayReason }}</span> }</dd></div>
+              <div><dt>{{ L('Filed', 'దాఖలు') }}</dt><dd>{{ whenText(p.filedAt) }}@if (staff() && p.filedByName) { <span class="ptx-cell-note">by {{ p.filedByName }}</span> }</dd></div>
+              @if (p.level === 1) {
+                <div><dt>{{ L('Heard by', 'విచారణ అధికారి') }}</dt><dd>{{ p.authorityName || '–' }}</dd></div>
+                @if (p.status !== 'DECIDED') { <div><dt>{{ L('To be decided by', 'నిర్ణయ గడువు') }}</dt><dd [class.grv-late]="p.late">{{ dayText(p.dueAt) }}@if (p.extended) { <span class="ptx-cell-note">{{ L('extended, with reasons', 'కారణాలతో పొడిగించారు') }}</span> }</dd></div> }
+              } @else {
+                <div><dt>{{ L('Commission reference', 'కమిషన్ సంఖ్య') }}</dt><dd class="pj-mono">{{ p.sicReference }}<span class="ptx-cell-note">{{ p.sicStatus }}</span></dd></div>
+              }
+              @if (p.hearingAt && p.status !== 'DECIDED') { <div><dt>{{ L('Hearing', 'విచారణ') }}</dt><dd>{{ whenText(p.hearingAt) }}</dd></div> }
+              @if (p.decision) { <div class="grv-kv-wide"><dt>{{ decisionText(p.decision, true) }}</dt><dd>{{ p.orderText }}<span class="ptx-cell-note">{{ whenText(p.decidedAt) }}</span>
+                @if (p.orderRef) { <button type="button" class="pj-link" (click)="download({ ref: p.orderRef, name: p.appealNo + ' order' })">{{ L('Download the order', 'ఉత్తర్వు డౌన్‌లోడ్') }}</button> }</dd></div> }
+            </dl>
+            @if (appealChoices(p).length) {
+              <div class="grv-choices" role="group">
+                @for (c of appealChoices(p); track c.kind) {
+                  <button type="button" class="pj-btn" [class.pj-btn-main]="isChosen(c)" [class.pj-btn-secondary]="!isChosen(c)" [attr.aria-pressed]="isChosen(c)" (click)="toggle(c)">
+                    <app-icon [name]="c.icon" [size]="18"></app-icon> {{ c.en }}
+                  </button>
+                }
+              </div>
+              @if (chosen()?.appeal?.id === p.id) { <ng-container *ngTemplateOutlet="form" /> }
+            }
+          </div>
+        }
+      </section>
+    }
+
+    <section class="ptx-home-panel wtr-section" aria-labelledby="rti-history">
+      <h3 id="rti-history" class="wtr-block-title">{{ L('What happened', 'ఏమి జరిగింది') }}</h3>
+      <ol class="grv-timeline">
+        @for (e of a.timeline; track $index) {
+          <li [class.internal]="e.internal">
+            <span class="ptx-cell-note">{{ whenText(e.at) }}@if (e.by) { · {{ e.by }} }@if (e.internal) { · staff only }</span>
+            <b>{{ actionText(e.action) }}</b>@if (e.remark) {: {{ e.remark }} }
+          </li>
+        }
+      </ol>
+    </section>
+
+    <ng-template #form>
+      <div class="wtr-inline-form">
+        @switch (kind()) {
+          @case ('PAY') {
+            <p>{{ L('You will pay', 'మీరు చెల్లించేది') }} <b>{{ rupees(a.status === 'COPY_FEE_DUE' ? a.copyFee : a.feeAmount) }}</b> {{ L('online.', 'ఆన్‌లైన్‌లో.') }}</p>
+            <p class="ptx-muted">{{ L('Test system: payments go through a stand-in gateway and no money moves.', 'పరీక్ష వ్యవస్థ: డబ్బు బదిలీ కాదు.') }}</p>
+          }
+          @case ('RECORD_FEE') {
+            <div class="wtr-form-grid">
+              <pj-field label="Paid by">
+                <select class="pj-input" [(ngModel)]="f.mode">
+                  @for (m of feeModes; track m) { @if (m !== 'ONLINE') { <option [value]="m">{{ feeModeText(m) }}</option> } }
+                </select>
+              </pj-field>
+              <pj-field label="Receipt, draft or stamp number" [optional]="f.mode === 'CASH'" [hint]="f.mode === 'CASH' ? 'Left empty, a receipt number is made' : ''" [error]="err('reference')">
+                <input class="pj-input pj-mono" [(ngModel)]="f.reference" autocomplete="off" />
+              </pj-field>
+            </div>
+            <p class="ptx-muted">Amount: {{ rupees(a.status === 'COPY_FEE_DUE' ? a.copyFee : a.feeAmount) }}</p>
+          }
+          @case ('REPLY') {
+            <fieldset class="pj-choices">
+              <legend>Decision</legend>
+              <label class="pj-choice"><input type="radio" name="rti-decision" value="GRANTED" [(ngModel)]="f.decision" /><span>Give the information</span></label>
+              <label class="pj-choice"><input type="radio" name="rti-decision" value="PARTLY" [(ngModel)]="f.decision" /><span>Give part, withhold part</span></label>
+              <label class="pj-choice"><input type="radio" name="rti-decision" value="REFUSED" [(ngModel)]="f.decision" /><span>Refuse</span></label>
+            </fieldset>
+            @if (f.decision !== 'GRANTED') {
+              <fieldset class="pj-choices">
+                <legend>Withheld under</legend>
+                @for (g of setup()?.refusalGrounds || []; track g.code) {
+                  <label class="pj-choice"><input type="checkbox" [(ngModel)]="f.grounds[g.code]" /><span><b>{{ g.code }}</b> {{ g.en }}</span></label>
+                }
+                @if (err('grounds')) { <p class="grv-error" role="alert">{{ err('grounds') }}</p> }
+              </fieldset>
+            }
+            <pj-field label="Documents" [optional]="true" [hint]="uploading() ? 'Adding the file…' : 'PDF or photos, 5 MB each. The applicant downloads them.'">
+              <input class="pj-input" type="file" accept="application/pdf,image/*" (change)="attach($event, 'documents')" />
+            </pj-field>
+            @if (f.documents.length) {
+              <ul class="rti-docs">
+                @for (d of f.documents; track d.ref) { <li>{{ d.name }} <button type="button" class="pj-link" (click)="removeDoc(d)">Remove</button></li> }
+              </ul>
+            }
+          }
+          @case ('ASK_COPY_FEE') {
+            <pj-field label="Pages to copy" [hint]="a.isBpl && setup()?.fees?.bplExempt ? 'Free: the applicant is below the poverty line' : rupees(setup()?.fees?.perPage) + ' a page' + (copyFee() ? ': ' + rupees(copyFee()) : '')" [error]="err('pages')">
+              <input class="pj-input short" type="number" min="1" [(ngModel)]="f.pages" />
+            </pj-field>
+          }
+          @case ('ROUTE') {
+            <pj-field label="Send to" hint="Their PIO answers it; the time limit does not change" [error]="err('unit')">
+              <select class="pj-input" [(ngModel)]="f.unitCode">
+                <option value="">Choose the unit that holds the information</option>
+                @for (u of otherUnits(); track u.code) { <option [value]="u.code">{{ i18n.name(u) }}{{ u.pio?.name ? ' — ' + u.pio?.name : '' }}</option> }
+              </select>
+            </pj-field>
+          }
+          @case ('TRANSFER_OUT') {
+            <pj-field label="Office that holds the information" [hint]="'Section 6(3): within ' + (setup()?.time?.['transferDays'] ?? 5) + ' days of receipt. The applicant is told.'" [error]="err('transferTo')">
+              <input class="pj-input" [(ngModel)]="f.transferTo" autocomplete="off" />
+            </pj-field>
+          }
+          @case ('FIRST_APPEAL') {
+            <p class="pj-citizen-note">{{ L('The appeal goes to', 'అప్పీలు వెళ్ళేది:') }} <b>{{ a.appellateName || L('the appellate authority', 'అప్పీలు అధికారి') }}</b>. {{ L('There is no fee. It is to be decided within 30 days.', 'రుసుము లేదు. 30 రోజుల్లో నిర్ణయం.') }}</p>
+          }
+          @case ('SECOND_APPEAL') {
+            <p class="pj-citizen-note">{{ L('The appeal goes to the', 'అప్పీలు వెళ్ళేది:') }} <b>{{ setup()?.secondAppeal?.commission }}</b>.@if (!setup()?.secondAppeal?.linked) { {{ L('The Commission’s system is not linked yet: the city records it and you get a reference number.', 'కమిషన్ వ్యవస్థ ఇంకా అనుసంధానం కాలేదు: నగరం నమోదు చేసి సంఖ్య ఇస్తుంది.') }} }</p>
+          }
+          @case ('HEARING') {
+            <pj-field label="Hearing on" hint="India time. The applicant and the PIO are told by SMS." [error]="err('hearing')">
+              <input class="pj-input" type="datetime-local" [(ngModel)]="f.hearingAt" />
+            </pj-field>
+          }
+          @case ('DECIDE') {
+            <fieldset class="pj-choices">
+              <legend>Decision</legend>
+              <label class="pj-choice"><input type="radio" name="rti-appeal" value="ALLOWED" [(ngModel)]="f.decision" /><span>Allow: the PIO gives the information</span></label>
+              <label class="pj-choice"><input type="radio" name="rti-appeal" value="PARTLY" [(ngModel)]="f.decision" /><span>Allow in part</span></label>
+              <label class="pj-choice"><input type="radio" name="rti-appeal" value="DISMISSED" [(ngModel)]="f.decision" /><span>Dismiss: the reply stands</span></label>
+            </fieldset>
+            <pj-field label="Signed order" [optional]="true" [hint]="uploading() ? 'Adding the file…' : f.orderRef ? 'Order added' : 'PDF or photo'">
+              <input class="pj-input" type="file" accept="application/pdf,image/*" (change)="attach($event, 'order')" />
+            </pj-field>
+          }
+          @case ('SIC_UPDATE') {
+            <pj-field label="What the Commission did" hint="For example: Hearing listed, Notice to PIO, Order passed" [error]="err('sic')">
+              <input class="pj-input" [(ngModel)]="f.sicStatus" autocomplete="off" />
+            </pj-field>
+            <pj-field label="Hearing on" [optional]="true"><input class="pj-input" type="datetime-local" [(ngModel)]="f.hearingAt" /></pj-field>
+            <pj-field label="Order" [optional]="true" hint="Only when the Commission has decided">
+              <select class="pj-input" [(ngModel)]="f.decision">
+                <option value="NONE">Not decided yet</option>
+                <option value="ALLOWED">Allowed</option><option value="PARTLY">Allowed in part</option><option value="DISMISSED">Dismissed</option>
+              </select>
+            </pj-field>
+          }
+        }
+        @if (lateAppeal()) {
+          <pj-field [label]="L('Why the appeal is late', 'ఆలస్యానికి కారణం')" [hint]="L('The time to appeal has passed; the authority may still hear it for a good reason.', 'గడువు దాటింది; సరైన కారణం ఉంటే విచారించవచ్చు.')" [error]="err('delay')">
+            <input class="pj-input" [(ngModel)]="f.delayReason" autocomplete="off" />
+          </pj-field>
+        }
+        @if (remarkShown()) {
+          <pj-field [label]="remarkLabel()" [optional]="remarkOptional()" [error]="err('remark')"
+            [hint]="kind() === 'REPLY' || kind() === 'DECIDE' ? 'The applicant reads it' : ''">
+            <textarea class="pj-input" rows="3" [(ngModel)]="f.remark"></textarea>
+          </pj-field>
+        }
+        <div class="pj-btn-row">
+          <button type="button" class="pj-btn pj-btn-main" (click)="submit()" [disabled]="busy() || uploading()" [attr.aria-busy]="busy()">
+            {{ kind() === 'PAY' ? L('Pay now', 'ఇప్పుడు చెల్లించండి') : kind() === 'FIRST_APPEAL' || kind() === 'SECOND_APPEAL' ? L('File the appeal', 'అప్పీలు దాఖలు చేయండి') : kind() === 'REPLY' ? 'Send the reply' : 'Save' }}
+          </button>
+          <button type="button" class="pj-btn pj-btn-tertiary" (click)="choose(null)" [disabled]="busy()">{{ L('Cancel', 'రద్దు') }}</button>
+        </div>
+      </div>
+    </ng-template>
+  } @else if (failed()) {
+    <div class="wtr-drawer-head"><div><h2>{{ rtiNo() }}</h2></div>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="close()">{{ L('Close', 'మూసివేయండి') }}</button></div>
+    <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+    <div class="ptx-alert" [class.error]="!notice()">{{ failed() }} @if (!notice()) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="load()">{{ L('Try again', 'మళ్లీ ప్రయత్నించండి') }}</button> }</div>
+  } @else {
+    <p class="ptx-muted">{{ L('Opening the application…', 'దరఖాస్తు తెరుస్తోంది…') }}</p>
+  }
+</aside>

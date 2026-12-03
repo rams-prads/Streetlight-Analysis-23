@@ -128,6 +128,7 @@ export class GrvAdminComponent implements OnInit {
     this.failed.set(false);
     this.grv.get<GrvSetting[]>('/settings').subscribe({
       next: (list) => {
+        list = list.filter((s) => !s.key.startsWith('rti.')); // RTI rules have their own page
         this.rules.set(list);
         for (const s of list) this.values[s.key] = typeof s.value === 'object' && s.value ? { ...s.value } : s.value;
       },

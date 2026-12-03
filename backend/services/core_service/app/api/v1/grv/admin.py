@@ -145,14 +145,28 @@ async def list_settings(ctx: GrvContext = Depends(grv_context), db: AsyncSession
             for k in DEFAULT_SETTINGS]
 
 
+def _same_shape(default: Any, value: Any) -> bool:
+    """A new setting value has the same fields as the default, each of the same kind (numbers may be whole or not)."""
+    number = (int, float)
+    if isinstance(default, bool) or isinstance(value, bool):
+        return isinstance(default, bool) and isinstance(value, bool)
+    if isinstance(default, number):
+        return isinstance(value, number) and value >= 0
+    if isinstance(default, dict):
+        return isinstance(value, dict) and set(value) >= set(default) and all(_same_shape(default[k], value[k]) for k in default)
+    if isinstance(default, list):
+        return isinstance(value, list) and (not default or all(_same_shape(default[0], v) for v in value))
+    return type(value) is type(default)
+
+
 @router.put("/settings/{key}")
 async def save_setting(key: str, value: Any = Body(..., embed=True), ctx: GrvContext = Depends(grv_context),
                        db: AsyncSession = Depends(get_write_db)):
     ctx.require("settings.manage")
     if key not in DEFAULT_SETTINGS:
         raise not_found("Unknown setting.")
-    if type(value) is not type(DEFAULT_SETTINGS[key]) and not (isinstance(value, (int, float)) and isinstance(DEFAULT_SETTINGS[key], (int, float))):
-        raise bad_request("That value is not the right kind for this setting.")
+    if not _same_shape(DEFAULT_SETTINGS[key], value):
+        raise bad_request("That value is not the right kind for this setting: keep every field, with numbers where numbers are.")
     row = await db.scalar(select(GrvSetting).where(GrvSetting.tenant_id == ctx.tenant_id, GrvSetting.key == key))
     if row is None:
         db.add(GrvSetting(tenant_id=ctx.tenant_id, key=key, value_json=dumps(value), updated_by=ctx.username))
@@ -233,7 +247,8 @@ async def check_code(payload: OtpCheck, ctx: GrvContext = Depends(grv_context), 
 
 @router.post("/uploads", status_code=201)
 async def upload(file: UploadFile = File(...), ctx: GrvContext = Depends(grv_context)):
-    ctx.require("ticket.create")
+    if not (ctx.can("rti.view") or ctx.can("rti.apply")):
+        ctx.require("ticket.create")
     ext = ALLOWED_TYPES.get((file.content_type or "").lower())
     if not ext:
         raise bad_request("Only JPG, PNG or WEBP photos, or PDF documents, can be added.")

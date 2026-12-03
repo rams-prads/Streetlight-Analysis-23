@@ -1,0 +1,126 @@
+<form class="grv-form" (ngSubmit)="send()" novalidate>
+  <pj-error-summary [errors]="summary()" />
+
+  @if (staff()) {
+    <section class="ptx-home-panel wtr-section" aria-labelledby="grv-f-who">
+      <h2 id="grv-f-who" class="wtr-block-title">1. Who is complaining</h2>
+      <div class="wtr-form-grid">
+        <pj-field label="How it came in">
+          <select class="pj-input" name="channel" [(ngModel)]="f.channel">
+            @for (c of channels; track c) { <option [value]="c">{{ channelText(c) }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Name" [optional]="!['WALK_IN', 'CALL_CENTRE'].includes(f.channel)" [error]="err('grv-name')">
+          <input id="grv-name" class="pj-input" name="name" [(ngModel)]="f.complainantName" autocomplete="off" />
+        </pj-field>
+        <pj-field label="Mobile number" hint="They are told by SMS at each step" [optional]="!['WALK_IN', 'CALL_CENTRE', 'WHATSAPP'].includes(f.channel)" [error]="err('grv-mobile')">
+          <input id="grv-mobile" class="pj-input short" name="mobile" type="tel" inputmode="numeric" maxlength="10" [(ngModel)]="f.mobile" (ngModelChange)="mobileChanged()" autocomplete="off" />
+        </pj-field>
+        <pj-field label="E-mail" [optional]="true">
+          <input class="pj-input" name="email" type="email" [(ngModel)]="f.email" autocomplete="off" />
+        </pj-field>
+      </div>
+
+      <div class="grv-otp">
+        @if (otp() === 'checked') {
+          <p class="grv-ok"><app-icon name="ri-checkbox-circle-fill" [size]="18"></app-icon> Mobile number checked by one-time code</p>
+        } @else {
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="sendCode()" [disabled]="!f.mobile">
+            {{ otp() === 'sent' ? 'Send a new code' : 'Check the mobile with a one-time code' }}</button>
+          @if (otp() === 'sent') {
+            <pj-field label="Code from the SMS">
+              <input class="pj-input short pj-mono" name="code" inputmode="numeric" maxlength="8" [(ngModel)]="f.code" autocomplete="one-time-code" />
+            </pj-field>
+            <button type="button" class="pj-btn pj-btn-main" (click)="checkCode()" [disabled]="!f.code">Check the code</button>
+          }
+        }
+        @if (otpNote()) { <p class="ptx-muted" role="status">{{ otpNote() }}</p> }
+        <label class="pj-choice"><input type="checkbox" name="idSeen" [(ngModel)]="f.idSeen" /><span>I have seen an identity document</span></label>
+      </div>
+    </section>
+  }
+
+  <section class="ptx-home-panel wtr-section" aria-labelledby="grv-f-what">
+    <h2 id="grv-f-what" class="wtr-block-title">{{ staff() ? '2. ' : '1. ' }}{{ L('What is the problem?', 'సమస్య ఏమిటి?') }}</h2>
+    <p class="ptx-muted">{{ L('Choose the closest one. Not sure? Leave it: we sort it from your words.', 'దగ్గరగా ఉన్నది ఎంచుకోండి. తెలియకపోతే వదిలేయండి: మీ మాటల నుండి మేమే వర్గీకరిస్తాం.') }}</p>
+    @for (d of groups(); track d.code) {
+      <div class="grv-cat-group">
+        <h3>{{ i18n.name(d) }}</h3>
+        <div class="grv-cats" role="group" [attr.aria-label]="i18n.name(d)">
+          @for (c of d.categories; track c.code) {
+            <button type="button" class="grv-cat" [attr.aria-pressed]="f.categoryCode === c.code" (click)="pick(f.categoryCode === c.code ? null : c)">
+              <app-icon [name]="c.icon || 'ri-question-line'" [size]="20"></app-icon><span>{{ i18n.name(c) }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+    @if (f.categoryCode) { <p class="grv-picked">{{ L('Chosen', 'ఎంచుకున్నది') }}: <b>{{ chosenName() }}</b></p> }
+
+    <pj-field [label]="L('Tell us what is wrong', 'ఏమి సమస్యో చెప్పండి')" [hint]="L('What, since when, and anything that helps find it', 'ఏమిటి, ఎప్పటి నుండి, మరియు కనుగొనడానికి సహాయపడేది')" [error]="err('grv-desc')">
+      <textarea id="grv-desc" class="pj-input" name="description" rows="3" maxlength="2000" [(ngModel)]="f.description" (blur)="checkSimilar()"></textarea>
+    </pj-field>
+    <pj-field [label]="L('Photo of the problem', 'సమస్య ఫోటో')" [optional]="true" [hint]="uploading() ? L('Adding the photo…', 'ఫోటో జత చేస్తోంది…') : f.photoRef ? L('Photo added', 'ఫోటో జత చేశారు') : ''">
+      <input class="pj-input" type="file" accept="image/*" capture="environment" (change)="attach($event)" />
+    </pj-field>
+  </section>
+
+  <section class="ptx-home-panel wtr-section" aria-labelledby="grv-f-where">
+    <h2 id="grv-f-where" class="wtr-block-title">{{ staff() ? '3. ' : '2. ' }}{{ L('Where is it?', 'ఎక్కడ ఉంది?') }}</h2>
+    <div class="grv-where">
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="locate()" [disabled]="locating()">
+        <app-icon name="ri-map-pin-line" [size]="18"></app-icon> {{ locating() ? L('Finding you…', 'మీ స్థానం కనుగొంటోంది…') : L('Use my location', 'నా స్థానం ఉపయోగించండి') }}</button>
+      @if (f.latitude != null) {
+        <span class="grv-ok"><app-icon name="ri-checkbox-circle-fill" [size]="18"></app-icon> {{ L('Location added; the ward is found from it', 'స్థానం జత చేశారు; వార్డు దాని నుండి తెలుస్తుంది') }}</span>
+      }
+    </div>
+    <div class="wtr-form-grid">
+      <pj-field [label]="L('Ward', 'వార్డు')" [optional]="f.latitude != null" [error]="err('grv-ward')">
+        <select id="grv-ward" class="pj-input" name="wardId" [(ngModel)]="f.wardId" (ngModelChange)="checkSimilar()">
+          <option value="">{{ f.latitude != null ? L('From the location', 'స్థానం నుండి') : L('Choose the ward', 'వార్డు ఎంచుకోండి') }}</option>
+          @for (w of access().wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
+        </select>
+      </pj-field>
+      <pj-field [label]="L('Address or street', 'చిరునామా లేదా వీధి')" [optional]="true">
+        <input class="pj-input" name="address" maxlength="500" [(ngModel)]="f.address" autocomplete="street-address" />
+      </pj-field>
+      <pj-field [label]="L('Landmark', 'గుర్తు')" [optional]="true">
+        <input class="pj-input" name="landmark" maxlength="200" [(ngModel)]="f.landmark" />
+      </pj-field>
+    </div>
+
+    @if (similar().length) {
+      <div class="pj-citizen-note warn" role="status">
+        <p><b>{{ L('Already reported nearby', 'దగ్గరలో ఇప్పటికే తెలిపారు') }}</b> — {{ L('the team knows about these. You can still send yours: it will be joined to the same work.', 'బృందానికి ఇవి తెలుసు. మీరు ఇంకా పంపవచ్చు: అదే పనితో కలుపుతారు.') }}</p>
+        <ul class="grv-similar">
+          @for (s of similar(); track s.ticketNo) {
+            <li><span class="pj-mono">{{ s.ticketNo }}</span> · {{ tagOf(s).text }} · {{ whenText(s.createdAt) }}@if (s.distanceM != null) { · {{ distanceText(s.distanceM) }} }@if (s.address) { · {{ s.address }} }</li>
+          }
+        </ul>
+      </div>
+    }
+  </section>
+
+  @if (staff()) {
+    <section class="ptx-home-panel wtr-section" aria-labelledby="grv-f-pri">
+      <h2 id="grv-f-pri" class="wtr-block-title">4. Priority</h2>
+      <div class="wtr-form-grid">
+        <pj-field label="Priority" [optional]="true" hint="Left alone, the kind of problem decides">
+          <select class="pj-input short" name="priority" [(ngModel)]="f.priority">
+            <option value="">As usual</option><option value="HIGH">High</option><option value="URGENT">Urgent</option>
+          </select>
+        </pj-field>
+      </div>
+      <label class="pj-choice"><input type="checkbox" name="isVip" [(ngModel)]="f.isVip" /><span>Referred by a councillor, MLA or other VIP</span></label>
+      @if (f.isVip) {
+        <pj-field label="Referred by" [error]="err('grv-vip')"><input id="grv-vip" class="pj-input" name="vipReference" [(ngModel)]="f.vipReference" autocomplete="off" /></pj-field>
+      }
+    </section>
+  }
+
+  @if (sendError()) { <div class="ptx-alert error" role="alert">{{ sendError() }}</div> }
+  <div class="pj-btn-row">
+    <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy() || uploading()" [attr.aria-busy]="busy()">
+      <app-icon name="ri-send-plane-line" [size]="18"></app-icon> {{ L('Send the complaint', 'ఫిర్యాదు పంపండి') }}</button>
+  </div>
+</form>

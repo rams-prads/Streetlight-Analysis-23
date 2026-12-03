@@ -247,3 +247,185 @@ export interface GrvMessage {
   status: string;
   createdAt: string;
 }
+
+// ---- Right to Information (GRV-G20..G26) ----
+export type RtiStatus = 'FEE_DUE' | 'WITH_PIO' | 'COPY_FEE_DUE' | 'REPLIED' | 'TRANSFERRED';
+export type RtiDecision = 'GRANTED' | 'PARTLY' | 'REFUSED';
+export type RtiAppealDecision = 'ALLOWED' | 'PARTLY' | 'DISMISSED';
+
+export interface RtiDocument {
+  ref: string;
+  name: string;
+}
+
+export interface RtiApplication {
+  id: string;
+  rtiNo: string;
+  channel: string;
+  applicantName: string;
+  address: string;
+  mobileMasked: string | null;
+  email: string | null;
+  subject: string;
+  information: string;
+  lifeLiberty: boolean;
+  isBpl: boolean;
+  status: RtiStatus;
+  unitCode: string | null;
+  unitEn: string | null;
+  unitTe: string | null;
+  pioName: string | null;
+  appellateName: string | null;
+  feeAmount: number;
+  feeStatus: 'DUE' | 'PAID' | 'EXEMPT';
+  feeMode: string | null;
+  feeReference: string | null;
+  feePaidAt: string | null;
+  copyPages: number | null;
+  copyFee: number | null;
+  copyFeeStatus: 'DUE' | 'PAID' | 'EXEMPT' | null;
+  copyFeeReference: string | null;
+  receivedAt: string | null;
+  dueAt: string | null;
+  late: boolean;
+  daysLeft: number | null;
+  deemedRefusal: boolean;
+  transferredTo: string | null;
+  decision: RtiDecision | null;
+  replyText: string | null;
+  refusalGrounds: string[];
+  documents: RtiDocument[];
+  repliedAt: string | null;
+  repliedInTime: boolean | null;
+  createdAt: string;
+  appealLevel: number;
+  openAppealNo: string | null;
+  // staff only
+  bplCardNo?: string | null;
+  bplProofRef?: string | null;
+  pioUsername?: string | null;
+  receivedByApio?: boolean;
+  createdByName?: string | null;
+  repliedByName?: string | null;
+}
+
+export interface RtiAppeal {
+  id: string;
+  appealNo: string;
+  rtiNo: string;
+  subject: string;
+  applicantName: string;
+  level: 1 | 2;
+  grounds: string;
+  delayReason: string | null;
+  status: 'FILED' | 'HEARING' | 'DECIDED' | 'WITH_SIC';
+  filedAt: string;
+  dueAt: string | null;
+  extended: boolean;
+  late: boolean;
+  hearingAt: string | null;
+  decision: RtiAppealDecision | null;
+  orderText: string | null;
+  orderRef: string | null;
+  decidedAt: string | null;
+  authorityName: string | null;
+  sicReference: string | null;
+  sicStatus: string | null;
+  unitCode: string | null;
+  decidedByName?: string | null;
+  filedByName?: string | null;
+  can?: { hearing: boolean; extend: boolean; decide: boolean; sicUpdate: boolean };
+}
+
+export interface RtiEvent {
+  action: string;
+  remark: string | null;
+  at: string;
+  internal: boolean;
+  by: string | null;
+  appealId: string | null;
+}
+
+export interface RtiAbilities {
+  pay: boolean;
+  recordFee: boolean;
+  route: boolean;
+  transferOut: boolean;
+  askCopyFee: boolean;
+  reply: boolean;
+  note: boolean;
+  firstAppeal: boolean;
+  firstAppealLate: boolean;
+  secondAppeal: boolean;
+  secondAppealLate: boolean;
+}
+
+export interface RtiApplicationDetail extends RtiApplication {
+  appeals: RtiAppeal[];
+  timeline: RtiEvent[];
+  can: RtiAbilities;
+}
+
+export interface RtiUnit {
+  code: string;
+  nameEn: string;
+  nameTe: string | null;
+  subjectsEn: string | null;
+  isActive: boolean;
+  pioName: string | null;
+  appellateName: string | null;
+  // staff only
+  pio?: GrvPerson | null;
+  apio?: GrvPerson[];
+  appellate?: GrvPerson | null;
+  keywords?: string[];
+}
+
+export interface RtiGround {
+  code: string;
+  en: string;
+}
+
+export interface RtiSetup {
+  units: RtiUnit[];
+  fees: { application: number; perPage: number; bplExempt: boolean };
+  time: { [key: string]: number };
+  refusalGrounds: RtiGround[];
+  secondAppeal: { commission: string; linked: boolean };
+  pioOf: string[];
+  apioOf: string[];
+  appellateOf: string[];
+}
+
+export interface RtiDisclosure {
+  id: string;
+  clause: string;
+  titleEn: string;
+  titleTe: string | null;
+  unitCode: string | null;
+  unitEn: string | null;
+  unitTe: string | null;
+  summary: string | null;
+  documentRef: string | null;
+  link: string | null;
+  updatedAt: string | null;
+  reviewDueAt: string | null;
+  reviewDue: boolean;
+  published?: boolean;
+  updatedByName?: string | null;
+}
+
+export interface RtiDashboard {
+  days: number;
+  scope: 'city' | 'units';
+  figures: {
+    received: number; pending: number; late: number; replied: number; inTimePct: number | null; feeDue: number; feesCollected: number;
+    firstAppeals: number; secondAppeals: number; appealsOpen: number; transferred: number; lifeLiberty: number; bpl: number;
+  };
+  decisions: { decision: RtiDecision; count: number }[];
+  appealOutcomes: { decision: RtiAppealDecision; count: number }[];
+  units: { code: string; nameEn: string; nameTe: string | null; received: number; pending: number; late: number; replied: number; inTimePct: number | null; appeals: number }[];
+  grounds: { code: string; count: number }[];
+  trend: { date: string; received: number; replied: number }[];
+  disclosures: { total: number; reviewDue: number };
+}

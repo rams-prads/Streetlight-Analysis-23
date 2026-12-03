@@ -24,7 +24,7 @@
         <nav class="pj-side-list">
           @if (showHome()) {
             <div class="pj-side-group">
-              <div class="pj-side-title">{{ i18n.L('Grievances', 'ఫిర్యాదులు') }}</div>
+              <div class="pj-side-title">{{ i18n.L('Grievances & RTI', 'ఫిర్యాదులు & RTI') }}</div>
               <button type="button" class="pj-side-item" [class.active]="isActive(home)" [attr.aria-current]="isActive(home) ? 'page' : null" (click)="open(home)">
                 <app-icon [name]="home.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(home) }}</span>
               </button>
@@ -69,6 +69,13 @@
               @case ('dashboard') { <app-grv-dashboard [access]="a" /> }
               @case ('admin') { <app-grv-admin [access]="a" [part]="view()" /> }
               @case ('citizen') { <app-grv-citizen [access]="a" [part]="view()" [greeting]="greeting()" (navigate)="go($event)" /> }
+              @case ('rti') { <app-rti-applications [access]="a" [part]="view()" /> }
+              @case ('rti-appeals') { <app-rti-appeals [access]="a" /> }
+              @case ('rti-take') { <app-rti-apply [access]="a" (navigate)="go($event)" /> }
+              @case ('rti-register') { <app-rti-disclosures [access]="a" /> }
+              @case ('rti-dashboard') { <app-rti-dashboard [access]="a" (navigate)="go($event)" /> }
+              @case ('rti-units') { <app-rti-units [access]="a" /> }
+              @case ('rti-rules') { <app-rti-rules [access]="a" /> }
             }
           }
         </main>

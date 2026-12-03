@@ -55,6 +55,8 @@ async def my_work(ctx: GrvContext = Depends(grv_context), db: AsyncSession = Dep
         work["checks"] = {"count": await count(GrvTicket.audit_status == "DUE"), "late": 0}
     if not ctx.is_citizen_only:
         work["waitingRating"] = {"count": await count(GrvTicket.status == "RESOLVED"), "late": 0}
+    from .rti import rti_work
+    work.update(await rti_work(db, ctx))
     return work
 
 

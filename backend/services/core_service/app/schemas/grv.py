@@ -128,3 +128,91 @@ class DepartmentUpdate(CamelModel):
     ward_assignees: Optional[Dict[str, str]] = None
     escalation: Optional[List[str]] = None
     is_active: Optional[bool] = None
+
+
+# ---- Right to Information (GRV-G20..G25) ----
+RtiChannel = Literal["PORTAL", "WALK_IN", "POST", "EMAIL"]
+RtiAction = Literal["ROUTE", "TRANSFER_OUT", "ASK_COPY_FEE", "REPLY", "NOTE"]
+FeeMode = Literal["ONLINE", "CASH", "DEMAND_DRAFT", "POSTAL_ORDER", "COURT_FEE_STAMP"]
+
+
+class RtiDocument(CamelModel):
+    ref: str = Field(..., max_length=80)
+    name: str = Field(..., min_length=1, max_length=150)
+
+
+class RtiCreate(CamelModel):
+    channel: RtiChannel = "PORTAL"
+    applicant_name: str = Field(..., min_length=2, max_length=150)
+    address: str = Field(..., min_length=10, max_length=500, description="Where the reply is posted, if it is posted")
+    mobile: Optional[str] = None
+    email: Optional[str] = Field(None, max_length=150)
+    subject: str = Field(..., min_length=5, max_length=200)
+    information: str = Field(..., min_length=20, max_length=5000)
+    life_liberty: bool = False
+    is_bpl: bool = False
+    bpl_card_no: Optional[str] = Field(None, max_length=40)
+    bpl_proof_ref: Optional[str] = Field(None, max_length=80)
+    unit_code: Optional[str] = Field(None, max_length=30, description="Left empty, the RTI cell routes it from its words")
+    fee_mode: Optional[FeeMode] = Field(None, description="Counter only: the fee was taken in this form")
+    fee_reference: Optional[str] = Field(None, max_length=80, description="Counter only: receipt, draft or postal order number")
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, v):
+        return clean_mobile(v)
+
+    @field_validator("information", "subject", "applicant_name")
+    @classmethod
+    def _squash(cls, v: str) -> str:
+        return " ".join(v.split())
+
+
+class RtiPayIn(CamelModel):
+    kind: Literal["APPLICATION", "COPIES"] = "APPLICATION"
+    mode: FeeMode = "ONLINE"
+    reference: Optional[str] = Field(None, max_length=80)
+
+
+class RtiActionIn(CamelModel):
+    action: RtiAction
+    remark: Optional[str] = Field(None, max_length=5000)
+    unit_code: Optional[str] = Field(None, max_length=30)
+    transfer_to: Optional[str] = Field(None, max_length=200)
+    pages: Optional[int] = Field(None, ge=1, le=100000)
+    decision: Optional[Literal["GRANTED", "PARTLY", "REFUSED"]] = None
+    grounds: Optional[List[str]] = None
+    documents: Optional[List[RtiDocument]] = None
+
+
+class RtiAppealIn(CamelModel):
+    level: Literal[1, 2]
+    grounds: str = Field(..., min_length=10, max_length=5000)
+    delay_reason: Optional[str] = Field(None, max_length=2000)
+
+
+class RtiAppealActionIn(CamelModel):
+    action: Literal["HEARING", "EXTEND", "DECIDE", "SIC_UPDATE"]
+    remark: Optional[str] = Field(None, max_length=5000)
+    hearing_at: Optional[str] = Field(None, description="ISO date and time, India time")
+    decision: Optional[Literal["ALLOWED", "PARTLY", "DISMISSED"]] = None
+    order_ref: Optional[str] = Field(None, max_length=80)
+    sic_status: Optional[str] = Field(None, max_length=40)
+
+
+class RtiUnitUpdate(CamelModel):
+    pio_username: Optional[str] = Field(None, max_length=150)
+    apio_usernames: Optional[List[str]] = None
+    appellate_username: Optional[str] = Field(None, max_length=150)
+    subjects_en: Optional[str] = Field(None, max_length=1000)
+    keywords: Optional[List[str]] = None
+    is_active: Optional[bool] = None
+
+
+class RtiDisclosureUpdate(CamelModel):
+    summary: Optional[str] = Field(None, max_length=5000)
+    document_ref: Optional[str] = Field(None, max_length=80)
+    link: Optional[str] = Field(None, max_length=300)
+    unit_code: Optional[str] = Field(None, max_length=30)
+    published: Optional[bool] = None
+    reviewed: bool = Field(False, description="Marks it reviewed today, so the next review is due in a year")

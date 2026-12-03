@@ -1,0 +1,214 @@
+<div class="wtr-drawer-backdrop" (click)="close()"></div>
+<aside class="wtr-drawer grv-drawer" role="dialog" aria-modal="true" [attr.aria-label]="L('Complaint', 'ఫిర్యాదు') + ' ' + ticketNo()" (keydown.escape)="close()">
+  @if (t(); as t) {
+    <div class="wtr-drawer-head">
+      <div>
+        <h2>{{ i18n.L(t.categoryEn, t.categoryTe) }}</h2>
+        <span class="pj-cell-sub pj-mono">{{ t.ticketNo }}</span>
+        <span class="wtr-drawer-tags">
+          <pj-tag [tone]="tag()!.tone">{{ tag()!.text }}</pj-tag>
+          @if (t.priority !== 'NORMAL') { <pj-tag [tone]="t.priority === 'URGENT' ? 'problem' : 'pending'">{{ priorityText(t.priority) }}</pj-tag> }
+          @if (t.isVip) { <pj-tag tone="info">VIP</pj-tag> }
+          @if (t.escalationLevel && t.status !== 'CLOSED' && t.status !== 'RESOLVED') { <pj-tag tone="problem">{{ L('Moved up', 'ఉన్నతాధికారికి') }} {{ t.escalationLevel }}</pj-tag> }
+        </span>
+      </div>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="close()" [disabled]="busy()">{{ L('Close', 'మూసివేయండి') }}</button>
+    </div>
+
+    <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+
+    @if (t.mergedInto) {
+      <p class="pj-citizen-note">{{ L('The same problem is being fixed as', 'ఇదే సమస్య పరిష్కారంలో ఉంది:') }} <b class="pj-mono">{{ t.mergedInto }}</b>. {{ L('You will be told when it is fixed.', 'పూర్తయినప్పుడు మీకు తెలియజేస్తాం.') }}</p>
+    }
+    @if (staff() && t.possibleDuplicateOf && t.status !== 'MERGED') {
+      <p class="pj-citizen-note warn">Looks like <b class="pj-mono">{{ t.possibleDuplicateOf }}</b>, which is still open. If it is the same problem, join it there so one team fixes it once.</p>
+    }
+
+    <dl class="wtr-kv ptx-home-panel wtr-section">
+      <div class="grv-kv-wide"><dt>{{ L('What was reported', 'తెలిపిన సమస్య') }}</dt><dd>{{ t.description }}</dd></div>
+      <div><dt>{{ L('Where', 'ఎక్కడ') }}</dt><dd>{{ t.address || '–' }}@if (t.landmark) { ({{ t.landmark }}) }@if (t.wardNumber != null && !(t.address || '').includes(t.wardName || '~')) {, {{ L('ward', 'వార్డు') }} {{ t.wardNumber }} · {{ t.wardName }} }</dd></div>
+      <div><dt>{{ L('Received', 'అందింది') }}</dt><dd>{{ whenText(t.createdAt) }}, {{ channelText(t.channel) }}</dd></div>
+      <div><dt>{{ L('Department', 'విభాగం') }}</dt><dd>{{ i18n.L(t.departmentEn, t.departmentTe) }}@if (staff() && t.autoClassified) { <span class="ptx-cell-note">Sorted from the words used</span> }</dd></div>
+      <div><dt>{{ L('With', 'ఎవరి వద్ద') }}</dt><dd>{{ t.assignedToName || L('Not yet given to anyone', 'ఇంకా ఎవరికీ ఇవ్వలేదు') }}@if (staff() && t.escalatedToName) { <span class="ptx-cell-note">Moved up to {{ t.escalatedToName }}</span> }</dd></div>
+      <div><dt>{{ t.resolvedAt ? L('Fixed', 'పరిష్కరించారు') : L('To be fixed by', 'పరిష్కార గడువు') }}</dt>
+        <dd>{{ whenText(t.resolvedAt || t.slaDueAt) }} <span class="ptx-cell-note" [class.grv-late]="t.late && !t.resolvedAt">{{ due() }}</span></dd></div>
+      @if (staff()) {
+        <div><dt>From</dt><dd>{{ t.complainantName || 'Name not given' }}@if (t.mobileMasked) { · <span class="pj-mono">{{ t.mobileMasked }}</span> }
+          <span class="ptx-cell-note">{{ t.mobileVerified ? 'Mobile checked by one-time code' : t.identityMethod === 'ACCOUNT' ? 'Signed in' : t.identityMethod === 'ID_SEEN' ? 'Identity document seen' : 'Not checked' }}</span></dd></div>
+        @if (t.vipReference) { <div><dt>Referred by</dt><dd>{{ t.vipReference }}</dd></div> }
+        @if (t.extensionHours) { <div><dt>Extra time given</dt><dd>{{ t.extensionHours }} hours</dd></div> }
+      }
+      @if (t.resolutionRemark) { <div class="grv-kv-wide"><dt>{{ L('What was done', 'చేసిన పని') }}</dt><dd>{{ t.resolutionRemark }}@if (staff() && t.resolvedByName) { <span class="ptx-cell-note">by {{ t.resolvedByName }}</span> }</dd></div> }
+      @if (t.rating) { <div><dt>{{ L('Rating', 'రేటింగ్') }}</dt><dd><span class="grv-stars" [attr.aria-label]="t.rating + ' of 5'">{{ '★★★★★'.slice(0, t.rating) }}<span class="grv-stars-off">{{ '★★★★★'.slice(t.rating) }}</span></span>@if (t.feedback) { “{{ t.feedback }}” }</dd></div> }
+      @if (staff() && t.auditStatus) { <div><dt>Quality check</dt><dd>{{ t.auditStatus === 'DUE' ? 'To be checked' : t.auditStatus === 'PASSED' ? 'Passed' : 'Failed' }}@if (t.auditRemark) {: {{ t.auditRemark }} }</dd></div> }
+    </dl>
+
+    @if (t.photoRef || t.resolutionPhotoRef) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="grv-photos">
+        <h3 id="grv-photos" class="wtr-block-title">{{ L('Photos', 'ఫోటోలు') }}</h3>
+        <div class="grv-photos">
+          @if (t.photoRef) { <figure><app-grv-photo [ref]="t.photoRef" [alt]="L('The problem, as reported', 'తెలిపిన సమస్య')" /><figcaption>{{ L('The problem', 'సమస్య') }}</figcaption></figure> }
+          @if (t.resolutionPhotoRef) { <figure><app-grv-photo [ref]="t.resolutionPhotoRef" [alt]="L('The work done', 'చేసిన పని')" /><figcaption>{{ L('After the work', 'పని తర్వాత') }}</figcaption></figure> }
+        </div>
+      </section>
+    }
+
+    @if (choices().length) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="grv-act">
+        <h3 id="grv-act" class="wtr-block-title">{{ L('What would you like to do?', 'మీరు ఏమి చేయాలనుకుంటున్నారు?') }}</h3>
+        <div class="grv-choices" role="group">
+          @for (c of choices(); track c.kind) {
+            <button type="button" class="pj-btn" [class.pj-btn-main]="chosen() === c.kind" [class.pj-btn-secondary]="chosen() !== c.kind"
+              [attr.aria-pressed]="chosen() === c.kind" (click)="choose(chosen() === c.kind ? '' : c.kind)">
+              <app-icon [name]="c.icon" [size]="18"></app-icon> {{ L(c.en, c.te) }}
+            </button>
+          }
+        </div>
+
+        @if (chosen()) {
+          <div class="wtr-inline-form">
+            @switch (chosen()) {
+              @case ('RESOLVE') {
+                <pj-field label="Photo of the work done" [hint]="uploading() ? 'Adding the photo…' : f.photoRef ? 'Photo added' : 'Needed: the citizen and the checker see it'"
+                  [error]="err('photo')">
+                  <input class="pj-input" type="file" accept="image/*" capture="environment" (change)="attach($event)" />
+                </pj-field>
+                <pj-field label="Where the work was done" [optional]="true" [hint]="f.latitude != null ? f.latitude + ', ' + f.longitude : 'Shows the work was done at the spot'">
+                  <button type="button" class="pj-btn pj-btn-secondary" (click)="locate()"><app-icon name="ri-map-pin-line" [size]="18"></app-icon> Use this device's location</button>
+                </pj-field>
+              }
+              @case ('ASSIGN') {
+                <pj-field label="Give it to" [error]="err('who')">
+                  <select class="pj-input" [(ngModel)]="f.assignTo">
+                    <option value="">Choose a person</option>
+                    @for (p of t.team || []; track p.username) { <option [value]="p.username">{{ p.name }}{{ p.isOfficer ? ' (officer)' : '' }}</option> }
+                  </select>
+                </pj-field>
+              }
+              @case ('TRANSFER') {
+                <div class="wtr-form-grid">
+                  <pj-field label="Department" [error]="err('dept')">
+                    <select class="pj-input" [(ngModel)]="f.departmentCode" (ngModelChange)="f.categoryCode = ''">
+                      @for (d of access().departments; track d.code) { @if (d.isActive) { <option [value]="d.code">{{ i18n.name(d) }}</option> } }
+                    </select>
+                  </pj-field>
+                  <pj-field label="What it is about" [optional]="true" hint="Sets its time limit">
+                    <select class="pj-input" [(ngModel)]="f.categoryCode">
+                      <option value="">The department's first kind</option>
+                      @for (c of transferCategories(); track c.code) { <option [value]="c.code">{{ i18n.name(c) }} ({{ c.slaHours }} h)</option> }
+                    </select>
+                  </pj-field>
+                </div>
+              }
+              @case ('SET_PRIORITY') {
+                <pj-field label="Priority" hint="A higher priority shortens the time limit">
+                  <select class="pj-input short" [(ngModel)]="f.priority">
+                    <option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option>
+                  </select>
+                </pj-field>
+                <label class="pj-choice"><input type="checkbox" [(ngModel)]="f.isVip" /><span>Referred by a councillor, MLA or other VIP</span></label>
+                @if (f.isVip) {
+                  <pj-field label="Referred by" [error]="err('vip')"><input class="pj-input" [(ngModel)]="f.vipReference" autocomplete="off" /></pj-field>
+                }
+              }
+              @case ('MERGE') {
+                <pj-field label="Complaint about the same problem" hint="This one closes; its citizen is told when that one is fixed" [error]="err('into')">
+                  <input class="pj-input short pj-mono" [(ngModel)]="f.intoTicketNo" autocomplete="off" />
+                </pj-field>
+                @if (t.similar?.length) {
+                  <ul class="grv-similar">
+                    @for (s of t.similar; track s.ticketNo) {
+                      <li><button type="button" class="pj-link" (click)="f.intoTicketNo = s.ticketNo">{{ s.ticketNo }}</button> {{ s.description }} <span class="ptx-cell-note">{{ distanceText(s.distanceM) }}</span></li>
+                    }
+                  </ul>
+                }
+              }
+              @case ('EXTEND') {
+                <pj-field label="Extra hours" [hint]="'At most ' + (access().extension.maxHours || 168) + ' hours, and ' + (access().extension.maxCount || 2) + ' extensions in all'" [error]="err('hours')">
+                  <input class="pj-input short" type="number" min="1" [max]="access().extension.maxHours || 168" [(ngModel)]="f.hours" />
+                </pj-field>
+              }
+              @case ('DECIDE') {
+                @if (pendingExtension(); as e) {
+                  <p class="pj-citizen-note">{{ e.requestedByName || e.requestedBy }} asked for {{ e.hours }} more hours: “{{ e.reason }}”</p>
+                }
+                <fieldset class="pj-choices">
+                  <legend>Decision</legend>
+                  <label class="pj-choice"><input type="radio" name="grv-decision" value="APPROVE" [(ngModel)]="f.decision" /><span>Give the time</span></label>
+                  <label class="pj-choice"><input type="radio" name="grv-decision" value="REJECT" [(ngModel)]="f.decision" /><span>Refuse</span></label>
+                </fieldset>
+              }
+              @case ('AUDIT') {
+                <fieldset class="pj-choices">
+                  <legend>Is it really fixed?</legend>
+                  <label class="pj-choice"><input type="radio" name="grv-audit" value="PASSED" [(ngModel)]="f.result" /><span>Yes, the work is good</span></label>
+                  <label class="pj-choice"><input type="radio" name="grv-audit" value="FAILED" [(ngModel)]="f.result" /><span>No: reopen it</span></label>
+                </fieldset>
+              }
+              @case ('RATE') {
+                <fieldset class="pj-choices grv-rate">
+                  <legend>{{ L('How well was it fixed?', 'ఎంత బాగా పరిష్కరించారు?') }}</legend>
+                  <div class="grv-star-row">
+                    @for (n of [1, 2, 3, 4, 5]; track n) {
+                      <button type="button" class="grv-star" [class.on]="f.rating >= n" [attr.aria-pressed]="f.rating === n" [attr.aria-label]="n + ' ' + L('of 5', '/5')" (click)="f.rating = n">★</button>
+                    }
+                  </div>
+                  @if (err('rating')) { <p class="grv-error" role="alert">{{ err('rating') }}</p> }
+                </fieldset>
+              }
+            }
+
+            <pj-field [label]="remarkLabel()" [optional]="remarkOptional()" [error]="err('remark')"
+              [hint]="chosen() === 'RESOLVE' || chosen() === 'REJECT' || chosen() === 'START' ? 'The citizen reads it' : ''">
+              <textarea class="pj-input" rows="2" [(ngModel)]="f.remark"></textarea>
+            </pj-field>
+            <div class="pj-btn-row">
+              <button type="button" class="pj-btn pj-btn-main" (click)="submit()" [disabled]="busy() || uploading()" [attr.aria-busy]="busy()">
+                {{ chosen() === 'RATE' ? L('Send my rating', 'రేటింగ్ పంపండి') : chosen() === 'CITIZEN_REOPEN' ? L('Reopen the complaint', 'ఫిర్యాదును మళ్లీ తెరవండి') : 'Save' }}
+              </button>
+              <button type="button" class="pj-btn pj-btn-tertiary" (click)="choose('')" [disabled]="busy()">{{ L('Cancel', 'రద్దు') }}</button>
+            </div>
+          </div>
+        }
+      </section>
+    }
+
+    @if (staff() && (t.extensions?.length || t.joined?.length)) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="grv-more">
+        @if (t.extensions?.length) {
+          <h3 id="grv-more" class="wtr-block-title">More time asked</h3>
+          <ul class="wtr-history">
+            @for (e of t.extensions; track e.id) {
+              <li><span class="ptx-cell-note">{{ whenText(e.requestedAt) }} · {{ e.requestedBy }}</span>{{ e.hours }} hours: {{ e.reason }} —
+                <b>{{ e.status === 'PENDING' ? 'waiting for a decision' : e.status === 'APPROVED' ? 'given' : 'refused' }}</b>@if (e.decisionRemark) { ({{ e.decisionRemark }}) }</li>
+            }
+          </ul>
+        }
+        @if (t.joined?.length) {
+          <h3 class="wtr-block-title">Joined to this one</h3>
+          <ul class="wtr-history">
+            @for (j of t.joined; track j.ticketNo) { <li><span class="pj-mono">{{ j.ticketNo }}</span> · {{ j.complainantName || 'a citizen' }}, {{ whenText(j.createdAt) }}</li> }
+          </ul>
+        }
+      </section>
+    }
+
+    <section class="ptx-home-panel wtr-section" aria-labelledby="grv-history">
+      <h3 id="grv-history" class="wtr-block-title">{{ L('What happened', 'ఏమి జరిగింది') }}</h3>
+      <ol class="grv-timeline">
+        @for (e of t.timeline; track $index) {
+          <li [class.internal]="e.internal">
+            <span class="ptx-cell-note">{{ whenText(e.at) }}@if (e.actorName) { · {{ e.actorName }} }@if (e.internal) { · staff only }</span>
+            <b>{{ actionText(e.action) }}</b>@if (e.remark) {: {{ e.remark }} }
+          </li>
+        }
+      </ol>
+    </section>
+  } @else if (failed()) {
+    <div class="wtr-drawer-head"><div><h2>{{ ticketNo() }}</h2></div>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="close()">{{ L('Close', 'మూసివేయండి') }}</button></div>
+    <div class="ptx-alert error">{{ failed() }} <button type="button" class="pj-btn pj-btn-tertiary" (click)="load()">{{ L('Try again', 'మళ్లీ ప్రయత్నించండి') }}</button></div>
+  } @else {
+    <p class="ptx-muted">{{ L('Opening the complaint…', 'ఫిర్యాదు తెరుస్తోంది…') }}</p>
+  }
+</aside>

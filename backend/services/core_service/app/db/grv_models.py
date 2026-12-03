@@ -223,3 +223,153 @@ class GrvNotification(Base):
     dedupe_key = Column(String(120), nullable=True, index=True)
     status = Column(String(20), nullable=False)  # LOGGED_STAND_IN, NO_RECIPIENT
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+# ------------------------------------------------------------------------------------------------
+# Right to Information (GRV-G20..G25), under the RTI Act 2005. Fees, time limits and refusal grounds are settings; who is the
+# Public Information Officer (PIO), the Assistant PIO and the first appellate authority for each part of the corporation is data.
+# ------------------------------------------------------------------------------------------------
+
+class GrvRtiUnit(Base):
+    """A part of the corporation that answers RTI applications: its PIO, assistant PIOs (who receive at counters) and the
+    first appellate authority (GRV-G21, G23)."""
+    __tablename__ = "grv_rti_units"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_grv_rti_unit"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    code = Column(String(30), nullable=False)
+    name_en = Column(String(120), nullable=False)
+    name_te = Column(String(160), nullable=False)
+    subjects_en = Column(Text, nullable=True)  # what it holds, to help route an application
+    pio_username = Column(String(150), nullable=True)
+    apio_usernames_json = Column(Text, nullable=False, default="[]")
+    appellate_username = Column(String(150), nullable=True)
+    keywords_json = Column(Text, nullable=False, default="[]")
+    sort_order = Column(Integer, nullable=False, default=0)
+    is_active = Column(Boolean, nullable=False, default=True)
+
+
+class GrvRtiApplication(Base):
+    """A request for information (GRV-G20..G22): who asked, what for, the fee, the PIO's time limit and the reply."""
+    __tablename__ = "grv_rti_applications"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "rti_no", name="uq_grv_rti_no"),
+        Index("ix_grv_rti_open", "tenant_id", "status", "due_at"),
+    )
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    rti_no = Column(String(40), nullable=False)
+    channel = Column(String(15), nullable=False)  # PORTAL, WALK_IN, POST, EMAIL
+    citizen_username = Column(String(150), nullable=True, index=True)
+    applicant_name = Column(String(150), nullable=False)
+    address = Column(Text, nullable=False)
+    mobile = Column(String(15), nullable=True)
+    email = Column(String(150), nullable=True)
+    is_bpl = Column(Boolean, nullable=False, default=False)
+    bpl_card_no = Column(String(40), nullable=True)
+    bpl_proof_ref = Column(String(80), nullable=True)
+    subject = Column(String(200), nullable=False)
+    information = Column(Text, nullable=False)
+    life_liberty = Column(Boolean, nullable=False, default=False)  # 48 hours, Section 7(1)
+    received_by_apio = Column(Boolean, nullable=False, default=False)  # 5 more days, Section 5(2)
+    unit_code = Column(String(30), nullable=True, index=True)
+    pio_username = Column(String(150), nullable=True, index=True)
+    # fees (GRV-G20); the copy fee pauses the clock until paid, Section 7(3)
+    fee_amount = Column(Float, nullable=False, default=0)
+    fee_status = Column(String(10), nullable=False, default="DUE")  # DUE, PAID, EXEMPT
+    fee_mode = Column(String(20), nullable=True)
+    fee_reference = Column(String(80), nullable=True)
+    fee_paid_at = Column(DateTime, nullable=True)
+    copy_pages = Column(Integer, nullable=True)
+    copy_fee = Column(Float, nullable=True)
+    copy_fee_status = Column(String(10), nullable=True)  # DUE, PAID, EXEMPT
+    copy_fee_asked_at = Column(DateTime, nullable=True)
+    copy_fee_reference = Column(String(80), nullable=True)
+    copy_fee_paid_at = Column(DateTime, nullable=True)
+    # where it stands
+    status = Column(String(15), nullable=False, default="FEE_DUE", index=True)  # FEE_DUE, WITH_PIO, COPY_FEE_DUE, REPLIED, TRANSFERRED
+    received_at = Column(DateTime, nullable=True)  # when the fee was paid or waived: the clock starts
+    due_at = Column(DateTime, nullable=True)
+    deemed_refusal = Column(Boolean, nullable=False, default=False)  # no reply in time, Section 7(2)
+    transferred_to = Column(String(200), nullable=True)  # another public authority, Section 6(3)
+    # the reply (GRV-G22)
+    decision = Column(String(10), nullable=True)  # GRANTED, PARTLY, REFUSED
+    reply_text = Column(Text, nullable=True)
+    refusal_grounds_json = Column(Text, nullable=True)
+    documents_json = Column(Text, nullable=False, default="[]")  # [{ref, name}]
+    replied_at = Column(DateTime, nullable=True)
+    replied_by = Column(String(150), nullable=True)
+    replied_in_time = Column(Boolean, nullable=True)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class GrvRtiAppeal(Base):
+    """A first appeal to the corporation's appellate authority (GRV-G23) or a second appeal to the State Information
+    Commission (GRV-G24, sent through a stand-in until the Commission's system is linked)."""
+    __tablename__ = "grv_rti_appeals"
+    __table_args__ = (UniqueConstraint("tenant_id", "appeal_no", name="uq_grv_rti_appeal_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    appeal_no = Column(String(40), nullable=False)
+    application_id = Column(String(36), nullable=False, index=True)
+    level = Column(Integer, nullable=False)  # 1 first appeal, 2 second appeal
+    grounds = Column(Text, nullable=False)
+    delay_reason = Column(Text, nullable=True)
+    authority_username = Column(String(150), nullable=True, index=True)  # first appeal only
+    status = Column(String(15), nullable=False, default="FILED", index=True)  # FILED, HEARING, DECIDED, WITH_SIC
+    filed_by = Column(String(150), nullable=False)
+    filed_at = Column(DateTime, default=utcnow, nullable=False)
+    due_at = Column(DateTime, nullable=True)
+    extended = Column(Boolean, nullable=False, default=False)
+    hearing_at = Column(DateTime, nullable=True)
+    decision = Column(String(10), nullable=True)  # ALLOWED, PARTLY, DISMISSED
+    order_text = Column(Text, nullable=True)
+    order_ref = Column(String(80), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    decided_by = Column(String(150), nullable=True)
+    sic_reference = Column(String(60), nullable=True)
+    sic_status = Column(String(40), nullable=True)
+
+
+class GrvRtiEvent(Base):
+    """Append-only history of an RTI application and its appeals."""
+    __tablename__ = "grv_rti_events"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    application_id = Column(String(36), nullable=False, index=True)
+    appeal_id = Column(String(36), nullable=True)
+    action = Column(String(30), nullable=False)
+    remark = Column(Text, nullable=True)
+    data_json = Column(Text, nullable=True)
+    internal = Column(Boolean, nullable=False, default=False)
+    actor = Column(String(150), nullable=False)
+    ip_address = Column(String(64), nullable=True)
+    at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class GrvRtiDisclosure(Base):
+    """One item of the corporation's proactive disclosure under Section 4(1)(b) (GRV-G25): what it is, the latest copy, and
+    when it is next due for review (at least once a year)."""
+    __tablename__ = "grv_rti_disclosures"
+    __table_args__ = (UniqueConstraint("tenant_id", "clause", name="uq_grv_rti_disclosure"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    clause = Column(String(20), nullable=False)  # "4(1)(b)(i)"
+    title_en = Column(String(250), nullable=False)
+    title_te = Column(String(300), nullable=False)
+    unit_code = Column(String(30), nullable=True)
+    summary = Column(Text, nullable=True)
+    document_ref = Column(String(80), nullable=True)
+    link = Column(String(300), nullable=True)
+    published = Column(Boolean, nullable=False, default=True)
+    sort_order = Column(Integer, nullable=False, default=0)
+    updated_by = Column(String(150), nullable=True)
+    updated_at = Column(DateTime, nullable=True)
+    review_due_at = Column(DateTime, nullable=True)

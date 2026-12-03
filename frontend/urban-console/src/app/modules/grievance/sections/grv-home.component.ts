@@ -17,6 +17,11 @@ const TASKS: { key: string; en: string; te: string; go: string }[] = [
   { key: 'repeats', en: 'Possible repeats', te: 'పునరావృతాలు', go: 'complaints/repeats' },
   { key: 'vip', en: 'VIP references open', te: 'VIP సూచనలు', go: 'complaints/vip' },
   { key: 'waitingRating', en: 'Fixed, waiting for a rating', te: 'రేటింగ్ కోసం', go: 'complaints/rating' },
+  { key: 'rtiMine', en: 'RTI applications waiting for my reply', te: 'నా సమాధానం కోసం RTI దరఖాస్తులు', go: 'rti/mine' },
+  { key: 'rtiLate', en: 'RTI applications past the time limit', te: 'గడువు దాటిన RTI దరఖాస్తులు', go: 'rti/late' },
+  { key: 'rtiAppeals', en: 'RTI appeals to decide', te: 'నిర్ణయించాల్సిన RTI అప్పీళ్లు', go: 'rti-appeals' },
+  { key: 'rtiSic', en: 'Second appeals with the Information Commission', te: 'సమాచార కమిషన్ వద్ద రెండవ అప్పీళ్లు', go: 'rti-appeals' },
+  { key: 'rtiDisclosure', en: 'Section 4 items due for their yearly review', te: 'సమీక్షకు వచ్చిన సెక్షన్ 4 అంశాలు', go: 'rti-register' },
 ];
 
 /**
@@ -86,7 +91,7 @@ export class GrvHomeComponent implements OnInit {
     const w = this.work();
     if (!w) return [];
     return TASKS.filter((t) => w[t.key]?.count).map((t) => ({
-      id: t.go, label: this.i18n.L(t.en, t.te), count: w[t.key].count,
+      id: t.key, label: this.i18n.L(t.en, t.te), count: w[t.key].count,
       ...(w[t.key].late && t.key !== 'late' ? { tag: `${w[t.key].late} late`, tone: 'problem' as const } : {}),
     }));
   });
@@ -99,6 +104,10 @@ export class GrvHomeComponent implements OnInit {
     if (mine?.count) return `${plural(mine.count, 'complaint')} given to you${mine.late ? `, ${mine.late} past the time limit` : ''}.`;
     const late = w['late'];
     if (late?.count) return `${plural(late.count, 'open complaint')} past the time limit.`;
+    const rti = w['rtiMine'];
+    if (rti?.count) return `${plural(rti.count, 'RTI application')} waiting for your reply${rti.late ? `, ${rti.late} past the time limit` : ''}.`;
+    const appeals = w['rtiAppeals'];
+    if (appeals?.count) return `${plural(appeals.count, 'RTI appeal')} for you to decide${appeals.late ? `, ${appeals.late} past the time to decide` : ''}.`;
     return 'Nothing is past its time limit.';
   });
 
@@ -118,6 +127,6 @@ export class GrvHomeComponent implements OnInit {
   }
 
   openTask(t: PjTask): void {
-    this.navigate.emit(t.id);
+    this.navigate.emit(TASKS.find((x) => x.key === t.id)?.go || t.id);
   }
 }

@@ -23,8 +23,8 @@ export interface GrvNavGroup {
 }
 
 export const GRV_HOME: GrvNavItem = {
-  section: 'overview', icon: 'ri-home-5-line', en: 'Overview', te: 'అవలోకనం', anyOf: ['ticket.view'],
-  hint: 'The complaints waiting for you, and how the city is doing',
+  section: 'overview', icon: 'ri-home-5-line', en: 'Overview', te: 'అవలోకనం', anyOf: ['ticket.view', 'rti.view'],
+  hint: 'The complaints and RTI applications waiting for you, and how the city is doing',
 };
 
 export const GRV_NAV: GrvNavGroup[] = [
@@ -48,10 +48,31 @@ export const GRV_NAV: GrvNavGroup[] = [
     ],
   },
   {
+    key: 'rti', en: 'Right to Information', te: 'సమాచార హక్కు',
+    items: [
+      { section: 'rti', view: 'mine', icon: 'ri-question-answer-line', en: 'Waiting for my reply', te: 'నా సమాధానం కోసం', anyOf: ['rti.reply'],
+        hint: 'Applications you are the PIO for, the one due soonest first' },
+      { section: 'rti', view: 'open', icon: 'ri-file-search-line', en: 'Open applications', te: 'తెరిచిన దరఖాస్తులు', anyOf: ['rti.view'],
+        hint: 'Every RTI application not yet answered: waiting for a fee, with the PIO, or waiting for a fee for copies' },
+      { section: 'rti', view: 'late', icon: 'ri-alarm-warning-line', en: 'Past the RTI time limit', te: 'RTI గడువు దాటినవి', anyOf: ['rti.view'],
+        hint: 'No reply within the time limit: the law treats these as refused, and the applicant may appeal' },
+      { section: 'rti-appeals', icon: 'ri-scales-3-line', en: 'Appeals', te: 'అప్పీళ్లు', anyOf: ['rti.view'],
+        hint: 'First appeals to the appellate authority, and second appeals with the Information Commission' },
+      { section: 'rti', view: 'all', icon: 'ri-file-list-3-line', en: 'All applications', te: 'అన్ని దరఖాస్తులు', anyOf: ['rti.view', 'rti.apply'], hideWith: ['citizen.self'],
+        hint: 'Every RTI application, with search and filters' },
+      { section: 'rti-take', icon: 'ri-file-add-line', en: 'Take an RTI application', te: 'RTI దరఖాస్తు స్వీకరణ', anyOf: ['rti.apply'], hideWith: ['citizen.self'],
+        hint: 'At the counter, by post or by e-mail: the fee is taken here, or waived for people below the poverty line' },
+      { section: 'rti-register', icon: 'ri-book-open-line', en: 'Section 4 disclosures', te: 'సెక్షన్ 4 ప్రకటనలు', anyOf: ['rti.disclosure_manage'],
+        hint: 'What the corporation publishes without being asked; each item is reviewed at least once a year' },
+    ],
+  },
+  {
     key: 'reports', en: 'Reports', te: 'నివేదికలు',
     items: [
       { section: 'dashboard', icon: 'ri-bar-chart-box-line', en: 'Dashboard', te: 'డాష్‌బోర్డ్', anyOf: ['dashboard.view'],
         hint: 'Open and late complaints, how fast each department fixes them, where they come from and what citizens think' },
+      { section: 'rti-dashboard', icon: 'ri-pie-chart-2-line', en: 'RTI dashboard', te: 'RTI డాష్‌బోర్డ్', anyOf: ['rti.view'],
+        hint: 'Applications received and answered in time, unit by unit, decisions, appeals and fees' },
     ],
   },
   {
@@ -61,6 +82,10 @@ export const GRV_NAV: GrvNavGroup[] = [
         anyOf: ['settings.manage'], hint: 'Who gets each kind of complaint, who it moves up to, and how long each may take' },
       { section: 'admin', view: 'rules', icon: 'ri-equalizer-line', en: 'Rules', te: 'నియమాలు', anyOf: ['settings.manage', 'log.view'],
         hint: 'Priority, repeats, reopening, automatic closing, quality checks and extra time' },
+      { section: 'rti-units', icon: 'ri-user-star-line', en: 'RTI officers', te: 'RTI అధికారులు', anyOf: ['rti.units_manage'],
+        hint: 'Each RTI unit’s Public Information Officer, assistant PIOs and first appellate authority' },
+      { section: 'rti-rules', icon: 'ri-scales-line', en: 'RTI rules', te: 'RTI నియమాలు', anyOf: ['rti.units_manage'],
+        hint: 'RTI fees, time limits, grounds for withholding, and the Information Commission' },
       { section: 'admin', view: 'messages', icon: 'ri-message-2-line', en: 'Message log', te: 'సందేశాల లాగ్', anyOf: ['log.view'],
         hint: 'Every SMS, WhatsApp and e-mail sent (stand-in sender in this release: nothing leaves the server)' },
     ],
@@ -72,6 +97,12 @@ export const GRV_NAV: GrvNavGroup[] = [
         hint: 'Follow your complaints, rate the work, or reopen one that is not fixed' },
       { section: 'citizen', view: 'report', icon: 'ri-add-circle-line', en: 'Report a problem', te: 'సమస్య తెలియజేయండి', anyOf: ['citizen.self'],
         hint: 'Tell the city about a problem near you; it goes straight to the team that fixes it' },
+      { section: 'citizen', view: 'rti', icon: 'ri-file-search-line', en: 'My RTI applications', te: 'నా RTI దరఖాస్తులు', anyOf: ['citizen.self'],
+        hint: 'Follow your requests for information, pay fees, read replies and appeal' },
+      { section: 'citizen', view: 'rti-apply', icon: 'ri-file-add-line', en: 'Apply for information', te: 'సమాచారం కోసం దరఖాస్తు', anyOf: ['citizen.self'],
+        hint: 'Ask the corporation for information under the RTI Act' },
+      { section: 'citizen', view: 'disclosures', icon: 'ri-book-open-line', en: 'What the city publishes', te: 'నగరం ప్రచురించేది', anyOf: ['citizen.self'],
+        hint: 'Published under Section 4 of the RTI Act, without anyone having to ask' },
     ],
   },
 ];
@@ -86,12 +117,15 @@ export const GRV_EXTRA_VIEWS: GrvNavItem[] = [
     hint: 'Open complaints referred by a councillor, MLA or other VIP' },
   { section: 'complaints', view: 'rating', icon: 'ri-star-line', en: 'Waiting for a rating', te: 'రేటింగ్ కోసం', anyOf: ['ticket.view'],
     hint: 'Fixed complaints the citizen has not rated yet; they close by themselves after a few days' },
+  { section: 'rti', view: 'fee_due', icon: 'ri-money-rupee-circle-line', en: 'Waiting for a fee', te: 'రుసుము కోసం', anyOf: ['rti.view'],
+    hint: 'RTI applications waiting for the application fee or the fee for copies' },
 ];
 
 export const GRV_ROLE_LABEL: { [role: string]: { en: string; te: string } } = {
   super_admin: { en: 'Platform administrator', te: 'ప్లాట్‌ఫారమ్ నిర్వాహకులు' },
   system_admin: { en: 'Administrator', te: 'నిర్వాహకులు' },
   commissioner: { en: 'Commissioner', te: 'కమిషనర్' },
+  additional_commissioner: { en: 'Additional Commissioner', te: 'అదనపు కమిషనర్' },
   grievance_officer: { en: 'Grievance cell officer', te: 'ఫిర్యాదుల విభాగ అధికారి' },
   water_officer: { en: 'Water section officer', te: 'నీటి విభాగ అధికారి' },
   revenue_officer: { en: 'Revenue officer', te: 'రెవెన్యూ అధికారి' },

@@ -8,6 +8,9 @@ import { PJ_UI } from '../../../shared/ui';
 import { dayText, dueText, grvTag, isOpen, plural, whenText } from '../grv-utils';
 import { GrvReportFormComponent } from '../parts/grv-report-form.component';
 import { GrvTicketDrawerComponent } from '../parts/grv-ticket-drawer.component';
+import { RtiApplyComponent } from './rti-apply.component';
+import { RtiCitizenComponent } from './rti-citizen.component';
+import { RtiDisclosuresComponent } from './rti-disclosures.component';
 
 /**
  * The citizen's side of grievances (GRV-G01, G14, G17), in the PUROJAS citizen layout (spec 7.3): the greeting with one
@@ -17,8 +20,18 @@ import { GrvTicketDrawerComponent } from '../parts/grv-ticket-drawer.component';
 @Component({
   selector: 'app-grv-citizen',
   standalone: true,
-  imports: [...PJ_UI, ItemListComponent, ServiceTilesComponent, GrvReportFormComponent, GrvTicketDrawerComponent],
+  imports: [
+    ...PJ_UI, ItemListComponent, ServiceTilesComponent, GrvReportFormComponent, GrvTicketDrawerComponent, RtiApplyComponent, RtiCitizenComponent,
+    RtiDisclosuresComponent,
+  ],
   template: `
+    @if (part === 'rti') {
+      <app-rti-citizen [access]="access" (navigate)="navigate.emit($event)" />
+    } @else if (part === 'rti-apply') {
+      <app-rti-apply [access]="access" (navigate)="navigate.emit($event)" />
+    } @else if (part === 'disclosures') {
+      <app-rti-disclosures [access]="access" />
+    } @else {
     <div class="pj-citizen">
       @if (part === 'report') {
         @if (filed(); as t) {
@@ -75,6 +88,7 @@ import { GrvTicketDrawerComponent } from '../parts/grv-ticket-drawer.component';
         }
       }
     </div>
+    }
     @if (opened()) { <app-grv-ticket-drawer [ticketNo]="opened()" [access]="access" (closed)="opened.set('')" (changed)="load()" /> }
   `,
 })
@@ -109,6 +123,7 @@ export class GrvCitizenComponent implements OnInit {
   readonly pastItems = computed(() => (this.rows() ?? []).filter((t) => !isOpen(t) && !t.canRate).map((t) => this.item(t)));
   readonly services = computed<PjService[]>(() => [
     { id: 'citizen/report', title: this.L('Report a problem', 'సమస్య తెలియజేయండి'), sub: this.L('Roads, water, garbage, lights and more', 'రోడ్లు, నీరు, చెత్త, లైట్లు మొదలైనవి'), icon: 'ri-add-circle-line' },
+    { id: 'citizen/rti', title: this.L('Right to Information', 'సమాచార హక్కు'), sub: this.L('Ask for records the corporation holds', 'కార్పొరేషన్ రికార్డులు అడగండి'), icon: 'ri-file-search-line' },
   ]);
 
   readonly answer = computed(() => {
@@ -122,7 +137,7 @@ export class GrvCitizenComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    if (this.part !== 'report') this.load();
+    if (this.part === 'mine') this.load();
   }
 
   load(): void {
