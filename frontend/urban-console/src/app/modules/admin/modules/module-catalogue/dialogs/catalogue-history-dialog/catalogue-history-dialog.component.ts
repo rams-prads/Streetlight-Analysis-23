@@ -12,7 +12,6 @@ import { ModuleChangeHistoryItem } from '../../../../../../core/models/module-ca
   standalone: true,
   imports: [CommonModule, IconComponent],
   templateUrl: './catalogue-history-dialog.component.html',
-  styleUrl: './catalogue-history-dialog.component.scss'
 })
 export class CatalogueHistoryDialogComponent implements OnChanges {
   private moduleService = inject(ModuleCatalogueService);

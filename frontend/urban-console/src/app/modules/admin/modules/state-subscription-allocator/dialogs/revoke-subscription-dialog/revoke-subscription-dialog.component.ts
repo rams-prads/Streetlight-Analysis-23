@@ -9,7 +9,6 @@ import { StateSubscription } from '../../../../../../core/models/subscription.mo
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './revoke-subscription-dialog.component.html',
-  styleUrl: './revoke-subscription-dialog.component.scss'
 })
 export class RevokeSubscriptionDialogComponent {
   @Input() subscription: StateSubscription | null = null;

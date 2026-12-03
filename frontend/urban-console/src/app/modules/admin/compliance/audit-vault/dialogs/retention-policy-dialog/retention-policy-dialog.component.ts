@@ -14,7 +14,6 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './retention-policy-dialog.component.html',
-  styleUrl: './retention-policy-dialog.component.scss'
 })
 export class RetentionPolicyDialogComponent implements OnInit {
   @Output() closed = new EventEmitter<void>();

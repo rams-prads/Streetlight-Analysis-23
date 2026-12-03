@@ -12,7 +12,6 @@ import { TenantDirectoryItem, TenantMaintenancePayload } from '../../../../../..
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './maintenance-mode-dialog.component.html',
-  styleUrl: './maintenance-mode-dialog.component.scss'
 })
 export class MaintenanceModeDialogComponent implements OnInit {
   @Input({ required: true }) tenant!: TenantDirectoryItem;

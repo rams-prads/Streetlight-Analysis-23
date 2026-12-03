@@ -9,7 +9,6 @@ import { IsolationFinding } from '../../../../../../core/models/tenant-security.
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './export-report-dialog.component.html',
-  styleUrls: ['./export-report-dialog.component.scss']
 })
 export class ExportReportDialogComponent {
   @Input({ required: true }) findings: IsolationFinding[] = [];

@@ -19,7 +19,6 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './ulb-structure-dialog.component.html',
-  styleUrl: './ulb-structure-dialog.component.scss',
 })
 export class UlbStructureDialogComponent implements OnChanges {
   private ulbService = inject(UlbManagementService);

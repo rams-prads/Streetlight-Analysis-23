@@ -24,7 +24,6 @@ import { AuthLogsDialogComponent } from '../dialogs/auth-logs-dialog/auth-logs-d
     AuthLogsDialogComponent
   ],
   templateUrl: './sso-config.component.html',
-  styleUrl: './sso-config.component.scss'
 })
 export class SsoConfigComponent implements OnInit {
   private iamService = inject(IamSsoService);

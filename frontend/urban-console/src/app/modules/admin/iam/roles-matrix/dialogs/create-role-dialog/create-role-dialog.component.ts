@@ -12,7 +12,6 @@ import { RoleItem, RoleCreatePayload } from '../../../../../../core/models/iam-r
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './create-role-dialog.component.html',
-  styleUrl: './create-role-dialog.component.scss'
 })
 export class CreateRoleDialogComponent implements OnInit {
   @Input() role: RoleItem | null = null;

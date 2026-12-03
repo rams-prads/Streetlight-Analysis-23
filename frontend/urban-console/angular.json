@@ -39,6 +39,7 @@
               "src/styles/frame.scss",
               "src/styles.scss",
               "src/styles/ui.scss",
+              "src/styles/admin/admin.scss",
               {
                 "input": "node_modules/maplibre-gl/dist/maplibre-gl.css",
                 "bundleName": "maplibre",

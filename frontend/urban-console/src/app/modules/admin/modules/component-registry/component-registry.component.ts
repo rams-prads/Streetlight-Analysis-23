@@ -22,7 +22,6 @@ import { ComponentFormDialogComponent } from './dialogs/component-form-dialog/co
     ComponentFormDialogComponent
   ],
   templateUrl: './component-registry.component.html',
-  styleUrl: './component-registry.component.scss'
 })
 export class ComponentRegistryComponent implements OnInit {
   private catalogueService = inject(ModuleCatalogueService);

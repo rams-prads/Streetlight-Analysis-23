@@ -27,7 +27,6 @@ import { ResetPasswordDialogComponent } from './dialogs/reset-password-dialog/re
     ResetPasswordDialogComponent
   ],
   templateUrl: './user-management.component.html',
-  styleUrl: './user-management.component.scss'
 })
 export class UserManagementComponent implements OnInit {
   private userService = inject(IamUserService);

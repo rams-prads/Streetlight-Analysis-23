@@ -8,7 +8,6 @@ import { ActionDependencyRule, ModuleCatalogueItem, ComponentCatalogueItem } fro
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './dependency-rule-dialog.component.html',
-  styleUrl: './dependency-rule-dialog.component.scss'
 })
 export class DependencyRuleDialogComponent implements OnChanges {
   @Input() isOpen = false;

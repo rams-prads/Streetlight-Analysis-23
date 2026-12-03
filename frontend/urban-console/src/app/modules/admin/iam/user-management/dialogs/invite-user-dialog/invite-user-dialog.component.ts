@@ -18,7 +18,6 @@ import { UlbTenant } from '../../../../../../core/models/ulb-tenant.model';
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './invite-user-dialog.component.html',
-  styleUrl: './invite-user-dialog.component.scss'
 })
 export class InviteUserDialogComponent implements OnInit {
   @Output() saved = new EventEmitter<void>();

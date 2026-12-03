@@ -25,7 +25,6 @@ import { CopyPermissionsDialogComponent } from './dialogs/copy-permissions-dialo
     CopyPermissionsDialogComponent
   ],
   templateUrl: './roles-matrix.component.html',
-  styleUrl: './roles-matrix.component.scss'
 })
 export class RolesMatrixComponent implements OnInit {
   private rbacService = inject(IamRbacService);

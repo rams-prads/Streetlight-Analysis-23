@@ -16,7 +16,6 @@ import { UlbTenant, Zone, Ward } from '../../../../../../core/models/ulb-tenant.
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './assign-scope-dialog.component.html',
-  styleUrl: './assign-scope-dialog.component.scss'
 })
 export class AssignScopeDialogComponent implements OnInit {
   @Input() user!: GlobalUserItem;

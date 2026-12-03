@@ -13,7 +13,6 @@ import { AuthLogsDialogComponent } from '../dialogs/auth-logs-dialog/auth-logs-d
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, AuthLogsDialogComponent],
   templateUrl: './mfa-session-policy.component.html',
-  styleUrl: './mfa-session-policy.component.scss'
 })
 export class MfaSessionPolicyComponent implements OnInit {
   private ssoService = inject(IamSsoService);

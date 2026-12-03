@@ -14,7 +14,6 @@ import { DelegationRuleCreatePayload } from '../../../../../../core/models/deleg
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './delegation-rule-dialog.component.html',
-  styleUrl: './delegation-rule-dialog.component.scss'
 })
 export class DelegationRuleDialogComponent implements OnInit {
   @Input() preselectedStateId: string = '';

@@ -15,7 +15,6 @@ import { StateSubscriptionCreatePayload } from '../../../../../../core/models/su
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './assign-modules-dialog.component.html',
-  styleUrl: './assign-modules-dialog.component.scss'
 })
 export class AssignModulesDialogComponent implements OnInit {
   @Input() preselectedStateId: string = '';

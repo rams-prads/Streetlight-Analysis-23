@@ -13,7 +13,6 @@ import { IdpFormDialogComponent } from '../dialogs/idp-form-dialog/idp-form-dial
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, IdpFormDialogComponent],
   templateUrl: './identity-federation.component.html',
-  styleUrl: './identity-federation.component.scss'
 })
 export class IdentityFederationComponent implements OnInit {
   private ssoService = inject(IamSsoService);

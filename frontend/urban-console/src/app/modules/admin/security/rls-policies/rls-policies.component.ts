@@ -23,7 +23,6 @@ import { ViewPolicyDialogComponent } from './dialogs/view-policy-dialog/view-pol
     ViewPolicyDialogComponent
   ],
   templateUrl: './rls-policies.component.html',
-  styleUrls: ['./rls-policies.component.scss']
 })
 export class RlsPoliciesComponent implements OnInit {
   private securityService = inject(TenantSecurityService);

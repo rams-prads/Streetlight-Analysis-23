@@ -14,7 +14,6 @@ import { StateDelegationScope, UlbAllocationCreatePayload } from '../../../../..
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './ulb-allocation-dialog.component.html',
-  styleUrl: './ulb-allocation-dialog.component.scss'
 })
 export class UlbAllocationDialogComponent implements OnInit {
   @Input() preselectedStateId: string = '';

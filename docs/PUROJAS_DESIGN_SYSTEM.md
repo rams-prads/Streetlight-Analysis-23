@@ -282,6 +282,8 @@ The night-navy rail carries the map's tools (Layers, Legend, Search, Places; Dat
 
 Same frame and components; only its menu differs. The red cube logo, its own top bar and the pink initials avatars are removed.
 
+All admin screens take their look from one stylesheet, `src/styles/admin/` on the tokens: `_base.scss` draws the shared vocabulary (headers, buttons, forms, tables, dialogs, figures, tabs) and the `_screens-*.scss` files keep only each screen's layout. Admin components have no stylesheets of their own. Rebuilding the admin lists on the shared components can follow screen by screen.
+
 ---
 
 ## 8. Accessibility checklist

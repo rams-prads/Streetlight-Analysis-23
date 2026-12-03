@@ -1,0 +1,5 @@
+// Admin screens: shell. Layout particular to these screens; the shared look is in _base.scss. Every colour is a token.
+
+// ---- admin-dashboard ----------------------------------------
+app-admin-dashboard .admin-dashboard-wrapper { display: flex; flex-direction: column; gap: 1.5rem; padding: 0.5rem; }
+app-admin-dashboard .section-content { display: flex; flex-direction: column; gap: 1.5rem; }

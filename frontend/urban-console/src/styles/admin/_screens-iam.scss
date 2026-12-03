@@ -1,0 +1,798 @@
+// Admin screens: iam. Layout particular to these screens; the shared look is in _base.scss. Every colour is a token.
+
+// ---- identity-federation ----------------------------------------
+.admin-dashboard-wrapper app-identity-federation { display: block; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-identity-federation .identity-federation-wrapper { display: flex; flex-direction: column; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-identity-federation .purojas-page-header { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1.25rem; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-identity-federation .purojas-page-header { flex-direction: row; justify-content: space-between; align-items: center; gap: 1.25rem; }
+}
+.admin-dashboard-wrapper app-identity-federation .purojas-page-header .header-titles { flex: 1 1 auto; min-width: 0; }
+.admin-dashboard-wrapper app-identity-federation .purojas-page-header .header-titles .page-title { margin: 0; position: relative; cursor: default; display: inline-block; }
+.admin-dashboard-wrapper app-identity-federation .purojas-page-header .header-titles .page-title[data-tooltip]::after { content: attr(data-tooltip); position: absolute; bottom: calc(100% + 8px); left: 0; padding: 0.4rem 0.65rem; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px); z-index: 100; }
+.admin-dashboard-wrapper app-identity-federation .purojas-page-header .header-titles .page-title[data-tooltip]:hover::after { opacity: 1; visibility: visible; transform: translateY(0); }
+.admin-dashboard-wrapper app-identity-federation .purojas-page-header .header-titles .page-subtitle { margin: 0.25rem 0 0 0; }
+.admin-dashboard-wrapper app-identity-federation .purojas-page-header .header-actions { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; flex-wrap: nowrap; flex-shrink: 0; white-space: nowrap; }
+.admin-dashboard-wrapper app-identity-federation .purojas-page-header .header-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 38px; height: 38px; padding: 0 0.85rem; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.admin-dashboard-wrapper app-identity-federation .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; margin-bottom: 1.25rem; }
+.admin-dashboard-wrapper app-identity-federation .kpi-grid .kpi-card { padding: 0.85rem 1rem; display: flex; align-items: center; gap: 0.85rem; }
+.admin-dashboard-wrapper app-identity-federation .kpi-grid .kpi-card .kpi-icon-box { width: 42px; height: 42px; border-radius: var(--pj-radius-sm); display: flex; align-items: center; justify-content: center; }
+.admin-dashboard-wrapper app-identity-federation .kpi-grid .kpi-card .kpi-icon-box.blue { background: var(--pj-selected); color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-identity-federation .kpi-grid .kpi-card .kpi-icon-box.emerald { background: var(--pj-done-bg); color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-identity-federation .kpi-grid .kpi-card .kpi-icon-box.amber { background: var(--pj-pending-bg); color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-identity-federation .kpi-grid .kpi-card .kpi-info { display: flex; flex-direction: column; }
+.admin-dashboard-wrapper app-identity-federation .kpi-grid .kpi-card .kpi-info .kpi-value { font-size: 1.15rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-identity-federation .kpi-grid .kpi-card .kpi-info .kpi-label { font-size: var(--pj-text-caption); color: var(--pj-slate); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-identity-federation .filter-bar { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1.25rem; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-identity-federation .filter-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-identity-federation .filter-bar .search-box { display: flex; align-items: center; gap: 0.5rem; background: var(--pj-surface); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); padding: 0 0.75rem; height: 38px; flex: 1 1 auto; max-width: 420px; }
+.admin-dashboard-wrapper app-identity-federation .filter-bar .search-box input { border: none; outline: none; width: 100%; font-size: 0.82rem; color: var(--pj-navy); background: transparent; }
+.admin-dashboard-wrapper app-identity-federation .filter-bar .filter-controls { display: flex; align-items: center; gap: 0.5rem; }
+.admin-dashboard-wrapper app-identity-federation .filter-bar .filter-controls .filter-select { height: 38px; padding: 0 2rem 0 0.85rem; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); font-size: 0.825rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); appearance: none; -webkit-appearance: none; -moz-appearance: none; cursor: pointer; }
+.admin-dashboard-wrapper app-identity-federation .filter-bar .filter-controls .filter-select:focus { outline: none; border-color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card { background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-md); padding: 1.15rem; display: flex; flex-direction: column; gap: 0.85rem; box-shadow: none; transition: all 0.2s ease; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card:hover { box-shadow: var(--pj-shadow-float); border-color: var(--pj-line); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card.inactive { opacity: 0.75; background: var(--pj-selected); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-header { display: flex; align-items: center; justify-content: space-between; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-header .idp-title-group { display: flex; align-items: center; gap: 0.5rem; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-header .idp-title-group .protocol-badge { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 2px 6px; border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-teal-ink); border: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-header .idp-title-group .protocol-badge.saml { background: var(--pj-selected); color: var(--pj-navy); border-color: var(--pj-line); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-header .idp-title-group .idp-name { font-size: 0.95rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); margin: 0; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-header .status-toggle-btn { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 3px 8px; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line-soft); background: var(--pj-canvas); color: var(--pj-slate); cursor: pointer; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-header .status-toggle-btn.active { background: var(--pj-done-bg); color: var(--pj-done-ink); border-color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-body { display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.78rem; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-body .idp-field { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-body .idp-field .field-label { color: var(--pj-slate); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-body .idp-field .field-value { color: var(--pj-navy); font-weight: var(--pj-weight-bold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-body .idp-field .field-value.mono { font-family: var(--pj-font-mono); background: var(--pj-selected); padding: 1px 4px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-body .idp-field .field-value.tag { background: var(--pj-canvas); padding: 1px 6px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-body .claim-mapping-summary { margin-top: 0.25rem; padding-top: 0.4rem; border-top: 1px dashed var(--pj-line-soft); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-body .claim-mapping-summary .claims-label { display: block; font-size: var(--pj-text-caption); color: var(--pj-slate); margin-bottom: 0.3rem; font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-body .claim-mapping-summary .claims-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-body .claim-mapping-summary .claims-tags .claim-pill { font-size: var(--pj-text-caption); background: var(--pj-selected); color: var(--pj-navy); padding: 1px 5px; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-footer { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-top: auto; padding-top: 0.5rem; border-top: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-footer .btn { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; font-weight: var(--pj-weight-bold); padding: 0.35rem 0.65rem; border-radius: var(--pj-radius-sm); cursor: pointer; border: 1px solid transparent; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-footer .btn.btn-card-action { background: var(--pj-selected); border-color: var(--pj-line); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-footer .btn.btn-card-action:hover { background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-footer .btn.btn-card-destructive { background: var(--pj-surface); border-color: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .idp-card .idp-card-footer .btn.btn-card-destructive:hover { background: var(--pj-problem-bg); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .empty-state { grid-column: 1/-1; text-align: center; padding: 3rem 1rem; background: var(--pj-surface); border: 1px dashed var(--pj-line); border-radius: var(--pj-radius-md); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .empty-state h4 { margin: 0.75rem 0 0.35rem; color: var(--pj-navy); font-size: 1.1rem; }
+.admin-dashboard-wrapper app-identity-federation .idp-grid .empty-state p { margin: 0 0 1.25rem; font-size: 0.85rem; }
+
+// ---- mfa-session-policy ----------------------------------------
+.admin-dashboard-wrapper app-mfa-session-policy { display: block; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-mfa-session-policy .mfa-session-policy-wrapper { display: flex; flex-direction: column; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-mfa-session-policy .purojas-page-header { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1.25rem; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-mfa-session-policy .purojas-page-header { flex-direction: row; justify-content: space-between; align-items: center; gap: 1.25rem; }
+}
+.admin-dashboard-wrapper app-mfa-session-policy .purojas-page-header .header-titles { flex: 1 1 auto; min-width: 0; }
+.admin-dashboard-wrapper app-mfa-session-policy .purojas-page-header .header-titles .page-title { margin: 0; position: relative; cursor: default; display: inline-block; }
+.admin-dashboard-wrapper app-mfa-session-policy .purojas-page-header .header-titles .page-title[data-tooltip]::after { content: attr(data-tooltip); position: absolute; bottom: calc(100% + 8px); left: 0; padding: 0.4rem 0.65rem; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px); z-index: 100; }
+.admin-dashboard-wrapper app-mfa-session-policy .purojas-page-header .header-titles .page-title[data-tooltip]:hover::after { opacity: 1; visibility: visible; transform: translateY(0); }
+.admin-dashboard-wrapper app-mfa-session-policy .purojas-page-header .header-titles .page-subtitle { margin: 0.25rem 0 0 0; }
+.admin-dashboard-wrapper app-mfa-session-policy .purojas-page-header .header-actions { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; flex-wrap: nowrap; flex-shrink: 0; white-space: nowrap; }
+.admin-dashboard-wrapper app-mfa-session-policy .purojas-page-header .header-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 38px; height: 38px; padding: 0 0.85rem; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-mfa-session-policy .policy-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card { background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-md); padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; box-shadow: none; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card.full-width { grid-column: 1/-1; }
+}
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--pj-line); padding-bottom: 0.75rem; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header .header-icon-title { display: flex; align-items: center; gap: 0.65rem; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header .header-icon-title h3 { font-size: 0.95rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); margin: 0; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header .header-icon-title .icon-blue { color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header .header-icon-title .icon-purple { color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header .header-icon-title .icon-rose { color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header .header-icon-title .icon-amber { color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header .header-icon-title .icon-emerald { color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header .status-badge { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 2px 7px; border-radius: var(--pj-radius-sm); background: var(--pj-canvas); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header .status-badge.enforced, .admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-header .status-badge.active { background: var(--pj-done-bg); color: var(--pj-done-ink); border: 1px solid var(--pj-done-ink); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body { display: flex; flex-direction: column; gap: 0.85rem; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-row-toggle { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.4rem 0; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-row-toggle .toggle-info { display: flex; flex-direction: column; gap: 0.15rem; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-row-toggle .toggle-info .toggle-title { font-size: 0.85rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-row-toggle .toggle-info .toggle-desc { font-size: 0.75rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-group { display: flex; flex-direction: column; gap: 0.35rem; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-group label { font-size: 0.8rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-group .form-select, .admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-group .form-input { height: 38px; padding: 0 0.75rem; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-surface); font-size: 0.82rem; color: var(--pj-navy); outline: none; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-group .form-select:focus, .admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-group .form-input:focus { border-color: var(--pj-teal-ink); box-shadow: 0 0 0 2px var(--pj-selected); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-group .input-with-unit { display: flex; align-items: center; gap: 0.5rem; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-group .input-with-unit .form-input { width: 120px; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-group .input-with-unit .unit-label { font-size: 0.78rem; color: var(--pj-slate); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .form-group .field-hint { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .checkbox-grid { display: grid; grid-template-columns: 1fr; gap: 0.5rem; margin-top: 0.25rem; }
+@media (min-width: 480px) {
+  .admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .checkbox-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .checkbox-grid .checkbox-label { display: flex; align-items: center; gap: 0.45rem; font-size: 0.78rem; color: var(--pj-navy); cursor: pointer; }
+.admin-dashboard-wrapper app-mfa-session-policy .policy-grid .policy-card .card-body .checkbox-grid .checkbox-label input[type=checkbox] { accent-color: var(--pj-teal-ink); width: 16px; height: 16px; }
+.admin-dashboard-wrapper app-mfa-session-policy .switch { position: relative; display: inline-block; width: 40px; height: 22px; flex-shrink: 0; }
+.admin-dashboard-wrapper app-mfa-session-policy .switch input { opacity: 0; width: 0; height: 0; }
+.admin-dashboard-wrapper app-mfa-session-policy .switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--pj-selected); transition: 0.2s; border-radius: var(--pj-radius-md); }
+.admin-dashboard-wrapper app-mfa-session-policy .switch .slider::before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: var(--pj-surface); transition: 0.2s; border-radius: 50%; }
+.admin-dashboard-wrapper app-mfa-session-policy .switch input:checked + .slider { background-color: var(--pj-navy); }
+.admin-dashboard-wrapper app-mfa-session-policy .switch input:checked + .slider::before { transform: translateX(18px); }
+
+// ---- roles-matrix ----------------------------------------
+.admin-dashboard-wrapper app-roles-matrix { display: block; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-roles-matrix .roles-matrix-wrapper { display: flex; flex-direction: column; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1.25rem; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-roles-matrix .purojas-page-header { flex-direction: row; justify-content: space-between; align-items: center; gap: 1.25rem; }
+}
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-titles { flex: 1 1 auto; min-width: 0; }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-titles .page-title { margin: 0; position: relative; cursor: default; display: inline-block; }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-titles .page-title[data-tooltip]::after { content: attr(data-tooltip); position: absolute; bottom: calc(100% + 8px); left: 0; padding: 0.4rem 0.65rem; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px); z-index: 100; }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-titles .page-title[data-tooltip]:hover::after { opacity: 1; visibility: visible; transform: translateY(0); }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-titles .page-subtitle { margin: 0.25rem 0 0 0; }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-actions { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; flex-wrap: nowrap; flex-shrink: 0; white-space: nowrap; }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 38px; height: 38px; padding: 0 0.85rem; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-actions .btn.btn-save { background: var(--pj-done-bg); border-color: var(--pj-done-ink); color: var(--pj-navy); cursor: default; }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-actions .btn.btn-save.has-changes { background: var(--pj-done-ink); border-color: var(--pj-navy); color: var(--pj-on-dark); cursor: pointer; }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-actions .btn.btn-save.has-changes:hover { background: var(--pj-navy); }
+.admin-dashboard-wrapper app-roles-matrix .purojas-page-header .header-actions .btn.btn-save:disabled:not(.has-changes) { opacity: 0.8; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-tabs-bar { display: flex; align-items: center; gap: 0.5rem; border-bottom: 2px solid var(--pj-line-soft); margin-bottom: 1.25rem; overflow-x: auto; scrollbar-width: none; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-tabs-bar::-webkit-scrollbar { display: none; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-tabs-bar .tab-btn { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 1rem; border: none; background: none; font-size: 0.85rem; font-weight: var(--pj-weight-bold); color: var(--pj-slate); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; white-space: nowrap; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-tabs-bar .tab-btn:hover { color: var(--pj-navy); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-tabs-bar .tab-btn.active { color: var(--pj-teal-ink); border-bottom-color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar { display: flex; flex-direction: column; gap: 0.75rem; background: var(--pj-surface); padding: 0.85rem 1rem; border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-md); margin-bottom: 1rem; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar .control-item { display: flex; align-items: center; gap: 0.5rem; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar .control-item .control-label { font-size: 0.78rem; font-weight: var(--pj-weight-bold); color: var(--pj-slate); white-space: nowrap; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar .control-item .role-dropdown, .admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar .control-item .module-dropdown { height: 38px; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); appearance: none; -webkit-appearance: none; -moz-appearance: none; cursor: pointer; font-size: 0.825rem; color: var(--pj-navy); padding: 0 2rem 0 0.85rem; outline: none; font-weight: var(--pj-weight-bold); min-width: 220px; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar .control-item .role-dropdown:focus, .admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar .control-item .module-dropdown:focus { border-color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar .control-item.search-pick { flex: 1 1 auto; max-width: 340px; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar .control-item.search-pick .search-input-box { display: flex; align-items: center; gap: 0.45rem; background: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); padding: 0 0.65rem; height: 38px; width: 100%; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-controls-bar .control-item.search-pick .search-input-box input { border: none; background: transparent; outline: none; width: 100%; font-size: 0.8rem; color: var(--pj-navy); }
+.admin-dashboard-wrapper app-roles-matrix .table-card { background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-md); overflow: hidden; box-shadow: none; }
+.admin-dashboard-wrapper app-roles-matrix .table-card .table-responsive { overflow-x: auto; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table thead th { background: var(--pj-selected); color: var(--pj-slate); font-weight: var(--pj-weight-bold); padding: 0.75rem 0.65rem; text-align: center; border-bottom: 1px solid var(--pj-line); white-space: nowrap; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table thead th.col-comp { text-align: left; padding-left: 1rem; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table thead th.col-scope { text-align: left; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table tbody td { padding: 0.65rem; border-bottom: 1px solid var(--pj-line); text-align: center; vertical-align: middle; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table tbody td.col-comp { text-align: left; padding-left: 1rem; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table tbody td.col-scope { text-align: left; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .comp-meta { display: flex; align-items: center; gap: 0.5rem; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .comp-meta .mod-pill { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); background: var(--pj-selected); color: var(--pj-navy); padding: 1px 5px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .comp-meta .comp-id { font-family: var(--pj-font-mono); font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .perm-checkbox { width: 18px; height: 18px; accent-color: var(--pj-teal-ink); cursor: pointer; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .perm-checkbox.danger { accent-color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .perm-checkbox.success { accent-color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .perm-checkbox.purple { accent-color: var(--pj-navy); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .scope-select { height: 30px; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-surface); font-size: 0.75rem; color: var(--pj-navy); padding: 0 0.4rem; outline: none; font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .condition-chip { font-size: var(--pj-text-caption); padding: 2px 6px; border-radius: var(--pj-radius-sm); background: var(--pj-canvas); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .condition-chip.active { background: var(--pj-selected); color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .empty-matrix-cell { padding: 3rem 1rem; text-align: center; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .empty-matrix-cell p { margin: 0.5rem 0 0; font-size: 0.85rem; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .group-row td { background: var(--pj-selected); color: var(--pj-navy); font-weight: var(--pj-weight-bold); font-size: var(--pj-text-caption); padding: 0.5rem 1rem; text-align: left; border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .perm-key { display: block; font-family: var(--pj-font-mono); color: var(--pj-slate); font-size: var(--pj-text-caption); margin-top: 2px; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table th.admin-col { color: var(--pj-slate); font-style: italic; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .cell-perm { display: inline-flex; align-items: center; gap: 0.35rem; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .revert-override { border: none; background: var(--pj-problem-bg); color: var(--pj-problem-ink); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); border-radius: var(--pj-radius-full); padding: 1px 6px; cursor: pointer; line-height: 1.4; }
+.admin-dashboard-wrapper app-roles-matrix .matrix-table .revert-override:hover { background: var(--pj-problem-bg); }
+.admin-dashboard-wrapper app-roles-matrix .empty-matrix-cell { padding: 3rem 1rem; text-align: center; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-roles-matrix .empty-matrix-cell p { margin: 0.5rem 0 0; font-size: 0.85rem; }
+.admin-dashboard-wrapper app-roles-matrix .spinning { animation: spin-roles-matrix 0.8s linear infinite; }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card { background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-md); padding: 1.15rem; display: flex; flex-direction: column; gap: 0.85rem; box-shadow: none; }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-header { display: flex; align-items: center; gap: 0.65rem; }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-header .template-icon { width: 36px; height: 36px; border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-teal-ink); display: flex; align-items: center; justify-content: center; }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-header .template-titles h3 { margin: 0; font-size: 0.95rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-header .template-titles .template-code { font-family: var(--pj-font-mono); font-size: var(--pj-text-caption); color: var(--pj-slate); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-desc { margin: 0; font-size: 0.78rem; color: var(--pj-slate); line-height: 1.4; flex: 1 1 auto; }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-meta-row { display: flex; justify-content: space-between; border-top: 1px solid var(--pj-line); padding-top: 0.65rem; }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-meta-row .meta-item { display: flex; flex-direction: column; gap: 0.15rem; }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-meta-row .meta-item .meta-label { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-meta-row .meta-item .meta-value { font-size: 0.75rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-meta-row .meta-item .meta-value.badge-level { color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-footer { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--pj-line); padding-top: 0.65rem; }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-footer .system-tag { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-footer .btn-clone { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); background: var(--pj-selected); font-size: 0.75rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); cursor: pointer; }
+.admin-dashboard-wrapper app-roles-matrix .templates-grid .template-card .template-footer .btn-clone:hover { background: var(--pj-selected); border-color: var(--pj-control-line); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.admin-dashboard-wrapper app-roles-matrix .directory-table thead th { background: var(--pj-selected); color: var(--pj-slate); font-weight: var(--pj-weight-bold); padding: 0.75rem 1rem; text-align: left; border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table thead th.text-right { text-align: right; }
+.admin-dashboard-wrapper app-roles-matrix .directory-table tbody td { padding: 0.75rem 1rem; border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table tbody td.text-right { text-align: right; }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .role-primary-col { display: flex; align-items: center; gap: 0.5rem; }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .role-primary-col .name { font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .role-primary-col .system-pill { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); background: var(--pj-selected); color: var(--pj-teal-ink); padding: 1px 4px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .code-mono { font-family: var(--pj-font-mono); font-size: 0.75rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .level-pill { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); color: var(--pj-teal-ink); background: var(--pj-selected); padding: 2px 6px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .status-chip { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 2px 7px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .status-chip.active { background: var(--pj-done-bg); color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .status-chip.inactive { background: var(--pj-canvas); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .status-chip.deprecated { background: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .users-badge { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: var(--pj-slate); background: var(--pj-selected); padding: 2px 6px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .action-btn-group { display: inline-flex; align-items: center; gap: 0.35rem; }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .action-btn-group .btn-action-icon { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-surface); color: var(--pj-slate); cursor: pointer; }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .action-btn-group .btn-action-icon:hover { background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-roles-matrix .directory-table .action-btn-group .btn-action-icon.danger:hover { background: var(--pj-problem-bg); color: var(--pj-problem-ink); border-color: var(--pj-problem-bg); }
+
+// ---- sso-config ----------------------------------------
+.admin-dashboard-wrapper app-sso-config .sso-config-wrapper { display: flex; flex-direction: column; gap: 20px; width: 100%; }
+.admin-dashboard-wrapper app-sso-config .purojas-page-header { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-sso-config .purojas-page-header { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-sso-config .header-titles { display: flex; flex-direction: column; gap: 4px; }
+.admin-dashboard-wrapper app-sso-config .page-title { margin: 0; cursor: help; }
+.admin-dashboard-wrapper app-sso-config .page-subtitle { margin: 0; }
+.admin-dashboard-wrapper app-sso-config .header-actions { display: flex; flex-direction: row; align-items: center; flex-wrap: nowrap; flex-shrink: 0; white-space: nowrap; gap: 10px; }
+.admin-dashboard-wrapper app-sso-config .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; cursor: pointer; text-decoration: none; }
+.admin-dashboard-wrapper app-sso-config .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.admin-dashboard-wrapper app-sso-config .spinning { animation: spin-sso-config 1s linear infinite; }
+.admin-dashboard-wrapper app-sso-config .sso-tabs-bar { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--pj-line); padding-bottom: 2px; overflow-x: auto; }
+.admin-dashboard-wrapper app-sso-config .tab-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; cursor: pointer; white-space: nowrap; }
+.admin-dashboard-wrapper app-sso-config .status-dot-inline { width: 8px; height: 8px; border-radius: 50%; background: var(--pj-control-line); }
+.admin-dashboard-wrapper app-sso-config .status-dot-inline.connected { background: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-sso-config .tab-count-badge { display: inline-flex; align-items: center; justify-content: center; padding: 2px 7px; font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); border-radius: var(--pj-radius-md); background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-sso-config .sso-content-container { display: flex; flex-direction: column; gap: 20px; }
+.admin-dashboard-wrapper app-sso-config .panel-section { display: flex; flex-direction: column; gap: 16px; }
+.admin-dashboard-wrapper app-sso-config .conn-status-banner { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; border-radius: var(--pj-radius-md); border: 1px solid var(--pj-line); background: var(--pj-selected); }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-sso-config .conn-status-banner { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-sso-config .conn-status-banner.connected { background: var(--pj-done-bg); border-color: var(--pj-done-bg); }
+.admin-dashboard-wrapper app-sso-config .conn-status-banner.connected .status-indicator-icon { color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-sso-config .conn-status-banner.connected .status-text { color: var(--pj-navy); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-sso-config .conn-status-banner.offline { background: var(--pj-pending-bg); border-color: var(--pj-saffron); }
+.admin-dashboard-wrapper app-sso-config .conn-status-banner.offline .status-indicator-icon { color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-sso-config .conn-status-banner.offline .status-text { color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-sso-config .banner-left { display: flex; align-items: center; gap: 12px; }
+.admin-dashboard-wrapper app-sso-config .banner-status-title { font-size: 0.92rem; color: var(--pj-navy); }
+.admin-dashboard-wrapper app-sso-config .banner-status-sub { font-size: 0.78rem; color: var(--pj-slate); margin-top: 2px; }
+.admin-dashboard-wrapper app-sso-config .btn-sm { min-height: 36px; padding: 0 14px; font-size: 0.8rem; }
+.admin-dashboard-wrapper app-sso-config .form-card { background: var(--pj-surface); border-radius: var(--pj-radius-md); border: 1px solid var(--pj-line); padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+.admin-dashboard-wrapper app-sso-config .card-header-bar { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--pj-line); padding-bottom: 14px; }
+.admin-dashboard-wrapper app-sso-config .card-header-bar h3 { margin: 0; font-size: 1.05rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-sso-config .badge-tag { display: inline-block; padding: 4px 10px; background: var(--pj-selected); color: var(--pj-teal-ink); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-sso-config .fields-grid-2 { display: grid; grid-template-columns: 1fr; gap: 18px; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-sso-config .fields-grid-2 { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-sso-config .col-span-2 { grid-column: 1/-1; }
+.admin-dashboard-wrapper app-sso-config .field-item { display: flex; flex-direction: column; gap: 6px; }
+.admin-dashboard-wrapper app-sso-config .field-full-width { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 0.5rem; }
+.admin-dashboard-wrapper app-sso-config .field-label .field-hint-inline { font-weight: var(--pj-weight-regular); font-size: 0.75rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-sso-config .field-sub { font-size: 0.75rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-sso-config .form-control { width: 100%; min-height: 44px; padding: 10px 14px; }
+.admin-dashboard-wrapper app-sso-config .font-mono { font-family: var(--pj-font-mono); font-size: 0.82rem; }
+.admin-dashboard-wrapper app-sso-config .readonly-badge-input { min-height: 44px; display: flex; align-items: center; padding: 10px 14px; background: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); color: var(--pj-slate); word-break: break-all; }
+.admin-dashboard-wrapper app-sso-config .tags-container, .admin-dashboard-wrapper app-sso-config .tags-input-container { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-surface); min-height: 44px; }
+.admin-dashboard-wrapper app-sso-config .tags-container:focus-within, .admin-dashboard-wrapper app-sso-config .tags-input-container:focus-within { border-color: var(--pj-teal-ink); box-shadow: 0 0 0 1px var(--pj-selected); }
+.admin-dashboard-wrapper app-sso-config .tags-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.admin-dashboard-wrapper app-sso-config .tag-chip, .admin-dashboard-wrapper app-sso-config .tag-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: var(--pj-selected); color: var(--pj-teal-ink); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); font-size: 0.8rem; font-family: var(--pj-font-mono); font-weight: var(--pj-weight-bold); white-space: nowrap; line-height: 1.2; }
+.admin-dashboard-wrapper app-sso-config .tag-chip .tag-remove, .admin-dashboard-wrapper app-sso-config .tag-pill .tag-remove { background: transparent; border: none; color: var(--pj-slate); cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 1.1rem; line-height: 1; margin-left: 2px; transition: color 0.15s ease; }
+.admin-dashboard-wrapper app-sso-config .tag-chip .tag-remove:hover, .admin-dashboard-wrapper app-sso-config .tag-pill .tag-remove:hover { color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-sso-config .tag-input-wrapper, .admin-dashboard-wrapper app-sso-config .tag-input-row { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 220px; }
+.admin-dashboard-wrapper app-sso-config .tag-input-wrapper .tag-input, .admin-dashboard-wrapper app-sso-config .tag-input-row .tag-input { flex: 1; min-width: 140px; height: 32px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); font-size: 0.82rem; outline: none; background: var(--pj-selected); color: var(--pj-navy); transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-sso-config .tag-input-wrapper .tag-input:focus, .admin-dashboard-wrapper app-sso-config .tag-input-row .tag-input:focus { background: var(--pj-surface); border-color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-sso-config .tag-input-wrapper .btn-tag-add, .admin-dashboard-wrapper app-sso-config .tag-input-row .btn-tag-add { height: 32px; min-height: 32px; padding: 0 12px; background: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); font-weight: var(--pj-weight-bold); font-size: 0.8rem; color: var(--pj-navy); cursor: pointer; white-space: nowrap; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-sso-config .tag-input-wrapper .btn-tag-add:hover, .admin-dashboard-wrapper app-sso-config .tag-input-row .btn-tag-add:hover { background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-sso-config .card-bottom-actions { display: flex; justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-sso-config .policy-toggle-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-sso-config .policy-toggle-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-sso-config .policy-toggle-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; background: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); }
+.admin-dashboard-wrapper app-sso-config .toggle-content { display: flex; flex-direction: column; gap: 2px; }
+.admin-dashboard-wrapper app-sso-config .toggle-head { font-size: 0.88rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-sso-config .toggle-sub { font-size: 0.78rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-sso-config .switch-toggle { position: relative; display: inline-block; width: 48px; height: 26px; flex-shrink: 0; }
+.admin-dashboard-wrapper app-sso-config .switch-toggle input { opacity: 0; width: 0; height: 0; }
+.admin-dashboard-wrapper app-sso-config .switch-toggle input:checked + .slider { background-color: var(--pj-navy); }
+.admin-dashboard-wrapper app-sso-config .switch-toggle input:checked + .slider:before { transform: translateX(22px); }
+.admin-dashboard-wrapper app-sso-config .switch-toggle .slider { position: absolute; cursor: pointer; inset: 0; background-color: var(--pj-selected); transition: 0.25s; }
+.admin-dashboard-wrapper app-sso-config .switch-toggle .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px; background-color: var(--pj-surface); transition: 0.25s; }
+.admin-dashboard-wrapper app-sso-config .switch-toggle .slider.round { border-radius: var(--pj-radius-md); }
+.admin-dashboard-wrapper app-sso-config .switch-toggle .slider.round:before { border-radius: 50%; }
+.admin-dashboard-wrapper app-sso-config .methods-section { display: flex; flex-direction: column; gap: 10px; }
+.admin-dashboard-wrapper app-sso-config .checkbox-methods-grid { display: grid; grid-template-columns: 1fr; gap: 12px; width: 100%; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-sso-config .checkbox-methods-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 1024px) {
+  .admin-dashboard-wrapper app-sso-config .checkbox-methods-grid { grid-template-columns: repeat(4, 1fr); }
+}
+.admin-dashboard-wrapper app-sso-config .method-card { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--pj-surface); border: 1.5px solid var(--pj-line); border-radius: var(--pj-radius-md); cursor: pointer; user-select: none; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); box-sizing: border-box; }
+.admin-dashboard-wrapper app-sso-config .method-card:hover { border-color: var(--pj-control-line); background: var(--pj-selected); box-shadow: none; }
+.admin-dashboard-wrapper app-sso-config .method-card.selected { background: var(--pj-selected); border-color: var(--pj-teal-ink); box-shadow: var(--pj-shadow-float); }
+.admin-dashboard-wrapper app-sso-config .method-card.selected .custom-check-box { background: var(--pj-navy); border-color: var(--pj-teal-ink); color: var(--pj-on-dark); }
+.admin-dashboard-wrapper app-sso-config .method-card.selected .method-icon-wrap { background: var(--pj-selected); color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-sso-config .method-card.selected .method-title { color: var(--pj-navy); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-sso-config .method-card.selected .method-desc { color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-sso-config .method-checkbox-custom { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.admin-dashboard-wrapper app-sso-config .method-checkbox-custom .native-chk { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+.admin-dashboard-wrapper app-sso-config .method-checkbox-custom .custom-check-box { width: 20px; height: 20px; border-radius: var(--pj-radius-sm); border: 1.5px solid var(--pj-line); background: var(--pj-surface); display: flex; align-items: center; justify-content: center; color: transparent; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-sso-config .method-icon-wrap { width: 38px; height: 38px; border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-slate); display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.2s ease; }
+.admin-dashboard-wrapper app-sso-config .method-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.admin-dashboard-wrapper app-sso-config .method-info .method-title { font-size: 0.88rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); line-height: 1.2; transition: color 0.15s ease; }
+.admin-dashboard-wrapper app-sso-config .method-info .method-desc { font-size: var(--pj-text-caption); color: var(--pj-slate); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-dashboard-wrapper app-sso-config .password-checks-grid { display: grid; grid-template-columns: 1fr; gap: 12px; padding: 16px; background: var(--pj-selected); border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-sso-config .password-checks-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-sso-config .check-box-label { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); cursor: pointer; }
+.admin-dashboard-wrapper app-sso-config .check-box-label input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--pj-teal-ink); cursor: pointer; }
+.admin-dashboard-wrapper app-sso-config .section-top-bar { display: flex; flex-direction: column; gap: 12px; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-sso-config .section-top-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-sso-config .section-desc-group h3 { margin: 0; font-size: 1.1rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-sso-config .section-desc-group p { margin: 2px 0 0; font-size: 0.85rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-sso-config .idp-cards-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-sso-config .idp-cards-grid { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+}
+.admin-dashboard-wrapper app-sso-config .idp-card { background: var(--pj-surface); border-radius: var(--pj-radius-md); border: 1px solid var(--pj-line); display: flex; flex-direction: column; box-shadow: none; transition: all 0.2s ease; }
+.admin-dashboard-wrapper app-sso-config .idp-card:hover { border-color: var(--pj-line); box-shadow: none; }
+.admin-dashboard-wrapper app-sso-config .idp-card.inactive { opacity: 0.65; background: var(--pj-selected); }
+.admin-dashboard-wrapper app-sso-config .idp-card-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-sso-config .idp-header-left { display: flex; align-items: center; gap: 12px; }
+.admin-dashboard-wrapper app-sso-config .idp-icon-avatar { width: 42px; height: 42px; border-radius: var(--pj-radius-md); background: var(--pj-selected); color: var(--pj-teal-ink); display: flex; align-items: center; justify-content: center; }
+.admin-dashboard-wrapper app-sso-config .idp-title { margin: 0; font-size: 0.96rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-sso-config .protocol-pill { display: inline-block; padding: 2px 7px; background: var(--pj-selected); color: var(--pj-slate); border-radius: var(--pj-radius-sm); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); font-family: var(--pj-font-mono); margin-top: 3px; }
+.admin-dashboard-wrapper app-sso-config .idp-card-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.admin-dashboard-wrapper app-sso-config .info-row { display: flex; justify-content: space-between; gap: 12px; font-size: 0.82rem; }
+.admin-dashboard-wrapper app-sso-config .info-row .label { color: var(--pj-slate); white-space: nowrap; }
+.admin-dashboard-wrapper app-sso-config .info-row .value { color: var(--pj-navy); font-weight: var(--pj-weight-bold); text-align: right; }
+.admin-dashboard-wrapper app-sso-config .text-truncate { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-dashboard-wrapper app-sso-config .claims-preview { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-sso-config .claims-label { font-size: 0.75rem; font-weight: var(--pj-weight-bold); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-sso-config .claims-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-dashboard-wrapper app-sso-config .claim-chip { padding: 2px 8px; background: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); font-size: var(--pj-text-caption); color: var(--pj-navy); font-family: var(--pj-font-mono); }
+.admin-dashboard-wrapper app-sso-config .idp-card-footer { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-top: 1px solid var(--pj-line); background: var(--pj-selected); border-radius: 0 0 var(--pj-radius-md) var(--pj-radius-md); }
+.admin-dashboard-wrapper app-sso-config .idp-status-pill { font-size: 0.75rem; font-weight: var(--pj-weight-bold); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-sso-config .idp-status-pill.active { color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-sso-config .card-action-btns { display: flex; gap: 6px; }
+.admin-dashboard-wrapper app-sso-config .btn-icon { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border: none; background: transparent; border-radius: var(--pj-radius-sm); cursor: pointer; color: var(--pj-slate); transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-sso-config .btn-icon:hover { background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-sso-config .btn-icon.delete:hover { background: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-sso-config .purojas-page-footer { padding: 16px 0; text-align: center; font-size: 0.78rem; color: var(--pj-slate); }
+
+// ---- user-management ----------------------------------------
+.admin-dashboard-wrapper app-user-management { display: block; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-user-management .user-management-wrapper { display: flex; flex-direction: column; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-user-management .purojas-page-header { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1.25rem; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-user-management .purojas-page-header { flex-direction: row; justify-content: space-between; align-items: center; gap: 1.25rem; }
+}
+.admin-dashboard-wrapper app-user-management .purojas-page-header .header-titles { flex: 1 1 auto; min-width: 0; }
+.admin-dashboard-wrapper app-user-management .purojas-page-header .header-titles .page-title { margin: 0; position: relative; cursor: default; display: inline-block; }
+.admin-dashboard-wrapper app-user-management .purojas-page-header .header-titles .page-title[data-tooltip]::after { content: attr(data-tooltip); position: absolute; bottom: calc(100% + 8px); left: 0; padding: 0.4rem 0.65rem; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px); z-index: 100; }
+.admin-dashboard-wrapper app-user-management .purojas-page-header .header-titles .page-title[data-tooltip]:hover::after { opacity: 1; visibility: visible; transform: translateY(0); }
+.admin-dashboard-wrapper app-user-management .purojas-page-header .header-titles .page-subtitle { margin: 0.25rem 0 0 0; }
+.admin-dashboard-wrapper app-user-management .purojas-page-header .header-actions { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; flex-wrap: nowrap; flex-shrink: 0; white-space: nowrap; }
+.admin-dashboard-wrapper app-user-management .purojas-page-header .header-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 38px; height: 38px; padding: 0 0.85rem; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.admin-dashboard-wrapper app-user-management .iam-tabs-bar { display: flex; align-items: center; gap: 0.5rem; border-bottom: 2px solid var(--pj-line-soft); margin-bottom: 1.25rem; overflow-x: auto; scrollbar-width: none; }
+.admin-dashboard-wrapper app-user-management .iam-tabs-bar::-webkit-scrollbar { display: none; }
+.admin-dashboard-wrapper app-user-management .iam-tabs-bar .tab-btn { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 1rem; border: none; background: none; font-size: 0.85rem; font-weight: var(--pj-weight-bold); color: var(--pj-slate); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; white-space: nowrap; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-user-management .iam-tabs-bar .tab-btn:hover { color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .iam-tabs-bar .tab-btn.active { color: var(--pj-teal-ink); border-bottom-color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-user-management .filter-bar { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1rem; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-user-management .filter-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-user-management .filter-bar .search-box { display: flex; align-items: center; gap: 0.5rem; background: var(--pj-surface); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); padding: 0 0.75rem; height: 38px; flex: 1 1 auto; max-width: 400px; }
+.admin-dashboard-wrapper app-user-management .filter-bar .search-box input { border: none; background: transparent; outline: none; width: 100%; font-size: 0.82rem; color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .filter-bar .filter-controls { display: flex; align-items: center; gap: 0.5rem; }
+.admin-dashboard-wrapper app-user-management .filter-bar .filter-controls .filter-select { height: 38px; padding: 0 2rem 0 0.85rem; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); font-size: 0.825rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); appearance: none; -webkit-appearance: none; -moz-appearance: none; cursor: pointer; }
+.admin-dashboard-wrapper app-user-management .filter-bar .filter-controls .filter-select:focus { outline: none; border-color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-user-management .table-card { background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-md); overflow: hidden; box-shadow: none; }
+.admin-dashboard-wrapper app-user-management .table-card .table-responsive { overflow-x: auto; }
+.admin-dashboard-wrapper app-user-management .users-table, .admin-dashboard-wrapper app-user-management .invitations-table, .admin-dashboard-wrapper app-user-management .history-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.admin-dashboard-wrapper app-user-management .users-table thead th, .admin-dashboard-wrapper app-user-management .invitations-table thead th, .admin-dashboard-wrapper app-user-management .history-table thead th { background: var(--pj-selected); color: var(--pj-slate); font-weight: var(--pj-weight-bold); padding: 0.75rem 1rem; text-align: left; border-bottom: 1px solid var(--pj-line); white-space: nowrap; }
+.admin-dashboard-wrapper app-user-management .users-table thead th.text-right, .admin-dashboard-wrapper app-user-management .invitations-table thead th.text-right, .admin-dashboard-wrapper app-user-management .history-table thead th.text-right { text-align: right; }
+.admin-dashboard-wrapper app-user-management .users-table tbody td, .admin-dashboard-wrapper app-user-management .invitations-table tbody td, .admin-dashboard-wrapper app-user-management .history-table tbody td { padding: 0.75rem 1rem; border-bottom: 1px solid var(--pj-line); vertical-align: middle; }
+.admin-dashboard-wrapper app-user-management .users-table tbody td.text-right, .admin-dashboard-wrapper app-user-management .invitations-table tbody td.text-right, .admin-dashboard-wrapper app-user-management .history-table tbody td.text-right { text-align: right; }
+.admin-dashboard-wrapper app-user-management .users-table .user-profile-cell, .admin-dashboard-wrapper app-user-management .invitations-table .user-profile-cell, .admin-dashboard-wrapper app-user-management .history-table .user-profile-cell { display: flex; align-items: center; gap: 0.65rem; }
+.admin-dashboard-wrapper app-user-management .users-table .user-profile-cell .avatar-circle, .admin-dashboard-wrapper app-user-management .invitations-table .user-profile-cell .avatar-circle, .admin-dashboard-wrapper app-user-management .history-table .user-profile-cell .avatar-circle { width: 36px; height: 36px; border-radius: 50%; background: var(--pj-selected); color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); font-size: 0.78rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.admin-dashboard-wrapper app-user-management .users-table .user-profile-cell .name-meta, .admin-dashboard-wrapper app-user-management .invitations-table .user-profile-cell .name-meta, .admin-dashboard-wrapper app-user-management .history-table .user-profile-cell .name-meta { display: flex; flex-direction: column; }
+.admin-dashboard-wrapper app-user-management .users-table .user-profile-cell .name-meta .user-name, .admin-dashboard-wrapper app-user-management .invitations-table .user-profile-cell .name-meta .user-name, .admin-dashboard-wrapper app-user-management .history-table .user-profile-cell .name-meta .user-name { font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .users-table .user-profile-cell .name-meta .user-email, .admin-dashboard-wrapper app-user-management .invitations-table .user-profile-cell .name-meta .user-email, .admin-dashboard-wrapper app-user-management .history-table .user-profile-cell .name-meta .user-email { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-user-management .users-table .user-profile-cell .name-meta .user-phone, .admin-dashboard-wrapper app-user-management .invitations-table .user-profile-cell .name-meta .user-phone, .admin-dashboard-wrapper app-user-management .history-table .user-profile-cell .name-meta .user-phone { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-user-management .users-table .idp-pill, .admin-dashboard-wrapper app-user-management .invitations-table .idp-pill, .admin-dashboard-wrapper app-user-management .history-table .idp-pill { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 2px 6px; border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-navy); border: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-user-management .users-table .idp-pill.aadhaar, .admin-dashboard-wrapper app-user-management .invitations-table .idp-pill.aadhaar, .admin-dashboard-wrapper app-user-management .history-table .idp-pill.aadhaar { background: var(--pj-pending-bg); color: var(--pj-pending-ink); border-color: var(--pj-saffron); }
+.admin-dashboard-wrapper app-user-management .users-table .type-badge, .admin-dashboard-wrapper app-user-management .invitations-table .type-badge, .admin-dashboard-wrapper app-user-management .history-table .type-badge { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-user-management .users-table .designation-cell, .admin-dashboard-wrapper app-user-management .invitations-table .designation-cell, .admin-dashboard-wrapper app-user-management .history-table .designation-cell { display: flex; flex-direction: column; }
+.admin-dashboard-wrapper app-user-management .users-table .designation-cell .desig-text, .admin-dashboard-wrapper app-user-management .invitations-table .designation-cell .desig-text, .admin-dashboard-wrapper app-user-management .history-table .designation-cell .desig-text { font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .users-table .designation-cell .dept-text, .admin-dashboard-wrapper app-user-management .invitations-table .designation-cell .dept-text, .admin-dashboard-wrapper app-user-management .history-table .designation-cell .dept-text { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-user-management .users-table .scope-cell, .admin-dashboard-wrapper app-user-management .invitations-table .scope-cell, .admin-dashboard-wrapper app-user-management .history-table .scope-cell { display: flex; flex-direction: column; gap: 0.25rem; }
+.admin-dashboard-wrapper app-user-management .users-table .scope-cell .scope-badge, .admin-dashboard-wrapper app-user-management .invitations-table .scope-cell .scope-badge, .admin-dashboard-wrapper app-user-management .history-table .scope-cell .scope-badge { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 1px 5px; border-radius: var(--pj-radius-sm); display: inline-block; width: fit-content; }
+.admin-dashboard-wrapper app-user-management .users-table .scope-cell .scope-badge.level0, .admin-dashboard-wrapper app-user-management .invitations-table .scope-cell .scope-badge.level0, .admin-dashboard-wrapper app-user-management .history-table .scope-cell .scope-badge.level0 { background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .users-table .scope-cell .scope-badge.level1, .admin-dashboard-wrapper app-user-management .invitations-table .scope-cell .scope-badge.level1, .admin-dashboard-wrapper app-user-management .history-table .scope-cell .scope-badge.level1 { background: var(--pj-selected); color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-user-management .users-table .scope-cell .scope-badge.level2, .admin-dashboard-wrapper app-user-management .invitations-table .scope-cell .scope-badge.level2, .admin-dashboard-wrapper app-user-management .history-table .scope-cell .scope-badge.level2 { background: var(--pj-done-bg); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .users-table .scope-cell .roles-chips, .admin-dashboard-wrapper app-user-management .invitations-table .scope-cell .roles-chips, .admin-dashboard-wrapper app-user-management .history-table .scope-cell .roles-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.admin-dashboard-wrapper app-user-management .users-table .scope-cell .roles-chips .role-tag, .admin-dashboard-wrapper app-user-management .invitations-table .scope-cell .roles-chips .role-tag, .admin-dashboard-wrapper app-user-management .history-table .scope-cell .roles-chips .role-tag { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); background: var(--pj-selected); color: var(--pj-navy); padding: 1px 4px; border-radius: 3px; font-family: var(--pj-font-mono); }
+.admin-dashboard-wrapper app-user-management .users-table .status-chip, .admin-dashboard-wrapper app-user-management .invitations-table .status-chip, .admin-dashboard-wrapper app-user-management .history-table .status-chip { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 2px 7px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-user-management .users-table .status-chip.active, .admin-dashboard-wrapper app-user-management .invitations-table .status-chip.active, .admin-dashboard-wrapper app-user-management .history-table .status-chip.active { background: var(--pj-done-bg); color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-user-management .users-table .status-chip.suspended, .admin-dashboard-wrapper app-user-management .invitations-table .status-chip.suspended, .admin-dashboard-wrapper app-user-management .history-table .status-chip.suspended { background: var(--pj-pending-bg); color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-user-management .users-table .status-chip.deactivated, .admin-dashboard-wrapper app-user-management .invitations-table .status-chip.deactivated, .admin-dashboard-wrapper app-user-management .history-table .status-chip.deactivated { background: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-user-management .users-table .status-chip.pending, .admin-dashboard-wrapper app-user-management .invitations-table .status-chip.pending, .admin-dashboard-wrapper app-user-management .history-table .status-chip.pending { background: var(--pj-selected); color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-user-management .users-table .action-btn-group, .admin-dashboard-wrapper app-user-management .invitations-table .action-btn-group, .admin-dashboard-wrapper app-user-management .history-table .action-btn-group { display: inline-flex; align-items: center; gap: 0.35rem; }
+.admin-dashboard-wrapper app-user-management .users-table .action-btn-group .btn-action-icon, .admin-dashboard-wrapper app-user-management .invitations-table .action-btn-group .btn-action-icon, .admin-dashboard-wrapper app-user-management .history-table .action-btn-group .btn-action-icon { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-surface); color: var(--pj-slate); cursor: pointer; }
+.admin-dashboard-wrapper app-user-management .users-table .action-btn-group .btn-action-icon:hover, .admin-dashboard-wrapper app-user-management .invitations-table .action-btn-group .btn-action-icon:hover, .admin-dashboard-wrapper app-user-management .history-table .action-btn-group .btn-action-icon:hover { background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .users-table .action-btn-group .btn-action-icon.amber:hover, .admin-dashboard-wrapper app-user-management .invitations-table .action-btn-group .btn-action-icon.amber:hover, .admin-dashboard-wrapper app-user-management .history-table .action-btn-group .btn-action-icon.amber:hover { color: var(--pj-pending-ink); background: var(--pj-pending-bg); }
+.admin-dashboard-wrapper app-user-management .users-table .action-btn-group .btn-action-icon.danger:hover, .admin-dashboard-wrapper app-user-management .invitations-table .action-btn-group .btn-action-icon.danger:hover, .admin-dashboard-wrapper app-user-management .history-table .action-btn-group .btn-action-icon.danger:hover { background: var(--pj-problem-bg); color: var(--pj-problem-ink); border-color: var(--pj-problem-bg); }
+.admin-dashboard-wrapper app-user-management .users-table .empty-cell, .admin-dashboard-wrapper app-user-management .invitations-table .empty-cell, .admin-dashboard-wrapper app-user-management .history-table .empty-cell { padding: 3rem 1rem; text-align: center; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-user-management .users-table .empty-cell p, .admin-dashboard-wrapper app-user-management .invitations-table .empty-cell p, .admin-dashboard-wrapper app-user-management .history-table .empty-cell p { margin: 0.5rem 0 0; font-size: 0.85rem; }
+.admin-dashboard-wrapper app-user-management .users-table .code-mono, .admin-dashboard-wrapper app-user-management .invitations-table .code-mono, .admin-dashboard-wrapper app-user-management .history-table .code-mono { font-family: var(--pj-font-mono); font-size: 0.75rem; color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .users-table .token-masked, .admin-dashboard-wrapper app-user-management .invitations-table .token-masked, .admin-dashboard-wrapper app-user-management .history-table .token-masked { font-family: var(--pj-font-mono); font-size: var(--pj-text-caption); color: var(--pj-slate); background: var(--pj-selected); padding: 1px 5px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-user-management .users-table .mfa-badge, .admin-dashboard-wrapper app-user-management .invitations-table .mfa-badge, .admin-dashboard-wrapper app-user-management .history-table .mfa-badge { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 2px 6px; border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-user-management .users-table .mfa-badge.enforced, .admin-dashboard-wrapper app-user-management .invitations-table .mfa-badge.enforced, .admin-dashboard-wrapper app-user-management .history-table .mfa-badge.enforced { background: var(--pj-done-bg); color: var(--pj-done-ink); border: 1px solid var(--pj-done-ink); }
+.admin-dashboard-wrapper app-user-management .users-table .expiry-text, .admin-dashboard-wrapper app-user-management .invitations-table .expiry-text, .admin-dashboard-wrapper app-user-management .history-table .expiry-text { font-size: 0.75rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-user-management .users-table .expiry-text.expired, .admin-dashboard-wrapper app-user-management .invitations-table .expiry-text.expired, .admin-dashboard-wrapper app-user-management .history-table .expiry-text.expired { color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-user-management .scopes-view { display: flex; flex-direction: column; gap: 1rem; }
+.admin-dashboard-wrapper app-user-management .scopes-view .scope-intro-box { display: flex; align-items: center; gap: 0.85rem; padding: 1rem; border-radius: var(--pj-radius-md); background: var(--pj-selected); border: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-user-management .scopes-view .scope-intro-box .icon-blue { color: var(--pj-teal-ink); flex-shrink: 0; }
+.admin-dashboard-wrapper app-user-management .scopes-view .scope-intro-box h4 { margin: 0 0 0.2rem; font-size: 0.95rem; color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .scopes-view .scope-intro-box p { margin: 0; font-size: 0.8rem; color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card { background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-md); padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; box-shadow: none; }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card .card-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--pj-line); padding-bottom: 0.5rem; }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card .card-head .user-title { font-weight: var(--pj-weight-bold); font-size: 0.9rem; color: var(--pj-navy); }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card .card-head .user-role-badge { font-size: var(--pj-text-caption); color: var(--pj-teal-ink); background: var(--pj-selected); padding: 1px 5px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card .card-detail { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.78rem; }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card .card-detail .detail-row { display: flex; justify-content: space-between; }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card .card-detail .detail-row .lbl { color: var(--pj-slate); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card .card-detail .detail-row .val { font-weight: var(--pj-weight-bold); color: var(--pj-navy); text-align: right; }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card .card-foot { margin-top: auto; padding-top: 0.5rem; border-top: 1px solid var(--pj-line); display: flex; justify-content: flex-end; }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card .card-foot .btn-scope-edit { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; font-weight: var(--pj-weight-bold); padding: 0.35rem 0.65rem; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); background: var(--pj-selected); color: var(--pj-navy); cursor: pointer; }
+.admin-dashboard-wrapper app-user-management .scopes-view .scopes-hierarchy-grid .scope-summary-card .card-foot .btn-scope-edit:hover { background: var(--pj-selected); }
+
+// ---- auth-logs-dialog ----------------------------------------
+.admin-dashboard-wrapper app-auth-logs-dialog .modal-backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 1050; padding: 16px; }
+.admin-dashboard-wrapper app-auth-logs-dialog .modal-container { width: 100%; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-auth-logs-dialog .modal-container.large { max-width: 960px; }
+.admin-dashboard-wrapper app-auth-logs-dialog .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; }
+.admin-dashboard-wrapper app-auth-logs-dialog .modal-title-group { display: flex; align-items: center; gap: 12px; }
+.admin-dashboard-wrapper app-auth-logs-dialog .modal-icon-badge { width: 40px; height: 40px; border-radius: var(--pj-radius-md); background: var(--pj-done-bg); color: var(--pj-done-ink); display: flex; align-items: center; justify-content: center; }
+.admin-dashboard-wrapper app-auth-logs-dialog .modal-title { margin: 0; }
+.admin-dashboard-wrapper app-auth-logs-dialog .modal-subtitle { margin: 2px 0 0; }
+.admin-dashboard-wrapper app-auth-logs-dialog .btn-close { min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.admin-dashboard-wrapper app-auth-logs-dialog .logs-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 24px; background: var(--pj-surface); border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-auth-logs-dialog .filter-item { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-auth-logs-dialog .filter-item label { font-weight: var(--pj-weight-bold); white-space: nowrap; }
+.admin-dashboard-wrapper app-auth-logs-dialog .filter-item select, .admin-dashboard-wrapper app-auth-logs-dialog .filter-item input { min-height: 38px; padding: 6px 12px; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); font-size: 0.82rem; color: var(--pj-navy); background: var(--pj-surface); }
+.admin-dashboard-wrapper app-auth-logs-dialog .filter-item select:focus, .admin-dashboard-wrapper app-auth-logs-dialog .filter-item input:focus { outline: none; border-color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-auth-logs-dialog .filter-item.search { flex: 1; min-width: 200px; }
+.admin-dashboard-wrapper app-auth-logs-dialog .filter-item.search input { width: 100%; }
+.admin-dashboard-wrapper app-auth-logs-dialog .btn-refresh { min-width: 38px; min-height: 38px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.admin-dashboard-wrapper app-auth-logs-dialog .modal-body { padding: 0; overflow-y: auto; flex: 1; background: var(--pj-surface); }
+.admin-dashboard-wrapper app-auth-logs-dialog .loading-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 24px; color: var(--pj-slate); font-size: 0.9rem; }
+.admin-dashboard-wrapper app-auth-logs-dialog .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 24px; }
+.admin-dashboard-wrapper app-auth-logs-dialog .table-responsive { width: 100%; overflow-x: auto; }
+.admin-dashboard-wrapper app-auth-logs-dialog .logs-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.admin-dashboard-wrapper app-auth-logs-dialog .logs-table thead tr { background: var(--pj-selected); border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-auth-logs-dialog .logs-table thead tr th { padding: 10px 16px; font-weight: var(--pj-weight-bold); color: var(--pj-slate); text-align: left; font-size: var(--pj-text-caption); white-space: nowrap; }
+.admin-dashboard-wrapper app-auth-logs-dialog .logs-table tbody tr { border-bottom: 1px solid var(--pj-line); transition: background-color 0.1s ease; }
+.admin-dashboard-wrapper app-auth-logs-dialog .logs-table tbody tr:hover { background-color: var(--pj-selected); }
+.admin-dashboard-wrapper app-auth-logs-dialog .logs-table tbody tr td { padding: 10px 16px; color: var(--pj-navy); vertical-align: middle; }
+.admin-dashboard-wrapper app-auth-logs-dialog .font-mono { font-family: var(--pj-font-mono); font-size: 0.78rem; }
+.admin-dashboard-wrapper app-auth-logs-dialog .text-nowrap { white-space: nowrap; }
+.admin-dashboard-wrapper app-auth-logs-dialog .event-badge { display: inline-block; padding: 3px 8px; background: var(--pj-selected); color: var(--pj-navy); border-radius: var(--pj-radius-sm); font-family: var(--pj-font-mono); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-auth-logs-dialog .user-id { color: var(--pj-navy); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-auth-logs-dialog .idp-pill { display: inline-block; padding: 2px 7px; background: var(--pj-selected); color: var(--pj-teal-ink); border-radius: var(--pj-radius-sm); font-size: 0.75rem; font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-auth-logs-dialog .details-cell { max-width: 280px; white-space: normal; word-break: break-word; color: var(--pj-slate); font-size: 0.78rem; }
+.admin-dashboard-wrapper app-auth-logs-dialog .status-tag { display: inline-block; padding: 2px 8px; border-radius: var(--pj-radius-sm); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-auth-logs-dialog .status-tag.success { background: var(--pj-done-bg); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-auth-logs-dialog .status-tag.failed { background: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-auth-logs-dialog .status-tag.blocked { background: var(--pj-pending-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-auth-logs-dialog .modal-footer { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px; }
+.admin-dashboard-wrapper app-auth-logs-dialog .audit-disclaimer { font-size: 0.75rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-auth-logs-dialog .btn-secondary { min-height: 44px; padding: 0 18px; cursor: pointer; }
+
+// ---- idp-form-dialog ----------------------------------------
+.admin-dashboard-wrapper app-idp-form-dialog .modal-backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 1050; padding: 16px; }
+.admin-dashboard-wrapper app-idp-form-dialog .modal-container { width: 100%; max-width: 680px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-idp-form-dialog .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; }
+.admin-dashboard-wrapper app-idp-form-dialog .modal-title-group { display: flex; align-items: center; gap: 12px; }
+.admin-dashboard-wrapper app-idp-form-dialog .modal-icon-badge { width: 40px; height: 40px; border-radius: var(--pj-radius-md); background: var(--pj-selected); color: var(--pj-teal-ink); display: flex; align-items: center; justify-content: center; }
+.admin-dashboard-wrapper app-idp-form-dialog .modal-title { margin: 0; }
+.admin-dashboard-wrapper app-idp-form-dialog .modal-subtitle { margin: 2px 0 0; }
+.admin-dashboard-wrapper app-idp-form-dialog .btn-close { min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.admin-dashboard-wrapper app-idp-form-dialog .modal-body { padding: 20px 24px; overflow-y: auto; flex: 1; }
+.admin-dashboard-wrapper app-idp-form-dialog .dialog-form-scroll { display: flex; flex-direction: column; gap: 20px; }
+.admin-dashboard-wrapper app-idp-form-dialog .dialog-section-title { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); padding-bottom: 8px; border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-idp-form-dialog .dialog-fields-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-idp-form-dialog .dialog-fields-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-idp-form-dialog .col-span-2 { grid-column: 1/-1; }
+.admin-dashboard-wrapper app-idp-form-dialog .dialog-field-group { display: flex; flex-direction: column; gap: 6px; }
+.admin-dashboard-wrapper app-idp-form-dialog .field-label .field-hint-inline { font-weight: var(--pj-weight-regular); font-size: 0.75rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-idp-form-dialog .dialog-input { width: 100%; min-height: 44px; padding: 10px 14px; }
+.admin-dashboard-wrapper app-idp-form-dialog .dialog-input.has-error { border-color: var(--pj-problem-ink); background: var(--pj-problem-bg); }
+.admin-dashboard-wrapper app-idp-form-dialog .dialog-select { width: 100%; min-height: 44px; padding: 10px 2.2rem 10px 14px; -moz-appearance: none; cursor: pointer; }
+.admin-dashboard-wrapper app-idp-form-dialog .dialog-select.has-error { border-color: var(--pj-problem-ink); background: var(--pj-problem-bg); }
+.admin-dashboard-wrapper app-idp-form-dialog .font-mono { font-family: var(--pj-font-mono); font-size: 0.84rem; }
+.admin-dashboard-wrapper app-idp-form-dialog .field-error-text { font-size: 0.75rem; color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-idp-form-dialog .toggle-card { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; background: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); gap: 16px; }
+.admin-dashboard-wrapper app-idp-form-dialog .toggle-info { display: flex; flex-direction: column; gap: 2px; }
+.admin-dashboard-wrapper app-idp-form-dialog .toggle-label { font-size: 0.85rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-idp-form-dialog .toggle-desc { font-size: 0.78rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-idp-form-dialog .switch-toggle { position: relative; display: inline-block; width: 48px; height: 26px; flex-shrink: 0; }
+.admin-dashboard-wrapper app-idp-form-dialog .switch-toggle input { opacity: 0; width: 0; height: 0; }
+.admin-dashboard-wrapper app-idp-form-dialog .switch-toggle input:checked + .slider { background-color: var(--pj-navy); }
+.admin-dashboard-wrapper app-idp-form-dialog .switch-toggle input:checked + .slider:before { transform: translateX(22px); }
+.admin-dashboard-wrapper app-idp-form-dialog .switch-toggle .slider { position: absolute; cursor: pointer; inset: 0; background-color: var(--pj-selected); transition: 0.25s; }
+.admin-dashboard-wrapper app-idp-form-dialog .switch-toggle .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px; background-color: var(--pj-surface); transition: 0.25s; }
+.admin-dashboard-wrapper app-idp-form-dialog .switch-toggle .slider.round { border-radius: var(--pj-radius-md); }
+.admin-dashboard-wrapper app-idp-form-dialog .switch-toggle .slider.round:before { border-radius: 50%; }
+.admin-dashboard-wrapper app-idp-form-dialog .modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 16px 24px; }
+.admin-dashboard-wrapper app-idp-form-dialog .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; cursor: pointer; }
+.admin-dashboard-wrapper app-idp-form-dialog .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+// ---- compare-roles-dialog ----------------------------------------
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card { width: 100%; max-width: 900px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-header .header-titles h3 { margin: 0; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-header .header-titles .subtitle { margin: 0.15rem 0 0; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-header .close-btn { cursor: pointer; padding: 0.25rem; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body { padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; overflow-y: auto; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .selector-row { display: flex; flex-direction: column; gap: 0.75rem; align-items: center; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .selector-row { flex-direction: row; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .selector-row .role-selector-box { flex: 1 1 auto; width: 100%; display: flex; flex-direction: column; gap: 0.35rem; padding: 0.75rem; border-radius: var(--pj-radius-sm); background: var(--pj-selected); border: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .selector-row .role-selector-box.role-a { border-left: 4px solid var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .selector-row .role-selector-box.role-b { border-left: 4px solid var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .selector-row .role-selector-box .role-tag { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .selector-row .role-selector-box .role-select { height: 38px; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); appearance: none; -webkit-appearance: none; -moz-appearance: none; cursor: pointer; font-size: 0.825rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); padding: 0 2.2rem 0 0.85rem; outline: none; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .selector-row .role-selector-box .role-select:focus { border-color: var(--pj-teal-ink); box-shadow: 0 0 0 2px var(--pj-selected); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .selector-row .vs-divider { font-size: 0.8rem; font-weight: var(--pj-weight-bold); color: var(--pj-slate); padding: 0.25rem 0.5rem; border-radius: 50%; background: var(--pj-selected); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .audit-banner { display: flex; align-items: center; gap: 0.65rem; padding: 0.75rem 1rem; border-radius: var(--pj-radius-sm); background: var(--pj-selected); border: 1px solid var(--pj-line); color: var(--pj-navy); font-size: 0.82rem; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .audit-banner.warning { background: var(--pj-pending-bg); border-color: var(--pj-saffron); color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive { overflow-x: auto; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table th { background: var(--pj-selected); padding: 0.65rem 0.85rem; text-align: left; font-weight: var(--pj-weight-bold); color: var(--pj-slate); border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table td { padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table tr.highlight-conflict { background: var(--pj-problem-bg); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .comp-cell { display: flex; align-items: center; gap: 0.4rem; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .comp-cell .mod-pill { background: var(--pj-selected); color: var(--pj-navy); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 1px 4px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .comp-cell .comp-code { font-family: var(--pj-font-mono); font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .actions-summary { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .actions-summary .scope-pill { font-size: var(--pj-text-caption); background: var(--pj-selected); color: var(--pj-slate); padding: 1px 5px; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .actions-summary .action-tag { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 1px 5px; border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .actions-summary .action-tag.red { background: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .actions-summary .action-tag.green { background: var(--pj-done-bg); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .actions-summary .action-tag.purple { background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .risk-badge { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 2px 6px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .risk-badge.high { background: var(--pj-problem-bg); color: var(--pj-problem-ink); border: 1px solid var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .risk-badge.low { background: var(--pj-selected); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .no-diff-cell { text-align: center; padding: 2rem 1rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .no-diff-cell .emerald { color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .table-responsive .diff-table .no-diff-cell p { margin: 0.5rem 0 0; font-size: 0.85rem; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-body .loading-state { display: flex; flex-direction: column; align-items: center; gap: 0.65rem; padding: 3rem 1rem; color: var(--pj-slate); font-size: 0.85rem; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-footer { display: flex; justify-content: flex-end; padding: 0.75rem 1.25rem; }
+.admin-dashboard-wrapper app-compare-roles-dialog .dialog-card .dialog-footer .btn { padding: 0 1rem; height: 38px; cursor: pointer; }
+
+// ---- copy-permissions-dialog ----------------------------------------
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card { width: 100%; max-width: 520px; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card .dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card .dialog-header .header-titles h3 { margin: 0; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card .dialog-header .header-titles .subtitle { margin: 0.15rem 0 0; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card .dialog-header .close-btn { cursor: pointer; padding: 0.25rem; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card .dialog-body { padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card .dialog-body .warning-callout { display: flex; gap: 0.65rem; background: var(--pj-pending-bg); border: 1px solid var(--pj-saffron); border-radius: var(--pj-radius-sm); padding: 0.75rem; color: var(--pj-pending-ink); font-size: 0.78rem; line-height: 1.4; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card .dialog-body .form-group { display: flex; flex-direction: column; gap: 0.35rem; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card .dialog-body .form-group .form-select { height: 38px; -moz-appearance: none; cursor: pointer; padding: 0 2.2rem 0 0.85rem; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card .dialog-footer { display: flex; justify-content: flex-end; gap: 0.65rem; padding: 0.85rem 1.25rem; }
+.admin-dashboard-wrapper app-copy-permissions-dialog .dialog-card .dialog-footer .btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 1rem; height: 38px; cursor: pointer; }
+
+// ---- create-role-dialog ----------------------------------------
+.admin-dashboard-wrapper app-create-role-dialog .dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card { width: 100%; max-width: 600px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-header .header-titles h3 { margin: 0; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-header .header-titles .subtitle { margin: 0.15rem 0 0; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-header .close-btn { cursor: pointer; padding: 0.25rem; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-form { display: flex; flex-direction: column; overflow-y: auto; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; overflow-y: auto; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .form-row-2 { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
+@media (min-width: 520px) {
+  .admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .form-row-2 { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .form-group .form-input, .admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .form-group .form-textarea { padding: 0 0.75rem; height: 38px; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .form-group .form-input.mono, .admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .form-group .form-textarea.mono { font-family: var(--pj-font-mono); }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .form-group .form-select { height: 38px; padding: 0 2.2rem 0 0.85rem; -moz-appearance: none; cursor: pointer; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .form-group .form-select:disabled { cursor: not-allowed; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .form-group .form-textarea { height: auto; padding: 0.5rem 0.75rem; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .inherited-box { background: var(--pj-done-bg); border: 1px solid var(--pj-done-bg); border-radius: var(--pj-radius-sm); padding: 0.65rem 0.85rem; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .inherited-box .box-label { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); color: var(--pj-navy); display: block; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-body .inherited-box .box-desc { margin: 0.2rem 0 0; font-size: 0.75rem; color: var(--pj-navy); }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-footer { display: flex; align-items: center; justify-content: flex-end; gap: 0.65rem; padding: 0.85rem 1.25rem; }
+.admin-dashboard-wrapper app-create-role-dialog .dialog-card .dialog-footer .btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 1rem; height: 38px; cursor: pointer; }
+
+// ---- assign-scope-dialog ----------------------------------------
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card { width: 100%; max-width: 720px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-header .header-titles h3 { margin: 0; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-header .header-titles .subtitle { margin: 0.15rem 0 0; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-header .close-btn { cursor: pointer; padding: 0.25rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-form { display: flex; flex-direction: column; overflow-y: auto; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; overflow-y: auto; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-row-2 { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
+@media (min-width: 520px) {
+  .admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-row-2 { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-row-3 { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
+@media (min-width: 580px) {
+  .admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-row-3 { grid-template-columns: repeat(3, 1fr); }
+}
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group label .loading-hint { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); color: var(--pj-teal-ink); margin-left: 0.35rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .form-input { height: 38px; padding: 0 0.75rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .form-input.mono { font-family: var(--pj-font-mono); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .form-select { height: 38px; padding: 0 2.2rem 0 0.85rem; -moz-appearance: none; cursor: pointer; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .form-select:disabled { cursor: not-allowed; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group.custom-multiselect-container { position: relative; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger { min-height: 38px; padding: 0.25rem 0.6rem; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-surface); display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; cursor: pointer; width: 100%; text-align: left; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger:focus, .admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger.active { border-color: var(--pj-teal-ink); box-shadow: 0 0 0 2px var(--pj-selected); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger:disabled { background-color: var(--pj-canvas); cursor: not-allowed; border-color: var(--pj-line-soft); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger .trigger-content { flex: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; min-height: 26px; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger .trigger-content .placeholder { font-size: 0.825rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger .trigger-content .placeholder.muted { color: var(--pj-slate); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger .trigger-content .placeholder.highlight { color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger .trigger-content .selected-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger .trigger-content .selected-tags .tag-pill { display: inline-flex; align-items: center; gap: 0.25rem; background: var(--pj-selected); color: var(--pj-teal-ink); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); padding: 0.15rem 0.4rem; font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); font-family: var(--pj-font-mono); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger .trigger-content .selected-tags .tag-pill:hover { background: var(--pj-selected); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-trigger .dropdown-icon { color: var(--pj-slate); flex-shrink: 0; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--pj-surface); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); box-shadow: var(--pj-shadow-float); z-index: 50; max-height: 260px; display: flex; flex-direction: column; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-header { display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--pj-line-soft); background: var(--pj-canvas); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-header .popover-title { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-header .popover-actions { display: flex; gap: 0.5rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-header .popover-actions .btn-text { background: none; border: none; color: var(--pj-teal-ink); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); cursor: pointer; padding: 0; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-header .popover-actions .btn-text:hover { text-decoration: underline; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list { padding: 0.35rem 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.1rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.75rem; cursor: pointer; transition: background 0.15s; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item:hover { background: var(--pj-canvas); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item.checked { background: var(--pj-selected); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item input[type=checkbox] { accent-color: var(--pj-teal-ink); width: 15px; height: 15px; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item .item-text { flex: 1; display: flex; align-items: center; gap: 0.35rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item .item-text .item-name { font-size: 0.8rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item .item-text .item-code { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item .status-dot { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 0.1rem 0.35rem; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item .status-dot.active { background: var(--pj-done-bg); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item .status-dot.draft { background: var(--pj-pending-bg); color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item .status-dot.suspended { background: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-list .popover-item .state-badge { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); color: var(--pj-teal-ink); background: var(--pj-selected); border: 1px solid var(--pj-line); padding: 0.1rem 0.35rem; border-radius: 3px; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-footer { padding: 0.4rem 0.75rem; border-top: 1px solid var(--pj-line-soft); background: var(--pj-canvas); display: flex; justify-content: flex-end; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-footer .btn-done { padding: 0.2rem 0.75rem; background: var(--pj-navy); color: var(--pj-on-dark); border: none; border-radius: var(--pj-radius-sm); font-size: 0.75rem; font-weight: var(--pj-weight-bold); cursor: pointer; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-group .multiselect-popover .popover-footer .btn-done:hover { background: var(--pj-navy); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-row-toggle { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--pj-selected); padding: 0.75rem 1rem; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-row-toggle .toggle-info { display: flex; flex-direction: column; gap: 0.15rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-row-toggle .toggle-info .toggle-title { font-size: 0.82rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .form-row-toggle .toggle-info .toggle-desc { font-size: var(--pj-text-caption); color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .roles-chips-grid { display: grid; grid-template-columns: 1fr; gap: 0.5rem; max-height: 160px; overflow-y: auto; border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-sm); padding: 0.5rem; }
+@media (min-width: 520px) {
+  .admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .roles-chips-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .roles-chips-grid .role-checkbox-card { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.65rem; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-selected); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .roles-chips-grid .role-checkbox-card input[type=checkbox] { accent-color: var(--pj-teal-ink); width: 16px; height: 16px; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .roles-chips-grid .role-checkbox-card .role-card-info { display: flex; flex-direction: column; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .roles-chips-grid .role-checkbox-card .role-card-info .role-name { font-size: 0.78rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .roles-chips-grid .role-checkbox-card .role-card-info .role-meta { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-body .roles-chips-grid .role-checkbox-card.selected { border-color: var(--pj-teal-ink); background: var(--pj-selected); }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-footer { display: flex; align-items: center; justify-content: flex-end; gap: 0.65rem; padding: 0.85rem 1.25rem; }
+.admin-dashboard-wrapper app-assign-scope-dialog .dialog-card .dialog-footer .btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 1rem; height: 38px; cursor: pointer; }
+.admin-dashboard-wrapper app-assign-scope-dialog .switch { position: relative; display: inline-block; width: 40px; height: 22px; flex-shrink: 0; }
+.admin-dashboard-wrapper app-assign-scope-dialog .switch input { opacity: 0; width: 0; height: 0; }
+.admin-dashboard-wrapper app-assign-scope-dialog .switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--pj-selected); transition: 0.2s; border-radius: var(--pj-radius-md); }
+.admin-dashboard-wrapper app-assign-scope-dialog .switch .slider::before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: var(--pj-surface); transition: 0.2s; border-radius: 50%; }
+.admin-dashboard-wrapper app-assign-scope-dialog .switch input:checked + .slider { background-color: var(--pj-navy); }
+.admin-dashboard-wrapper app-assign-scope-dialog .switch input:checked + .slider::before { transform: translateX(18px); }
+
+// ---- create-user-dialog ----------------------------------------
+.admin-dashboard-wrapper app-create-user-dialog .dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card { width: 100%; max-width: 680px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-header .header-titles h3 { margin: 0; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-header .header-titles .subtitle { margin: 0.15rem 0 0; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-header .close-btn { cursor: pointer; padding: 0.25rem; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-form { display: flex; flex-direction: column; overflow-y: auto; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; overflow-y: auto; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-row-2 { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
+@media (min-width: 520px) {
+  .admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-row-2 { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-row-3 { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
+@media (min-width: 580px) {
+  .admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-row-3 { grid-template-columns: repeat(3, 1fr); }
+}
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .form-input, .admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .form-textarea { height: 38px; padding: 0 0.75rem; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .form-input.mono, .admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .form-textarea.mono { font-family: var(--pj-font-mono); }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .form-select { height: 38px; padding: 0 2.2rem 0 0.85rem; -moz-appearance: none; cursor: pointer; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .form-textarea { height: auto; padding: 0.5rem 0.75rem; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .password-input-wrap { position: relative; display: flex; align-items: center; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .password-input-wrap .form-input { width: 100%; padding-right: 2.4rem; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .password-input-wrap .btn-toggle-pwd { position: absolute; right: 0.5rem; background: none; border: none; color: var(--pj-slate); cursor: pointer; padding: 0.25rem; display: flex; align-items: center; justify-content: center; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .password-input-wrap .btn-toggle-pwd:hover { color: var(--pj-navy); background: var(--pj-selected); }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .field-hint { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .field-hint code { background: var(--pj-selected); padding: 1px 4px; border-radius: 3px; color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .btn-action-outline { display: inline-flex; align-items: center; gap: 0.4rem; height: 38px; padding: 0 0.85rem; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-navy); font-size: 0.8rem; font-weight: var(--pj-weight-bold); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-body .form-group .btn-action-outline:hover { background: var(--pj-selected); border-color: var(--pj-teal-ink); color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-footer { display: flex; align-items: center; justify-content: flex-end; gap: 0.65rem; padding: 0.85rem 1.25rem; }
+.admin-dashboard-wrapper app-create-user-dialog .dialog-card .dialog-footer .btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 1rem; height: 38px; cursor: pointer; }
+
+// ---- invite-user-dialog ----------------------------------------
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card { width: 100%; max-width: 620px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-header .header-titles h3 { margin: 0; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-header .header-titles .subtitle { margin: 0.15rem 0 0; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-header .close-btn { cursor: pointer; padding: 0.25rem; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-form { display: flex; flex-direction: column; overflow-y: auto; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; overflow-y: auto; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-row-2 { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
+@media (min-width: 520px) {
+  .admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-row-2 { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-group .form-input, .admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-group .form-textarea { height: 38px; padding: 0 0.75rem; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-group .form-select { height: 38px; padding: 0 2.2rem 0 0.85rem; -moz-appearance: none; cursor: pointer; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-group .form-textarea { height: auto; padding: 0.5rem 0.75rem; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-row-toggle { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--pj-selected); padding: 0.65rem 0.85rem; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-row-toggle .toggle-info { display: flex; flex-direction: column; gap: 0.15rem; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-row-toggle .toggle-info .toggle-title { font-size: 0.82rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-body .form-row-toggle .toggle-info .toggle-desc { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-footer { display: flex; align-items: center; justify-content: flex-end; gap: 0.65rem; padding: 0.85rem 1.25rem; }
+.admin-dashboard-wrapper app-invite-user-dialog .dialog-card .dialog-footer .btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 1rem; height: 38px; cursor: pointer; }
+.admin-dashboard-wrapper app-invite-user-dialog .switch { position: relative; display: inline-block; width: 40px; height: 22px; flex-shrink: 0; }
+.admin-dashboard-wrapper app-invite-user-dialog .switch input { opacity: 0; width: 0; height: 0; }
+.admin-dashboard-wrapper app-invite-user-dialog .switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--pj-selected); transition: 0.2s; border-radius: var(--pj-radius-md); }
+.admin-dashboard-wrapper app-invite-user-dialog .switch .slider::before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: var(--pj-surface); transition: 0.2s; border-radius: 50%; }
+.admin-dashboard-wrapper app-invite-user-dialog .switch input:checked + .slider { background-color: var(--pj-navy); }
+.admin-dashboard-wrapper app-invite-user-dialog .switch input:checked + .slider::before { transform: translateX(18px); }
+
+// ---- reset-password-dialog ----------------------------------------
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card { width: 100%; max-width: 520px; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 1.25rem; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-header .header-titles h3 { margin: 0; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-header .header-titles .subtitle { margin: 0.15rem 0 0; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-header .close-btn { cursor: pointer; padding: 0.25rem; display: flex; align-items: center; justify-content: center; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .user-meta-banner { display: flex; align-items: center; gap: 0.85rem; padding: 0.9rem 1.25rem; background: var(--pj-selected); border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .user-meta-banner .user-avatar-badge { width: 44px; height: 44px; border-radius: 50%; background: var(--pj-selected); color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); font-size: 0.95rem; display: flex; align-items: center; justify-content: center; border: 1.5px solid var(--pj-line); flex-shrink: 0; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .user-meta-banner .user-meta-details { display: flex; flex-direction: column; gap: 0.15rem; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .user-meta-banner .user-meta-details .user-meta-name { font-size: 0.92rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .user-meta-banner .user-meta-details .user-meta-email { font-size: 0.78rem; color: var(--pj-slate); font-family: var(--pj-font-mono); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .user-meta-banner .user-meta-details .user-meta-role { display: flex; align-items: center; gap: 0.35rem; margin-top: 0.15rem; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .user-meta-banner .user-meta-details .user-meta-role .badge-role { font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); color: var(--pj-navy); background: var(--pj-selected); padding: 1px 6px; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .user-meta-banner .user-meta-details .user-meta-role .badge-designation { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body { padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .form-group { display: flex; flex-direction: column; gap: 0.35rem; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .form-group .password-input-wrap { position: relative; display: flex; align-items: center; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .form-group .password-input-wrap .form-input { width: 100%; height: 40px; padding: 0 2.5rem 0 0.85rem; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); font-size: 0.9rem; color: var(--pj-navy); outline: none; box-sizing: border-box; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .form-group .password-input-wrap .form-input:focus { border-color: var(--pj-teal-ink); box-shadow: 0 0 0 2px var(--pj-selected); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .form-group .password-input-wrap .form-input.mono { font-family: var(--pj-font-mono); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .form-group .password-input-wrap .btn-input-action { position: absolute; right: 0.5rem; background: none; border: none; color: var(--pj-slate); cursor: pointer; padding: 0.3rem; display: flex; align-items: center; justify-content: center; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .form-group .password-input-wrap .btn-input-action:hover { color: var(--pj-navy); background: var(--pj-selected); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .form-group .field-hint { font-size: 0.75rem; color: var(--pj-slate); line-height: 1.35; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .password-actions-bar { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .password-actions-bar .btn-action-outline { display: inline-flex; align-items: center; gap: 0.4rem; height: 34px; padding: 0 0.8rem; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-navy); font-size: 0.78rem; font-weight: var(--pj-weight-bold); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .password-actions-bar .btn-action-outline:hover { background: var(--pj-selected); border-color: var(--pj-teal-ink); color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .info-callout { display: flex; align-items: flex-start; gap: 0.65rem; padding: 0.75rem 0.9rem; background: var(--pj-done-bg); border: 1px solid var(--pj-done-bg); border-radius: var(--pj-radius-sm); color: var(--pj-navy); font-size: 0.76rem; line-height: 1.4; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-body .info-callout app-icon { flex-shrink: 0; color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-footer { display: flex; align-items: center; justify-content: flex-end; gap: 0.65rem; padding: 0.9rem 1.25rem; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-footer .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0 1.1rem; height: 38px; cursor: pointer; }
+.admin-dashboard-wrapper app-reset-password-dialog .dialog-card .dialog-footer .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.admin-dashboard-wrapper app-reset-password-dialog .spinning { animation: spin-reset-password-dialog 1s linear infinite; }

@@ -16,7 +16,6 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './hash-verification-dialog.component.html',
-  styleUrl: './hash-verification-dialog.component.scss'
 })
 export class HashVerificationDialogComponent implements OnInit {
   @Output() closed = new EventEmitter<void>();

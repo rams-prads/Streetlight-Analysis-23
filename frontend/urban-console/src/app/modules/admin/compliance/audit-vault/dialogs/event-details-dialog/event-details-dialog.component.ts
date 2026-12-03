@@ -9,7 +9,6 @@ import { DialogService } from '../../../../../../core/services/dialog.service';
   standalone: true,
   imports: [CommonModule, IconComponent],
   templateUrl: './event-details-dialog.component.html',
-  styleUrl: './event-details-dialog.component.scss'
 })
 export class EventDetailsDialogComponent {
   @Input({ required: true }) event!: ImmutableAuditEvent;

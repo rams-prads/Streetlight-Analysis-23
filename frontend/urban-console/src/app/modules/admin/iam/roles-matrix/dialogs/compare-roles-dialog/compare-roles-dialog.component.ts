@@ -11,7 +11,6 @@ import { RoleItem, RoleComparisonResult } from '../../../../../../core/models/ia
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './compare-roles-dialog.component.html',
-  styleUrl: './compare-roles-dialog.component.scss'
 })
 export class CompareRolesDialogComponent implements OnInit {
   @Input() availableRoles: RoleItem[] = [];

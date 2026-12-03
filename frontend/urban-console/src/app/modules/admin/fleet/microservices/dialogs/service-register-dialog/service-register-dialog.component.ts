@@ -9,7 +9,6 @@ import { MicroserviceRegisterPayload } from '../../../../../../core/models/fleet
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './service-register-dialog.component.html',
-  styleUrls: ['./service-register-dialog.component.scss'],
 })
 export class ServiceRegisterDialogComponent {
   @Output() cancel = new EventEmitter<void>();

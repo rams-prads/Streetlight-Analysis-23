@@ -32,7 +32,6 @@ import { AuditExportDialogComponent } from './dialogs/audit-export-dialog/audit-
     AuditExportDialogComponent,
   ],
   templateUrl: './audit-vault.component.html',
-  styleUrl: './audit-vault.component.scss'
 })
 export class AuditVaultComponent implements OnInit {
   private auditService = inject(AuditVaultService);

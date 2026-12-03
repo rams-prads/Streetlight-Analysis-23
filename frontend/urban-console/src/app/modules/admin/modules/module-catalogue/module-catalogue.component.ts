@@ -21,7 +21,6 @@ import { CatalogueHistoryDialogComponent } from './dialogs/catalogue-history-dia
     CatalogueHistoryDialogComponent
   ],
   templateUrl: './module-catalogue.component.html',
-  styleUrl: './module-catalogue.component.scss'
 })
 export class ModuleCatalogueComponent implements OnInit {
   private catalogueService = inject(ModuleCatalogueService);

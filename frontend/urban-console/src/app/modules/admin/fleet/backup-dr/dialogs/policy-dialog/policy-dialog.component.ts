@@ -9,7 +9,6 @@ import { BackupPolicyPayload } from '../../../../../../core/models/backup-dr.mod
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './policy-dialog.component.html',
-  styleUrls: ['./policy-dialog.component.scss'],
 })
 export class PolicyDialogComponent {
   @Output() cancel = new EventEmitter<void>();

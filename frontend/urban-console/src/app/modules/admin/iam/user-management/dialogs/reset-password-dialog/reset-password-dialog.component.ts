@@ -12,7 +12,6 @@ import { GlobalUserItem } from '../../../../../../core/models/iam-user.model';
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './reset-password-dialog.component.html',
-  styleUrl: './reset-password-dialog.component.scss'
 })
 export class ResetPasswordDialogComponent implements OnInit {
   @Input({ required: true }) user!: GlobalUserItem;

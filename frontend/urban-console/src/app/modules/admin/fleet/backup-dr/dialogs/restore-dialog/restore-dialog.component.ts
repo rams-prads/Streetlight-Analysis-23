@@ -9,7 +9,6 @@ import { BackupJobItem, RestoreJobPayload } from '../../../../../../core/models/
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './restore-dialog.component.html',
-  styleUrls: ['./restore-dialog.component.scss'],
 })
 export class RestoreDialogComponent {
   @Input() availableBackups: BackupJobItem[] = [];

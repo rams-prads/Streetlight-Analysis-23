@@ -26,7 +26,6 @@ import { ServiceDetailsDialogComponent } from './dialogs/service-details-dialog/
     ServiceDetailsDialogComponent,
   ],
   templateUrl: './microservices.component.html',
-  styleUrl: './microservices.component.scss',
 })
 export class MicroservicesComponent implements OnInit {
   private fleetService = inject(FleetService);
