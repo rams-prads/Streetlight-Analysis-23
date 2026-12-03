@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.water_calc import allocate_payment, document_code, mask_mobile, money
 from app.db.session import get_read_db, get_write_db
+from app.db.fin_models import money_realised, FinRealisation
 from app.db.water_models import (
     WaterApplication, WaterApproval, WaterBill, WaterConnection, WaterDayClose, WaterGatewayStub, WaterLedger, WaterOrder,
     WaterPaymentIntent, WaterReceipt, WaterReconciliation, utcnow,
@@ -375,7 +376,8 @@ async def list_receipts(date_from: Optional[datetime.date] = Query(None, alias="
                               WaterApplication.application_no.ilike(like), WaterReceipt.gateway_txn_id.ilike(like),
                               WaterReceipt.payer_name.ilike(like)))
     rows, total = await paginate(db, stmt.order_by(WaterReceipt.created_at.desc()), skip, limit)
-    return page([receipt_dict(r, c, a) for r, c, a in rows], total, skip, limit)
+    realised = await money_realised(db, ctx.tenant_id, "WTR", [r.id for r, _, _ in rows])
+    return page([{**receipt_dict(r, c, a), "moneyRealisedOn": realised.get(r.id)} for r, c, a in rows], total, skip, limit)
 
 
 @router.get("/receipts/{receipt_no}")
@@ -390,6 +392,9 @@ async def get_receipt(receipt_no: str, ctx: WaterContext = Depends(water_context
     data = receipt_dict(receipt, conn.consumer_no if conn else None, app.application_no if app else None)
     data["consumerName"] = conn.consumer_name if conn else (app.applicant_name if app else None)
     data["address"] = conn.address if conn else (app.address if app else None)
+    # the day Finance saw this money reach the bank (I-24)
+    data["moneyRealisedOn"] = await db.scalar(select(FinRealisation.realised_on).where(
+        FinRealisation.tenant_id == receipt.tenant_id, FinRealisation.module == "WTR", FinRealisation.receipt_id == receipt.id))
     return data
 
 

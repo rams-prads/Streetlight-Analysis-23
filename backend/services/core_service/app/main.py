@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -21,6 +22,7 @@ from app.api.v1.gis import router as gis_router
 from app.db.gis_seed import seed_gis_data
 from app.api.v1.fin import router as fin_router
 from app.db.fin_seed import seed_fin_data
+from app.api.v1.fin.nightly import post_every_night
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("urban-core")
@@ -74,9 +76,12 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("City Map outline seed failed; the rest of the service continues.")
 
+    nightly = asyncio.create_task(post_every_night())
+
     yield
 
     # Cleanup
+    nightly.cancel()
     await redis_client.close()
     await engine.dispose()
     logger.info("Urban Core Service shutdown complete.")

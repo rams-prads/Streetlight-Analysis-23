@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.fin_calc import CASH_KINDS, balance_side
 from app.core.module_kit import bad_request, not_found, page, paginate, today
 from app.core.ptx_calc import financial_year_start, money
-from app.db.fin_models import FinAccountHead, FinFunction, FinFund, FinPeriod, FinVoucher, FinVoucherLine, FinYear
+from app.db.fin_models import FinAccountHead, FinFunction, FinFund, FinPeriod, FinSourceLink, FinVoucher, FinVoucherLine, FinYear
 from app.db.session import get_read_db
 from .common import FinContext, csv_response, fin_context, get_setting
+from .posting import begin_date
+from .sources import MODULES
 
 router = APIRouter()
 
@@ -245,6 +247,29 @@ async def dashboard(ctx: FinContext = Depends(fin_context), db: AsyncSession = D
         out["monthsToClose"] = list((await db.execute(select(FinPeriod.month).where(
             FinPeriod.tenant_id == ctx.tenant_id, FinPeriod.status == "OPEN", FinPeriod.end_date <= late)
             .order_by(FinPeriod.month))).scalars().all())
+    incoming = {}
+    begin = await begin_date(db, ctx.tenant_id)
+    if begin and ctx.can("postings.run"):
+        waiting = 0
+        for module in MODULES.values():
+            if await module.linked(db, ctx.tenant_id):
+                waiting += await module.pending_count(db, ctx.tenant_id, begin)
+        incoming["toPost"] = waiting
+    if ctx.can("postings.view"):
+        incoming["suspense"] = await db.scalar(select(func.count(FinSourceLink.id)).where(
+            FinSourceLink.tenant_id == ctx.tenant_id, FinSourceLink.suspense_json.isnot(None), FinSourceLink.suspense_cleared_by.is_(None))) or 0
+    for permission, key in (("banking.prepare", "closesToBank"), ("banking.confirm", "depositsToConfirm")):
+        if not ctx.can(permission):
+            continue
+        total = 0
+        for module in MODULES.values():
+            D, M = module.day_close, module.remittance
+            stmt = (select(func.count(D.id)).where(D.tenant_id == ctx.tenant_id, D.status == "VERIFIED", D.remittance_id.is_(None))
+                    if key == "closesToBank" else
+                    select(func.count(M.id)).where(M.tenant_id == ctx.tenant_id, M.status == "SUBMITTED", M.prepared_by != ctx.username))
+            total += await db.scalar(stmt) or 0
+        incoming[key] = total
+    out["incoming"] = incoming
     if ctx.can("cashbook.view"):
         month_start = now.replace(day=1)
         flows = (await db.execute(

@@ -80,6 +80,7 @@ export class WaterReceiptPanelComponent {
     if (r.gatewayTxnId) rows.push({ label: 'Online reference', value: r.gatewayTxnId, mono: true });
     if (r.payerName) rows.push({ label: 'Payer', value: r.payerMobileMasked ? `${r.payerName}, ${r.payerMobileMasked}` : r.payerName });
     rows.push({ label: 'Taken by', value: r.collectedBy });
+    if (r.moneyRealisedOn) rows.push({ label: 'Money reached the bank', value: dateText(r.moneyRealisedOn) });
     if (r.statusReason) rows.push({ label: r.status === 'BOUNCED' ? 'Bank reason' : 'Reason', value: r.statusReason });
     return rows;
   });

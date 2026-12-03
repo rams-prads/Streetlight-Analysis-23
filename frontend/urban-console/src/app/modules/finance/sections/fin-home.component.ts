@@ -44,6 +44,11 @@ export class FinHomeComponent implements OnInit {
     else if (d.setup.yearCode && !d.setup.openingPosted) {
       out.push({ id: 'opening', label: `Opening balances for ${d.setup.yearCode} are not in the books`, go: 'years', tag: 'Needed', tone: 'pending' });
     }
+    const m = d.incoming;
+    if (m?.suspense) out.push({ id: 'suspense', label: 'Module entries waiting in suspense', count: m.suspense, go: 'postings?tab=suspense', tag: 'Map', tone: 'problem' });
+    if (m?.toPost) out.push({ id: 'post', label: 'Module entries not yet posted', count: m.toPost, go: 'postings' });
+    if (m?.closesToBank) out.push({ id: 'bank', label: 'Counted day closings to take to the bank', count: m.closesToBank, go: 'banking' });
+    if (m?.depositsToConfirm) out.push({ id: 'confirm', label: 'Bank deposits to confirm', count: m.depositsToConfirm, go: 'banking?tab=deposits' });
     if (w?.toApprove) out.push({ id: 'approve', label: 'Vouchers waiting for your approval', count: w.toApprove, go: 'approvals' });
     if (w?.myRejected) out.push({ id: 'rejected', label: 'Your vouchers sent back to you', count: w.myRejected, go: 'vouchers?status=REJECTED', tag: 'Correct', tone: 'problem' });
     if (w?.myDrafts) out.push({ id: 'drafts', label: 'Your drafts not yet sent', count: w.myDrafts, go: 'vouchers?status=DRAFT' });

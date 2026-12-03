@@ -58,6 +58,25 @@
 
       @if (v.status === 'SUBMITTED' && v.approveBlocker && !v.can.recall) { <p class="fin-note">{{ v.approveBlocker }}</p> }
 
+      @if (v.sourceEntries) {
+        <h3 class="fin-subhead">Records behind it</h3>
+        @if (!entries().length) {
+          <p><button type="button" class="pj-link" (click)="moreEntries()">Show the {{ v.sourceEntries }} {{ v.sourceEntries === 1 ? 'record' : 'records' }}</button></p>
+        } @else {
+          <ul class="fin-panel-lines">
+            @for (e of entries(); track e.id) {
+              <li>
+                <div><b>{{ e.reference || 'No number' }}</b><span class="fin-note">{{ e.description }} · {{ when(e.entryDate) }}</span></div>
+                <div class="fin-panel-amount"><span>{{ paise(e.amount < 0 ? -e.amount : e.amount) }}</span></div>
+              </li>
+            }
+          </ul>
+          @if (entries().length < entriesTotal()) {
+            <p><button type="button" class="pj-link" (click)="moreEntries()">Show more ({{ entries().length }} of {{ entriesTotal() }})</button></p>
+          }
+        }
+      }
+
       <h3 class="fin-subhead">History</h3>
       <ol class="fin-history">
         @for (h of v.history; track $index) {

@@ -1,14 +1,14 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
-import { FinVoucher } from '../../../../core/models/fin.model';
+import { FinSourceEntry, FinVoucher } from '../../../../core/models/fin.model';
 import { FinService } from '../../../../core/services/fin.service';
 import { moneyExact } from '../../../../shared/format/pj-format';
 import {
   ConfirmDialogComponent, ConfirmationComponent, ErrorStateComponent, FieldComponent, PjSummaryRow, SidePanelComponent, SkeletonComponent,
   SummaryListComponent, TagComponent,
 } from '../../../../shared/ui';
-import { VOUCHER_TYPE, day, errorText, paise, todayIso, voucherTag, who } from '../../fin-utils';
+import { SOURCE_NAME, VOUCHER_TYPE, day, errorText, paise, todayIso, voucherTag, who } from '../../fin-utils';
 
 const HISTORY: Record<string, string> = {
   VOUCHER_PREPARED: 'Prepared', VOUCHER_CHANGED: 'Changed', VOUCHER_SENT: 'Sent for approval', VOUCHER_TAKEN_BACK: 'Taken back',
@@ -46,6 +46,8 @@ export class FinVoucherPanelComponent {
   readonly asking = signal<Asking>(null);
   readonly confirming = signal(false);
   readonly justPosted = signal(false);
+  readonly entries = signal<FinSourceEntry[]>([]);
+  readonly entriesTotal = signal(0);
   reason = '';
   reversalDate = todayIso();
   readonly today = todayIso();
@@ -70,7 +72,8 @@ export class FinVoucherPanelComponent {
       { label: 'What it is for', value: v.narration },
     ];
     if (v.reference) rows.push({ label: 'Reference', value: v.reference });
-    rows.push({ label: 'Prepared by', value: who(v.preparedBy) });
+    if (SOURCE_NAME[v.sourceModule]) rows.push({ label: 'Where from', value: SOURCE_NAME[v.sourceModule] });
+    rows.push({ label: 'Prepared by', value: v.preparedBy.startsWith('system:') ? 'Posted automatically' : who(v.preparedBy) });
     if (v.status === 'POSTED') rows.push({ label: 'Approved by', value: `${who(v.decidedBy)} on ${day(v.decidedAt)}` });
     if (v.status === 'REJECTED') rows.push({ label: 'Sent back by', value: `${who(v.decidedBy)}: ${v.decisionRemark}` });
     else if (v.decisionRemark) rows.push({ label: 'Remark', value: v.decisionRemark });
@@ -89,6 +92,8 @@ export class FinVoucherPanelComponent {
 
   load(id: string = this.voucherId()): void {
     if (this.voucher()?.id !== id) {
+      this.entries.set([]);
+      this.entriesTotal.set(0);
       this.voucher.set(null);
       this.justPosted.set(false);
     }
@@ -98,6 +103,18 @@ export class FinVoucherPanelComponent {
     this.fin.get<FinVoucher>(`/vouchers/${id}`).subscribe({
       next: (v) => this.voucher.set(v),
       error: (e) => this.failed.set(errorText(e)),
+    });
+  }
+
+  /** The module records behind an automatic voucher, a page at a time. */
+  moreEntries(): void {
+    const v = this.voucher()!;
+    this.fin.get<{ items: FinSourceEntry[]; total: number }>(`/vouchers/${v.id}/sources`, { skip: this.entries().length, limit: 20 }).subscribe({
+      next: (p) => {
+        this.entries.update((all) => [...all, ...p.items]);
+        this.entriesTotal.set(p.total);
+      },
+      error: (e) => this.problem.set(errorText(e)),
     });
   }
 

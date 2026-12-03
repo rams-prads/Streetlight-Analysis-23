@@ -5,6 +5,30 @@
     ["GAD", "General administration"], ["REV", "Revenue collection"], ["ACC", "Finance and accounts"], ["WS", "Water supply"],
     ["SWM", "Solid waste management"], ["PWR", "Roads and public works"], ["SL", "Street lighting"], ["PH", "Public health"]
   ],
+  "bankAccounts": [
+    ["4502101", "GEN", "Sample State Bank", "Main branch", "000000100001", "SAMP0000001"],
+    ["4502102", "WSF", "Sample State Bank", "Main branch", "000000100002", "SAMP0000001"],
+    ["4504001", "GRT", "Sample State Bank", "Treasury branch", "000000100003", "SAMP0000002"]
+  ],
+  "posting": {
+    "PTX": {"fund": "GEN", "function": "REV", "bankHead": "4502101", "heads": {
+      "BUCKET:CURRENT": "4311001", "BUCKET:ARREAR": "4311002", "BUCKET:FEE": "4314001", "BUCKET:PENALTY": "4314002", "BUCKET:ADVANCE": "3504101",
+      "MODE:CASH": "4501001", "MODE:CHEQUE": "4501002", "MODE:ONLINE": "4501003", "OPENING": "3101001", "REFUNDS_PAYABLE": "3508001", "SUSPENSE": "3509001",
+      "AH-PTX-1101": "1100101", "AH-PTX-1102": "1100102", "AH-PTX-1103": "1100103", "AH-PTX-1104": "1100101", "AH-PTX-1105": "1100104",
+      "AH-PTX-1201": "1805001", "AH-PTX-1300": "1404003", "AH-PTX-1301": "1401104", "AH-PTX-1302": "1401104", "AH-PTX-1303": "1401104",
+      "AH-PTX-1304": "1404001", "AH-PTX-2101": "2701003", "AH-PTX-2102": "2702001", "AH-PTX-2103": "2703001", "AH-PTX-2104": "2701001",
+      "AH-PTX-2105": "2701002", "AH-PTX-3402": "3504101", "AH-PTX-3403": "3508001"
+    }},
+    "WTR": {"fund": "WSF", "function": "WS", "bankHead": "4502102", "heads": {
+      "BUCKET:CURRENT": "4313001", "BUCKET:ARREAR": "4313002", "BUCKET:FEE": "4314003", "BUCKET:PENALTY": "4314004", "BUCKET:ADVANCE": "3504101",
+      "BUCKET:DEPOSIT": "3401001", "DEPOSIT_CLEARING": "3504102",
+      "MODE:CASH": "4501001", "MODE:CHEQUE": "4501002", "MODE:ONLINE": "4501003", "OPENING": "3101001", "REFUNDS_PAYABLE": "3508001", "SUSPENSE": "3509001",
+      "AH-WTR-1101": "1401101", "AH-WTR-1102": "1401102", "AH-WTR-1103": "1401103", "AH-WTR-1104": "1401101", "AH-WTR-1201": "1805001",
+      "AH-WTR-1300": "1404003", "AH-WTR-1301": "1401105", "AH-WTR-1302": "1401106", "AH-WTR-1303": "1401107", "AH-WTR-1304": "1404001",
+      "AH-WTR-1305": "1404002", "AH-WTR-2101": "2701003", "AH-WTR-2102": "2702001", "AH-WTR-2103": "2703001", "AH-WTR-3401": "3504102",
+      "AH-WTR-3402": "3504101", "AH-WTR-3403": "3508001"
+    }}
+  },
   "heads": [
     ["1100000", "Tax revenue", "INCOME", "", "group", ""],
     ["1100101", "Property tax", "INCOME", "1100000", "", ""],
@@ -80,8 +104,10 @@
     ["4311002", "Property tax receivable - earlier years", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4313001", "Water charges receivable - current year", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4313002", "Water charges receivable - earlier years", "ASSET", "4310000", "", "RECEIVABLE"],
-    ["4314001", "Fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
-    ["4314002", "Interest and penalty receivable", "ASSET", "4310000", "", "RECEIVABLE"],
+    ["4314001", "Property tax fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
+    ["4314002", "Property tax interest receivable", "ASSET", "4310000", "", "RECEIVABLE"],
+    ["4314003", "Water fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
+    ["4314004", "Water late fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4500000", "Cash and bank balances", "ASSET", "", "group", ""],
     ["4501001", "Cash in hand", "ASSET", "4500000", "", "CASH"],
     ["4501002", "Cheques and drafts in hand", "ASSET", "4500000", "", "CHEQUES"],

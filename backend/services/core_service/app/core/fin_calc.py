@@ -76,3 +76,71 @@ def balance_side(amount: Decimal) -> Dict:
     """A net balance (debits minus credits) as the books print it: an amount and Dr or Cr."""
     amount = money(amount)
     return {"amount": float(abs(amount)), "side": "Cr" if amount < 0 else "Dr"}
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 2: how a module's subledger entry reads in double entry (FIN-F07)
+# ------------------------------------------------------------------------------------------------
+
+# one daily voucher per module and group
+GROUPS = {
+    "BILLING": ("DEMAND", "DEMAND_REVISION", "INTEREST", "FEE", "PENALTY", "OPENING_ARREAR"),
+    "COLLECTION": ("PAYMENT",),
+    "CONCESSION": ("REBATE", "OTS_WAIVER", "WAIVER", "WRITE_OFF", "ADJUSTMENT"),
+    "REFUND": ("REFUND", "DEPOSIT_HELD"),
+    "TRANSFER": ("ROLLOVER", "TRANSFER", "TRANSFER_IN", "TRANSFER_OUT"),
+}
+GROUP_NAMES = {"BILLING": "bills raised", "COLLECTION": "money collected", "CONCESSION": "rebates, waivers and adjustments",
+               "REFUND": "refunds and deposits", "TRANSFER": "amounts moved between balances", "OTHER": "other entries",
+               "BANKING": "money banked", "SUSPENSE": "suspense cleared"}
+
+
+def posting_group(txn_type: str) -> str:
+    return next((group for group, types in GROUPS.items() if txn_type in types), "OTHER")
+
+
+def money_mode(payment_mode: str) -> str:
+    """Where collected money sits: cash in the till, cheques in hand, or with the payment gateway until it settles."""
+    mode = (payment_mode or "").upper()
+    if mode == "CASH":
+        return "CASH"
+    if mode in ("CHEQUE", "DD"):
+        return "CHEQUE"
+    return "ONLINE"
+
+
+def contra_code(txn_type: str, component: str, account_head: str, payment_mode: str, banked: bool = False):
+    """
+    Every subledger entry changes one balance (what is owed, advance held, deposit held). This names the other side of that
+    entry; None for moves between balances, whose entries offset each other. `banked` marks the reversal of money that had
+    already reached the bank (a bounced cheque).
+    """
+    group = posting_group(txn_type)
+    if group == "TRANSFER":
+        return None
+    if txn_type == "OPENING_ARREAR":
+        return "OPENING"
+    if group == "BILLING":
+        return "DEPOSIT_CLEARING" if component == "DEPOSIT" else account_head
+    if group == "COLLECTION":
+        return "BANKED" if banked else f"MODE:{money_mode(payment_mode)}"
+    if txn_type == "REFUND":
+        return "REFUNDS_PAYABLE"
+    if txn_type == "DEPOSIT_HELD":
+        return "DEPOSIT_CLEARING"
+    if group == "CONCESSION":
+        return account_head
+    return f"UNKNOWN:{txn_type}"
+
+
+def entry_legs(entry: Dict, banked: bool = False) -> List[Tuple[str, Decimal]]:
+    """
+    [(source code, amount)] for one module entry; a positive amount is a debit. The balance leg is +amount for every bucket:
+    more owed is a debit to receivables, and more advance or deposit held (a negative amount) is a credit to that liability.
+    """
+    amount = money(entry["amount"])
+    legs = [(f"BUCKET:{entry['bucket']}", amount)]
+    other = contra_code(entry["txn_type"], entry["component"], entry["account_head"], entry.get("payment_mode"), banked)
+    if other is not None:
+        legs.append((other, -amount))
+    return legs

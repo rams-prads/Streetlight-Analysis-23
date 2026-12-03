@@ -41,12 +41,27 @@ export const FIN_NAV: FinNavGroup[] = [
     ],
   },
   {
+    key: 'incoming', en: 'Money in', te: 'వచ్చే డబ్బు',
+    items: [
+      { section: 'postings', icon: 'ri-download-2-line', en: 'Module postings', te: 'మాడ్యూల్ నమోదులు', permission: 'postings.view',
+        hint: 'Money billed and collected in Property Tax and Water, posted into the books' },
+      { section: 'banking', icon: 'ri-bank-card-line', en: 'Bank deposits', te: 'బ్యాంకు జమలు', permission: 'banking.view',
+        hint: 'Counted collections taken to the bank, and online money settled' },
+      { section: 'deposits', icon: 'ri-shield-check-line', en: 'Refundable deposits', te: 'తిరిగి చెల్లించే డిపాజిట్లు', permission: 'deposits.view',
+        hint: 'Earnest money, security and retention held, and Water’s connection deposits' },
+    ],
+  },
+  {
     key: 'setup', en: 'Setup', te: 'అమరిక',
     items: [
       { section: 'chart', icon: 'ri-node-tree', en: 'Chart of accounts', te: 'ఖాతాల పట్టిక', permission: 'masters.view',
         hint: 'The accounts money is recorded under' },
       { section: 'funds', icon: 'ri-safe-2-line', en: 'Funds and functions', te: 'నిధులు, విధులు', permission: 'masters.view',
         hint: 'Whose money it is, and what civic function it is for' },
+      { section: 'banks', icon: 'ri-bank-line', en: 'Bank accounts', te: 'బ్యాంకు ఖాతాలు', permission: 'masters.view',
+        hint: 'The city’s bank accounts and the ledger account behind each' },
+      { section: 'posting-setup', icon: 'ri-settings-3-line', en: 'Posting setup', te: 'నమోదు అమరికలు', permission: 'postings.view',
+        hint: 'Which account each kind of module money goes to' },
       { section: 'years', icon: 'ri-calendar-line', en: 'Financial years', te: 'ఆర్థిక సంవత్సరాలు', permission: 'masters.view',
         hint: 'Open years, load opening balances and close months' },
     ],

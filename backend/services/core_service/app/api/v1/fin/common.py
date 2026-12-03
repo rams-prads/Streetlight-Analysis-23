@@ -40,6 +40,16 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "opening.load": ACCOUNTS_OFFICER,
     "books.view": BOOKKEEPERS,
     "cashbook.view": BOOKKEEPERS | CASHIER,
+    "postings.view": BOOKKEEPERS,
+    "postings.run": ACCOUNTS_OFFICER | ACCOUNTANT,
+    "postings.setup": ACCOUNTS_OFFICER,
+    "bankaccounts.manage": ACCOUNTS_OFFICER,
+    "banking.view": BOOKKEEPERS | CASHIER,
+    "banking.prepare": CASHIER | ACCOUNTANT,
+    # the person who prepared a bank deposit never confirms it (enforced in banking.py)
+    "banking.confirm": ACCOUNTS_OFFICER | COMMISSIONER,
+    "deposits.view": BOOKKEEPERS | CASHIER,
+    "deposits.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
     "audit.view": AUDITOR | COMMISSIONER,
     "settings.manage": ADMIN,
 }
@@ -49,6 +59,10 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "approval.limits": {"accounts_officer": 1000000, "commissioner": None},
     # NONE until a chart is loaded, then SAMPLE (the demo chart) or OFFICIAL (the city's own)
     "chart.source": "NONE",
+    # module entries from this date reach the books; earlier ones come in with the opening balances
+    "posting.beginDate": None,
+    # per module: {"fundId", "functionId", "remittanceBankId", "onlineBankId"}
+    "posting.modules": {},
 }
 
 

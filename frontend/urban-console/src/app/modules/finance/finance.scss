@@ -85,3 +85,20 @@ app-finance-shell { display: flex; flex-direction: column; flex: 1; min-height: 
   .fin-line-account { grid-column: auto; }
   .fin-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+// ---- money in -------------------------------------------------------------------------------------------------------------
+.fin-tabs { display: flex; flex-wrap: wrap; gap: var(--pj-space-2);
+  button { display: inline-flex; align-items: center; gap: var(--pj-space-2); min-height: var(--pj-touch-min); padding: 0 var(--pj-space-4); font: inherit;
+    font-weight: var(--pj-weight-bold); color: var(--pj-navy); background: var(--pj-surface); border: 1px solid var(--pj-control-line);
+    border-radius: var(--pj-radius-full); cursor: pointer;
+    &[aria-pressed='true'] { background: var(--pj-selected); border-color: var(--pj-teal-ink); color: var(--pj-teal-ink); }
+    &:focus-visible { outline: var(--pj-focus-ring); outline-offset: var(--pj-focus-offset); } }
+}
+.fin-tab-count { padding: 0 var(--pj-space-2); background: var(--pj-problem-bg); color: var(--pj-problem-ink); border-radius: var(--pj-radius-full); font-size: var(--pj-text-small); }
+.fin-switches { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--pj-space-3); }
+.fin-run { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pj-space-3); }
+.fin .ptx-page > .fin-run { flex-direction: row; }
+.fin-modules { margin: 0; padding: 0; list-style: none;
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-3); padding: var(--pj-space-2) 0; border-top: 1px solid var(--pj-line-soft);
+    > span:first-child { flex: 1; min-width: 0; } }
+}

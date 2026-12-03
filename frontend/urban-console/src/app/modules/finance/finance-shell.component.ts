@@ -20,6 +20,11 @@ import { FinTrialComponent } from './sections/fin-trial.component';
 import { FinChartComponent } from './sections/fin-chart.component';
 import { FinFundsComponent } from './sections/fin-funds.component';
 import { FinYearsComponent } from './sections/fin-years.component';
+import { FinPostingsComponent } from './sections/fin-postings.component';
+import { FinBankingComponent } from './sections/fin-banking.component';
+import { FinDepositsComponent } from './sections/fin-deposits.component';
+import { FinBanksComponent } from './sections/fin-banks.component';
+import { FinPostingSetupComponent } from './sections/fin-posting-setup.component';
 
 /** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
 const PIN_KEY = 'urban_nav_pinned';
@@ -34,7 +39,8 @@ const PIN_KEY = 'urban_nav_pinned';
   encapsulation: ViewEncapsulation.None,
   imports: [
     IconComponent, PageHeaderComponent, ErrorStateComponent, FinHomeComponent, FinVouchersComponent, FinLedgerComponent,
-    FinCashbookComponent, FinTrialComponent, FinChartComponent, FinFundsComponent, FinYearsComponent,
+    FinCashbookComponent, FinTrialComponent, FinChartComponent, FinFundsComponent, FinYearsComponent, FinPostingsComponent,
+    FinBankingComponent, FinDepositsComponent, FinBanksComponent, FinPostingSetupComponent,
   ],
   templateUrl: './finance-shell.component.html',
   styleUrls: ['../property-tax/ptx.scss', './finance.scss'],

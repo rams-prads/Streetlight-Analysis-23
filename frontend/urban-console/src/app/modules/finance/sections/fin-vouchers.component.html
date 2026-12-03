@@ -30,6 +30,12 @@
             @for (f of funds(); track f.id) { <option [value]="f.id" [selected]="r.filters().fundId === f.id">{{ f.name }}</option> }
           </select>
         </pj-field>
+        <pj-field label="Where from">
+          <select class="pj-input" (change)="r.setFilter('source', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().source">Anywhere</option>
+            @for (o of sourceOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().source === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
         <pj-field label="From date"><input class="pj-input" type="date" [value]="r.filters().from" (change)="r.setFilter('from', $any($event.target).value)" /></pj-field>
         <pj-field label="To date"><input class="pj-input" type="date" [value]="r.filters().to" (change)="r.setFilter('to', $any($event.target).value)" /></pj-field>
         <div class="ptx-filter-panel-actions">

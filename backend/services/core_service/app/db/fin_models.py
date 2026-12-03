@@ -8,7 +8,7 @@ corrected by a second voucher that reverses it (FIN-FR-001, FIN-FR-023).
 import uuid
 
 from sqlalchemy import (
-    Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint,
+    select, Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint,
 )
 
 from app.core.module_kit import utcnow
@@ -174,3 +174,164 @@ class FinAuditLog(Base):
     old_json = Column(Text, nullable=True)
     new_json = Column(Text, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 2, money in: postings from other modules, banking, realisation and deposits
+# ------------------------------------------------------------------------------------------------
+
+class FinHeadMap(Base):
+    """Which Finance account a module's money goes to: its account codes, balances, payment modes and special cases."""
+    __tablename__ = "fin_head_map"
+    __table_args__ = (UniqueConstraint("tenant_id", "module", "source_code", name="uq_fin_map"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    module = Column(String(10), nullable=False)
+    source_code = Column(String(60), nullable=False)  # AH-PTX-1101, BUCKET:CURRENT, MODE:CASH, OPENING ...
+    account_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    changed_by = Column(String(150), nullable=False)
+    changed_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinSourceLink(Base):
+    """One row for every module record that has reached the books, so nothing posts twice and every voucher can be traced back."""
+    __tablename__ = "fin_source_links"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "source_type", "source_id", name="uq_fin_source"),
+        Index("ix_fin_source_voucher", "tenant_id", "voucher_id"),
+    )
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    module = Column(String(10), nullable=False)
+    source_type = Column(String(20), nullable=False)  # PTX_LEDGER, WTR_LEDGER, PTX_REMIT, WTR_REMIT
+    source_id = Column(String(36), nullable=False)
+    voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=True)  # empty when the day's entries cancel out
+    entry_date = Column(Date, nullable=False)
+    group = Column("posting_group", String(15), nullable=False)
+    reference = Column(String(80), nullable=True)
+    description = Column(Text, nullable=True)
+    amount = Column(MONEY, nullable=False)
+    # entries posted to suspense: what could not be mapped, until a later voucher moves them out
+    suspense_json = Column(Text, nullable=True)
+    suspense_cleared_by = Column(String(36), nullable=True)
+
+
+class FinPostingRun(Base):
+    __tablename__ = "fin_posting_runs"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    run_at = Column(DateTime, nullable=False, default=utcnow)
+    run_by = Column(String(150), nullable=False)
+    entries = Column(Integer, nullable=False, default=0)
+    vouchers = Column(Integer, nullable=False, default=0)
+    suspense_entries = Column(Integer, nullable=False, default=0)
+    problems_json = Column(Text, nullable=False, default="[]")
+
+
+class FinBankAccount(Base):
+    """A bank account of the city, tied to the ledger account that carries its balance (FIN-F02)."""
+    __tablename__ = "fin_bank_accounts"
+    __table_args__ = (UniqueConstraint("tenant_id", "account_head_id", name="uq_fin_bank_head"),
+                      UniqueConstraint("tenant_id", "ifsc", "account_number", name="uq_fin_bank_number"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    account_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    fund_id = Column(String(36), ForeignKey("fin_funds.id"), nullable=False)
+    bank_name = Column(String(120), nullable=False)
+    branch = Column(String(120), nullable=True)
+    account_number = Column(String(30), nullable=False)
+    ifsc = Column(String(11), nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+
+
+class FinSettlement(Base):
+    """Online collections settled into a bank account: the receipts it covers and the voucher that records it (FIN-F08)."""
+    __tablename__ = "fin_settlements"
+    __table_args__ = (UniqueConstraint("tenant_id", "bank_reference", name="uq_fin_settlement_ref"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    module = Column(String(10), nullable=False)
+    settlement_date = Column(Date, nullable=False)
+    bank_account_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    bank_reference = Column(String(60), nullable=False)
+    amount = Column(MONEY, nullable=False)
+    receipts_json = Column(Text, nullable=False)  # [{"id", "receiptNo", "amount", "mode"}]
+    voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=False)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinRealisation(Base):
+    """A module receipt whose money has reached the bank (I-24). Removed again if the entry that proved it is reversed."""
+    __tablename__ = "fin_realisations"
+    __table_args__ = (UniqueConstraint("tenant_id", "module", "receipt_id", name="uq_fin_realisation"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    module = Column(String(10), nullable=False)
+    receipt_id = Column(String(36), nullable=False)
+    receipt_no = Column(String(40), nullable=False)
+    amount = Column(MONEY, nullable=False)
+    realised_on = Column(Date, nullable=False)
+    via = Column(String(15), nullable=False)  # REMITTANCE, SETTLEMENT
+    bank_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=False)
+
+
+class FinRemittanceBank(Base):
+    """The city bank account a deposit prepared in Finance goes to. Deposits prepared in a module use the module's default."""
+    __tablename__ = "fin_remittance_banks"
+
+    tenant_id = Column(String(50), primary_key=True)
+    module = Column(String(10), primary_key=True)
+    remittance_id = Column(String(36), primary_key=True)
+    bank_account_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+
+
+async def money_realised(db, tenant_id: str, module: str, receipt_ids) -> dict:
+    """receipt id -> the day its money reached the bank, for the modules' receipt lists (I-24)."""
+    if not receipt_ids:
+        return {}
+    rows = await db.execute(select(FinRealisation.receipt_id, FinRealisation.realised_on).where(
+        FinRealisation.tenant_id == tenant_id, FinRealisation.module == module, FinRealisation.receipt_id.in_(receipt_ids)))
+    return dict(rows.all())
+
+
+class FinDeposit(Base):
+    """Earnest money, security and retention deposits held by Finance (FIN-F09). Water security deposits stay with Water."""
+    __tablename__ = "fin_deposits"
+    __table_args__ = (UniqueConstraint("tenant_id", "deposit_no", name="uq_fin_deposit_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    deposit_no = Column(String(30), nullable=False)
+    kind = Column(String(12), nullable=False)  # EARNEST, SECURITY, RETENTION, OTHER
+    party_name = Column(String(150), nullable=False)
+    purpose = Column(String(300), nullable=False)
+    reference = Column(String(80), nullable=True)
+    amount = Column(MONEY, nullable=False)
+    received_on = Column(Date, nullable=False)
+    liability_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    receipt_voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=False)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinDepositEntry(Base):
+    """A refund or forfeiture of part or all of a deposit, in the books once its voucher is approved."""
+    __tablename__ = "fin_deposit_entries"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    deposit_id = Column(String(36), ForeignKey("fin_deposits.id"), nullable=False, index=True)
+    kind = Column(String(10), nullable=False)  # REFUND, FORFEIT
+    amount = Column(MONEY, nullable=False)
+    entry_date = Column(Date, nullable=False)
+    reason = Column(String(300), nullable=False)
+    voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=False)
+    created_by = Column(String(150), nullable=False)

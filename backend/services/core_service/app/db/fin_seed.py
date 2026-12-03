@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.core.ptx_calc import financial_year_start
 from app.core.security import hash_password
 from app.core.module_kit import today
-from app.db.fin_models import FinAccountHead, FinCounter, FinFunction, FinFund, FinPeriod, FinYear
+from app.db.fin_models import FinAccountHead, FinBankAccount, FinCounter, FinFunction, FinFund, FinPeriod, FinSourceLink, FinYear
 from app.db.models import ComponentModel, ModuleModel, User
 
 logger = logging.getLogger("urban-fin")
@@ -186,6 +186,124 @@ async def _seed_vouchers(db: AsyncSession) -> None:
     await db.commit()
 
 
+async def _seed_banking_demo(db: AsyncSession, officer, commissioner, funds, functions, heads) -> None:
+    """One counted day closing per module waiting for the bank (from receipts already seeded), and one earnest money deposit."""
+    from app.api.v1.fin.deposits import receive_deposit
+    from app.api.v1.fin.sources import MODULES
+    from app.api.v1.fin.vouchers import post_voucher
+    from app.core.module_kit import utcnow
+    from app.db.fin_models import FinDeposit, FinVoucher
+    from app.schemas.fin import DepositIn
+
+    for module in MODULES.values():
+        R, D = module.receipt, module.day_close
+        sample = await db.scalar(select(R).where(R.tenant_id == TENANT, R.status == "VALID", R.payment_mode == "CASH", R.channel == "COUNTER",
+                                                 R.day_close_id.is_(None)).order_by(R.receipt_date.desc()).limit(1))
+        if sample is None or await db.scalar(select(D.id).where(D.tenant_id == TENANT, D.collector == sample.collected_by,
+                                                                D.close_date == sample.receipt_date)):
+            continue
+        receipts = (await db.execute(select(R).where(R.tenant_id == TENANT, R.collected_by == sample.collected_by,
+                                                     R.receipt_date == sample.receipt_date, R.day_close_id.is_(None),
+                                                     R.channel.in_(["COUNTER", "FIELD", "CSC"])))).scalars().all()
+        cash = sum((r.amount for r in receipts if r.status != "CANCELLED" and r.payment_mode == "CASH"), Decimal("0"))
+        other = sum((r.amount for r in receipts if r.status != "CANCELLED" and r.payment_mode != "CASH"), Decimal("0"))
+        close = D(tenant_id=TENANT, collector=sample.collected_by, close_date=sample.receipt_date,
+                  receipt_count=sum(1 for r in receipts if r.status != "CANCELLED"), system_cash=cash, system_non_cash=other,
+                  declared_cash=cash, received_cash=cash, variance=Decimal("0"), status="VERIFIED", verified_by="cashier@gwmc.gov.in",
+                  verified_at=utcnow(), remark="Demo day closing")
+        db.add(close)
+        await db.flush()
+        for r in receipts:
+            r.day_close_id = close.id
+    await db.commit()
+
+    if not await db.scalar(select(FinDeposit.id).where(FinDeposit.tenant_id == TENANT).limit(1)):
+        made = await receive_deposit(DepositIn(
+            kind="EARNEST", party_name="Kakatiya Civil Works (demo)", purpose="Earnest money for the Subedari drain tender", amount=Decimal("45000"),
+            received_on=today(), fund_id=funds["GEN"].id, function_id=functions["PWR"].id, money_head_id=heads["4502101"].id,
+            liability_head_id=heads["3401002"].id, reference="Tender (demo)"), ctx=officer, db=db)
+        voucher = await db.scalar(select(FinVoucher).where(FinVoucher.id == made["receiptVoucherId"]))
+        await post_voucher(db, commissioner, voucher)
+        await db.commit()
+
+
+async def _seed_money_in(db: AsyncSession) -> None:
+    """
+    Phase 2 demo: bank accounts, where Property Tax and Water money goes, the module balances brought in as opening balances,
+    the links switched on and everything since the books began posted. Runs once, and only for the sample chart.
+    """
+    from app.api.v1.fin.common import FinContext, get_setting, set_setting
+    from app.api.v1.fin.posting import run_postings, set_mapping
+    from app.api.v1.fin.sources import MODULES
+    from app.api.v1.fin.vouchers import new_voucher, post_voucher, submit_voucher
+
+    if await get_setting(db, TENANT, "posting.beginDate") or await db.scalar(select(FinSourceLink.id).where(FinSourceLink.tenant_id == TENANT).limit(1)):
+        return
+    if await get_setting(db, TENANT, "chart.source") != "SAMPLE":
+        return
+    pack = json.loads(SAMPLE_CHART.read_text(encoding="utf-8"))
+    heads = {h.code: h for h in (await db.execute(select(FinAccountHead).where(FinAccountHead.tenant_id == TENANT))).scalars().all()}
+    # accounts added to the sample chart since this database was first seeded
+    for code, name, head_type, parent, group, kind in pack["heads"]:
+        if code not in heads:
+            heads[code] = FinAccountHead(tenant_id=TENANT, code=code, name=name, head_type=head_type, parent_code=parent or None,
+                                         is_posting=group != "group", kind=kind)
+            db.add(heads[code])
+    await db.flush()
+    funds = {f.code: f for f in (await db.execute(select(FinFund).where(FinFund.tenant_id == TENANT))).scalars().all()}
+    functions = {f.code: f for f in (await db.execute(select(FinFunction).where(FinFunction.tenant_id == TENANT))).scalars().all()}
+    banks = {}
+    for head_code, fund_code, bank, branch, number, ifsc in pack["bankAccounts"]:
+        row = FinBankAccount(tenant_id=TENANT, account_head_id=heads[head_code].id, fund_id=funds[fund_code].id, bank_name=bank, branch=branch,
+                             account_number=number, ifsc=ifsc)
+        db.add(row)
+        await db.flush()
+        banks[head_code] = row.id
+
+    officer = FinContext(tenant_id=TENANT, user={}, username="accounts.officer@gwmc.gov.in", roles={"accounts_officer"}, ip="127.0.0.1")
+    commissioner = FinContext(tenant_id=TENANT, user={}, username="commissioner@gwmc.gov.in", roles={"commissioner"}, ip="127.0.0.1")
+    begin = financial_year_start(today())
+    # the demo books may already have closed months: opening balances and history are posted first, then they are closed again
+    closed = (await db.execute(select(FinPeriod).where(FinPeriod.tenant_id == TENANT, FinPeriod.status == "CLOSED"))).scalars().all()
+    for period in closed:
+        period.status = "OPEN"
+    await db.flush()
+    setup = {}
+    for code, module in MODULES.items():
+        plan = pack["posting"][code]
+        for source_code, head_code in plan["heads"].items():
+            await set_mapping(db, officer, code, source_code, heads[head_code])
+        setup[code] = {"fundId": funds[plan["fund"]].id, "functionId": functions[plan["function"]].id,
+                       "remittanceBankId": banks[plan["bankHead"]], "onlineBankId": banks[plan["bankHead"]]}
+        # what the module held when the books began: money owed, advances and deposits, balanced against the municipal fund
+        held = await module.bucket_balances(db, TENANT, before=begin)
+        legs = {}
+        for bucket, amount in held.items():
+            head = heads[plan["heads"].get(f"BUCKET:{bucket}", plan["heads"]["SUSPENSE"])]
+            legs[head.id] = legs.get(head.id, Decimal("0")) + amount
+        balance = -sum(legs.values(), Decimal("0"))
+        municipal = heads[plan["heads"]["OPENING"]].id
+        legs[municipal] = legs.get(municipal, Decimal("0")) + balance
+        lines = [{"account_head_id": h, "function_id": functions[plan["function"]].id, "ward_id": None,
+                  "debit": a if a > 0 else Decimal("0"), "credit": -a if a < 0 else Decimal("0"), "narration": None} for h, a in legs.items() if a != 0]
+        if len(lines) > 1:
+            voucher = await new_voucher(db, officer, voucher_type="OPENING", fund_id=funds[plan["fund"]].id, voucher_date=begin,
+                                        narration=f"Opening balances brought in from {module.name} (demo)", lines=lines,
+                                        source_key=f"OPENING:MODULE:{code}")
+            await submit_voucher(db, officer, voucher)
+            await post_voucher(db, commissioner, voucher)
+        await module.set_link(db, TENANT, True, SEED_ACTOR)
+    set_setting(db, TENANT, "posting.beginDate", begin.isoformat(), SEED_ACTOR, "Demo: books and module postings start with the year")
+    set_setting(db, TENANT, "posting.modules", setup, SEED_ACTOR, "Demo posting setup")
+    await db.flush()
+    result = await run_postings(db, officer)
+    for period in closed:
+        period.status = "CLOSED"
+    await db.commit()
+    logger.info("Finance demo: %s module entries posted into %s vouchers; problems: %s", result["entries"], result["vouchers"], result["problems"])
+    await _seed_banking_demo(db, officer, commissioner, funds, functions, heads)
+
+
 async def seed_fin_data(db: AsyncSession) -> None:
     await _sync_components(db)
     if settings.ENVIRONMENT != "development":
@@ -197,3 +315,4 @@ async def seed_fin_data(db: AsyncSession) -> None:
                 select(FinCounter.value).where(FinCounter.tenant_id == TENANT, FinCounter.name == "draft")):
             await _seed_vouchers(db)
         logger.info("Finance sample chart, sign-ins and demo vouchers seeded (development only).")
+    await _seed_money_in(db)

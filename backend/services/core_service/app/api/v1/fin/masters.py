@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.fin_calc import CASH_KINDS, HEAD_TYPES, months_of_year
 from app.core.module_kit import bad_request, conflict, not_found, page, paginate, today, utcnow
-from app.db.fin_models import FinAccountHead, FinFunction, FinFund, FinPeriod, FinVoucher, FinVoucherLine, FinYear
+from app.db.fin_models import FinAccountHead, FinFunction, FinFund, FinHeadMap, FinPeriod, FinVoucher, FinVoucherLine, FinYear
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
 from app.schemas.fin import CodeNameCreate, CodeNameUpdate, HeadCreate, HeadImport, HeadUpdate, ReasonBody, YearCreate
@@ -51,13 +51,24 @@ def _head_query(ctx: FinContext, search: Optional[str], head_type: Optional[str]
     return stmt.order_by(FinAccountHead.code)
 
 
+def module_balance_heads(tenant_id: str):
+    """Accounts that carry a module's balances. Only that module's postings belong in them, or the control check differs."""
+    return select(FinHeadMap.account_head_id).where(FinHeadMap.tenant_id == tenant_id, FinHeadMap.source_code.like("BUCKET:%"))
+
+
 @router.get("/heads")
 async def list_heads(search: Optional[str] = Query(None), head_type: Optional[str] = Query(None, alias="headType"),
                      posting_only: bool = Query(False, alias="postingOnly"), active_only: bool = Query(False, alias="activeOnly"),
-                     cash_only: bool = Query(False, alias="cashOnly"), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
-                     ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
+                     cash_only: bool = Query(False, alias="cashOnly"), kind: Optional[str] = Query(None),
+                     not_module_held: bool = Query(False, alias="notModuleHeld"), skip: int = Query(0, ge=0),
+                     limit: int = Query(50, ge=1, le=100), ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("masters.view")
-    rows, total = await paginate(db, _head_query(ctx, search, head_type, posting_only, active_only, cash_only), skip, limit)
+    stmt = _head_query(ctx, search, head_type, posting_only, active_only, cash_only)
+    if kind:
+        stmt = stmt.where(FinAccountHead.kind == kind)
+    if not_module_held:
+        stmt = stmt.where(FinAccountHead.id.notin_(module_balance_heads(ctx.tenant_id)))
+    rows, total = await paginate(db, stmt, skip, limit)
     return page([head_dict(r[0]) for r in rows], total, skip, limit)
 
 

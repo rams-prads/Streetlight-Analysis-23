@@ -46,6 +46,13 @@ export function monthName(month: string): string {
   return new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 }
 
+export const MODULE_NAME: Record<string, string> = { PTX: 'Property Tax', WTR: 'Water' };
+
+/** Where a voucher came from, when it was not typed in. */
+export const SOURCE_NAME: Record<string, string> = {
+  PTX: 'Posted from Property Tax', WTR: 'Posted from Water', BANK: 'Made from an online settlement', DEPOSIT: 'Made from a refundable deposit',
+};
+
 export const day = (value: string | null | undefined) => (value ? dateText(value) : '');
 
 /** Who did it, without the mail domain: "accounts.officer". */

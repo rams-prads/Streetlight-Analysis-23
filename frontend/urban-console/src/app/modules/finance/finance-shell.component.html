@@ -79,6 +79,11 @@
               @case ('chart') { <app-fin-chart [access]="a" (changed)="load()" /> }
               @case ('funds') { <app-fin-funds [access]="a" /> }
               @case ('years') { <app-fin-years [access]="a" /> }
+              @case ('postings') { <app-fin-postings [access]="a" (navigate)="go($event)" /> }
+              @case ('banking') { <app-fin-banking [access]="a" /> }
+              @case ('deposits') { <app-fin-deposits [access]="a" /> }
+              @case ('banks') { <app-fin-banks [access]="a" /> }
+              @case ('posting-setup') { <app-fin-posting-setup [access]="a" /> }
             }
           }
         </main>

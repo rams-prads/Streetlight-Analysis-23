@@ -7,14 +7,14 @@ from decimal import Decimal
 from typing import Dict, List, Optional, Sequence
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.fin_calc import VoucherError, check_lines, reversed_lines, voucher_number
 from app.core.module_kit import bad_request, conflict, forbidden, loads, not_found, page, paginate, today, utcnow
 from app.core.ptx_calc import money
 from app.db.fin_models import (
-    FinAccountHead, FinAuditLog, FinFunction, FinFund, FinPeriod, FinVoucher, FinVoucherLine, FinYear,
+    FinAccountHead, FinAuditLog, FinFunction, FinFund, FinPeriod, FinSourceLink, FinVoucher, FinVoucherLine, FinYear,
 )
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
@@ -24,6 +24,10 @@ from .common import FinContext, audit, fin_context, get_setting, next_number, re
 router = APIRouter()
 
 EDITABLE = ("DRAFT", "REJECTED")
+# vouchers written by the module postings: a mistake is corrected in the module, which posts the correction
+MODULE_SOURCES = ("PTX", "WTR")
+# called with (db, ctx, voucher) after a voucher is posted by approval, so other parts of Finance can act on it
+POSTED_HOOKS: list = []
 
 
 # ------------------------------------------------------------------------------------------------
@@ -154,6 +158,9 @@ async def post_voucher(db: AsyncSession, ctx: FinContext, voucher: FinVoucher, r
         original.reversed_by_id = voucher.id
     audit(db, ctx, "VOUCHER_POSTED", "voucher", voucher.id, None, {"voucherNo": voucher.voucher_no, "total": float(voucher.total)})
     await db.flush()
+    for hook in POSTED_HOOKS:
+        await hook(db, ctx, voucher)
+    await db.flush()
 
 
 async def _voucher(db: AsyncSession, ctx: FinContext, voucher_id: str, lock: bool = False) -> FinVoucher:
@@ -191,6 +198,7 @@ def voucher_row(v: FinVoucher, fund: FinFund) -> Dict:
 async def list_vouchers(search: Optional[str] = Query(None), status: Optional[str] = Query(None),
                         voucher_type: Optional[str] = Query(None, alias="type"), fund_id: Optional[str] = Query(None, alias="fundId"),
                         date_from: Optional[datetime.date] = Query(None, alias="from"), date_to: Optional[datetime.date] = Query(None, alias="to"),
+                        source: Optional[str] = Query(None, description="MANUAL, PTX, WTR, BANK or DEPOSIT"),
                         skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                         ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("voucher.view")
@@ -202,6 +210,8 @@ async def list_vouchers(search: Optional[str] = Query(None), status: Optional[st
                               FinVoucher.reference.ilike(like), FinVoucher.prepared_by.ilike(like)))
     if voucher_type:
         stmt = stmt.where(FinVoucher.voucher_type == voucher_type)
+    if source:
+        stmt = stmt.where(FinVoucher.source_module == source)
     if fund_id:
         stmt = stmt.where(FinVoucher.fund_id == fund_id)
     if date_from:
@@ -239,16 +249,17 @@ async def voucher_detail(db: AsyncSession, ctx: FinContext, voucher: FinVoucher)
             related[key] = {"id": other.id, "number": other.voucher_no or other.draft_no}
     pending = await _open_reversal(db, voucher) if voucher.status == "POSTED" and not voucher.reversed_by_id else None
     blocker = await approve_blocker(db, ctx, voucher) if voucher.status == "SUBMITTED" else None
-    return {**voucher_row(voucher, fund), "lines": lines, **related,
+    entries = await db.scalar(select(func.count(FinSourceLink.id)).where(FinSourceLink.tenant_id == ctx.tenant_id, FinSourceLink.voucher_id == voucher.id)) or 0
+    return {**voucher_row(voucher, fund), "lines": lines, **related, "sourceEntries": entries,
             "pendingReversal": {"id": pending.id, "number": pending.voucher_no or pending.draft_no} if pending else None,
             "history": [{"action": h.action, "by": h.actor, "at": h.created_at, "detail": loads(h.new_json)} for h in history],
             "approveBlocker": blocker,
-            "can": {"edit": _may_edit(ctx, voucher), "submit": _may_edit(ctx, voucher), "discard": _may_edit(ctx, voucher),
+            "can": {"edit": _may_edit(ctx, voucher) and voucher.source_module == "MANUAL", "submit": _may_edit(ctx, voucher), "discard": _may_edit(ctx, voucher),
                     "recall": voucher.status == "SUBMITTED" and voucher.prepared_by == ctx.username,
                     "approve": voucher.status == "SUBMITTED" and blocker is None,
                     "reject": voucher.status == "SUBMITTED" and ctx.can("voucher.approve") and voucher.prepared_by != ctx.username,
                     "reverse": voucher.status == "POSTED" and not voucher.reversed_by_id and not voucher.reversal_of_id
-                    and pending is None and ctx.can("voucher.prepare")}}
+                    and pending is None and ctx.can("voucher.prepare") and voucher.source_module not in MODULE_SOURCES}}
 
 
 @router.get("/vouchers/{voucher_id}")
@@ -279,8 +290,8 @@ async def edit_voucher(voucher_id: str, payload: VoucherIn, ctx: FinContext = De
     voucher = await _voucher(db, ctx, voucher_id, lock=True)
     if not _may_edit(ctx, voucher):
         raise conflict("Only a draft or rejected voucher can be changed, by the person who prepared it or an accounts officer.")
-    if voucher.reversal_of_id or voucher.voucher_type == "OPENING":
-        raise conflict("A reversal or an opening balance cannot be edited. Discard it and make it again.")
+    if voucher.reversal_of_id or voucher.voucher_type == "OPENING" or voucher.source_module != "MANUAL":
+        raise conflict("A reversal, an opening balance or a voucher made from another screen cannot be edited. Discard it and make it again.")
     await period_for(db, ctx.tenant_id, payload.voucher_date)
     await _fund(db, ctx.tenant_id, payload.fund_id)
     prepared, total = await prepare_lines(db, ctx.tenant_id, payload.voucher_type, [line.model_dump() for line in payload.lines])
@@ -361,6 +372,8 @@ async def reverse_voucher(voucher_id: str, payload: ReversalIn, ctx: FinContext 
     original = await _voucher(db, ctx, voucher_id, lock=True)
     if original.status != "POSTED" or original.reversed_by_id or original.reversal_of_id:
         raise conflict("Only a posted voucher that has not been reversed (and is not itself a reversal) can be reversed.")
+    if original.source_module in MODULE_SOURCES:
+        raise conflict("This voucher came from a module. Correct the bill or receipt there; the correction posts by itself.")
     if await _open_reversal(db, original):
         raise conflict("A reversal of this voucher is already being processed.")
     if payload.reversal_date < original.voucher_date:

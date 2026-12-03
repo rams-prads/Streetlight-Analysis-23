@@ -41,14 +41,19 @@ export class FinVouchersComponent implements OnInit {
     { value: 'POSTED', label: 'Posted' }, { value: 'REJECTED', label: 'Sent back' }, { value: 'DISCARDED', label: 'Discarded' },
   ];
   readonly typeOptions = Object.entries(VOUCHER_TYPE).map(([value, label]) => ({ value, label }));
+  readonly sourceOptions = [
+    { value: 'MANUAL', label: 'Typed in' }, { value: 'PTX', label: 'From Property Tax' }, { value: 'WTR', label: 'From Water' },
+    { value: 'BANK', label: 'Online settlements' }, { value: 'DEPOSIT', label: 'Refundable deposits' },
+  ];
 
-  readonly list = new PjRegister<FinVoucherRow, { status: string; type: string; fundId: string; from: string; to: string }>(
+  readonly list = new PjRegister<FinVoucherRow, { status: string; type: string; fundId: string; source: string; from: string; to: string }>(
     (q) => this.fin.get<PjPage<FinVoucherRow>>('/vouchers', { ...q, ...(this.approvals() ? { status: 'SUBMITTED' } : {}) }),
-    { status: '', type: '', fundId: '', from: '', to: '' },
+    { status: '', type: '', fundId: '', source: '', from: '', to: '' },
     {
       status: (v) => this.statusOptions.find((o) => o.value === v)?.label || v,
       type: (v) => this.typeOptions.find((o) => o.value === v)?.label || v,
       fundId: (v) => this.funds().find((f) => f.id === v)?.name || 'One fund',
+      source: (v) => this.sourceOptions.find((o) => o.value === v)?.label || v,
       from: (v) => `From ${v}`,
       to: (v) => `To ${v}`,
     },
