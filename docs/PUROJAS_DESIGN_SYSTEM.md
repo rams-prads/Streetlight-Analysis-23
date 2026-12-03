@@ -317,12 +317,12 @@ Each phase ships on its own: version bump, screenshots, and a review before the 
 | 5. Citizen portals | Property Tax and Water citizen portals on one full-width layout; step-by-step applications | Same layout in both; comfortable density |
 | 6. City Map | Rail tools, light-only panels, base map list with Dark kept | Dark interface switch removed |
 | 7. Super Admin | All admin screens on the shared frame and components | Old admin stylesheets removed |
-| 8. Clean-up | Old per-screen stylesheets deleted; AGENTS.md 3.2 points to this document (the Hake file stays the brand source) | Raw-colour check passes for the whole app |
+| 8. Clean-up | Last old stylesheets moved to the tokens; the legacy exception list removed; AGENTS.md 3.2 points to this document (the Hake file stays the brand source) | Raw-colour check passes for the whole app |
 
 ---
 
 ## 10. Decided at sign-off
 
 - The date shown in the government strip today is dropped to make room for the accessibility tools.
-- The pagination counter names the items ("Showing 1 to 20 of 25 properties") instead of the word "entries"; AGENTS.md 3.2 is updated to match in phase 8.
+- The pagination counter names the items ("Showing 1 to 20 of 25 properties") instead of the word "entries"; AGENTS.md 3.2 says the same.
 - Not in scope: an app-wide dark interface, and a combined citizen home across services (both declined in the design rounds).

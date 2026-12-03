@@ -58,6 +58,38 @@
   --pj-map-wtr: #0369A1;       --pj-map-wtr-soft: #E0F2FE;    // Water
   --pj-map-plt: #4338CA;       --pj-map-plt-soft: #EEF2FF;    // boundaries and the platform's own layers
 
+  // ---- official papers (bills, receipts, certificates) -------------------------------------------------------------------
+  --pj-doc-sub: #5D7886;       // secondary text on printed papers
+
+  // ---- each service's own colour in the service switcher ----------------------------------------------------------------
+  --pj-svc-ptx-bg: #ECFDF5;  --pj-svc-ptx: #059669;
+  --pj-svc-wtr-bg: #E0F2FE;  --pj-svc-wtr: #0284C7;
+  --pj-svc-map-bg: #EEF2FF;  --pj-svc-map: #3730A3;
+  --pj-svc-grv-bg: #FEF3C7;  --pj-svc-grv: #B45309;
+  --pj-svc-fin-bg: #F3E8FF;  --pj-svc-fin: #7E22CE;
+  --pj-svc-dms-bg: #F1F5F9;  --pj-svc-dms: #475569;
+  --pj-svc-trl-bg: #FFEDD5;  --pj-svc-trl: #C2410C;
+  --pj-svc-uch-bg: #E0E7FF;  --pj-svc-uch: #4338CA;
+  --pj-svc-bpm-bg: #FCE7F3;  --pj-svc-bpm: #BE185D;
+  --pj-svc-tpl-bg: #CCFBF1;  --pj-svc-tpl: #0F766E;
+  --pj-svc-fnc-bg: #FEE2E2;  --pj-svc-fnc: #B91C1C;
+  --pj-svc-swm-bg: #ECFCCB;  --pj-svc-swm: #4D7C0F;
+  --pj-svc-eng-bg: #FEF9C3;  --pj-svc-eng: #A16207;
+  --pj-svc-slm-bg: #FAE8FF;  --pj-svc-slm: #A21CAF;
+  --pj-svc-prk-bg: #DCFCE7;  --pj-svc-prk: #15803D;
+  --pj-svc-inv-bg: #FFEDD5;  --pj-svc-inv: #9A3412;
+  --pj-svc-hrm-bg: #E0F2FE;  --pj-svc-hrm: #0369A1;
+  --pj-svc-mpm-bg: #EDE9FE;  --pj-svc-mpm: #6D28D9;
+  --pj-svc-lgl-bg: #F1F5F9;  --pj-svc-lgl: #334155;
+  --pj-svc-gsc-bg: #FFE4E6;  --pj-svc-gsc: #BE123C;
+
+  // ---- names older screens still use for the Hake brand (docs/TYPOGRAPHY_AND_DESIGN_SYSTEM.md) --------------------------
+  --hake-navy: var(--pj-navy);       --hake-saffron: var(--pj-saffron);   --hake-red: var(--pj-problem-ink);
+  --hake-cream: var(--pj-canvas);    --panel-beige: var(--pj-line);
+  --hake-teal: #1B8C77;              --hake-green: #3D8D51;               --hake-mist: #80A0AF;
+  --panel-green: #E9F0E6;
+  --font-sans: var(--pj-font);       --font-mono: var(--pj-font-mono);
+
   // ---- typography (spec 3.2) ------------------------------------------------------------------------------------------
   --pj-font: 'Noto Sans', Calibri, Arial, system-ui, sans-serif;
   --pj-font-telugu: 'Noto Sans Telugu', 'Noto Sans', system-ui, sans-serif;

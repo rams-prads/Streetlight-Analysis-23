@@ -53,12 +53,12 @@ The platform incorporates 19 standardized municipal modules across 5 domains:
 - Root: `frontend/urban-console/src/app/`
 - Framework: **Angular 22.2 Standalone Components** (no obsolete NgModules).
 - State: Use Angular **Signals** (`signal()`, `computed()`, `effect()`) for reactive state.
-- Styling: Custom SCSS adhering to [docs/TYPOGRAPHY_AND_DESIGN_SYSTEM.md](file:///Users/sagarsingharoy/Documents/urban/docs/TYPOGRAPHY_AND_DESIGN_SYSTEM.md). Do NOT introduce TailwindCSS.
+- Styling: Custom SCSS adhering to [docs/PUROJAS_DESIGN_SYSTEM.md](docs/PUROJAS_DESIGN_SYSTEM.md), the design system of the console ([docs/TYPOGRAPHY_AND_DESIGN_SYSTEM.md](docs/TYPOGRAPHY_AND_DESIGN_SYSTEM.md) remains the brand source). Every colour comes from `src/styles/tokens.scss`; `scripts/check_design_tokens.sh` fails on a raw colour anywhere else. Use the shared components in `src/app/shared/ui/`. Do NOT introduce TailwindCSS.
 - API Services: Must pass `Authorization: Bearer <token>`, `X-Tenant-ID`, and `X-Sub-Tenant-ID` headers on every call.
 - Environment: API & Auth server URLs MUST come from `src/environments/environment.ts`, never hardcoded string literals.
 - Clean Headings: Do NOT display raw visible tenancy text pills (e.g. 'Level 1', 'Level 2') in page titles. Tenancy level context must be displayed as a tooltip on hover (`data-tooltip` & `title`).
 - Modular Dialogs: Never put table listing and add/edit forms in a single component. Create separate standalone dialog components under `dialogs/` for Add/Edit and child entity management.
-- Mandatory Search & Limit/Skip Pagination: Every table component listing entities MUST implement a live search filter input and the standardized pagination bar with rows-per-page limit selector (`[5, 10, 20, 50]`), current page index (`skip = (currentPage - 1) * limit`), page navigation controls, and "Showing X to Y of Z entries" counter.
+- Mandatory Search & Limit/Skip Pagination: Every table component listing entities MUST implement a live search filter input and the standardized pagination bar with rows-per-page limit selector (`[5, 10, 20, 50]`), current page index (`skip = (currentPage - 1) * limit`), page navigation controls, and "Showing X to Y of Z" counter that names the items (for example "Showing 1 to 20 of 25 properties").
 - Strict Zero-Hardcoding Mandate: Platform deploys to multiple state and municipal governments. Hardcoding states, ULBs, zones, wards, departments, or identity providers in frontend or backend code is strictly forbidden. All hierarchies and master data must be database-driven and loaded dynamically from APIs. Never use mock fallback arrays in error handlers.
 
 ### 3.3 Mobile-First Architecture & Responsive Standard (Mandatory Skill)

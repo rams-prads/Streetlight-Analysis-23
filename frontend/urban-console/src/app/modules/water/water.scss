@@ -111,22 +111,22 @@ app-water-shell { display: flex; flex-direction: column; flex: 1; min-height: 0;
 @media (prefers-reduced-motion: reduce) { .wtr-drawer, .wtr-drawer-backdrop { animation: none; } }
 
 // printable bill / receipt: official papers keep the corporation's colours, as Property Tax's documents do
-.wtr-doc { background: #fff; border: 1px solid var(--p-line); border-radius: var(--p-radius); padding: 1.25rem; color: #0e3a52; font-size: 0.8125rem; }
+.wtr-doc { background: var(--pj-surface); border: 1px solid var(--p-line); border-radius: var(--p-radius); padding: 1.25rem; color: var(--pj-navy); font-size: 0.8125rem; }
 .wtr-doc-head { display: flex; gap: 0.875rem; align-items: center; flex-wrap: wrap; border-bottom: 3px solid var(--hake-teal); padding-bottom: 0.75rem; margin-bottom: 0.75rem;
-  .wtr-doc-logo { width: 56px; height: 56px; border-radius: 50%; background: var(--hake-navy); color: #fff; display: flex; align-items: center;
+  .wtr-doc-logo { width: 56px; height: 56px; border-radius: 50%; background: var(--hake-navy); color: var(--pj-on-dark); display: flex; align-items: center;
     justify-content: center; font-weight: 700; font-size: 0.75rem; flex-shrink: 0; }
   .wtr-doc-org { font-weight: 700; }
-  .wtr-doc-sub { color: #5d7886; }
+  .wtr-doc-sub { color: var(--pj-doc-sub); }
   .wtr-doc-kind { margin-left: auto; font-weight: 700; color: var(--hake-teal); text-align: right; } }
 .wtr-doc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.5rem 1rem; margin-bottom: 0.75rem;
-  span { display: block; font-size: 0.6875rem; color: #5d7886; } .bad { color: var(--hake-red); } }
+  span { display: block; font-size: 0.6875rem; color: var(--pj-doc-sub); } .bad { color: var(--hake-red); } }
 .wtr-doc-sums { margin: 0.75rem 0 0 auto; max-width: 440px; display: flex; flex-direction: column; gap: 0.25rem;
   div { display: flex; justify-content: space-between; gap: 1rem; }
   .em, .total { font-weight: 700; } .total { font-size: 1rem; border-top: 2px solid var(--hake-navy); padding-top: 0.375rem; }
   .due { color: var(--hake-red); font-weight: 700; } }
 .wtr-doc-foot { display: flex; gap: 1.5rem; margin-top: 1rem; flex-wrap: wrap; }
-.wtr-qr { display: flex; gap: 0.5rem; align-items: center; img { width: 110px; height: 110px; } small { font-size: 0.6875rem; color: #5d7886; } }
-.wtr-doc-note { font-size: 0.6875rem; color: #5d7886; margin-top: 0.5rem; }
+.wtr-qr { display: flex; gap: 0.5rem; align-items: center; img { width: 110px; height: 110px; } small { font-size: 0.6875rem; color: var(--pj-doc-sub); } }
+.wtr-doc-note { font-size: 0.6875rem; color: var(--pj-doc-sub); margin-top: 0.5rem; }
 
 @media print {
   body.wtr-printing * { visibility: hidden !important; }
