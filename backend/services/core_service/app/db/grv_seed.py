@@ -1,0 +1,271 @@
+"""
+Module 3 (GRV) start-up data.
+
+Always (any environment): the departments that resolve complaints, the kinds of complaint with their time limits and the words
+that point to each, for the city. Who receives what and every time limit are PLACEHOLDERS until the city confirms them; they
+are changed on the Departments and time limits screen, never in code.
+
+Development only: the grievance cell, call centre and department staff accounts, and about 30 demo complaints in every state
+(new, being worked on, late and escalated, fixed and rated, reopened, joined as repeats, waiting for more time, VIP), made
+through the module's own functions so the dashboard shows real numbers.
+"""
+import datetime
+import json
+import logging
+from typing import Dict, List, Optional
+
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.security import hash_password
+from app.db.grv_models import GrvCategory, GrvCounter, GrvDepartment, GrvTicket, GrvTicketEvent, utcnow
+from app.db.models import User, Ward
+
+logger = logging.getLogger(__name__)
+
+TENANT = "GWMC"
+SEED_ACTOR = "system.seed"
+DEMO_PASSWORD = "Grievance@123"
+
+GRV_USERS = [
+    # username, full name, role
+    ("grievance.officer@gwmc.gov.in", "R. Swathi (Grievance Cell Officer)", "grievance_officer"),
+    ("call.centre@gwmc.gov.in", "P. Naveen (Call Centre Agent)", "call_centre_agent"),
+    ("health.officer@gwmc.gov.in", "Dr. A. Ramesh (Health Officer)", "health_officer"),
+    ("sanitary.inspector@gwmc.gov.in", "G. Mallesh (Sanitary Inspector)", "sanitary_inspector"),
+    ("ee.engineering@gwmc.gov.in", "V. Prasad (Executive Engineer)", "engineering_officer"),
+    ("ae.roads@gwmc.gov.in", "S. Kavitha (Assistant Engineer, Roads)", "assistant_engineer"),
+    ("ae.electrical@gwmc.gov.in", "M. Ravi (Assistant Engineer, Electrical)", "assistant_engineer"),
+]
+# Accounts made by the Water and Property Tax seeds that also work complaints
+SHARED_ACCOUNTS = ["water.officer@gwmc.gov.in", "water.fieldstaff@gwmc.gov.in", "commissioner@gwmc.gov.in", "csc.operator@gwmc.gov.in",
+                   "revenue.officer@gwmc.gov.in", "revenue.inspector@gwmc.gov.in", "planner@gwmc.gov.in"]
+
+NODAL = "grievance.officer@gwmc.gov.in"
+COMMISSIONER = "commissioner@gwmc.gov.in"
+DEMO_WARDS = [14, 22, 35, 48, 56]
+
+# code, English, Telugu, officer, field staff, ward assignee (every demo ward), escalation chain
+DEPARTMENTS = [
+    ("WATER", "Water supply", "నీటి సరఫరా", "water.officer@gwmc.gov.in", ["water.fieldstaff@gwmc.gov.in"], "water.fieldstaff@gwmc.gov.in",
+     ["water.officer@gwmc.gov.in", NODAL, COMMISSIONER]),
+    ("SANITATION", "Public health and sanitation", "ప్రజారోగ్యం మరియు పారిశుధ్యం", "health.officer@gwmc.gov.in",
+     ["sanitary.inspector@gwmc.gov.in"], "sanitary.inspector@gwmc.gov.in", ["health.officer@gwmc.gov.in", NODAL, COMMISSIONER]),
+    ("ENGINEERING", "Engineering: roads and drains", "ఇంజనీరింగ్: రోడ్లు, కాలువలు", "ee.engineering@gwmc.gov.in",
+     ["ae.roads@gwmc.gov.in"], "ae.roads@gwmc.gov.in", ["ee.engineering@gwmc.gov.in", NODAL, COMMISSIONER]),
+    ("STREET_LIGHTS", "Street lights", "వీధి దీపాలు", "ee.engineering@gwmc.gov.in", ["ae.electrical@gwmc.gov.in"],
+     "ae.electrical@gwmc.gov.in", ["ee.engineering@gwmc.gov.in", NODAL, COMMISSIONER]),
+    ("REVENUE", "Property tax and revenue", "ఆస్తి పన్ను, రెవెన్యూ", "revenue.officer@gwmc.gov.in", ["revenue.inspector@gwmc.gov.in"], None,
+     ["revenue.officer@gwmc.gov.in", NODAL, COMMISSIONER]),
+    ("TOWN_PLANNING", "Town planning", "పట్టణ ప్రణాళిక", "planner@gwmc.gov.in", [], None, ["planner@gwmc.gov.in", NODAL, COMMISSIONER]),
+    ("GENERAL", "Grievance cell", "ఫిర్యాదుల విభాగం", NODAL, [], None, [NODAL, COMMISSIONER]),
+]
+
+# code, department, English, Telugu, time limit (hours), priority, words that point to it, icon
+CATEGORIES = [
+    ("NO_WATER", "WATER", "No water supply", "నీటి సరఫరా లేదు", 24, "HIGH", ["no water", "water not coming", "no supply", "water supply", "not received water"], "ri-drop-line"),
+    ("PIPE_LEAK", "WATER", "Pipeline leak or burst", "పైప్‌లైన్ లీకేజీ", 24, "HIGH", ["leak", "leakage", "leaking", "burst", "pipeline", "pipe broken"], "ri-contrast-drop-2-line"),
+    ("DIRTY_WATER", "WATER", "Dirty or smelly water", "మురికి నీరు", 24, "HIGH", ["dirty water", "smell", "contaminated", "muddy", "yellow water", "worms"], "ri-flask-line"),
+    ("LOW_PRESSURE", "WATER", "Low water pressure", "తక్కువ నీటి ఒత్తిడి", 72, "NORMAL", ["low pressure", "pressure", "slow water"], "ri-dashboard-3-line"),
+    ("GARBAGE", "SANITATION", "Garbage not collected", "చెత్త సేకరించలేదు", 24, "NORMAL", ["garbage", "waste", "trash", "dustbin", "dump", "not collected", "rubbish"], "ri-delete-bin-6-line"),
+    ("DRAIN_BLOCK", "SANITATION", "Drain blocked or overflowing", "కాలువ మూసుకుపోయింది", 48, "HIGH", ["drain", "sewage", "overflow", "overflowing", "gutter", "nala", "manhole"], "ri-water-flash-line"),
+    ("DEAD_ANIMAL", "SANITATION", "Dead animal to be removed", "చనిపోయిన జంతువు తొలగింపు", 12, "HIGH", ["dead animal", "dead dog", "dead cow", "dead pig", "carcass"], "ri-alarm-warning-line"),
+    ("MOSQUITO", "SANITATION", "Mosquitoes, fogging needed", "దోమలు, ఫాగింగ్ అవసరం", 72, "NORMAL", ["mosquito", "mosquitoes", "fogging", "dengue", "malaria"], "ri-bug-line"),
+    ("STRAY_DOGS", "SANITATION", "Stray dogs", "వీధి కుక్కలు", 72, "NORMAL", ["stray dog", "stray dogs", "dog bite", "dogs"], "ri-footprint-line"),
+    ("POTHOLE", "ENGINEERING", "Pothole or damaged road", "గుంతలు, దెబ్బతిన్న రోడ్డు", 168, "NORMAL", ["pothole", "potholes", "road damaged", "damaged road", "broken road", "road"], "ri-road-map-line"),
+    ("WATERLOGGING", "ENGINEERING", "Water standing after rain", "వర్షపు నీరు నిలిచిపోయింది", 48, "HIGH", ["waterlogging", "water logging", "flooded", "stagnant", "rain water", "standing water"], "ri-rainy-line"),
+    ("FOOTPATH", "ENGINEERING", "Broken footpath or drain cover", "విరిగిన ఫుట్‌పాత్, కాలువ మూత", 120, "NORMAL", ["footpath", "drain cover", "slab", "manhole cover", "open drain"], "ri-walk-line"),
+    ("LIGHT_OUT", "STREET_LIGHTS", "Street light not working", "వీధి దీపం పనిచేయడం లేదు", 48, "NORMAL", ["street light", "streetlight", "light not working", "lamp", "dark", "lights"], "ri-lightbulb-line"),
+    ("LIGHT_DAY", "STREET_LIGHTS", "Street light on during the day", "పగలు వెలుగుతున్న వీధి దీపం", 72, "NORMAL", ["on during the day", "burning in the day", "day time", "daytime"], "ri-sun-line"),
+    ("TAX_BILL", "REVENUE", "Property tax bill wrong", "ఆస్తి పన్ను బిల్లు తప్పు", 168, "NORMAL", ["property tax", "tax bill", "assessment", "tax"], "ri-bill-line"),
+    ("PAYMENT_MISSING", "REVENUE", "Payment not shown", "చెల్లింపు కనిపించడం లేదు", 72, "NORMAL", ["paid but", "payment not", "receipt", "not updated"], "ri-file-paper-2-line"),
+    ("ILLEGAL_BUILDING", "TOWN_PLANNING", "Building without permission", "అనుమతి లేని నిర్మాణం", 336, "NORMAL", ["unauthorised", "unauthorized", "illegal construction", "without permission", "construction"], "ri-building-2-line"),
+    ("ENCROACHMENT", "TOWN_PLANNING", "Road or footpath taken over", "రోడ్డు ఆక్రమణ", 168, "NORMAL", ["encroachment", "encroached", "occupied the road", "shop on footpath"], "ri-store-2-line"),
+    ("OTHER", "GENERAL", "Something else", "ఇతర సమస్య", 168, "NORMAL", [], "ri-question-line"),
+]
+
+
+async def _seed_reference(db: AsyncSession) -> bool:
+    if await db.scalar(select(GrvDepartment.id).where(GrvDepartment.tenant_id == TENANT)):
+        return False
+    for i, (code, en, te, officer, field, ward_person, chain) in enumerate(DEPARTMENTS):
+        db.add(GrvDepartment(tenant_id=TENANT, code=code, name_en=en, name_te=te, officer_username=officer,
+                             field_usernames_json=json.dumps(field),
+                             ward_assignees_json=json.dumps({str(w): ward_person for w in DEMO_WARDS} if ward_person else {}),
+                             escalation_json=json.dumps(chain), sort_order=i))
+    for i, (code, dept, en, te, hours, priority, words, icon) in enumerate(CATEGORIES):
+        db.add(GrvCategory(tenant_id=TENANT, code=code, department_code=dept, name_en=en, name_te=te, sla_hours=hours,
+                           default_priority=priority, keywords_json=json.dumps(words), icon=icon, sort_order=i))
+    await db.commit()
+    return True
+
+
+async def _seed_accounts(db: AsyncSession) -> None:
+    for username, name, role in GRV_USERS:
+        if await db.scalar(select(User.id).where(User.username == username)) is None:
+            db.add(User(tenant_id=TENANT, username=username, email=username, password_hash=hash_password(DEMO_PASSWORD), full_name=name,
+                        role=role, assigned_modules="GRV"))
+    # staff who also work complaints, and every citizen (new citizen sign-ups get GRV by default, auth.ROLE_DEFAULT_MODULES)
+    for user in (await db.execute(select(User).where(or_(User.username.in_(SHARED_ACCOUNTS), User.role == "citizen")))).scalars().all():
+        modules = [m for m in (user.assigned_modules or "").split(",") if m]
+        if "GRV" not in modules:
+            user.assigned_modules = ",".join(modules + ["GRV"])
+    await db.commit()
+
+
+# ward, category ("" = let the words decide), channel, citizen account or None, name, mobile, what they said, hours ago,
+# what happened next, extra
+DEMO = [
+    (14, "NO_WATER", "PORTAL", "citizen@gmail.com", None, "9848022331", "No water supply in our lane since yesterday morning. Tank is empty.", 30, "late", {}),
+    (14, "", "PORTAL", "citizen@gmail.com", None, "9848022331", "Garbage not collected for three days near the temple, very bad smell.", 200, "rated", {"rating": 4, "fix": 20}),
+    (14, "LIGHT_OUT", "PORTAL", "citizen@gmail.com", None, "9848022331", "Street light pole number 14 near the bus stop is not working for a week.", 20, "started", {}),
+    (14, "POTHOLE", "WALK_IN", None, "K. Lakshmi", "9000011101", "Big pothole on Subedari main road near the bank, two-wheelers falling.", 90, "assigned", {}),
+    (14, "DRAIN_BLOCK", "CALL_CENTRE", None, "M. Sudhakar", "9000011102", "Drain in front of house 2-4-310 is blocked and overflowing onto the road.", 70, "late", {}),
+    (14, "DRAIN_BLOCK", "PORTAL", "anitha@citizen.in", None, "9100000103", "Drain overflowing near house 2-4-310, sewage on the road.", 60, "repeat", {}),
+    (14, "GARBAGE", "WHATSAPP", None, "S. Farooq", "9000011103", "Garbage dumped on the open plot next to the school, not lifted.", 400, "rated", {"rating": 2, "fix": 30}),
+    (22, "PIPE_LEAK", "CALL_CENTRE", None, "B. Ramesh", "9000011201", "Water pipeline burst near the Kazipet junction, water wasting since morning.", 8, "assigned", {"vip": "Ward 22 councillor"}),
+    (22, "MOSQUITO", "PORTAL", None, "T. Swapna", "9000011202", "Too many mosquitoes in the colony, please do fogging. Two dengue cases.", 100, "late", {}),
+    (22, "LIGHT_OUT", "WALK_IN", None, "R. Venu", "9000011203", "Three street lights not working on the railway colony road.", 150, "rated", {"rating": 5, "fix": 30}),
+    (22, "STRAY_DOGS", "PORTAL", None, "N. Kavya", "9000011204", "Pack of stray dogs chasing children near the park every evening.", 50, "extension", {}),
+    (22, "GARBAGE", "SOCIAL_MEDIA", None, "@kazipet_citizen", None, "Garbage bins overflowing at Kazipet market, photo posted on Twitter.", 26, "assigned", {}),
+    (35, "DIRTY_WATER", "PORTAL", None, "P. Anjaiah", "9000011301", "Tap water is yellow and smells bad for two days in our street.", 40, "late", {}),
+    (35, "WATERLOGGING", "CALL_CENTRE", None, "G. Shirisha", "9000011302", "Rain water standing on the main road near the bus depot, knee deep.", 260, "resolved", {"fix": 30}),
+    (35, "TAX_BILL", "WALK_IN", None, "D. Raghu", "9000011303", "Property tax bill shows a wrong built-up area, double the real size.", 120, "started", {}),
+    (35, "", "EMAIL", None, "Y. Prabhakar", "9000011304", "The road outside our office is dug up and left like that for two weeks.", 300, "rated", {"rating": 3, "fix": 100}),
+    (35, "DEAD_ANIMAL", "CALL_CENTRE", None, "K. Rajesh", "9000011305", "Dead dog lying on the road near the temple since morning.", 5, "assigned", {}),
+    (48, "ILLEGAL_BUILDING", "LETTER", None, "Residents' welfare association", "9000011401", "A third floor is being built without permission next to the community hall.", 500, "started", {}),
+    (48, "NO_WATER", "PORTAL", None, "V. Saritha", "9000011402", "No water supply for the whole of block C for two days.", 300, "reopened", {"fix": 20}),
+    (48, "GARBAGE", "PORTAL", None, "A. Mahesh", "9000011403", "Garbage collection vehicle has not come to our street for a week.", 600, "rated", {"rating": 5, "fix": 10}),
+    (48, "FOOTPATH", "WALK_IN", None, "J. Padma", "9000011404", "Drain cover slab broken on the footpath near the school gate.", 30, "assigned", {}),
+    (48, "OTHER", "WALK_IN", None, "E. Srinu", "9000011405", "Community hall is locked and the key holder is not available for functions.", 15, "triage", {}),
+    (56, "LIGHT_DAY", "PORTAL", None, "C. Bhaskar", "9000011501", "Street lights in our colony are on during the day and off at night.", 80, "rated", {"rating": 1, "fix": 40}),
+    (56, "ENCROACHMENT", "WALK_IN", None, "H. Ravi", "9000011502", "A shop has taken over the full footpath near the bus stop.", 200, "transferred", {}),
+    (56, "DRAIN_BLOCK", "PORTAL", None, "I. Sunitha", "9000011503", "Drain in front of our house blocked, water entering houses.", 300, "noresponse", {"fix": 20}),
+    (56, "POTHOLE", "CALL_CENTRE", None, "L. Naresh", "9000011504", "Deep pothole near the petrol bunk, an accident happened yesterday.", 400, "late", {}),
+    (56, "", "PORTAL", None, "F. Sameera", "9000011505", "The community hall walls have cracks and the roof is in bad shape.", 10, "triage", {}),
+    (22, "PAYMENT_MISSING", "PORTAL", None, "U. Krishna", "9000011206", "Paid property tax online last month but it still shows as due.", 220, "rejected", {}),
+]
+
+
+def _ctx_for(username: str, roles: set, depts: Dict[str, GrvDepartment]):
+    from app.api.v1.grv.common import GrvContext
+    ctx = GrvContext(tenant_id=TENANT, sub_tenant_id=None, user={}, username=username, roles=roles, ip="127.0.0.1")
+    for d in depts.values():
+        if d.officer_username == username:
+            ctx.officer_of.add(d.code)
+        if username in json.loads(d.field_usernames_json or "[]"):
+            ctx.field_of.add(d.code)
+    return ctx
+
+
+async def _age(db: AsyncSession, t: GrvTicket, created: datetime.datetime, fix_hours: Optional[float]) -> None:
+    """Moves a demo ticket's dates back, so it looks received `hours ago` and, if fixed, fixed `fix_hours` later."""
+    shift = created - t.created_at
+    t.created_at = created
+    t.sla_due_at = t.sla_due_at + shift
+    t.assigned_at = created if t.assigned_at else None
+    resolved = created + datetime.timedelta(hours=fix_hours) if fix_hours is not None and t.resolved_at else None
+    if resolved:
+        t.resolved_at = resolved
+        t.resolved_within_sla = resolved <= t.sla_due_at
+    if t.closed_at:
+        t.closed_at = (resolved or created) + datetime.timedelta(hours=20)
+    if t.feedback_at:
+        t.feedback_at = t.closed_at
+    events = (await db.execute(select(GrvTicketEvent).where(GrvTicketEvent.ticket_id == t.id).order_by(GrvTicketEvent.at))).scalars().all()
+    for e in events:
+        if e.action in ("RESOLVED",) and resolved:
+            e.at = resolved
+        elif e.action in ("RATED", "CLOSED", "REJECTED") and t.closed_at:
+            e.at = t.closed_at
+        elif e.action == "STARTED":
+            e.at = created + datetime.timedelta(hours=(fix_hours or 6) / 3)
+        elif e.action in ("REOPENED", "MERGED", "TRANSFERRED", "MORE_TIME_ASKED", "PRIORITY"):
+            e.at = e.at  # these happened just now
+        else:
+            e.at = created
+
+
+async def _seed_demo(db: AsyncSession) -> None:
+    from app.api.v1.grv.common import departments
+    from app.api.v1.grv.tickets import act_on_ticket, create_ticket, give_feedback, request_extension, run_jobs
+    from app.schemas.grv import ExtensionIn, FeedbackIn, TicketActionIn, TicketCreate
+    from app.db.water_seed import WARD_CENTRES
+
+    wards: Dict[int, Ward] = {}
+    for w in (await db.execute(select(Ward).where(Ward.tenant_id == TENANT).order_by(Ward.ward_number))).scalars().all():
+        wards.setdefault(w.ward_number, w)
+    if not all(n in wards for n in DEMO_WARDS):
+        logger.warning("Grievance demo seed skipped: GWMC wards 14, 22, 35, 48, 56 not found.")
+        return
+    depts = await departments(db, TENANT)
+    now = utcnow()
+    nodal = _ctx_for(NODAL, {"grievance_officer"}, depts)
+    repeat_of: Optional[str] = None
+    made: List[str] = []
+    for i, (ward_no, cat, channel, citizen, name, mobile, text, hours_ago, outcome, extra) in enumerate(DEMO):
+        lat0, lng0 = WARD_CENTRES[ward_no]
+        lat, lng = round(lat0 + 0.0007 * (i % 4), 6), round(lng0 + 0.0006 * (i % 3), 6)
+        if outcome == "repeat":
+            lat, lng = round(lat0 + 0.0007 * ((i - 1) % 4), 6), round(lng0 + 0.0006 * ((i - 1) % 3), 6)  # beside the one before
+        if citizen:
+            ctx = _ctx_for(citizen, {"citizen"}, depts)
+        else:
+            ctx = _ctx_for("call.centre@gwmc.gov.in" if channel == "CALL_CENTRE" else "csc.operator@gwmc.gov.in",
+                           {"call_centre_agent" if channel == "CALL_CENTRE" else "csc_operator"}, depts)
+        payload = TicketCreate(channel=channel, category_code=cat or None, description=text, complainant_name=name, mobile=mobile,
+                               ward_id=wards[ward_no].id, address=f"Ward {ward_no}, {wards[ward_no].ward_name}", latitude=lat, longitude=lng,
+                               is_vip=bool(extra.get("vip")), vip_reference=extra.get("vip"), id_seen=channel == "WALK_IN")
+        data = await create_ticket(payload, ctx=ctx, db=db)
+        no = data["ticketNo"]
+        made.append(no)
+        t = await db.scalar(select(GrvTicket).where(GrvTicket.tenant_id == TENANT, GrvTicket.ticket_no == no))
+        dept = depts[t.department_code]
+        manager = _ctx_for(dept.officer_username, {"grievance_officer"} if dept.officer_username == NODAL else set(), depts)
+        worker = _ctx_for(t.assigned_to, set(), depts) if t.assigned_to else manager
+        fix = extra.get("fix")
+        if outcome in ("started", "resolved", "rated", "reopened", "noresponse"):
+            await act_on_ticket(no, TicketActionIn(action="START", remark="Team on the way"), ctx=worker, db=db)
+        if outcome in ("resolved", "rated", "reopened", "noresponse"):
+            await act_on_ticket(no, TicketActionIn(action="RESOLVE", remark="Fixed and checked on site", photo_ref="demo-proof.jpg",
+                                                   latitude=lat, longitude=lng), ctx=worker, db=db)
+        if outcome == "rated":
+            await give_feedback(no, FeedbackIn(rating=extra["rating"], comment="Thank you" if extra["rating"] >= 4 else "Not happy with the work"),
+                                ctx=ctx if citizen else nodal, db=db)
+        if outcome == "extension":
+            await request_extension(no, ExtensionIn(hours=48, reason="Dog catching team booked for Thursday"), ctx=worker, db=db)
+        if outcome == "repeat" and repeat_of:
+            await act_on_ticket(no, TicketActionIn(action="MERGE", into_ticket_no=repeat_of, remark="Same drain, same day"), ctx=manager, db=db)
+        if outcome == "transferred":
+            await act_on_ticket(no, TicketActionIn(action="TRANSFER", department_code="ENGINEERING", category_code="FOOTPATH",
+                                                   remark="Footpath repair is an engineering job"), ctx=manager, db=db)
+        if outcome == "rejected":
+            await act_on_ticket(no, TicketActionIn(action="REJECT", remark="Payment found on the 3rd; the account was updated. Nothing pending."),
+                                ctx=nodal, db=db)
+        t = await db.scalar(select(GrvTicket).where(GrvTicket.tenant_id == TENANT, GrvTicket.ticket_no == no))
+        await _age(db, t, now - datetime.timedelta(hours=hours_ago), fix)
+        if outcome == "reopened":
+            from app.api.v1.grv.tickets import reopen_ticket
+            from app.schemas.grv import ReopenIn
+            t.resolved_at = now - datetime.timedelta(hours=30)
+            await db.commit()
+            await reopen_ticket(no, ReopenIn(reason="Water came for one day only, stopped again"), ctx=_ctx_for(NODAL, {"grievance_officer"}, depts), db=db)
+        await db.commit()
+        repeat_of = no if outcome == "late" and cat == "DRAIN_BLOCK" else repeat_of
+    await run_jobs(db, TENANT)
+    db.add(GrvCounter(tenant_id=TENANT, name="seed_done", value=1))
+    await db.commit()
+    logger.info("Grievance demo data: %s complaints.", len(made))
+
+
+async def seed_grv_data(db: AsyncSession) -> None:
+    created = await _seed_reference(db)
+    if created:
+        logger.info("Grievance module reference data (departments, complaint kinds, time limits) seeded.")
+    if settings.ENVIRONMENT != "development":
+        return
+    await _seed_accounts(db)
+    done = await db.scalar(select(GrvCounter.value).where(GrvCounter.tenant_id == TENANT, GrvCounter.name == "seed_done"))
+    if not done and created:
+        await _seed_demo(db)

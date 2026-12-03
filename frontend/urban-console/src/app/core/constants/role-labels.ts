@@ -14,6 +14,11 @@ const ROLE_LABELS: { [role: string]: string } = {
   water_field_staff: 'Water field staff',
   town_planner: 'Town planner',
   engineering_officer: 'Engineering officer',
+  grievance_officer: 'Grievance cell officer',
+  call_centre_agent: 'Call centre agent',
+  health_officer: 'Health officer',
+  sanitary_inspector: 'Sanitary inspector',
+  assistant_engineer: 'Assistant engineer',
   citizen: 'Citizen',
 };
 

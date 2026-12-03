@@ -1,0 +1,130 @@
+<div class="grv-dash-bar">
+  <div class="wtr-dash-switch" role="group" aria-label="Period">
+    @for (n of periods; track n) {
+      <button type="button" [attr.aria-pressed]="days() === n" (click)="setDays(n)">{{ n === 365 ? 'Year' : 'Last ' + n + ' days' }}</button>
+    }
+  </div>
+  @if (access.departments.length > 1) {
+    <pj-field label="Department">
+      <select class="pj-input" (change)="setDept($any($event.target).value)">
+        <option value="" [selected]="!dept()">{{ access.cityWide ? 'Whole city' : 'All my departments' }}</option>
+        @for (x of access.departments; track x.code) { <option [value]="x.code" [selected]="dept() === x.code">{{ i18n.name(x) }}</option> }
+      </select>
+    </pj-field>
+  }
+</div>
+
+@if (failed()) {
+  <pj-error-state heading="We could not load the dashboard" (retry)="load()" />
+} @else if (d(); as d) {
+  <div class="pj-figures grv-figures">
+    <pj-figure label="Open now" [value]="'' + d.figures.open" [context]="d.figures.late + ' past the time limit · ' + d.figures.escalated + ' moved up'" />
+    <pj-figure label="Fixed within the time limit" [value]="pct(d.figures.withinLimitPct)" [context]="plural(d.figures.resolved, 'complaint') + ' fixed in the period'" />
+    <pj-figure label="Received" [value]="'' + d.figures.received" [context]="d.figures.reopened + ' reopened · ' + d.figures.vipOpen + ' VIP open'" />
+    <pj-figure label="Citizens’ rating" [value]="d.figures.avgRating === null ? '–' : d.figures.avgRating + ' of 5'"
+      [context]="plural(d.figures.ratedCount, 'rating') + (d.figures.avgHoursToFix === null ? '' : ' · fixed in ' + duration(d.figures.avgHoursToFix) + ' on average')" />
+  </div>
+
+  <section class="ptx-section" aria-labelledby="grv-d-trend">
+    <div class="ptx-section-head"><h2 id="grv-d-trend">Received and fixed, day by day</h2>
+      <span class="grv-key"><i class="rec"></i> Received <i class="res"></i> Fixed</span></div>
+    <div class="ptx-home-panel grv-trend-wrap">
+      <div class="grv-trend" aria-hidden="true">
+        @for (t of d.trend; track t.date; let i = $index) {
+          <div class="grv-trend-day" [title]="shortDate(t.date) + ': ' + t.received + ' received, ' + t.resolved + ' fixed'">
+            <div class="grv-trend-bars">
+              <span class="rec" [style.--h]="t.received / trendMax()"></span>
+              <span class="res" [style.--h]="t.resolved / trendMax()"></span>
+            </div>
+            <span class="grv-trend-label">{{ i % labelEvery() === 0 ? shortDate(t.date) : '' }}</span>
+          </div>
+        }
+      </div>
+      <details class="wtr-dash-table">
+        <summary>See the numbers as a table</summary>
+        <div class="pj-table-wrap"><table class="pj-table"><thead><tr><th scope="col">Day</th><th scope="col" class="pj-num">Received</th><th scope="col" class="pj-num">Fixed</th></tr></thead>
+          <tbody>@for (t of d.trend; track t.date) { <tr><td>{{ shortDate(t.date) }}</td><td class="pj-num">{{ t.received }}</td><td class="pj-num">{{ t.resolved }}</td></tr> }</tbody></table></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="ptx-section" aria-labelledby="grv-d-dept">
+    <div class="ptx-section-head"><h2 id="grv-d-dept">Departments</h2><span class="ptx-muted">Most late first</span></div>
+    <div class="pj-table-wrap">
+      <table class="pj-table">
+        <thead><tr>
+          <th scope="col">Department</th><th scope="col" class="pj-num">Open</th><th scope="col" class="pj-num">Late</th>
+          <th scope="col" class="pj-num pj-col-md">Received</th><th scope="col" class="pj-num pj-col-md">Fixed</th>
+          <th scope="col">Within the limit</th><th scope="col" class="pj-num pj-col-lg">Rating</th><th scope="col" class="pj-num pj-col-lg">Time to fix</th>
+        </tr></thead>
+        <tbody>
+          @for (x of d.departments; track x.code) {
+            <tr>
+              <td>{{ i18n.name(x) }}</td>
+              <td class="pj-num">{{ x.open }}</td>
+              <td class="pj-num" [class.grv-late]="x.late">{{ x.late }}</td>
+              <td class="pj-num pj-col-md">{{ x.received }}</td>
+              <td class="pj-num pj-col-md">{{ x.resolved }}</td>
+              <td>@if (x.withinLimitPct === null) { – } @else { <pj-progress [value]="x.withinLimitPct" [lowBelow]="80" /> }</td>
+              <td class="pj-num pj-col-lg">{{ x.avgRating ?? '–' }}</td>
+              <td class="pj-num pj-col-lg">{{ x.avgHoursToFix === null ? '–' : duration(x.avgHoursToFix) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="wtr-grid two">
+    <section class="ptx-section" aria-labelledby="grv-d-wards">
+      <div class="ptx-section-head"><h2 id="grv-d-wards">Where complaints come from</h2><span class="ptx-muted">Darker: more received</span></div>
+      <div class="ptx-home-panel">
+        @if (d.wards.length) {
+          <ul class="grv-heat">
+            @for (w of d.wards; track w.wardId) {
+              <li [style.--heat]="heat(w.received)" [class.hot]="heat(w.received) > 0.6" [title]="'Ward ' + w.wardNumber + ' · ' + w.wardName + ': ' + w.received + ' received, ' + w.open + ' open, ' + w.late + ' late'">
+                <b>{{ w.wardNumber }}</b><span>{{ w.received }}</span>
+                @if (w.late) { <i class="grv-heat-late" [attr.aria-label]="w.late + ' late'">{{ w.late }}</i> }
+              </li>
+            }
+          </ul>
+          <p class="ptx-muted">Each square is a ward: its number, and complaints received. A red corner counts those past the time limit.</p>
+        } @else {
+          <pj-empty-state icon="ri-map-2-line" heading="No complaints with a ward yet" />
+        }
+      </div>
+    </section>
+
+    <section class="ptx-section" aria-labelledby="grv-d-cats">
+      <div class="ptx-section-head"><h2 id="grv-d-cats">What they are about</h2><span class="ptx-muted">Top 10 received</span></div>
+      <div class="ptx-home-panel grv-hbars">
+        @for (c of d.categories; track c.code) {
+          <div class="grv-hbar"><span class="grv-hbar-label">{{ i18n.name(c) }}</span>
+            <span class="grv-hbar-track"><span [style.--w]="c.received / catMax()"></span></span><b>{{ c.received }}</b></div>
+        } @empty { <pj-empty-state icon="ri-inbox-line" heading="Nothing received in this period" /> }
+      </div>
+    </section>
+
+    <section class="ptx-section" aria-labelledby="grv-d-ch">
+      <div class="ptx-section-head"><h2 id="grv-d-ch">How they came in</h2></div>
+      <div class="ptx-home-panel grv-hbars">
+        @for (c of d.channels; track c.channel) {
+          <div class="grv-hbar"><span class="grv-hbar-label">{{ channelText(c.channel) }}</span>
+            <span class="grv-hbar-track"><span [style.--w]="c.count / channelTotal()"></span></span><b>{{ c.count }}</b></div>
+        } @empty { <pj-empty-state icon="ri-inbox-line" heading="Nothing received in this period" /> }
+      </div>
+    </section>
+
+    <section class="ptx-section" aria-labelledby="grv-d-rate">
+      <div class="ptx-section-head"><h2 id="grv-d-rate">Citizens’ ratings</h2><span class="ptx-muted">{{ plural(d.figures.ratedCount, 'rating') }}</span></div>
+      <div class="ptx-home-panel grv-hbars">
+        @for (r of d.ratings; track r.stars) {
+          <div class="grv-hbar"><span class="grv-hbar-label grv-stars">{{ '★★★★★'.slice(0, r.stars) }}<span class="grv-stars-off">{{ '★★★★★'.slice(r.stars) }}</span></span>
+            <span class="grv-hbar-track" [class.low]="r.stars <= 2"><span [style.--w]="r.count / ratingTotal()"></span></span><b>{{ r.count }}</b></div>
+        }
+      </div>
+    </section>
+  </div>
+} @else {
+  <div class="pj-figures" aria-hidden="true">@for (n of [1, 2, 3, 4]; track n) { <div class="ptx-home-panel"><pj-skeleton width="60%" /><pj-skeleton width="40%" height="2rem" /></div> }</div>
+}

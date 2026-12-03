@@ -1,0 +1,17 @@
+"""
+Module 3 (GRV) - Citizen Service Desk & Grievance API, mounted at /api/v1/grv.
+
+This first slice covers the grievance core: intake from every channel, contact check, classification and routing, ward from
+location, repeats, priority and VIP references, time limits, assignment, field resolution with photo proof, transfer, extra
+time, reopening, escalation, quality checks, citizen ratings and the dashboard (GRV-G01..G03, G06..G17, G26). RTI, the
+WhatsApp assistant, state platforms, the call-centre console and broadcasts follow later. SMS, WhatsApp and e-mail go
+through a stand-in sender that logs each message.
+"""
+from fastapi import APIRouter
+
+from . import admin, dashboard, tickets
+
+router = APIRouter(prefix="/grv")
+router.include_router(admin.router, tags=["Grievance - Access, code lists and settings"])
+router.include_router(dashboard.router, tags=["Grievance - Dashboard"])
+router.include_router(tickets.router, tags=["Grievance - Complaints"])

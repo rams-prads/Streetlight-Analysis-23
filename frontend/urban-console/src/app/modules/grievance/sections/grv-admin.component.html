@@ -1,0 +1,142 @@
+<app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+
+@if (part === 'departments') {
+  @if (failed()) {
+    <pj-error-state heading="We could not load the departments" (retry)="loadDepts()" />
+  } @else if (depts(); as list) {
+    <p class="ptx-muted">A complaint goes to the person set for its ward, else to the department's officer. When it passes its time limit it moves up the chain, one step at a time. Enter people by their sign-in name, separated by commas.</p>
+    @for (d of list; track d.code) {
+      <section class="ptx-home-panel wtr-section" [attr.aria-labelledby]="'grv-dept-' + d.code">
+        <div class="wtr-section-head">
+          <h2 class="wtr-block-title" [id]="'grv-dept-' + d.code">{{ i18n.name(d) }}</h2>
+          @if (!d.isActive) { <pj-tag tone="neutral">Not in use</pj-tag> }
+        </div>
+        <div class="wtr-form-grid">
+          <pj-field label="Officer" hint="Gets complaints with no one set for their ward">
+            <input class="pj-input" [(ngModel)]="people[d.code].officer" [disabled]="!canManage" autocomplete="off" />
+          </pj-field>
+          <pj-field label="Field staff" [optional]="true">
+            <textarea class="pj-input" rows="2" [(ngModel)]="people[d.code].field" [disabled]="!canManage"></textarea>
+          </pj-field>
+          <pj-field label="Moves up to, in order" hint="When a complaint passes its time limit">
+            <textarea class="pj-input" rows="2" [(ngModel)]="people[d.code].escalation" [disabled]="!canManage"></textarea>
+          </pj-field>
+        </div>
+        @if (wardList(d).length) {
+          <details>
+            <summary>Set for {{ wardList(d).length }} wards</summary>
+            <ul class="grv-wardlist">@for (w of wardList(d); track w.ward) { <li>Ward {{ w.ward }}: {{ w.name }}</li> }</ul>
+          </details>
+        }
+        @if (canManage) { <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" (click)="saveDept(d)">Save the people</button></div> }
+
+        <div class="pj-table-wrap">
+          <table class="pj-table">
+            <caption class="pj-sr-only">Kinds of complaint {{ d.nameEn }} takes</caption>
+            <thead><tr><th scope="col">Kind of complaint</th><th scope="col">Time limit (hours)</th><th scope="col" class="pj-col-md">Usual priority</th>
+              <th scope="col" class="pj-col-lg">Words that point to it</th><th scope="col">In use</th>@if (canManage) { <th scope="col"><span class="pj-sr-only">Save</span></th> }</tr></thead>
+            <tbody>
+              @for (c of d.categories; track c.code) {
+                <tr>
+                  <td>{{ i18n.name(c) }}<span class="pj-cell-sub pj-mono">{{ c.code }}</span></td>
+                  <td><input class="pj-input grv-num" type="number" min="1" [(ngModel)]="cats[c.code].slaHours" [disabled]="!canManage" [attr.aria-label]="'Time limit for ' + c.nameEn" /></td>
+                  <td class="pj-col-md"><select class="pj-input" [(ngModel)]="cats[c.code].defaultPriority" [disabled]="!canManage" [attr.aria-label]="'Usual priority for ' + c.nameEn">
+                    <option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></select></td>
+                  <td class="pj-col-lg"><input class="pj-input" [(ngModel)]="cats[c.code].keywords" [disabled]="!canManage" [attr.aria-label]="'Words for ' + c.nameEn" /></td>
+                  <td><input type="checkbox" class="grv-check" [(ngModel)]="cats[c.code].isActive" [disabled]="!canManage" [attr.aria-label]="c.nameEn + ' in use'" /></td>
+                  @if (canManage) { <td><button type="button" class="pj-btn pj-btn-tertiary" (click)="saveCat(c)">Save</button></td> }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  } @else {
+    <div class="ptx-home-panel" aria-hidden="true"><pj-skeleton width="40%" /><pj-skeleton width="70%" /></div>
+  }
+}
+
+@if (part === 'rules') {
+  @if (failed()) {
+    <pj-error-state heading="We could not load the rules" (retry)="loadRules()" />
+  } @else if (rules(); as list) {
+    <div class="wtr-grid two">
+      @for (s of list; track s.key) {
+        <section class="ptx-home-panel wtr-section" [attr.aria-labelledby]="'grv-rule-' + $index">
+          <h2 class="wtr-block-title" [id]="'grv-rule-' + $index">{{ ruleName(s.key) }}</h2>
+          <p class="ptx-muted">{{ s.description }}</p>
+          @if (isObject(values[s.key])) {
+            <div class="wtr-form-grid">
+              @for (k of keys(values[s.key]); track k) {
+                <pj-field [label]="partName(k)">
+                  <input class="pj-input short" type="number" min="0" step="any" [(ngModel)]="values[s.key][k]" [disabled]="!canManage" />
+                </pj-field>
+              }
+            </div>
+          } @else if (s.key === 'vip.priority') {
+            <pj-field label="Priority">
+              <select class="pj-input short" [(ngModel)]="values[s.key]" [disabled]="!canManage">
+                <option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option>
+              </select>
+            </pj-field>
+          } @else {
+            <pj-field label="Days"><input class="pj-input short" type="number" min="0" [(ngModel)]="values[s.key]" [disabled]="!canManage" /></pj-field>
+          }
+          @if (canManage) { <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" (click)="saveRule(s)">Save</button></div> }
+        </section>
+      }
+    </div>
+  } @else {
+    <div class="ptx-home-panel" aria-hidden="true"><pj-skeleton width="40%" /><pj-skeleton width="70%" /></div>
+  }
+}
+
+@if (part === 'messages') {
+  @let r = messages;
+  <p class="pj-citizen-note">Stand-in sender: messages are written here instead of being sent, until the SMS, WhatsApp and e-mail gateways are connected. One-time codes are never stored.</p>
+  <section class="ptx-register" aria-label="Message log">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search messages" placeholder="Complaint number, mobile, words" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    </div>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Sent by">
+          <select class="pj-input" (change)="r.setFilter('channel', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['channel']">Any</option>
+            @for (c of [['SMS', 'SMS'], ['IN_APP', 'Staff inbox']]; track c[0]) { <option [value]="c[0]" [selected]="r.filters()['channel'] === c[0]">{{ c[1] }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the messages" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Messages, {{ r.total() }} found</caption>
+          <thead><tr><th scope="col">Message</th><th scope="col" class="pj-col-md">To</th><th scope="col" class="pj-col-lg">Complaint</th><th scope="col">Sent</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="8" [columns]="4" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+          } @else {
+            <tbody>
+              @for (m of r.rows(); track m.id) {
+                <tr>
+                  <td>{{ i18n.L(m.messageEn, m.messageTe) }}<span class="pj-cell-sub">{{ m.channel }} · {{ m.template }}</span></td>
+                  <td class="pj-col-md pj-mono">{{ m.recipient }}</td>
+                  <td class="pj-col-lg pj-mono">{{ m.ticketNo || '–' }}</td>
+                  <td>{{ whenText(m.createdAt) }}<span class="ptx-cell-note">{{ m.status === 'LOGGED_STAND_IN' ? 'Logged, not sent' : m.status === 'NO_RECIPIENT' ? 'No one to send to' : m.status }}</span></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) { <pj-empty-state icon="ri-message-2-line" heading="No messages" /> }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="message" many="messages"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}

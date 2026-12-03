@@ -1,0 +1,123 @@
+import { Component, Input, OnInit, computed, inject, output, signal } from '@angular/core';
+import { GrvAccess, GrvDashboard, GrvWork } from '../../../core/models/grv.model';
+import { GrvService } from '../../../core/services/grv.service';
+import { GrvI18nService } from '../../../core/services/grv-i18n.service';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { PageHeaderComponent } from '../../../shared/frame/page-header.component';
+import { PJ_UI, PjTask } from '../../../shared/ui';
+import { duration, plural } from '../grv-utils';
+
+/** What each "needs your attention" row is called, and where it leads. */
+const TASKS: { key: string; en: string; te: string; go: string }[] = [
+  { key: 'mine', en: 'Given to me', te: 'నాకు ఇచ్చినవి', go: 'complaints/mine' },
+  { key: 'late', en: 'Past the time limit', te: 'గడువు దాటినవి', go: 'complaints/late' },
+  { key: 'unassigned', en: 'Not yet given to anyone', te: 'ఇంకా ఎవరికీ ఇవ్వనివి', go: 'complaints/unassigned' },
+  { key: 'extensions', en: 'More time asked', te: 'అదనపు సమయం కోరినవి', go: 'extensions' },
+  { key: 'checks', en: 'Quality checks due', te: 'నాణ్యత తనిఖీలు', go: 'complaints/checks' },
+  { key: 'repeats', en: 'Possible repeats', te: 'పునరావృతాలు', go: 'complaints/repeats' },
+  { key: 'vip', en: 'VIP references open', te: 'VIP సూచనలు', go: 'complaints/vip' },
+  { key: 'waitingRating', en: 'Fixed, waiting for a rating', te: 'రేటింగ్ కోసం', go: 'complaints/rating' },
+];
+
+/**
+ * The Grievance home for staff (PUROJAS spec 7.1): the greeting with a one-sentence answer, the main action, what needs this
+ * person, and at most three figures for the last 30 days.
+ */
+@Component({
+  selector: 'app-grv-home',
+  standalone: true,
+  imports: [IconComponent, PageHeaderComponent, ...PJ_UI],
+  template: `
+    <pj-page-header [title]="greeting" [hint]="answer()" tenancy="Level 2 — City / ULB municipal body">
+      @if (can('dashboard.view')) {
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="navigate.emit('dashboard')"><app-icon name="ri-bar-chart-box-line" [size]="18"></app-icon> {{ i18n.L('Dashboard', 'డాష్‌బోర్డ్') }}</button>
+      }
+      @if (can('ticket.create')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit('log')"><app-icon name="ri-add-line" [size]="18"></app-icon> {{ i18n.L('Log a complaint', 'ఫిర్యాదు నమోదు') }}</button>
+      }
+    </pj-page-header>
+
+    <section class="ptx-section" aria-labelledby="grv-home-tasks">
+      <div class="ptx-section-head"><h2 id="grv-home-tasks">{{ i18n.L('Needs your attention', 'మీ దృష్టి అవసరం') }}</h2>
+        @if (roleLine) { <span class="ptx-muted">{{ roleLine }}</span> }</div>
+      @if (workFailed()) {
+        <pj-error-state heading="We could not load your work" (retry)="load()" />
+      } @else if (!work()) {
+        <ul class="pj-tasks" aria-hidden="true">
+          @for (n of [1, 2, 3]; track n) { <li><div class="pj-task"><pj-skeleton [width]="n === 2 ? '35%' : '50%'" /><span class="ptx-spacer"></span><pj-skeleton width="2rem" /></div></li> }
+        </ul>
+      } @else if (tasks().length) {
+        <pj-task-list [tasks]="tasks()" (open)="openTask($event)" />
+      } @else {
+        <div class="ptx-home-panel"><pj-empty-state icon="ri-checkbox-circle-line" heading="You’re all caught up" text="No complaint is waiting for you right now." /></div>
+      }
+    </section>
+
+    @if (dash(); as d) {
+      <section class="ptx-section" aria-labelledby="grv-home-30">
+        <div class="ptx-section-head"><h2 id="grv-home-30">{{ i18n.L('The last 30 days', 'గత 30 రోజులు') }}</h2>
+          <span class="ptx-muted">{{ d.scope === 'city' ? i18n.L('Whole city', 'నగరం మొత్తం') : i18n.L('Your departments', 'మీ విభాగాలు') }}</span></div>
+        <div class="pj-figures">
+          <pj-figure [label]="i18n.L('Fixed within the time limit', 'గడువులోగా పరిష్కారం')" [value]="d.figures.withinLimitPct === null ? '–' : d.figures.withinLimitPct + '%'"
+            [context]="plural(d.figures.resolved, 'complaint') + ' fixed of ' + d.figures.received + ' received'" />
+          <pj-figure [label]="i18n.L('Open now', 'ఇప్పుడు తెరిచినవి')" [value]="'' + d.figures.open" [context]="d.figures.late + ' past the time limit'" />
+          <pj-figure [label]="i18n.L('Citizens’ rating', 'పౌరుల రేటింగ్')" [value]="d.figures.avgRating === null ? '–' : d.figures.avgRating + ' of 5'"
+            [context]="d.figures.avgHoursToFix === null ? plural(d.figures.ratedCount, 'rating') : plural(d.figures.ratedCount, 'rating') + '; fixed in ' + duration(d.figures.avgHoursToFix) + ' on average'" />
+        </div>
+      </section>
+    }
+  `,
+})
+export class GrvHomeComponent implements OnInit {
+  @Input() access!: GrvAccess;
+  @Input() greeting = '';
+  @Input() roleLine = '';
+  readonly navigate = output<string>();
+  private grv = inject(GrvService);
+  i18n = inject(GrvI18nService);
+  readonly plural = plural;
+  readonly duration = duration;
+
+  readonly work = signal<GrvWork | null>(null);
+  readonly workFailed = signal(false);
+  readonly dash = signal<GrvDashboard | null>(null);
+
+  readonly tasks = computed<PjTask[]>(() => {
+    const w = this.work();
+    if (!w) return [];
+    return TASKS.filter((t) => w[t.key]?.count).map((t) => ({
+      id: t.go, label: this.i18n.L(t.en, t.te), count: w[t.key].count,
+      ...(w[t.key].late && t.key !== 'late' ? { tag: `${w[t.key].late} late`, tone: 'problem' as const } : {}),
+    }));
+  });
+
+  /** One sentence: how much is waiting, and how much of it is late. */
+  readonly answer = computed(() => {
+    const w = this.work();
+    if (!w) return '';
+    const mine = w['mine'];
+    if (mine?.count) return `${plural(mine.count, 'complaint')} given to you${mine.late ? `, ${mine.late} past the time limit` : ''}.`;
+    const late = w['late'];
+    if (late?.count) return `${plural(late.count, 'open complaint')} past the time limit.`;
+    return 'Nothing is past its time limit.';
+  });
+
+  ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    this.workFailed.set(false);
+    this.work.set(null);
+    this.grv.get<GrvWork>('/dashboard/work').subscribe({ next: (w) => this.work.set(w), error: () => this.workFailed.set(true) });
+    if (this.can('dashboard.view')) this.grv.get<GrvDashboard>('/dashboard', { days: 30 }).subscribe({ next: (d) => this.dash.set(d), error: () => this.dash.set(null) });
+  }
+
+  can(p: string): boolean {
+    return this.access.permissions.includes(p);
+  }
+
+  openTask(t: PjTask): void {
+    this.navigate.emit(t.id);
+  }
+}

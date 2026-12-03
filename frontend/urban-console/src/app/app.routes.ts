@@ -46,6 +46,14 @@ export function waterPage(segments: UrlSegment[]): UrlMatchResult | null {
   return { consumed: segments, posParams };
 }
 
+/** Grievance pages: modules/grv/:section with an optional :view (a part of the section chosen in the sidebar). */
+export function grvPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'grv') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
 export const routes: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
   { path: 'login', component: AuthComponent },
@@ -68,6 +76,14 @@ export const routes: Routes = [
     matcher: waterPage,
     canActivate: [authGuard],
     loadComponent: () => import('./modules/water/water-shell.component').then((m) => m.WaterShellComponent),
+  },
+  // Module 3 - Citizen Service Desk & Grievance (lazy loaded)
+  { path: 'modules/grv', redirectTo: 'modules/grv/overview', pathMatch: 'full' },
+  {
+    // one route for /modules/grv/:section and /modules/grv/:section/:view, so the shell and its sidebar stay put between pages
+    matcher: grvPage,
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/grievance/grv-shell.component').then((m) => m.GrvShellComponent),
   },
   // City Map: one map every module publishes its layers to (SRS v2 4.2), for staff and citizens (lazy loaded with the map library)
   {
