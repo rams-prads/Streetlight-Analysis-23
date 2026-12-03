@@ -13,31 +13,34 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
 import { GisDataPanelComponent } from './gis-data-panel.component';
 import { GisI18nService } from './gis-i18n';
 import { GisLayersPanelComponent } from './gis-layers-panel.component';
+import { GisLegendPanelComponent } from './gis-legend-panel.component';
 import { GisMapEngine, bboxOf, previewTile } from './gis-map.engine';
 import { GisPassportComponent } from './gis-passport.component';
 import { GisPlacesPanelComponent } from './gis-places-panel.component';
 import { GisImportDialogComponent } from './dialogs/gis-import-dialog.component';
 
-type Panel = 'places' | 'layers' | 'data' | null;
+type Panel = 'places' | 'layers' | 'legend' | 'data' | null;
 type Snap = 'peek' | 'half' | 'full';
 
 const NOTICE_KEY = 'urban_gis_notice_dismissed';
-const THEME_KEY = 'urban_gis_theme';
+const BASEMAP_KEY = 'urban_gis_basemap';
 
 /**
  * City Map workspace (/gis): one map that every module publishes its layers to (SRS v2 4.2, PLT-FR-036).
  *
- * Map first: a search bar with a breadcrumb (city > ward > place) across the top, a small dock (your places, layers, map data)
- * and a floating panel on the left, the map controls on the right, base map previews at the bottom, and a passport card for
- * whatever is clicked. On a phone the dock is a bottom bar, and the panel and the card are sheets that snap to three heights.
+ * Map first (spec 7.4): the navy rail carries the map's tools (your places, layers, legend, search, map data), a search bar
+ * with a breadcrumb (city > ward > place) runs across the top, one floating panel opens beside the rail, the map controls
+ * and the base map picker sit on the right, and a passport card shows whatever is clicked. The interface is always light;
+ * the dark base map is one of the maps to choose. On a phone the rail is a bottom bar, and the panel and the card are sheets
+ * that snap to three heights.
  */
 @Component({
   selector: 'app-gis-workspace',
   standalone: true,
   encapsulation: ViewEncapsulation.None,
-  imports: [IconComponent, GisLayersPanelComponent, GisPassportComponent, GisPlacesPanelComponent, GisDataPanelComponent, GisImportDialogComponent],
+  imports: [IconComponent, GisLegendPanelComponent, GisLayersPanelComponent, GisPassportComponent, GisPlacesPanelComponent, GisDataPanelComponent, GisImportDialogComponent],
   templateUrl: './gis-workspace.component.html',
-  styleUrls: ['./gis-workspace.component.scss', './gis-compact.scss', './gis-dark.scss'],
+  styleUrls: ['./gis-workspace.component.scss', './gis-compact.scss'],
 })
 export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   @ViewChild('mapEl') mapEl!: ElementRef<HTMLDivElement>;
@@ -66,8 +69,6 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   importing = signal<GisShapeKind | null>(null);
   dataVersion = signal(0);
   noticeOpen = signal(!this.dismissed());
-  /** Light or dark map: the person's choice, else their device's setting. */
-  dark = signal(this.startDark());
   basemapOpen = signal(false);
   cardOpen = computed(() => !!this.selection() || !!this.ward());
 
@@ -163,7 +164,9 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.gis.config().subscribe({
       next: (cfg) => {
         this.config.set(cfg);
-        this.basemap.set(this.basemapFor(this.dark(), cfg.basemaps[0]?.id || '', cfg.basemaps));
+        // the base map chosen last time, if the city still offers it
+        const saved = this.savedBasemap();
+        this.basemap.set(cfg.basemaps.find((b) => b.id === saved)?.id || cfg.basemaps[0]?.id || '');
         if (cfg.audience === 'citizen') {
           // a citizen comes for their own places: show them first, on a phone too
           if (!this.focusRef) this.panel.set('places');
@@ -172,8 +175,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
         this.engine?.destroy();
         this.engine = new GisMapEngine(this.mapEl.nativeElement, cfg.basemaps, cfg.focus || cfg.extent, {
           ready: () => {
-            this.engine?.setBasemap(this.basemap(), cfg.basemaps);
-            this.engine?.setTheme(this.dark());
+            this.showBasemap();
             this.applyInsets();
             this.engine?.fit(cfg.focus || cfg.extent, 16, false);
             this.loadLayers();
@@ -262,6 +264,17 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     if (this.panel() && !this.wideScreen()) this.snapTo('panel', 'half');
   }
 
+  panelName(): string {
+    const p = this.panel();
+    return this.i18n.t(p === 'places' ? 'myPlaces' : p === 'legend' ? 'legend' : p === 'data' ? 'data' : 'layers');
+  }
+
+  /** The rail's Search: puts the cursor in the search bar and shows what was found last. */
+  openSearch(): void {
+    this.searchOpen.set(true);
+    this.searchInput?.nativeElement.focus();
+  }
+
   shapesLoaded(k: GisShapeKind): void {
     this.dataVersion.update((n) => n + 1);
     const layer = this.layers().find((l) => l.id === k.layerId);
@@ -276,46 +289,31 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   setBasemap(id: string): void {
     this.basemap.set(id);
     this.basemapOpen.set(false);
-    this.engine?.setBasemap(id, this.config()?.basemaps || []);
+    this.showBasemap();
+    try {
+      localStorage.setItem(BASEMAP_KEY, id);
+    } catch {
+      /* storage blocked: the choice lasts for this visit */
+    }
+  }
+
+  /** Puts the chosen base map on, and lightens dark outlines when that map is the dark one. */
+  private showBasemap(): void {
+    const all = this.config()?.basemaps || [];
+    this.engine?.setBasemap(this.basemap(), all);
+    this.engine?.setTheme(all.find((b) => b.id === this.basemap())?.theme === 'dark');
+  }
+
+  private savedBasemap(): string | null {
+    try {
+      return localStorage.getItem(BASEMAP_KEY);
+    } catch {
+      return null;
+    }
   }
 
   basemapLabel(b: GisBasemap): string {
     return ['light', 'dark', 'streets', 'satellite'].includes(b.id) ? this.i18n.t(b.id) : b.title;
-  }
-
-  /** Dark mode: the panels and the map's labels go dark, and the light map swaps for the dark one (Streets and Satellite stay). */
-  toggleTheme(): void {
-    const dark = !this.dark();
-    this.dark.set(dark);
-    try {
-      localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
-    } catch {
-      /* storage blocked: the choice lasts for this visit */
-    }
-    const all = this.config()?.basemaps || [];
-    const next = this.basemapFor(dark, this.basemap(), all);
-    if (next !== this.basemap()) this.setBasemap(next);
-    this.engine?.setTheme(dark);
-  }
-
-  /** The base map to show for a look: the light and dark maps swap; any other map (Streets, Satellite) is kept. */
-  private basemapFor(dark: boolean, current: string, all: GisBasemap[]): string {
-    const now = all.find((b) => b.id === current);
-    // the plain maps are the first one (the default) and the dark one; Streets and Satellite are a deliberate choice
-    const isPlain = !now || now.id === all[0]?.id || now.theme === 'dark';
-    if (!isPlain) return current;
-    const want = dark ? all.find((b) => b.theme === 'dark') : all.find((b) => b.theme !== 'dark');
-    return want?.id || current;
-  }
-
-  private startDark(): boolean {
-    try {
-      const saved = localStorage.getItem(THEME_KEY);
-      if (saved) return saved === 'dark';
-    } catch {
-      /* storage blocked: follow the device */
-    }
-    return !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
   }
 
   /** A real tile of each base map around the city's middle, for the picker. */

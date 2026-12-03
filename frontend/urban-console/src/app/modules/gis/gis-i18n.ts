@@ -7,6 +7,10 @@ import { WaterI18nService } from '../../core/services/water-i18n.service';
  */
 const DICT: { [lang: string]: { [key: string]: string } } = {
   en: {
+    legend: 'Legend',
+    legendHint: 'What the colours on the map mean',
+    legendEmpty: 'No layer is on. Turn layers on to see their colours here.',
+    places: 'Places',
     title: 'City Map',
     layers: 'Layers',
     search: 'Search',
@@ -22,8 +26,6 @@ const DICT: { [lang: string]: { [key: string]: string } } = {
     noResults: 'Nothing found. Try a property number, consumer number, street or ward.',
     light: 'Light',
     dark: 'Dark',
-    darkMode: 'Dark map',
-    lightMode: 'Light map',
     streets: 'Streets',
     satellite: 'Satellite',
     tilt: 'Tilt to 3D',
@@ -97,6 +99,10 @@ const DICT: { [lang: string]: { [key: string]: string } } = {
     clickZoom: 'Click to zoom in',
   },
   te: {
+    legend: 'సూచిక',
+    legendHint: 'పటంపై రంగుల అర్థం',
+    legendEmpty: 'ఏ లేయర్ ఆన్‌లో లేదు. రంగులు చూడటానికి లేయర్లు ఆన్ చేయండి.',
+    places: 'ప్రదేశాలు',
     title: 'నగర పటం',
     layers: 'పొరలు',
     search: 'వెతకండి',
@@ -112,8 +118,6 @@ const DICT: { [lang: string]: { [key: string]: string } } = {
     noResults: 'ఏమీ దొరకలేదు. ఆస్తి సంఖ్య, వినియోగదారు సంఖ్య, వీధి లేదా వార్డు ప్రయత్నించండి.',
     light: 'తేలిక',
     dark: 'చీకటి',
-    darkMode: 'చీకటి పటం',
-    lightMode: 'తేలిక పటం',
     streets: 'వీధులు',
     satellite: 'ఉపగ్రహం',
     tilt: '3Dలో చూడండి',

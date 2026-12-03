@@ -64,9 +64,6 @@ frontend/urban-console/src/app/modules/admin/ulbs/dialogs/ulb-structure-dialog/u
 frontend/urban-console/src/app/modules/admin/ulbs/ulb-management.component.scss
 frontend/urban-console/src/app/modules/auth/auth.component.scss
 frontend/urban-console/src/app/modules/dashboard/dashboard.component.scss
-frontend/urban-console/src/app/modules/gis/gis-compact.scss
-frontend/urban-console/src/app/modules/gis/gis-dark.scss
-frontend/urban-console/src/app/modules/gis/gis-workspace.component.scss
 frontend/urban-console/src/app/modules/property-tax/citizen/ptx-citizen-map-dialog.component.scss
 frontend/urban-console/src/app/modules/property-tax/map/ptx-map.component.scss
 frontend/urban-console/src/app/modules/property-tax/ptx.scss

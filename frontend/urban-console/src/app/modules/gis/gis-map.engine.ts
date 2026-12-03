@@ -21,6 +21,8 @@ import { GisBasemap, GisBBox, GisLayer } from '../../core/models/gis.model';
  */
 
 const SELECT_SRC = 'gis-selection';
+/** PUROJAS navy (--pj-navy): the chosen place and clusters. MapLibre paints cannot read CSS tokens. */
+const SELECTED = '#0e3a52';
 const PIN = 30; // css px
 let cssLoaded = false;
 
@@ -212,12 +214,13 @@ export class GisMapEngine {
     src.setData({ type: 'FeatureCollection', features: geometry ? [{ type: 'Feature', geometry, properties: {} }] : [] });
     if (!this.map.getLayer('sel-line')) {
       const poly: any = ['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'MultiPolygon']];
-      this.map.addLayer({ id: 'sel-fill', type: 'fill', source: SELECT_SRC, filter: poly, paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.14 } });
-      this.map.addLayer({ id: 'sel-line', type: 'line', source: SELECT_SRC, filter: poly, paint: { 'line-color': '#2563eb', 'line-width': 3 } });
+      this.map.addLayer({ id: 'sel-fill', type: 'fill', source: SELECT_SRC, filter: poly, paint: { 'fill-color': SELECTED, 'fill-opacity': 0.16 } });
+      this.map.addLayer({ id: 'sel-case', type: 'line', source: SELECT_SRC, filter: poly, paint: { 'line-color': '#ffffff', 'line-width': 6 } });
+      this.map.addLayer({ id: 'sel-line', type: 'line', source: SELECT_SRC, filter: poly, paint: { 'line-color': SELECTED, 'line-width': 3 } });
       this.map.addLayer({ id: 'sel-point', type: 'circle', source: SELECT_SRC, filter: ['==', ['geometry-type'], 'Point'],
-        paint: { 'circle-radius': 20, 'circle-color': 'rgba(37, 99, 235, 0.14)', 'circle-stroke-color': '#2563eb', 'circle-stroke-width': 2.5 } });
+        paint: { 'circle-radius': 20, 'circle-color': 'rgba(14, 58, 82, 0.16)', 'circle-stroke-color': SELECTED, 'circle-stroke-width': 3 } });
     } else {
-      ['sel-fill', 'sel-line', 'sel-point'].forEach((id) => this.map.moveLayer(id));
+      ['sel-fill', 'sel-case', 'sel-line', 'sel-point'].forEach((id) => this.map.moveLayer(id));
     }
   }
 
@@ -332,7 +335,7 @@ export class GisMapEngine {
       if (this.clustered.has(layer.id)) {
         this.map.addLayer({ id: `${layer.id}-cluster`, type: 'circle', source: src, minzoom, filter: ['has', 'point_count'],
           paint: {
-            'circle-color': s.cluster || '#0b2a5b',
+            'circle-color': s.cluster || SELECTED,
             'circle-radius': ['step', ['get', 'point_count'], 15, 10, 18, 50, 22],
             'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3, 'circle-opacity': 0.92,
           } });

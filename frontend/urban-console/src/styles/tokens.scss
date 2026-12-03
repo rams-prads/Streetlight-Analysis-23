@@ -53,6 +53,11 @@
   --pj-violet: #7C3AED;        // other water charges
   --pj-mint: #34D399;          // the "now" dot
 
+  // ---- City Map: each service's own colour on layer cards, search results and the legend (spec 7.4) ---------------------
+  --pj-map-ptx: #047857;       --pj-map-ptx-soft: #ECFDF5;    // Property Tax
+  --pj-map-wtr: #0369A1;       --pj-map-wtr-soft: #E0F2FE;    // Water
+  --pj-map-plt: #4338CA;       --pj-map-plt-soft: #EEF2FF;    // boundaries and the platform's own layers
+
   // ---- typography (spec 3.2) ------------------------------------------------------------------------------------------
   --pj-font: 'Noto Sans', Calibri, Arial, system-ui, sans-serif;
   --pj-font-telugu: 'Noto Sans Telugu', 'Noto Sans', system-ui, sans-serif;
