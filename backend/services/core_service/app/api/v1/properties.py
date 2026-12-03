@@ -6,6 +6,10 @@ from sqlalchemy.orm import selectinload
 
 from app.db.session import get_read_db, get_write_db
 from app.db.models import PropertyParcel, Building, PropertyUnit, Owner, Ward
+from app.db.ptx_models import PtxLedger
+from app.core.ptx_calc import financial_year_start
+from app.api.v1.ptx.common import PtxContext, today
+from app.api.v1.ptx.reports import _eff, dcb_rows
 from app.schemas.property import (
     PropertySummary, PropertyDetailResponse, PropertyCreate, DashboardStats
 )
@@ -55,13 +59,20 @@ async def get_dashboard_stats(
         )
     ) or 0
     
-    total_collected = float(total_demand) * 0.76 # Reference collection efficiency
+    # Collected and due this financial year, from the Property Tax ledger (the same sums as its DCB register, PT-60)
+    on = today()
+    city = PtxContext(tenant_id=tenant_id, sub_tenant_id=None, user=user, username="", roles=set(), ip=None)  # all wards
+    ledger = (await dcb_rows(db, city, financial_year_start(on), on, PtxLedger.tenant_id)).get(tenant_id)
+    total_collected = ledger["collection"] if ledger else 0
+    total_due = ledger["opening"] + ledger["demand"] if ledger else 0
 
     stats = {
         "totalParcels": parcels_count,
         "totalUnits": units_count,
         "totalDemand": float(total_demand),
-        "totalCollected": round(total_collected, 2),
+        "totalCollected": float(total_collected),
+        "totalDue": float(total_due),
+        "collectionEfficiency": _eff(total_collected, total_due) if ledger else None,  # None: nothing billed
         "residentialCount": res_count,
         "commercialCount": comm_count,
         "wardCount": wards_count

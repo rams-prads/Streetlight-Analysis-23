@@ -103,6 +103,8 @@ class DashboardStats(CamelModel):
     totalUnits: int
     totalDemand: float
     totalCollected: float
+    totalDue: float = 0
+    collectionEfficiency: Optional[float] = None
     residentialCount: int
     commercialCount: int
     wardCount: int
