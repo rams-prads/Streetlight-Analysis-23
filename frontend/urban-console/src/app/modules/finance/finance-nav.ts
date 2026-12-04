@@ -95,6 +95,21 @@ export const FIN_NAV: FinNavGroup[] = [
     ],
   },
   {
+    key: 'oversight', en: 'Oversight', te: 'పర్యవేక్షణ',
+    items: [
+      { section: 'health', icon: 'ri-heart-pulse-line', en: 'Financial health', te: 'ఆర్థిక ఆరోగ్యం', permission: 'insights.view',
+        hint: 'The Financial Health Index with cash, budget, collections, bills and debt' },
+      { section: 'audit', icon: 'ri-file-search-line', en: 'Audit', te: 'ఆడిట్', permission: 'audit.view',
+        hint: 'Audit queries and objections, and vouchers drawn for checking' },
+      { section: 'publication', icon: 'ri-global-line', en: 'Publication of accounts', te: 'ఖాతాల ప్రచురణ', permission: 'publication.view',
+        hint: 'Accounts made public, and Finance Commission conditions' },
+      { section: 'rating', icon: 'ri-award-line', en: 'Credit rating', te: 'క్రెడిట్ రేటింగ్', permission: 'rating.view',
+        hint: 'The data pack from the books, rating exercises and agency queries' },
+      { section: 'bonds', icon: 'ri-stock-line', en: 'Municipal bonds', te: 'మునిసిపల్ బాండ్లు', permission: 'bonds.view',
+        hint: 'Bonds from proposal to redemption, with their escrow and calendar' },
+    ],
+  },
+  {
     key: 'setup', en: 'Setup', te: 'అమరిక',
     items: [
       { section: 'chart', icon: 'ri-node-tree', en: 'Chart of accounts', te: 'ఖాతాల పట్టిక', permission: 'masters.view',

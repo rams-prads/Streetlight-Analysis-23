@@ -323,7 +323,7 @@ class AdvanceReturnIn(CamelModel):
 
 
 class PaymentItemIn(CamelModel):
-    kind: Literal["BILL", "ADVANCE", "DEDUCTION", "REFUND", "SALARY", "PAYDED", "LOANPRIN", "LOANINT", "GSTTAX"]
+    kind: Literal["BILL", "ADVANCE", "DEDUCTION", "REFUND", "SALARY", "PAYDED", "LOANPRIN", "LOANINT", "GSTTAX", "BONDPRIN", "BONDINT"]
     ref_id: str
     payee_name: Optional[str] = Field(None, max_length=150)
     account_number: Optional[str] = Field(None, max_length=30, pattern=r"^([0-9]{6,30})?$")
@@ -652,3 +652,187 @@ class FilingIn(CamelModel):
 class CertificateIn(CamelModel):
     month: str = Field(..., pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
     vendor_id: str
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 6: audit, publication, rating, bonds and the health index
+# ------------------------------------------------------------------------------------------------
+
+class SampleIn(CamelModel):
+    date_from: datetime.date = Field(..., alias="from")
+    date_to: datetime.date = Field(..., alias="to")
+    above: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=2, description="0: no amount is taken whole")
+    random_count: int = Field(..., ge=0, le=200)
+
+
+class SampleCheckIn(CamelModel):
+    in_order: bool
+    remark: Optional[str] = Field(None, max_length=1000)
+    title: Optional[str] = Field(None, max_length=200, description="For a query: its heading")
+
+
+class ParaIn(CamelModel):
+    source: Literal["INTERNAL", "STATUTORY", "CAG"]
+    audit_year: str = Field(..., pattern=r"^[0-9]{4}-[0-9]{2}$")
+    reference: Optional[str] = Field(None, max_length=80)
+    title: str = Field(..., min_length=5, max_length=200)
+    details: str = Field(..., min_length=10, max_length=5000)
+    category: Literal["PAYMENT", "RECEIPT", "PROCEDURE", "RECORDS", "LOSS"]
+    amount: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=2)
+    raised_on: datetime.date
+    reply_due: Optional[datetime.date] = None
+    assigned_to: Optional[str] = Field(None, max_length=150)
+    voucher_numbers: Optional[str] = Field(None, max_length=500, description="Voucher numbers, separated by commas")
+
+
+class ParaReplyIn(CamelModel):
+    text: str = Field(..., min_length=5, max_length=5000)
+
+
+class ParaCloseIn(CamelModel):
+    text: str = Field(..., min_length=5, max_length=2000)
+    dropped: bool = False
+    recovered: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=2)
+    reference: Optional[str] = Field(None, max_length=120)
+
+
+class ParaVoucherIn(CamelModel):
+    voucher_numbers: str = Field(..., min_length=3, max_length=500)
+
+
+class PublicationIn(CamelModel):
+    year_id: str
+    kind: Literal["PROVISIONAL", "AUDITED"]
+    auditor: Optional[str] = Field(None, max_length=200)
+    opinion: Optional[Literal["UNQUALIFIED", "QUALIFIED", "ADVERSE", "DISCLAIMER"]] = None
+    audited_on: Optional[datetime.date] = None
+
+
+class ExternalPublicationIn(CamelModel):
+    """Accounts of a year before the books began here: where they are published."""
+    year_code: str = Field(..., pattern=r"^[0-9]{4}-[0-9]{2}$")
+    kind: Literal["PROVISIONAL", "AUDITED"]
+    published_on: datetime.date
+    external_url: str = Field(..., min_length=8, max_length=300, pattern=r"^https?://")
+    auditor: Optional[str] = Field(None, max_length=200)
+    opinion: Optional[Literal["UNQUALIFIED", "QUALIFIED", "ADVERSE", "DISCLAIMER"]] = None
+    audited_on: Optional[datetime.date] = None
+
+
+class NationalIn(CamelModel):
+    reference: str = Field(..., min_length=3, max_length=120)
+    submitted_on: datetime.date
+
+
+class FcCheckIn(CamelModel):
+    year_code: str = Field(..., pattern=r"^[0-9]{4}-[0-9]{2}$")
+    code: str = Field(..., min_length=2, max_length=30)
+    met: bool
+    evidence: str = Field(..., min_length=5, max_length=300)
+
+
+class FcGrowthIn(CamelModel):
+    year_code: str = Field(..., pattern=r"^[0-9]{4}-[0-9]{2}$")
+    gsdp_growth: Decimal = Field(..., ge=-50, le=100, max_digits=6, decimal_places=2)
+
+
+class RatingIn(CamelModel):
+    agency: str = Field(..., min_length=3, max_length=150)
+    kind: Literal["INITIAL", "SURVEILLANCE"]
+    requested_on: datetime.date
+
+
+class RatingResultIn(CamelModel):
+    rating: str = Field(..., min_length=1, max_length=20)
+    outlook: str = Field(..., min_length=3, max_length=20)
+    rated_on: datetime.date
+    review_due: Optional[datetime.date] = None
+
+
+class RatingQueryIn(CamelModel):
+    asked_on: datetime.date
+    question: str = Field(..., min_length=5, max_length=2000)
+    due_on: Optional[datetime.date] = None
+
+
+class RatingAnswerIn(CamelModel):
+    answer: str = Field(..., min_length=5, max_length=5000)
+
+
+class BondIn(CamelModel):
+    name: str = Field(..., min_length=5, max_length=200)
+    purpose: str = Field(..., min_length=10, max_length=2000)
+    green: bool = False
+    amount: Decimal = Field(..., gt=0, max_digits=16, decimal_places=2)
+    coupon_rate: Decimal = Field(..., gt=0, le=30, max_digits=7, decimal_places=4)
+    tenor_years: int = Field(..., ge=1, le=30)
+    coupon_months: int = Field(6, ge=1, le=12)
+    redemption_instalments: int = Field(1, ge=1, le=120)
+    function_id: str
+    liability_head_id: str
+    interest_head_id: str
+    proceeds_bank_id: str
+    escrow_bank_id: str
+    interest_bank_id: str
+    reserve_bank_id: str
+    sinking_bank_id: str
+    operating_bank_id: str
+    reserve_required: Decimal = Field(..., ge=0, max_digits=16, decimal_places=2)
+    pledged_modules: str = Field(..., min_length=3, max_length=40, description="PTX, WTR or both, separated by commas")
+    route_collections: bool = True
+    coverage_minimum: Decimal = Field(Decimal("1.25"), ge=0, le=20, max_digits=6, decimal_places=2)
+    trustee: str = Field(..., min_length=3, max_length=150)
+    merchant_banker: Optional[str] = Field(None, max_length=150)
+    exchange: Optional[str] = Field(None, max_length=80)
+
+
+class BondApprovalIn(CamelModel):
+    kind: Literal["COUNCIL", "STATE", "OTHER"]
+    reference: str = Field(..., min_length=3, max_length=150)
+    approved_on: datetime.date
+
+
+class BondIssueIn(CamelModel):
+    issue_date: datetime.date
+    isin: Optional[str] = Field(None, max_length=20)
+    already_in_books: bool = False
+
+
+class BondUseIn(CamelModel):
+    voucher_line_ids: List[str] = Field(..., min_length=1, max_length=100)
+    project: str = Field(..., min_length=3, max_length=200)
+
+
+class CovenantIn(CamelModel):
+    kind: Literal["DISCLOSURE", "COVENANT"]
+    title: str = Field(..., min_length=5, max_length=200)
+    to_whom: Optional[str] = Field(None, max_length=120)
+    due_on: datetime.date
+    repeat_months: int = Field(0, ge=0, le=60)
+
+
+class CovenantDoneIn(CamelModel):
+    done_on: datetime.date
+    reference: str = Field(..., min_length=3, max_length=150)
+
+
+class IncentiveIn(CamelModel):
+    claimed_on: datetime.date
+    reference: str = Field(..., min_length=3, max_length=120)
+
+
+class IncentiveReceiptIn(CamelModel):
+    received_on: datetime.date
+    bank_account_id: str
+    income_head_id: str
+
+
+class IndicatorIn(CamelModel):
+    code: str = Field(..., min_length=2, max_length=30)
+    weight: int = Field(..., ge=0, le=100)
+    floor: Decimal = Field(..., ge=-1000, le=1000)
+    target: Decimal = Field(..., ge=-1000, le=1000)
+
+
+class IndicatorsIn(CamelModel):
+    indicators: List[IndicatorIn] = Field(..., min_length=1, max_length=20)

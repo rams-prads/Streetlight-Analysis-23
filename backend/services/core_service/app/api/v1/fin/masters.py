@@ -24,7 +24,7 @@ HEAD_KINDS = CASH_KINDS + ("RECEIVABLE", "PAYABLE", "DEPOSIT", "DEPOSIT_CLEARING
 async def access(ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
     """What this person may do in Finance, and whether the books are set up yet."""
     heads = await db.scalar(select(func.count(FinAccountHead.id)).where(FinAccountHead.tenant_id == ctx.tenant_id)) or 0
-    return {"permissions": sorted(k for k in PERMISSIONS if ctx.can(k)), "username": ctx.username,
+    return {"permissions": sorted(k for k in PERMISSIONS if ctx.can(k)), "username": ctx.username, "tenantId": ctx.tenant_id,
             "chartSource": await get_setting(db, ctx.tenant_id, "chart.source"), "hasChart": heads > 0}
 
 

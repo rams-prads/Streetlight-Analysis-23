@@ -97,7 +97,8 @@ export class App {
   }
 
   get isAuthPage(): boolean {
-    return this.router.url.includes('/login');
+    // pages without the staff frame: sign-in, and the pages anyone may open
+    return this.router.url.includes('/login') || this.router.url.startsWith('/public/');
   }
 
   toggleRail(): void {

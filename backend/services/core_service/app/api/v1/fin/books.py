@@ -13,8 +13,9 @@ from app.core.fin_calc import CASH_KINDS, balance_side
 from app.core.module_kit import bad_request, not_found, page, paginate, today
 from app.core.ptx_calc import financial_year_start, money
 from app.db.fin_models import (
-    FinAccountHead, FinAdvance, FinBankMatch, FinBill, FinBudget, FinFunction, FinFund, FinGrantCertificate, FinPayment, FinPaymentItem,
-    FinPayrollRun, FinPeriod, FinReappropriation, FinReconciliation, FinSourceLink, FinStatementLine, FinVendor, FinVoucher, FinVoucherLine, FinYear, FinYearClose,
+    FinAccountHead, FinAdvance, FinAuditPara, FinBankMatch, FinBill, FinBudget, FinFunction, FinFund, FinGrantCertificate,
+    FinPayment, FinPaymentItem, FinPayrollRun, FinPeriod, FinPublication, FinReappropriation, FinReconciliation, FinSourceLink,
+    FinStatementLine, FinVendor, FinVoucher, FinVoucherLine, FinYear, FinYearClose,
 )
 from app.db.session import get_read_db
 from .common import FinContext, csv_response, fin_context, get_setting
@@ -266,6 +267,13 @@ async def _closing(db: AsyncSession, ctx: FinContext):
         out["yearClosesToApprove"] = await count(FinYearClose, FinYearClose.status == "PREPARED", FinYearClose.prepared_by != ctx.username)
     if ctx.can("payroll.pass"):
         out["payrollToPass"] = await count(FinPayrollRun, FinPayrollRun.status == "SUBMITTED", FinPayrollRun.loaded_by != ctx.username)
+    if ctx.can("audit.reply"):
+        mine = [FinAuditPara.status == "OPEN"] + ([] if ctx.can("audit.viewAll") else [FinAuditPara.assigned_to == ctx.username])
+        out["auditToAnswer"] = await count(FinAuditPara, *mine)
+    if ctx.can("audit.close"):
+        out["auditRepliesToReview"] = await count(FinAuditPara, FinAuditPara.status == "REPLIED")
+    if ctx.can("publication.publish"):
+        out["accountsToPublish"] = await count(FinPublication, FinPublication.status == "PREPARED", FinPublication.prepared_by != ctx.username)
     if ctx.can("grants.certify"):
         out["certificatesToApprove"] = await count(FinGrantCertificate, FinGrantCertificate.status == "PREPARED",
                                                    FinGrantCertificate.prepared_by != ctx.username)

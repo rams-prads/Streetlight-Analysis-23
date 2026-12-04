@@ -11,7 +11,7 @@ The single general ledger of the city. Requirements: SRS v2 section 16 (processe
 | 3. Money out | Vendors, budget and budget control, bills with deductions, two-person payments, advances and imprest | F03–F05, F11–F14 | Built |
 | 4. Banking and closing | Bank statements and reconciliation, month-end checks and accruals, year-end close with provisions, the four financial statements | F22–F25 | Built |
 | 5. Statutory and assets | Grants, payroll posting, fixed assets, borrowings, stock value, GST and GST TDS | F06, F15–F21 | Built |
-| 6. Oversight | Audit, publication, dashboards, rating pack, bonds and escrow | F26–F30 | Next |
+| 6. Oversight | Audit, publication, dashboards, rating pack, bonds and escrow | F26–F30 | Built |
 
 Decisions: books are kept in PUROJAS (an export for another system can be added later); a sample chart, clearly marked, until the official one is loaded; module money arrives as one summary voucher per module, day and type.
 
@@ -71,14 +71,25 @@ Decisions: books are kept in PUROJAS (an export for another system can be added 
 - Stores movements arrive as a file, in date order, and are valued at weighted average. Receipts reach the books through the supplier's bill; issues and count differences by a journal for approval.
 - Tax invoices post to their own receivable and tax accounts. Input credit is claimed from passed bills, once, and checked against the supplier statement. A return is recorded as filed only for an ended month whose invoices are all posted and agree with the ledger; unused credit is carried to later returns, and what is payable waits in Payments. GST deducted from suppliers is certified once all of it is remitted.
 
+## Rules for oversight
+
+- An audit query is internal (raised by internal audit) or a statutory or CAG objection (recorded with its para number), tied to vouchers, answered by the accounts section or the department it is addressed to, and closed by audit; whoever answered never closes it. A department sees only what is addressed to it.
+- Internal audit draws a sample of a period's posted vouchers: all at or above an amount, and a random draw from the rest that its recorded seed repeats. Nobody checks a voucher they prepared; a voucher found wanting raises a query.
+- Accounts are published only for a year that has ended; audited accounts only for a closed year, with the auditor, opinion and date. The statements are kept as they stood, someone other than the preparer publishes them, and published ones are open at `/public/accounts?tenant=<city>` without signing in. Years before the books began are recorded with where they are published.
+- The Finance Commission checklist reads publication, national submission and property tax collection growth from the registers and the Property Tax ledger; other conditions are confirmed by hand with evidence. The conditions are a setting.
+- The Financial Health Index scores each indicator between a floor and a target and takes the weighted average of those with data. Indicators, weights and limits are a setting; a snapshot is kept each night. The Citizen Happiness Index waits for Module 3.
+- The rating pack is read from the books, registers and modules; each rating exercise keeps the pack as it was sent, with the agency's queries and the rating.
+- A bond is issued only after the Council and State approvals are recorded. Posted spending shown as paid from it is counted once and cannot then be reversed. Each bond's escrow, interest, sinking fund and reserve accounts are its own. A pass of the escrow brings in the pledged collections since the pass before, fills the interest account, the sinking fund and the reserve in that order, and releases the rest, by one contra voucher for approval. Interest and redemption appear in Payments a month before they fall due.
+
 ## Where things are
 
-- API: `backend/services/core_service/app/api/v1/fin/` (`masters`, `vouchers`, `books`; money in: `sources` reads the modules, `posting`, `banking`, `deposits`, `nightly`; money out: `vendors`, `budget`, `bills`, `payments`, `advances`; banking and closing: `reconciliation`, `closing`, `statements`; statutory and assets: `grants`, `payroll`, `assets`, `treasury`, `stock`, `gst`, sharing `links`), pure rules in `app/core/fin_calc.py`, tables in `app/db/fin_models.py`.
+- API: `backend/services/core_service/app/api/v1/fin/` (`masters`, `vouchers`, `books`; money in: `sources` reads the modules, `posting`, `banking`, `deposits`, `nightly`; money out: `vendors`, `budget`, `bills`, `payments`, `advances`; banking and closing: `reconciliation`, `closing`, `statements`; statutory and assets: `grants`, `payroll`, `assets`, `treasury`, `stock`, `gst`, sharing `links`; oversight: `audit`, `publication` (with the public endpoints), `rating`, `bonds`, `insights`), pure rules in `app/core/fin_calc.py`, tables in `app/db/fin_models.py`.
 - A new module joins by adding its reader to `MODULES` in `sources.py` and its account mapping to the state pack.
 - Seed: `app/db/fin_seed.py` and `app/db/state_packs/sample_chart.json` (development only, except the 30 module components).
-- Console: `frontend/urban-console/src/app/modules/finance/` (Books, Money in, Money out, Banking and closing, Assets and statutory, Setup). The phase 5 screens share `sections/fin-register-screen.ts`, `fin-table` and the form, record and pick panels under `dialogs/`.
+- Console: `frontend/urban-console/src/app/modules/finance/` (Books, Money in, Money out, Banking and closing, Assets and statutory, Oversight, Setup). The phase 5 screens share `sections/fin-register-screen.ts`, `fin-table` and the form, record and pick panels under `dialogs/`.
 - A register that has something to pay adds its list to `WAITING` and `STILL_PAYABLE` in `payments.py`.
-- Settings added: `payroll.setup`, `assets.setup`, `treasury.setup`, `stock.setup`, `gst.setup`.
+- Settings added: `payroll.setup`, `assets.setup`, `treasury.setup`, `stock.setup`, `gst.setup`; phase 6: `oversight.setup` (account groups), `oversight.health`, `oversight.fcConditions`, `oversight.gsdpGrowth`, `oversight.bondIncentive`.
+- The public accounts page is `frontend/urban-console/src/app/modules/public-accounts/`.
 - Roles: `accountant`, `accounts_officer`, `internal_auditor`, `commissioner`, `cashier`, and `department_officer` (sends the department's own bills); permissions appear in the Roles & Permission Matrix.
 
 ## Test
@@ -101,5 +112,8 @@ python -m pytest tests/fin -q
 - No connection to the GST network or e-invoice portal: returns are exported or typed there, and the IRN and acknowledgement numbers are entered afterwards. The deduction certificate produced is not the portal's GSTR-7A.
 - Not built in phase 5: GST credit notes (an invoice in a filed return cannot be corrected), salary income tax returns, and the state's own utilisation certificate format.
 - To confirm for phase 5: payroll deduction codes and payees, asset classes and useful lives, GST treatment, rates and SAC codes per service.
+- Stand-ins in phase 6: no connection to the national accounts platform (cityfinance), a rating agency, an exchange, depository or trustee; files download and acknowledgements, filings and ratings are entered by hand. Documents are not attached to queries or filings (Module 9 is not built).
+- Not built in phase 6: audit plans and programmes beyond sampling, bond buy-back or early redemption, and automatic scheduling of the escrow (a person runs each pass).
+- To confirm for phase 6: Finance Commission conditions for the grant year, health indicator limits and weights, bond incentive rates and caps, and the escrow order in each trust deed.
 - Database migrations before real books go live (the repository has none).
 - Menu and page titles are in English and Telugu; the text inside Finance screens is English only.

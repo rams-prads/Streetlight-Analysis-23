@@ -75,6 +75,12 @@
                          ["EXEMPT-SERV", "Services under Article 243W functions", "999490", "EXEMPT", 0, "1808001"]]},
     "note": "SAMPLE payroll codes, asset lives, GST rates and codes. Confirm with the state manual and the tax adviser."
   },
+  "oversight": {
+    "setup": {"nonOwnIncome": ["1600000"], "interest": ["2400000"], "depreciation": ["2720000"]},
+    "banks": [["4502201", "000000100201"], ["4502202", "000000100202"], ["4502203", "000000100203"], ["4502204", "000000100204"], ["4502205", "000000100205"]],
+    "bond": {"liability": "3302001", "interest": "2402001", "incentiveIncome": "1601002"},
+    "note": "SAMPLE accounts and groups for the dashboard and bonds. Confirm with the state manual, the trustee and the merchant banker."
+  },
   "closing": {
     "provisionHead": "3501201",
     "cashFlow": {"investing": ["4100000", "4200000", "3105101"], "financing": ["3105001", "3200000", "3300000"], "nonCash": ["2720000"]},
@@ -112,6 +118,7 @@
     ["1404003", "Other fees", "INCOME", "1400000", "", ""],
     ["1600000", "Revenue grants", "INCOME", "", "group", ""],
     ["1601001", "State grants for revenue expenditure", "INCOME", "1600000", "", ""],
+    ["1601002", "Incentive grants for municipal borrowing", "INCOME", "1600000", "", ""],
     ["1700000", "Income from investments", "INCOME", "", "group", ""],
     ["1710101", "Interest earned", "INCOME", "1700000", "", ""],
     ["1800000", "Other income", "INCOME", "", "group", ""],
@@ -136,6 +143,7 @@
     ["2400000", "Interest and finance charges", "EXPENSE", "", "group", ""],
     ["2407001", "Bank charges", "EXPENSE", "2400000", "", ""],
     ["2401001", "Interest on loans", "EXPENSE", "2400000", "", ""],
+    ["2402001", "Interest on bonds", "EXPENSE", "2400000", "", ""],
     ["2700000", "Provisions, rebates and write-offs", "EXPENSE", "", "group", ""],
     ["2701001", "Rebates on taxes", "EXPENSE", "2700000", "", ""],
     ["2701002", "One-time settlement waivers", "EXPENSE", "2700000", "", ""],
@@ -154,6 +162,7 @@
     ["3202001", "State grants unspent", "LIABILITY", "3200000", "", ""],
     ["3300000", "Loans", "LIABILITY", "", "group", ""],
     ["3301001", "Loans from government", "LIABILITY", "3300000", "", ""],
+    ["3302001", "Municipal bonds", "LIABILITY", "3300000", "", ""],
     ["3400000", "Deposits received", "LIABILITY", "", "group", ""],
     ["3401001", "Water security deposits", "LIABILITY", "3400000", "", "DEPOSIT"],
     ["3401002", "Earnest money and contractor deposits", "LIABILITY", "3400000", "", "DEPOSIT"],
@@ -208,6 +217,11 @@
     ["4501003", "Online collections awaiting settlement", "ASSET", "4500000", "", "GATEWAY"],
     ["4502101", "Municipal fund bank account", "ASSET", "4500000", "", "BANK"],
     ["4502102", "Water supply fund bank account", "ASSET", "4500000", "", "BANK"],
+    ["4502201", "Bond proceeds bank account", "ASSET", "4500000", "", "BANK"],
+    ["4502202", "Pledged revenue escrow account", "ASSET", "4500000", "", "BANK"],
+    ["4502203", "Bond interest payment account", "ASSET", "4500000", "", "BANK"],
+    ["4502204", "Debt service reserve account", "ASSET", "4500000", "", "BANK"],
+    ["4502205", "Bond sinking fund account", "ASSET", "4500000", "", "BANK"],
     ["4504001", "Grants bank account", "ASSET", "4500000", "", "BANK"],
     ["4600000", "Loans, advances and deposits given", "ASSET", "", "group", ""],
     ["4601001", "Advances to employees", "ASSET", "4600000", "", "ADVANCE_GIVEN"],

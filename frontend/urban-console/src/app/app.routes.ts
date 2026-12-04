@@ -57,6 +57,8 @@ export function waterPage(segments: UrlSegment[]): UrlMatchResult | null {
 export const routes: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
   { path: 'login', component: AuthComponent },
+  // a city's published accounts, open to anyone (FIN-F27)
+  { path: 'public/accounts', loadComponent: () => import('./modules/public-accounts/public-accounts.component').then((m) => m.PublicAccountsComponent) },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, ptxHome] },
   { path: 'admin', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },
   { path: 'admin/:section', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },

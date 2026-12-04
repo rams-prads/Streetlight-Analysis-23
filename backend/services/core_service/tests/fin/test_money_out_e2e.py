@@ -248,7 +248,8 @@ async def scenario():
             await api.put("/bills/setup", "officer", {**keep, "overspend": "BLOCK", "reason": "Back to refusing"})
 
             # ---- payment orders: two people, and only what the bank paid reaches the books -------------------------
-            banks = {b["fundCode"]: b for b in (await api.get("/payments/banks", "accountant"))["items"]}
+            # a fund may hold several accounts (a bond's escrow accounts, for one): its first by account code is the operating one
+            banks = {b["fundCode"]: b for b in reversed((await api.get("/payments/banks", "accountant"))["items"])}
             waiting = await api.get("/payables", "accountant", kind="BILL", limit=100)
             assert any(x["refId"] == saved["id"] for x in waiting["items"])
             deductions = (await api.get("/payables", "accountant", kind="DEDUCTION", search=passed["billNo"]))["items"]

@@ -7,13 +7,14 @@ bank accounts, bank deposits and online settlements, receipt realisation and ref
 payee master, budget and budget control, bills with deductions, advances and imprest, and payment orders. Phase 4 (banking
 and closing): bank statements and reconciliation, month-end checks and accruals, the year-end close and the financial
 statements. Phase 5 (statutory and assets): grants, payroll posting, the asset register and depreciation, borrowings and
-investments, stock valuation and GST.
+investments, stock valuation and GST. Phase 6 (oversight): audit queries and sampling, publication of accounts and Finance
+Commission conditions, the credit rating pack, municipal bonds with their escrow, and the finance dashboard and health index.
 """
 from fastapi import APIRouter
 
 from . import (
-    advances, assets, banking, bills, books, budget, closing, deposits, grants, gst, masters, payments, payroll, posting, reconciliation,
-    statements, stock, treasury, vendors, vouchers,
+    advances, assets, audit, banking, bills, bonds, books, budget, closing, deposits, grants, gst, insights, masters, payments, payroll,
+    posting, publication, rating, reconciliation, statements, stock, treasury, vendors, vouchers,
 )
 
 router = APIRouter(prefix="/fin")
@@ -37,3 +38,9 @@ router.include_router(assets.router, tags=["Finance - Fixed assets"])
 router.include_router(treasury.router, tags=["Finance - Loans and investments"])
 router.include_router(stock.router, tags=["Finance - Stock"])
 router.include_router(gst.router, tags=["Finance - GST"])
+router.include_router(audit.router, tags=["Finance - Audit"])
+router.include_router(publication.router, tags=["Finance - Publication"])
+router.include_router(publication.public, tags=["Finance - Published accounts (no sign-in)"])
+router.include_router(rating.router, tags=["Finance - Credit rating"])
+router.include_router(bonds.router, tags=["Finance - Municipal bonds"])
+router.include_router(insights.router, tags=["Finance - Dashboard"])

@@ -1,6 +1,6 @@
 """
-The daily posting run: soon after midnight (city time) every city whose books have a starting date gets whatever its linked
-modules recorded. Running it twice is harmless, since each module record can reach the books only once.
+The daily run: soon after midnight (city time) every city whose books have a starting date gets whatever its linked modules
+recorded, and its Financial Health Index is kept for the day. Running it twice is harmless.
 """
 import asyncio
 import datetime
@@ -12,6 +12,7 @@ from app.core.module_kit import BUSINESS_UTC_OFFSET, utcnow
 from app.db.fin_models import FinSetting
 from app.db.session import AsyncSessionLocal
 from .common import FinContext
+from .insights import take_snapshot
 from .posting import run_postings
 
 logger = logging.getLogger("urban-fin")
@@ -38,6 +39,12 @@ async def post_all_cities() -> None:
             logger.info("Nightly posting for %s: %s entries, %s vouchers, problems: %s", tenant, result["entries"], result["vouchers"], result["problems"])
         except Exception:
             logger.exception("Nightly posting failed for %s; it will run again tomorrow, or use Post now.", tenant)
+        try:
+            async with AsyncSessionLocal() as db:
+                await take_snapshot(db, FinContext(tenant_id=tenant, user={}, username="system:nightly", roles=set()))
+                await db.commit()
+        except Exception:
+            logger.exception("The health index of %s was not kept today.", tenant)
 
 
 async def post_every_night() -> None:

@@ -68,6 +68,9 @@ export class FinHomeComponent implements OnInit {
     if (c?.reconciliationsToApprove) out.push({ id: 'recok', label: 'Bank reconciliations waiting for your approval', count: c.reconciliationsToApprove, go: 'reconciliation' });
     if (c?.payrollToPass) out.push({ id: 'payroll', label: 'Payroll runs waiting to be passed', count: c.payrollToPass, go: 'payroll' });
     if (c?.certificatesToApprove) out.push({ id: 'uc', label: 'Utilisation certificates waiting for your approval', count: c.certificatesToApprove, go: 'grants' });
+    if (c?.auditToAnswer) out.push({ id: 'auditq', label: 'Audit queries waiting for a reply', count: c.auditToAnswer, go: 'audit' });
+    if (c?.auditRepliesToReview) out.push({ id: 'auditr', label: 'Audit replies to review', count: c.auditRepliesToReview, go: 'audit' });
+    if (c?.accountsToPublish) out.push({ id: 'publish', label: 'Accounts waiting to be published', count: c.accountsToPublish, go: 'publication' });
     if (c?.statementLinesToMatch) out.push({ id: 'match', label: 'Bank statement lines not yet in the books', count: c.statementLinesToMatch, go: 'reconciliation' });
     if (d.monthsToClose?.length) {
       out.push({ id: 'close', label: `Months to close, from ${monthName(d.monthsToClose[0])}`, count: d.monthsToClose.length, go: 'closing', tag: 'Late', tone: 'pending' });

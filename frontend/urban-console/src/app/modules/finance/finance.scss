@@ -135,3 +135,16 @@ app-finance-shell { display: flex; flex-direction: column; flex: 1; min-height: 
 }
 .fin-notes { margin: 0; white-space: pre-line; max-width: var(--pj-reading-width); }
 
+
+// ---- oversight -------------------------------------------------------------------------------------------------------------
+.fin-index { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--pj-space-3); margin: 0;
+  b { font-size: var(--pj-text-display); font-variant-numeric: tabular-nums; }
+  span { color: var(--pj-slate); }
+}
+.fin-score { display: inline-flex; align-items: center; gap: var(--pj-space-2); font-variant-numeric: tabular-nums; }
+.fin-bar { display: inline-block; width: 8rem; height: var(--pj-space-2); background: var(--pj-line-soft); border-radius: var(--pj-radius-full); overflow: hidden;
+  span { display: block; height: 100%; background: var(--pj-neutral-ink); }
+  &.good span { background: var(--pj-done-ink); }
+  &.watch span { background: var(--pj-pending-ink); }
+  &.weak span { background: var(--pj-problem-ink); }
+}

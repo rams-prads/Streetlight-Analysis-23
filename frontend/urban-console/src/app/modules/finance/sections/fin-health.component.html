@@ -1,0 +1,95 @@
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+@if (data(); as d) {
+  <div class="fin-switches">
+    <span class="fin-note">Position on {{ date(d.asOf) }}, from {{ d.monthsOfBooks }} months of books.</span>
+    <div class="pj-btn-row">
+      @if (d.can.setup) { <button type="button" class="pj-btn pj-btn-secondary" (click)="weights()">Change weights</button> }
+      <button type="button" class="pj-btn pj-btn-main" (click)="download()"><app-icon name="ri-download-2-line" [size]="18"></app-icon> Download</button>
+    </div>
+  </div>
+
+  <div class="fin-two">
+    <section class="ptx-home-panel fin-pad" aria-label="Financial Health Index">
+      <h2 class="fin-subhead">Financial Health Index</h2>
+      <p class="fin-index"><b>{{ d.health.score ?? '—' }}</b> <span>of 100</span> <pj-tag [tone]="band().tone">{{ band().text }}</pj-tag></p>
+      <span class="fin-note">Average of {{ d.health.counted }} of {{ d.health.indicators.length }} indicators, by weight.</span>
+      @if (d.health.trend.length > 1) {
+        <span class="fin-note">Recent days: @for (t of d.health.trend.slice(-6); track t.day; let last = $last) { {{ date(t.day) }} {{ t.score }}{{ last ? '' : ' · ' }} }</span>
+      }
+      <h3 class="fin-subhead">Citizen Happiness Index</h3>
+      <span class="fin-note">Not available until Citizen Grievance (Module 3) is built.</span>
+    </section>
+    <section class="ptx-home-panel fin-pad" aria-label="Main figures"><pj-summary-list [rows]="figures()" /></section>
+  </div>
+
+  <div class="pj-table-wrap">
+    <table class="pj-table">
+      <caption class="fin-caption">What the index is made of</caption>
+      <thead><tr><th scope="col">Indicator</th><th scope="col" class="pj-num">Now</th><th scope="col" class="pj-col-md">Full marks at</th><th scope="col">Score</th><th scope="col" class="pj-num pj-col-lg">Weight</th></tr></thead>
+      <tbody>
+        @for (i of d.health.indicators; track i.code) {
+          <tr>
+            <td>{{ i.label }}</td>
+            <td class="pj-num">{{ value(i) }}</td>
+            <td class="pj-col-md">{{ limit(i) }}</td>
+            <td>@if (i.score !== null) { <span class="fin-score"><span class="fin-bar" [class]="'fin-bar ' + tone(i.score)" aria-hidden="true"><span [style.width.%]="i.score"></span></span> {{ i.score }}</span> } @else { <span class="fin-note">Left out</span> }</td>
+            <td class="pj-num pj-col-lg">{{ i.weight }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="fin-two">
+    <div class="pj-table-wrap">
+      <table class="pj-table">
+        <caption class="fin-caption">Budget against spending, {{ d.yearCode }}</caption>
+        <thead><tr><th scope="col">Function</th><th scope="col" class="pj-num">Budget</th><th scope="col" class="pj-num">Spent</th><th scope="col" class="pj-num">Used</th></tr></thead>
+        <tbody>
+          @for (r of d.budgetByFunction; track r.name) { <tr><td>{{ r.name }}</td><td class="pj-num">{{ short(r.budget) }}</td><td class="pj-num">{{ short(r.actual) }}</td><td class="pj-num">{{ r.usedPercent === null ? '—' : r.usedPercent + '%' }}</td></tr> }
+          @empty { <tr><td colspan="4">No budget is in force.</td></tr> }
+        </tbody>
+      </table>
+    </div>
+    <div class="pj-table-wrap">
+      <table class="pj-table">
+        <caption class="fin-caption">Collections, {{ d.yearCode }}</caption>
+        <thead><tr><th scope="col">Module</th><th scope="col" class="pj-num">Owed at start</th><th scope="col" class="pj-num">Billed</th><th scope="col" class="pj-num">Collected</th><th scope="col" class="pj-num">Share</th></tr></thead>
+        <tbody>
+          @for (c of d.collections; track c.module) { <tr><td>{{ c.name }}</td><td class="pj-num">{{ short(c.dueAtStart) }}</td><td class="pj-num">{{ short(c.billed) }}</td><td class="pj-num">{{ short(c.collected) }}</td><td class="pj-num">{{ c.efficiency === null ? '—' : c.efficiency + '%' }}</td></tr> }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="fin-two">
+    <div class="pj-table-wrap">
+      <table class="pj-table">
+        <caption class="fin-caption">Own revenue, {{ d.yearCode }}</caption>
+        <thead><tr><th scope="col">From</th><th scope="col" class="pj-num">Amount</th></tr></thead>
+        <tbody>@for (g of d.ownSource.groups; track g.name) { <tr><td>{{ g.name }}</td><td class="pj-num">{{ money(g.amount) }}</td></tr> } @empty { <tr><td colspan="2">No income yet.</td></tr> }</tbody>
+      </table>
+    </div>
+    <div class="pj-table-wrap">
+      <table class="pj-table">
+        <caption class="fin-caption">Expenditure by function, {{ d.yearCode }}</caption>
+        <thead><tr><th scope="col">Function</th><th scope="col" class="pj-num">Amount</th></tr></thead>
+        <tbody>@for (g of d.expenditureByFunction; track g.name) { <tr><td>{{ g.name }}</td><td class="pj-num">{{ money(g.amount) }}</td></tr> } @empty { <tr><td colspan="2">Nothing spent yet.</td></tr> }</tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="fin-two">
+    <section class="ptx-home-panel fin-pad" aria-label="Cash and bank"><h2 class="fin-subhead">Cash and bank</h2><pj-summary-list [rows]="cash()" /></section>
+    <section class="ptx-home-panel fin-pad" aria-label="Unpaid bills by age"><h2 class="fin-subhead">Unpaid bills by age</h2><pj-summary-list [rows]="bills()" /></section>
+  </div>
+  <div class="fin-two">
+    <section class="ptx-home-panel fin-pad" aria-label="Debt"><h2 class="fin-subhead">Debt and its servicing</h2><pj-summary-list [rows]="debt()" /></section>
+    <section class="ptx-home-panel fin-pad" aria-label="Compliance"><h2 class="fin-subhead">Taxes, closing and grants</h2><pj-summary-list [rows]="compliance()" /></section>
+  </div>
+} @else if (broken()) {
+  <pj-error-state heading="We could not work out the position" (retry)="refresh()" />
+} @else {
+  <pj-skeleton shape="block" height="20rem" />
+}
+<app-fin-panels [screen]="this" />

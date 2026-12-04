@@ -1194,3 +1194,322 @@ class FinTdsCertificate(Base):
     vendor_id = Column(String(36), ForeignKey("fin_vendors.id"), nullable=False)
     snapshot_json = Column(Text, nullable=False)
     issued_by, issued_at = _made()
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 6: audit (F26), publication and Finance Commission conditions (F27), credit rating (F28),
+# municipal bonds (F29) and the financial health view (F30)
+# ------------------------------------------------------------------------------------------------
+
+class FinAuditSample(Base):
+    """Vouchers drawn by internal audit for checking. The seed is kept so the same draw can be shown again."""
+    __tablename__ = "fin_audit_samples"
+    __table_args__ = (UniqueConstraint("tenant_id", "number", name="uq_fin_audit_sample_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    number = Column(String(30), nullable=False)
+    date_from = Column(Date, nullable=False)
+    date_to = Column(Date, nullable=False)
+    above = Column(MONEY, nullable=False)
+    random_count = Column(Integer, nullable=False)
+    seed = Column(String(40), nullable=False)
+    population = Column(Integer, nullable=False)
+    population_value = Column(MONEY, nullable=False)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class FinAuditSampleItem(Base):
+    __tablename__ = "fin_audit_sample_items"
+    __table_args__ = (Index("ix_fin_audit_sample_items", "sample_id"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    sample_id = Column(String(36), ForeignKey("fin_audit_samples.id"), nullable=False)
+    voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=False)
+    why = Column(String(10), nullable=False)  # VALUE (above the amount) or DRAWN
+    status = Column(String(10), nullable=False, default="PENDING")  # PENDING, IN_ORDER, QUERY
+    remark = Column(Text, nullable=True)
+    checked_by = Column(String(150), nullable=True)
+    checked_at = Column(DateTime, nullable=True)
+
+
+class FinAuditPara(Base):
+    """An audit query (internal) or objection (statutory), tracked until it is closed."""
+    __tablename__ = "fin_audit_paras"
+    __table_args__ = (UniqueConstraint("tenant_id", "number", name="uq_fin_audit_para_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    number = Column(String(30), nullable=False)
+    source = Column(String(10), nullable=False)  # INTERNAL, STATUTORY, CAG
+    audit_year = Column(String(10), nullable=False)
+    reference = Column(String(80), nullable=True)  # the para number in the audit report
+    title = Column(String(200), nullable=False)
+    details = Column(Text, nullable=False)
+    category = Column(String(15), nullable=False)
+    amount = Column(MONEY, nullable=False, default=0)
+    raised_on = Column(Date, nullable=False)
+    reply_due = Column(Date, nullable=True)
+    assigned_to = Column(String(150), nullable=True)
+    status = Column(String(10), nullable=False, default="OPEN")  # OPEN, REPLIED, CLOSED, DROPPED
+    recovered = Column(MONEY, nullable=False, default=0)
+    closure_ref = Column(String(120), nullable=True)
+    raised_by = Column(String(150), nullable=False)
+    closed_by = Column(String(150), nullable=True)
+    closed_on = Column(Date, nullable=True)
+    sample_item_id = Column(String(36), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class FinAuditParaVoucher(Base):
+    __tablename__ = "fin_audit_para_vouchers"
+    __table_args__ = (UniqueConstraint("para_id", "voucher_id", name="uq_fin_audit_para_voucher"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    para_id = Column(String(36), ForeignKey("fin_audit_paras.id"), nullable=False)
+    voucher_id = Column(String(36), ForeignKey("fin_vouchers.id"), nullable=False)
+
+
+class FinAuditReply(Base):
+    __tablename__ = "fin_audit_replies"
+    __table_args__ = (Index("ix_fin_audit_replies", "para_id"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    para_id = Column(String(36), ForeignKey("fin_audit_paras.id"), nullable=False)
+    kind = Column(String(10), nullable=False)  # REPLY, REMARK, CLOSED, DROPPED, REOPENED
+    text = Column(Text, nullable=False)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class FinPublication(Base):
+    """
+    Accounts of a year, provisional or audited, published for the public. Those made here keep the statements as they stood;
+    years before the books began are recorded with where they are published.
+    """
+    __tablename__ = "fin_publications"
+    __table_args__ = (Index("ix_fin_publications_year", "tenant_id", "year_code"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    year_code = Column(String(10), nullable=False)
+    year_id = Column(String(36), nullable=True)
+    kind = Column(String(12), nullable=False)  # PROVISIONAL, AUDITED
+    status = Column(String(10), nullable=False, default="PREPARED")  # PREPARED, PUBLISHED, WITHDRAWN
+    snapshot_json = Column(Text, nullable=True)
+    auditor = Column(String(200), nullable=True)
+    opinion = Column(String(15), nullable=True)
+    audited_on = Column(Date, nullable=True)
+    external_url = Column(String(300), nullable=True)
+    published_on = Column(Date, nullable=True)
+    national_ref = Column(String(120), nullable=True)  # acknowledgement from the national platform
+    national_on = Column(Date, nullable=True)
+    withdraw_reason = Column(Text, nullable=True)
+    prepared_by = Column(String(150), nullable=False)
+    published_by = Column(String(150), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class FinFcCheck(Base):
+    """A Finance Commission condition confirmed by hand for a grant year."""
+    __tablename__ = "fin_fc_checks"
+    __table_args__ = (Index("ix_fin_fc_checks", "tenant_id", "year_code", "code"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    year_code = Column(String(10), nullable=False)
+    code = Column(String(30), nullable=False)
+    met = Column(Boolean, nullable=False)
+    evidence = Column(String(300), nullable=False)
+    checked_by = Column(String(150), nullable=False)
+    checked_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class FinRating(Base):
+    __tablename__ = "fin_ratings"
+    __table_args__ = (UniqueConstraint("tenant_id", "number", name="uq_fin_rating_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    number = Column(String(30), nullable=False)
+    agency = Column(String(150), nullable=False)
+    kind = Column(String(12), nullable=False)  # INITIAL, SURVEILLANCE
+    requested_on = Column(Date, nullable=False)
+    status = Column(String(12), nullable=False, default="IN_PROGRESS")  # IN_PROGRESS, RATED, CLOSED
+    rating = Column(String(20), nullable=True)
+    outlook = Column(String(20), nullable=True)
+    rated_on = Column(Date, nullable=True)
+    review_due = Column(Date, nullable=True)
+    pack_json = Column(Text, nullable=True)  # the pack as it was sent
+    pack_sent_on = Column(Date, nullable=True)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class FinRatingQuery(Base):
+    __tablename__ = "fin_rating_queries"
+    __table_args__ = (Index("ix_fin_rating_queries", "rating_id"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    rating_id = Column(String(36), ForeignKey("fin_ratings.id"), nullable=False)
+    asked_on = Column(Date, nullable=False)
+    question = Column(Text, nullable=False)
+    due_on = Column(Date, nullable=True)
+    answer = Column(Text, nullable=True)
+    answered_on = Column(Date, nullable=True)
+    answered_by = Column(String(150), nullable=True)
+
+
+class FinBond(Base):
+    __tablename__ = "fin_bonds"
+    __table_args__ = (UniqueConstraint("tenant_id", "bond_no", name="uq_fin_bond_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bond_no = Column(String(30), nullable=False)
+    name = Column(String(200), nullable=False)
+    purpose = Column(Text, nullable=False)
+    green = Column(Boolean, nullable=False, default=False)
+    amount = Column(MONEY, nullable=False)
+    coupon_rate = Column(Numeric(7, 4), nullable=False)
+    tenor_years = Column(Integer, nullable=False)
+    coupon_months = Column(Integer, nullable=False)
+    redemption_instalments = Column(Integer, nullable=False)  # 1: repaid in one sum at the end
+    fund_id = Column(String(36), ForeignKey("fin_funds.id"), nullable=False)
+    function_id = Column(String(36), ForeignKey("fin_functions.id"), nullable=False)
+    liability_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    interest_head_id = Column(String(36), ForeignKey("fin_account_heads.id"), nullable=False)
+    proceeds_bank_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    escrow_bank_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    interest_bank_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    reserve_bank_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    sinking_bank_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    operating_bank_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    reserve_required = Column(MONEY, nullable=False)
+    pledged_modules = Column(String(40), nullable=False)  # comma separated: PTX, WTR
+    route_collections = Column(Boolean, nullable=False, default=True)  # move pledged collections from the operating account
+    coverage_minimum = Column(Numeric(6, 2), nullable=False)
+    trustee = Column(String(150), nullable=False)
+    merchant_banker = Column(String(150), nullable=True)
+    exchange = Column(String(80), nullable=True)
+    isin = Column(String(20), nullable=True)
+    status = Column(String(10), nullable=False, default="PROPOSED")  # PROPOSED, ISSUED, DROPPED
+    issue_date = Column(Date, nullable=True)
+    voucher_id = Column(String(36), nullable=True)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class FinBondApproval(Base):
+    __tablename__ = "fin_bond_approvals"
+    __table_args__ = (Index("ix_fin_bond_approvals", "bond_id"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bond_id = Column(String(36), ForeignKey("fin_bonds.id"), nullable=False)
+    kind = Column(String(10), nullable=False)  # COUNCIL, STATE, OTHER
+    reference = Column(String(150), nullable=False)
+    approved_on = Column(Date, nullable=False)
+    recorded_by = Column(String(150), nullable=False)
+
+
+class FinBondDue(Base):
+    __tablename__ = "fin_bond_dues"
+    __table_args__ = (Index("ix_fin_bond_dues", "bond_id", "number"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bond_id = Column(String(36), ForeignKey("fin_bonds.id"), nullable=False)
+    number = Column(Integer, nullable=False)
+    due_on = Column(Date, nullable=False)
+    principal = Column(MONEY, nullable=False)
+    interest = Column(MONEY, nullable=False)
+
+
+class FinBondUse(Base):
+    """Posted spending shown as paid from the money a bond raised."""
+    __tablename__ = "fin_bond_uses"
+    __table_args__ = (Index("ix_fin_bond_uses", "bond_id"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bond_id = Column(String(36), ForeignKey("fin_bonds.id"), nullable=False)
+    voucher_line_id = Column(String(36), ForeignKey("fin_voucher_lines.id"), nullable=False)
+    project = Column(String(200), nullable=False)
+    amount = Column(MONEY, nullable=False)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class FinEscrowRun(Base):
+    """One pass of the escrow: pledged collections in, reserves topped up in order, the rest released."""
+    __tablename__ = "fin_escrow_runs"
+    __table_args__ = (Index("ix_fin_escrow_runs", "bond_id", "run_date"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bond_id = Column(String(36), ForeignKey("fin_bonds.id"), nullable=False)
+    run_date = Column(Date, nullable=False)
+    collections_from = Column(Date, nullable=False)
+    collected = Column(MONEY, nullable=False)
+    routed = Column(MONEY, nullable=False)
+    to_interest = Column(MONEY, nullable=False)
+    to_sinking = Column(MONEY, nullable=False)
+    to_reserve = Column(MONEY, nullable=False)
+    released = Column(MONEY, nullable=False)
+    shortfall = Column(MONEY, nullable=False)
+    voucher_id = Column(String(36), nullable=False)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class FinCovenant(Base):
+    """A covenant to keep or a disclosure to make, with its date."""
+    __tablename__ = "fin_covenants"
+    __table_args__ = (Index("ix_fin_covenants", "bond_id", "due_on"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bond_id = Column(String(36), ForeignKey("fin_bonds.id"), nullable=False)
+    kind = Column(String(12), nullable=False)  # DISCLOSURE, COVENANT
+    title = Column(String(200), nullable=False)
+    to_whom = Column(String(120), nullable=True)
+    due_on = Column(Date, nullable=False)
+    repeat_months = Column(Integer, nullable=False, default=0)
+    done_on = Column(Date, nullable=True)
+    reference = Column(String(150), nullable=True)
+    done_by = Column(String(150), nullable=True)
+
+
+class FinBondIncentive(Base):
+    __tablename__ = "fin_bond_incentives"
+    __table_args__ = (Index("ix_fin_bond_incentives", "bond_id"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    bond_id = Column(String(36), ForeignKey("fin_bonds.id"), nullable=False)
+    rate_percent = Column(Numeric(7, 4), nullable=False)
+    amount = Column(MONEY, nullable=False)
+    claimed_on = Column(Date, nullable=False)
+    reference = Column(String(120), nullable=False)
+    voucher_id = Column(String(36), nullable=True)  # the receipt, once the money arrives
+    received_on = Column(Date, nullable=True)
+    created_by = Column(String(150), nullable=False)
+
+
+class FinHealthSnapshot(Base):
+    """The Financial Health Index as it stood on a day, so that its movement can be shown."""
+    __tablename__ = "fin_health_snapshots"
+    __table_args__ = (UniqueConstraint("tenant_id", "day", name="uq_fin_health_day"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    day = Column(Date, nullable=False)
+    score = Column(Numeric(5, 1), nullable=False)
+    figures_json = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)

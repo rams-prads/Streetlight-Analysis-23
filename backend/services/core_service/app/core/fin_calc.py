@@ -3,10 +3,11 @@ Pure accounting rules for Module 4 (no database): what makes a voucher valid, ho
 balances read. Everything money is Decimal, to the paisa.
 """
 import calendar
+import random
 import re
 import datetime
 from decimal import Decimal
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from app.core.ptx_calc import money
 
@@ -343,3 +344,77 @@ def set_off(output: Dict[str, Decimal], credit: Dict[str, Decimal]) -> Dict[str,
                 have[source] -= amount
                 due[target] -= amount
     return {"used": used, "payable": due, "carried": have}
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 6: the health index, audit sampling, bond schedules and the escrow
+# ------------------------------------------------------------------------------------------------
+
+def indicator_score(value: Optional[float], floor: float, target: float) -> Optional[int]:
+    """0 at the floor or worse, 100 at the target or better, in a straight line between. A target below the floor means lower is better."""
+    if value is None or floor == target:
+        return None
+    share = (float(value) - float(floor)) / (float(target) - float(floor))
+    return round(max(0.0, min(1.0, share)) * 100)
+
+
+def health_index(indicators: List[Dict]) -> Optional[int]:
+    """The weighted average of the indicators that have a score; those without data are left out, not counted as nothing."""
+    known = [x for x in indicators if x.get("score") is not None and x.get("weight", 0) > 0]
+    weight = sum(x["weight"] for x in known)
+    return round(sum(x["score"] * x["weight"] for x in known) / weight) if weight else None
+
+
+def health_band(score: Optional[int]) -> str:
+    if score is None:
+        return "UNKNOWN"
+    return "GOOD" if score >= 70 else "WATCH" if score >= 40 else "WEAK"
+
+
+def draw_sample(population: List[Dict], above, random_count: int, seed: str) -> List[Dict]:
+    """Every entry at or above the amount, then a draw from the rest that the same seed repeats. Rows need `id` and `amount`."""
+    above = money(above)
+    rows = sorted(population, key=lambda x: x["id"])
+    large = [x for x in rows if above > 0 and money(x["amount"]) >= above]
+    rest = [x for x in rows if x not in large]
+    drawn = random.Random(seed).sample(rest, min(random_count, len(rest)))
+    return [{**x, "why": "VALUE"} for x in large] + [{**x, "why": "DRAWN"} for x in drawn]
+
+
+def bond_schedule(amount, rate, issued_on: datetime.date, tenor_years: int, coupon_months: int, redemption_instalments: int) -> List[Dict]:
+    """
+    Interest every coupon period on what is outstanding, by days on a 365-day year. The principal comes back in equal parts on
+    the last `redemption_instalments` coupon dates.
+    """
+    periods = tenor_years * 12 // coupon_months
+    parts = max(1, min(redemption_instalments, periods))
+    amount = money(amount)
+    each = money(amount / parts)
+    left, since, out = amount, issued_on, []
+    for number in range(1, periods + 1):
+        due = add_months(issued_on, number * coupon_months)
+        principal = ZERO
+        if number > periods - parts:
+            principal = left if number == periods else min(each, left)
+        interest = money(left * Decimal(str(rate)) / Decimal("100") * (due - since).days / Decimal("365"))
+        out.append({"number": number, "due_on": due, "principal": principal, "interest": interest})
+        left, since = left - principal, due
+    return out
+
+
+def accrued_share(amount, since: datetime.date, due: datetime.date, on: datetime.date) -> Decimal:
+    """How much of a payment due on `due` should be put by on `on`, building up evenly from `since`."""
+    if on >= due:
+        return money(amount)
+    return money(money(amount) * max((on - since).days, 0) / Decimal(max((due - since).days, 1)))
+
+
+def waterfall(available, needs: List) -> Dict:
+    """Fills each (name, need) in turn from what is available. Returns what each got, what is left over and what is short."""
+    left, got, short = money(available), {}, ZERO
+    for name, need in needs:
+        need = max(money(need), ZERO)
+        got[name] = min(need, max(left, ZERO))
+        left -= got[name]
+        short += need - got[name]
+    return {"given": got, "released": max(left, ZERO), "shortfall": short}

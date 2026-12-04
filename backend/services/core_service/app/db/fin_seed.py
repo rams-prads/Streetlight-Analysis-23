@@ -780,6 +780,177 @@ async def _seed_statutory(db: AsyncSession) -> None:
     logger.info("Finance demo: grants, payroll, assets, loans, investments, stock and GST seeded.")
 
 
+async def _seed_oversight(db: AsyncSession) -> None:
+    """
+    Phase 6 demo: earlier years' published accounts and a Finance Commission confirmation, an audit sample with queries and a
+    statutory objection, a credit rating with the agency's questions, and a green bond with its approvals, spending, escrow pass,
+    calendar and incentive claim. Runs once, and only for the sample chart.
+    """
+    from app.api.v1.fin.assets import add_asset
+    from app.api.v1.fin.audit import add_reply, check_item, close_para, make_sample, raise_para
+    from app.api.v1.fin.bonds import (
+        add_covenant_row, claim_incentive, collected, issue_bond, propose_bond, record_approval, run_escrow, use_proceeds,
+    )
+    from app.api.v1.fin.common import FinContext, get_setting, set_setting
+    from app.api.v1.fin.insights import take_snapshot
+    from app.api.v1.fin.publication import code_back, current_code, publish, record_elsewhere
+    from app.api.v1.fin.rating import add_query, answer_query, open_rating, send_pack
+    from app.api.v1.fin.vouchers import new_voucher, post_voucher, submit_voucher
+    from app.db.fin_models import FinAssetClass, FinAuditSampleItem, FinBond, FinFcCheck, FinVoucher, FinVoucherLine
+    from app.schemas.fin import (
+        AssetIn, BondApprovalIn, BondIn, BondIssueIn, BondUseIn, CovenantIn, ExternalPublicationIn, IncentiveIn, ParaCloseIn, ParaIn,
+        RatingIn, RatingQueryIn, SampleCheckIn, SampleIn,
+    )
+
+    if await db.scalar(select(FinBond.id).where(FinBond.tenant_id == TENANT).limit(1)):
+        return
+    if await get_setting(db, TENANT, "chart.source") != "SAMPLE" or not await get_setting(db, TENANT, "posting.beginDate"):
+        return
+    pack = json.loads(SAMPLE_CHART.read_text(encoding="utf-8"))
+    o = pack["oversight"]
+    heads = {h.code: h for h in (await db.execute(select(FinAccountHead).where(FinAccountHead.tenant_id == TENANT))).scalars().all()}
+    for code, name, head_type, parent, group, kind in pack["heads"]:
+        if code not in heads:
+            heads[code] = FinAccountHead(tenant_id=TENANT, code=code, name=name, head_type=head_type, parent_code=parent or None,
+                                         is_posting=group != "group", kind=kind)
+            db.add(heads[code])
+    await db.flush()
+    h = {code: row.id for code, row in heads.items()}
+    funds = {f.code: f.id for f in (await db.execute(select(FinFund).where(FinFund.tenant_id == TENANT))).scalars().all()}
+    functions = {f.code: f.id for f in (await db.execute(select(FinFunction).where(FinFunction.tenant_id == TENANT))).scalars().all()}
+    have = {b.account_head_id: b.id for b in (await db.execute(select(FinBankAccount).where(FinBankAccount.tenant_id == TENANT))).scalars().all()}
+    for code, number in o["banks"]:
+        if h[code] not in have:
+            row = FinBankAccount(tenant_id=TENANT, account_head_id=h[code], fund_id=funds["GEN"], bank_name="Sample State Bank",
+                                 branch="Bond cell", account_number=number, ifsc="SAMP0000001")
+            db.add(row)
+            await db.flush()
+            have[h[code]] = row.id
+    set_setting(db, TENANT, "oversight.setup", o["setup"], SEED_ACTOR, o["note"])
+
+    def person(username, role):
+        return FinContext(tenant_id=TENANT, user={}, username=username, roles={role}, ip="127.0.0.1")
+
+    accountant = person("accountant@gwmc.gov.in", "accountant")
+    officer = person("accounts.officer@gwmc.gov.in", "accounts_officer")
+    commissioner = person("commissioner@gwmc.gov.in", "commissioner")
+    auditor = person("internal.auditor@gwmc.gov.in", "internal_auditor")
+    now = today()
+    start = financial_year_start(now)
+    last_end = now.replace(day=1) - datetime.timedelta(days=1)
+    ago = lambda days: max(now - datetime.timedelta(days=days), start)  # noqa: E731
+    previous, before = code_back(current_code(), 1), code_back(current_code(), 2)
+
+    # ---- published accounts of the years before these books, and a Finance Commission confirmation -------------------
+    for code, kind, when, extra in (
+            (before, "AUDITED", datetime.date(start.year - 1, 12, 20),
+             {"auditor": "State Audit Department (demo)", "opinion": "QUALIFIED", "audited_on": datetime.date(start.year - 1, 11, 30)}),
+            (previous, "PROVISIONAL", datetime.date(start.year, 6, 28), {})):
+        row = await record_elsewhere(db, officer, ExternalPublicationIn(
+            year_code=code, kind=kind, published_on=min(when, now), external_url=f"https://example.org/accounts/{code}-demo", **extra))
+        await publish(db, commissioner, row)
+        if kind == "PROVISIONAL":
+            row.national_ref, row.national_on = "CF/2026/0415 (demo)", min(when + datetime.timedelta(days=5), now)
+    db.add(FinFcCheck(tenant_id=TENANT, year_code=current_code(), code="PT_FLOOR", met=True,
+                      evidence="Floor rates notified by G.O. 47 (demo)", checked_by=officer.username))
+    set_setting(db, TENANT, "oversight.gsdpGrowth", {previous: 11.2}, SEED_ACTOR, "Demo GSDP growth")
+    await db.commit()
+
+    # ---- the green bond ---------------------------------------------------------------------------------------------------
+    bank = {code: have[h[code]] for code, _ in o["banks"]}
+    bond = await propose_bond(db, accountant, BondIn(
+        name="Green water and sanitation bond (demo)", purpose="Water treatment and sewerage works under the city's green plan (demo).",
+        green=True, amount=Decimal("2500000"), coupon_rate=Decimal("8.2"), tenor_years=10, coupon_months=6,
+        redemption_instalments=14, function_id=functions["PWR"], liability_head_id=h[o["bond"]["liability"]],
+        interest_head_id=h[o["bond"]["interest"]], proceeds_bank_id=bank["4502201"], escrow_bank_id=bank["4502202"],
+        interest_bank_id=bank["4502203"], reserve_bank_id=bank["4502204"], sinking_bank_id=bank["4502205"],
+        operating_bank_id=have[h["4502101"]], reserve_required=Decimal("100000"), pledged_modules="PTX", coverage_minimum=Decimal("1.25"),
+        trustee="Sample Trustee Services Limited (demo)", merchant_banker="Sample Capital Advisors (demo)", exchange="Sample Exchange (demo)"))
+    await record_approval(db, commissioner, bond, BondApprovalIn(kind="COUNCIL", reference="Council resolution 88 (demo)", approved_on=ago(80)))
+    await record_approval(db, commissioner, bond, BondApprovalIn(kind="STATE", reference="G.O. 132 (demo)", approved_on=ago(65)))
+    voucher = await issue_bond(db, officer, bond, BondIssueIn(issue_date=ago(55), isin="DEMO00000001"))
+    await post_voucher(db, commissioner, voucher)
+    await db.commit()
+    plant = await new_voucher(db, accountant, voucher_type="PAYMENT", fund_id=funds["GEN"], voucher_date=ago(35),
+                              narration="Water treatment plant, first running payment from the bond money (demo)",
+                              lines=[{"account_head_id": h["4104001"], "function_id": functions["WS"], "ward_id": None,
+                                      "debit": Decimal("1500000"), "credit": Decimal("0"), "narration": None},
+                                     {"account_head_id": h["4502201"], "function_id": functions["WS"], "ward_id": None,
+                                      "debit": Decimal("0"), "credit": Decimal("1500000"), "narration": None}])
+    await submit_voucher(db, accountant, plant)
+    await post_voucher(db, commissioner, plant)
+    line = await db.scalar(select(FinVoucherLine.id).where(FinVoucherLine.voucher_id == plant.id, FinVoucherLine.debit > 0))
+    await use_proceeds(db, accountant, bond, BondUseIn(voucher_line_ids=[line], project="Water treatment plant, phase 1 (demo)"))
+    plant_class = await db.scalar(select(FinAssetClass.id).where(FinAssetClass.tenant_id == TENANT, FinAssetClass.code == "PLANT"))
+    if plant_class:
+        await add_asset(db, accountant, AssetIn(name="Water treatment plant, phase 1 (demo)", class_id=plant_class, fund_id=funds["GEN"],
+                                                function_id=functions["WS"], location="Warangal", external_ref=bond.bond_no,
+                                                acquired_on=plant.voucher_date, in_use_from=plant.voucher_date, source="SPENDING",
+                                                voucher_line_ids=[line]))
+    await db.commit()
+    if last_end >= bond.issue_date and await collected(db, TENANT, bond, bond.issue_date, last_end) > 0:
+        done = await run_escrow(db, accountant, bond, last_end)
+        await post_voucher(db, commissioner, await db.scalar(select(FinVoucher).where(FinVoucher.id == done.voucher_id)))
+        await db.commit()
+    for kind, title, to, days, repeat in (
+            ("DISCLOSURE", "Half-yearly financial results", "Exchange", 21, 6), ("DISCLOSURE", "Use of proceeds report", "Trustee", -6, 3),
+            ("COVENANT", "Debt service reserve kept at the required amount", "Trustee", 40, 3),
+            ("DISCLOSURE", "Annual rating surveillance", "Exchange and trustee", 200, 12)):
+        await add_covenant_row(db, accountant, bond, CovenantIn(kind=kind, title=f"{title} (demo)", to_whom=to,
+                                                                due_on=now + datetime.timedelta(days=days), repeat_months=repeat))
+    await claim_incentive(db, officer, bond, IncentiveIn(claimed_on=ago(12), reference="MoHUA claim 14 (demo)"))
+    await db.commit()
+
+    # ---- audit ----------------------------------------------------------------------------------------------------------------
+    sample = await make_sample(db, auditor, SampleIn(date_from=start, date_to=max(last_end, start), above=Decimal("2000000"), random_count=6))
+    items = (await db.execute(select(FinAuditSampleItem).where(FinAuditSampleItem.sample_id == sample.id)
+                              .order_by(FinAuditSampleItem.why.desc(), FinAuditSampleItem.voucher_id))).scalars().all()
+    for item in items[:2]:
+        await check_item(db, auditor, item, SampleCheckIn(in_order=True, remark="Papers on file (demo)"))
+    if len(items) > 2:
+        await check_item(db, auditor, items[2], SampleCheckIn(in_order=False, title="Supporting papers not on file (demo)",
+                                                              remark="The sanction note is not attached to the voucher file (demo)."))
+    await db.commit()
+    road = await db.scalar(select(FinVoucher).where(FinVoucher.tenant_id == TENANT, FinVoucher.fund_id == funds["GRT"],
+                                                    FinVoucher.voucher_type == "PAYMENT", FinVoucher.status == "POSTED").limit(1))
+    await raise_para(db, officer, ParaIn(
+        source="STATUTORY", audit_year=previous, reference="Para 4.2", title="Measurement book not produced for road work (demo)",
+        details="The measurement book supporting the running bill of the road work was not produced to audit (demo).",
+        category="RECORDS", amount=Decimal("1200000"), raised_on=ago(40), reply_due=now - datetime.timedelta(days=10),
+        assigned_to="engineering.dept@gwmc.gov.in", voucher_numbers=road.voucher_no if road else None))
+    closed = await raise_para(db, auditor, ParaIn(
+        source="INTERNAL", audit_year=current_code(), title="Penalty for late supply not deducted (demo)",
+        details="The supply was late by nineteen days and the penalty in the order was not deducted (demo).", category="LOSS",
+        amount=Decimal("18500"), raised_on=ago(35), reply_due=ago(20), assigned_to=accountant.username))
+    await add_reply(db, accountant, closed, "The penalty was recovered from the supplier's next bill (demo).")
+    await close_para(db, auditor, closed, ParaCloseIn(text="Recovery verified in the ledger (demo).", recovered=Decimal("18500")))
+    waiting = await raise_para(db, auditor, ParaIn(
+        source="INTERNAL", audit_year=current_code(), title="Cash held overnight above the limit (demo)",
+        details="Counter cash on two days was held overnight above the permitted limit (demo).", category="PROCEDURE",
+        amount=Decimal("0"), raised_on=ago(18), reply_due=now + datetime.timedelta(days=12), assigned_to=accountant.username))
+    await add_reply(db, accountant, waiting, "Bank pick-up is now arranged on the same afternoon (demo).")
+    await db.commit()
+
+    # ---- credit rating ---------------------------------------------------------------------------------------------------------
+    first = await open_rating(db, officer, RatingIn(agency="Sample Ratings Private Limited (demo)", kind="INITIAL", requested_on=ago(120)))
+    await send_pack(db, officer, first)
+    first.status, first.rating, first.outlook, first.rated_on = "RATED", "A (demo)", "Stable", ago(90)
+    first.pack_sent_on = ago(110)
+    first.review_due = ago(90) + datetime.timedelta(days=365)
+    review = await open_rating(db, officer, RatingIn(agency="Sample Ratings Private Limited (demo)", kind="SURVEILLANCE", requested_on=ago(20)))
+    await send_pack(db, officer, review)
+    review.pack_sent_on = ago(18)
+    asked = await add_query(db, officer, review, RatingQueryIn(asked_on=ago(12), question="Why did water collections fall behind billing? (demo)",
+                                                               due_on=ago(5)))
+    await answer_query(db, officer, asked, "New connections were billed in the period and their first dues fall later (demo).")
+    await add_query(db, officer, review, RatingQueryIn(asked_on=ago(6), question="Give the debt service reserve position after the bond issue. (demo)",
+                                                       due_on=now + datetime.timedelta(days=8)))
+    await db.commit()
+    await take_snapshot(db, officer)
+    await db.commit()
+    logger.info("Finance demo: published accounts, audit, rating and bond seeded.")
+
+
 async def seed_fin_data(db: AsyncSession) -> None:
     await _sync_components(db)
     if settings.ENVIRONMENT != "development":
@@ -795,3 +966,4 @@ async def seed_fin_data(db: AsyncSession) -> None:
     await _seed_money_out(db)
     await _seed_closing(db)
     await _seed_statutory(db)
+    await _seed_oversight(db)

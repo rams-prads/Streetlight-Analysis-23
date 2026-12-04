@@ -43,6 +43,7 @@ export class FinPaymentsComponent implements OnInit {
   readonly kinds = computed(() => [
     ['BILL', 'Bills'], ['ADVANCE', 'Advances'], ['DEDUCTION', 'Tax and cess deducted'], ['REFUND', 'Module refunds'],
     ['SALARY', 'Salaries'], ['PAYDED', 'Payroll deductions'], ['LOANPRIN', 'Loan instalments'], ['LOANINT', 'Loan interest'], ['GSTTAX', 'GST'],
+    ['BONDINT', 'Bond interest'], ['BONDPRIN', 'Bond redemption'],
   ].map(([id, label], i) => ({ id, label, count: this.counts()[id], always: i < 4 })).filter((k) => k.always || k.count || k.id === this.kind()));
   readonly chosenTotal = computed(() => Math.round(this.chosen().reduce((s, x) => s + x.amount, 0) * 100) / 100);
 

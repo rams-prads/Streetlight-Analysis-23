@@ -102,7 +102,25 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "gst.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
     "gst.setup": ACCOUNTS_OFFICER,
     "gst.file": ACCOUNTS_OFFICER,
-    "audit.view": AUDITOR | COMMISSIONER,
+    "audit.view": BOOKKEEPERS | DEPARTMENT,
+    # without this a department sees only the queries addressed to it
+    "audit.viewAll": BOOKKEEPERS,
+    "audit.sample": AUDITOR,
+    "audit.record": AUDITOR | ACCOUNTS_OFFICER,
+    "audit.reply": ACCOUNTANT | ACCOUNTS_OFFICER | DEPARTMENT,
+    # whoever answered a query never closes it (enforced in audit.py)
+    "audit.close": AUDITOR,
+    "publication.view": BOOKKEEPERS,
+    "publication.prepare": ACCOUNTS_OFFICER,
+    # whoever prepared the accounts never publishes them (enforced in publication.py)
+    "publication.publish": COMMISSIONER,
+    "rating.view": BOOKKEEPERS,
+    "rating.manage": ACCOUNTS_OFFICER | COMMISSIONER,
+    "bonds.view": BOOKKEEPERS,
+    "bonds.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "bonds.approve": ACCOUNTS_OFFICER | COMMISSIONER,
+    "insights.view": BOOKKEEPERS,
+    "insights.setup": ACCOUNTS_OFFICER,
     "settings.manage": ADMIN,
 }
 
@@ -143,6 +161,31 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "stock.setup": {},
     # the city's GST registration and the accounts the tax moves through
     "gst.setup": {},
+    # account or group codes: income that is not the city's own, interest, and depreciation
+    "oversight.setup": {"nonOwnIncome": [], "interest": [], "depreciation": []},
+    # the financial health indicators: each is scored 0 at the floor and 100 at the target (a lower target means less is better)
+    "oversight.health": [
+        {"code": "OWN_SOURCE", "label": "Own revenue as a share of income", "unit": "PERCENT", "weight": 15, "floor": 20, "target": 60},
+        {"code": "COLLECTION", "label": "Collection of property tax and water charges", "unit": "PERCENT", "weight": 20, "floor": 40, "target": 90},
+        {"code": "OPERATING", "label": "Running expenditure as a share of income", "unit": "PERCENT", "weight": 15, "floor": 120, "target": 80},
+        {"code": "DSCR", "label": "Debt service cover", "unit": "TIMES", "weight": 15, "floor": 1, "target": 2},
+        {"code": "LIQUIDITY", "label": "Months of spending held in cash and bank", "unit": "MONTHS", "weight": 10, "floor": 1, "target": 6},
+        {"code": "BILLS", "label": "Unpaid bills older than 90 days", "unit": "PERCENT", "weight": 10, "floor": 50, "target": 0},
+        {"code": "BUDGET", "label": "Spending against the budget to date", "unit": "PERCENT", "weight": 5, "floor": 30, "target": 90},
+        {"code": "ACCOUNTS", "label": "Accounts published on time", "unit": "PERCENT", "weight": 10, "floor": 0, "target": 100},
+    ],
+    # Finance Commission conditions for a grant year; `back` is how many years before it the condition looks at
+    "oversight.fcConditions": [
+        {"code": "PROVISIONAL", "title": "Provisional accounts of the previous year published online", "rule": "PROVISIONAL", "back": 1},
+        {"code": "AUDITED", "title": "Audited accounts of the year before that published online", "rule": "AUDITED", "back": 2},
+        {"code": "NATIONAL", "title": "Previous year's accounts submitted to the national platform", "rule": "NATIONAL", "back": 1},
+        {"code": "PT_GROWTH", "title": "Property tax collections grew at least as fast as the state's GSDP", "rule": "PT_GROWTH", "back": 1},
+        {"code": "PT_FLOOR", "title": "Property tax floor rates are notified", "rule": "MANUAL", "back": 0},
+    ],
+    # state GSDP growth in per cent, by year code
+    "oversight.gsdpGrowth": {},
+    # incentive on a municipal bond as a percentage of the issue
+    "oversight.bondIncentive": {"NORMAL": 13, "GREEN": 10},
 }
 
 
