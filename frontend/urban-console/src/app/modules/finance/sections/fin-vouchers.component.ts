@@ -46,6 +46,8 @@ export class FinVouchersComponent implements OnInit {
     { value: 'BANK', label: 'Bank settlements and statement lines' }, { value: 'DEPOSIT', label: 'Refundable deposits' },
     { value: 'BILL', label: 'Passed bills' }, { value: 'PAYMENT', label: 'Payment orders' }, { value: 'ADVANCE', label: 'Advance money returned' },
     { value: 'ACCRUAL', label: 'Accruals and provisions' }, { value: 'CLOSING', label: 'Year-end close' },
+    { value: 'GRANT', label: 'Grants' }, { value: 'PAYROLL', label: 'Payroll' }, { value: 'ASSET', label: 'Fixed assets' },
+    { value: 'TREASURY', label: 'Loans and investments' }, { value: 'STOCK', label: 'Stores' }, { value: 'GST', label: 'GST' },
   ];
 
   readonly list = new PjRegister<FinVoucherRow, { status: string; type: string; fundId: string; source: string; from: string; to: string }>(

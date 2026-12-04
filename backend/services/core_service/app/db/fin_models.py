@@ -610,7 +610,7 @@ class FinPaymentItem(Base):
     id = Column(String(36), primary_key=True, default=_uuid)
     tenant_id = Column(String(50), nullable=False, index=True)
     payment_id = Column(String(36), ForeignKey("fin_payments.id"), nullable=False, index=True)
-    kind = Column(String(10), nullable=False)  # BILL, ADVANCE, DEDUCTION, REFUND
+    kind = Column(String(10), nullable=False)  # BILL, ADVANCE, DEDUCTION, REFUND, SALARY, PAYDED, LOANPRIN, LOANINT, GSTTAX
     ref_id = Column(String(36), nullable=False)
     reference = Column(String(80), nullable=False)
     payee_name = Column(String(150), nullable=False)
@@ -747,3 +747,450 @@ class FinCarryForward(Base):
     from_year_id = Column(String(36), ForeignKey("fin_years.id"), nullable=False)
     to_year_id = Column(String(36), ForeignKey("fin_years.id"), nullable=False)
     remaining = Column(MONEY, nullable=False)
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 5, statutory and assets: grants, payroll, fixed assets, borrowings, investments, stock and GST
+# Figures that depend on a voucher count only while that voucher is posted and not reversed.
+# ------------------------------------------------------------------------------------------------
+
+def _pk():
+    return Column(String(36), primary_key=True, default=_uuid)
+
+
+def _tenant():
+    return Column(String(50), nullable=False, index=True)
+
+
+def _head(nullable=False):
+    return Column(String(36), ForeignKey("fin_account_heads.id"), nullable=nullable)
+
+
+def _fund():
+    return Column(String(36), ForeignKey("fin_funds.id"), nullable=False)
+
+
+def _function(nullable=False):
+    return Column(String(36), ForeignKey("fin_functions.id"), nullable=nullable)
+
+
+def _voucher(nullable=True):
+    return Column(String(36), ForeignKey("fin_vouchers.id"), nullable=nullable, index=True)
+
+
+def _made():
+    return Column(String(150), nullable=False), Column(DateTime, nullable=False, default=utcnow)
+
+
+class FinGrant(Base):
+    """A sanctioned grant, its scheme bank account and the accounts it moves through (FIN-F06)."""
+    __tablename__ = "fin_grants"
+    __table_args__ = (UniqueConstraint("tenant_id", "grant_no", name="uq_fin_grant_no"),)
+
+    id = _pk()
+    tenant_id = _tenant()
+    grant_no = Column(String(20), nullable=False)
+    name = Column(String(200), nullable=False)
+    source = Column(String(8), nullable=False)  # CENTRAL, STATE, OTHER
+    nature = Column(String(8), nullable=False)  # REVENUE, CAPITAL
+    sanction_ref = Column(String(80), nullable=False)
+    sanction_date = Column(Date, nullable=False)
+    amount = Column(MONEY, nullable=False)
+    fund_id = _fund()
+    bank_account_id = Column(String(36), ForeignKey("fin_bank_accounts.id"), nullable=False)
+    unspent_head_id = _head()  # liability while unspent
+    used_head_id = _head()  # revenue grant: income; capital grant: capital contribution
+    conditions = Column(Text, nullable=True)
+    valid_until = Column(Date, nullable=True)
+    status = Column(String(8), nullable=False, default="ACTIVE")  # ACTIVE, CLOSED
+    created_by, created_at = _made()
+
+
+class FinGrantRelease(Base):
+    __tablename__ = "fin_grant_releases"
+
+    id = _pk()
+    tenant_id = _tenant()
+    grant_id = Column(String(36), ForeignKey("fin_grants.id"), nullable=False, index=True)
+    release_date = Column(Date, nullable=False)
+    amount = Column(MONEY, nullable=False)
+    reference = Column(String(80), nullable=False)
+    voucher_id = _voucher()  # empty: the money was already in the opening balances
+    created_by, created_at = _made()
+
+
+class FinGrantUse(Base):
+    """An expenditure entry charged to a grant, and the voucher that moves that much out of "unspent"."""
+    __tablename__ = "fin_grant_uses"
+
+    id = _pk()
+    tenant_id = _tenant()
+    grant_id = Column(String(36), ForeignKey("fin_grants.id"), nullable=False, index=True)
+    voucher_line_id = Column(String(36), ForeignKey("fin_voucher_lines.id"), nullable=False, index=True)
+    amount = Column(MONEY, nullable=False)
+    project = Column(String(200), nullable=False)
+    voucher_id = _voucher(False)
+    created_by, created_at = _made()
+
+
+class FinGrantCertificate(Base):
+    """A utilisation certificate: the figures of a period as signed, prepared and approved by different people."""
+    __tablename__ = "fin_grant_certificates"
+    __table_args__ = (UniqueConstraint("tenant_id", "number", name="uq_fin_certificate_no"),)
+
+    id = _pk()
+    tenant_id = _tenant()
+    grant_id = Column(String(36), ForeignKey("fin_grants.id"), nullable=False, index=True)
+    number = Column(String(20), nullable=False)
+    date_from = Column(Date, nullable=False)
+    date_to = Column(Date, nullable=False)
+    snapshot_json = Column(Text, nullable=False)
+    status = Column(String(10), nullable=False, default="PREPARED")  # PREPARED, APPROVED, REJECTED
+    prepared_by, prepared_at = _made()
+    decided_by = Column(String(150), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    remark = Column(String(500), nullable=True)
+
+
+class FinPayrollRun(Base):
+    """One run sent by Payroll (I-12): loaded by one person, passed into the books by another (FIN-F15)."""
+    __tablename__ = "fin_payroll_runs"
+    __table_args__ = (UniqueConstraint("tenant_id", "run_no", name="uq_fin_payroll_no"),
+                      Index("ix_fin_payroll_ref", "tenant_id", "reference"))
+
+    id = _pk()
+    tenant_id = _tenant()
+    run_no = Column(String(30), nullable=False)
+    month = Column(String(7), nullable=False)
+    reference = Column(String(80), nullable=False)  # the payroll system's own number
+    fund_id = _fund()
+    earnings = Column(MONEY, nullable=False)
+    employer = Column(MONEY, nullable=False)
+    deductions = Column(MONEY, nullable=False)
+    net = Column(MONEY, nullable=False)
+    employees = Column(Integer, nullable=False)
+    status = Column(String(10), nullable=False, default="SUBMITTED")  # SUBMITTED, PASSED, CANCELLED
+    over_budget_reason = Column(String(500), nullable=True)
+    return_reason = Column(String(500), nullable=True)
+    loaded_by, loaded_at = _made()
+    passed_by = Column(String(150), nullable=True)
+    passed_at = Column(DateTime, nullable=True)
+    voucher_id = _voucher()
+
+
+class FinPayrollLine(Base):
+    __tablename__ = "fin_payroll_lines"
+
+    id = _pk()
+    tenant_id = _tenant()
+    run_id = Column(String(36), ForeignKey("fin_payroll_runs.id"), nullable=False, index=True)
+    line_no = Column(Integer, nullable=False)
+    kind = Column(String(10), nullable=False)  # EARNING, EMPLOYER, DEDUCTION
+    function_id = _function()
+    head_id = _head()
+    code = Column(String(30), nullable=True)  # deduction code, or the number of the advance recovered
+    advance_id = Column(String(36), ForeignKey("fin_advances.id"), nullable=True)
+    amount = Column(MONEY, nullable=False)
+
+
+class FinPayrollNet(Base):
+    """What one employee is to be paid out of a run."""
+    __tablename__ = "fin_payroll_net"
+
+    id = _pk()
+    tenant_id = _tenant()
+    run_id = Column(String(36), ForeignKey("fin_payroll_runs.id"), nullable=False, index=True)
+    employee_no = Column(String(30), nullable=False)
+    name = Column(String(150), nullable=False)
+    account_number = Column(String(30), nullable=False)
+    ifsc = Column(String(11), nullable=False)
+    function_id = _function()
+    amount = Column(MONEY, nullable=False)
+
+
+class FinPayrollDue(Base):
+    """A deduction of a passed run that has to be paid over: provident fund, tax, a society."""
+    __tablename__ = "fin_payroll_dues"
+
+    id = _pk()
+    tenant_id = _tenant()
+    run_id = Column(String(36), ForeignKey("fin_payroll_runs.id"), nullable=False, index=True)
+    code = Column(String(30), nullable=False)
+    name = Column(String(120), nullable=False)
+    payee = Column(String(150), nullable=False)
+    head_id = _head()
+    function_id = _function()
+    amount = Column(MONEY, nullable=False)
+
+
+class FinAssetClass(Base):
+    __tablename__ = "fin_asset_classes"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_fin_asset_class"),)
+
+    id = _pk()
+    tenant_id = _tenant()
+    code = Column(String(20), nullable=False)
+    name = Column(String(120), nullable=False)
+    asset_head_id = _head()
+    accumulated_head_id = _head()
+    expense_head_id = _head()
+    life_years = Column(Integer, nullable=False, default=0)  # 0: not depreciated (land)
+    salvage_percent = Column(Numeric(5, 2), nullable=False, default=0)
+    is_active = Column(Boolean, nullable=False, default=True)
+
+
+class FinAsset(Base):
+    """The Finance asset register (FIN-F16). `external_ref` is the Municipal Property or map record."""
+    __tablename__ = "fin_assets"
+    __table_args__ = (UniqueConstraint("tenant_id", "asset_no", name="uq_fin_asset_no"),)
+
+    id = _pk()
+    tenant_id = _tenant()
+    asset_no = Column(String(20), nullable=False)
+    name = Column(String(200), nullable=False)
+    class_id = Column(String(36), ForeignKey("fin_asset_classes.id"), nullable=False, index=True)
+    fund_id = _fund()
+    function_id = _function()
+    ward_id = Column(String(36), nullable=True)
+    location = Column(String(200), nullable=True)
+    external_ref = Column(String(80), nullable=True)
+    acquired_on = Column(Date, nullable=False)
+    in_use_from = Column(Date, nullable=False)
+    created_by, created_at = _made()
+
+
+class FinAssetEvent(Base):
+    __tablename__ = "fin_asset_events"
+
+    id = _pk()
+    tenant_id = _tenant()
+    asset_id = Column(String(36), ForeignKey("fin_assets.id"), nullable=False, index=True)
+    kind = Column(String(12), nullable=False)  # ADDED, IMPROVED, REVALUED, DEPRECIATED, DISPOSED
+    event_date = Column(Date, nullable=False)
+    cost_change = Column(MONEY, nullable=False, default=0)
+    depreciation_change = Column(MONEY, nullable=False, default=0)
+    proceeds = Column(MONEY, nullable=False, default=0)
+    voucher_id = _voucher()  # empty: already in the books before this register
+    source_line_id = Column(String(36), ForeignKey("fin_voucher_lines.id"), nullable=True, index=True)
+    run_month = Column(String(7), nullable=True)  # the month a depreciation run reached
+    remark = Column(String(300), nullable=True)
+    created_by, created_at = _made()
+
+
+class FinLoan(Base):
+    """A borrowing and its repayment schedule (FIN-F17)."""
+    __tablename__ = "fin_loans"
+    __table_args__ = (UniqueConstraint("tenant_id", "loan_no", name="uq_fin_loan_no"),)
+
+    id = _pk()
+    tenant_id = _tenant()
+    loan_no = Column(String(20), nullable=False)
+    lender = Column(String(150), nullable=False)
+    sanction_ref = Column(String(80), nullable=False)
+    fund_id = _fund()
+    function_id = _function()
+    loan_head_id = _head()
+    interest_head_id = _head()
+    principal = Column(MONEY, nullable=False)
+    rate = Column(Numeric(6, 3), nullable=False)
+    drawn_on = Column(Date, nullable=False)
+    voucher_id = _voucher()  # empty: already in the opening balances
+    created_by, created_at = _made()
+
+
+class FinLoanDue(Base):
+    __tablename__ = "fin_loan_dues"
+
+    id = _pk()
+    tenant_id = _tenant()
+    loan_id = Column(String(36), ForeignKey("fin_loans.id"), nullable=False, index=True)
+    number = Column(Integer, nullable=False)
+    due_on = Column(Date, nullable=False)
+    principal = Column(MONEY, nullable=False)
+    interest = Column(MONEY, nullable=False)
+
+
+class FinInvestment(Base):
+    __tablename__ = "fin_investments"
+    __table_args__ = (UniqueConstraint("tenant_id", "investment_no", name="uq_fin_investment_no"),)
+
+    id = _pk()
+    tenant_id = _tenant()
+    investment_no = Column(String(20), nullable=False)
+    institution = Column(String(150), nullable=False)
+    reference = Column(String(80), nullable=False)
+    fund_id = _fund()
+    function_id = _function()
+    head_id = _head()
+    income_head_id = _head()
+    amount = Column(MONEY, nullable=False)
+    rate = Column(Numeric(6, 3), nullable=False)
+    invested_on = Column(Date, nullable=False)
+    matures_on = Column(Date, nullable=False)
+    voucher_id = _voucher()
+    created_by, created_at = _made()
+
+
+class FinInvestmentReceipt(Base):
+    __tablename__ = "fin_investment_receipts"
+
+    id = _pk()
+    tenant_id = _tenant()
+    investment_id = Column(String(36), ForeignKey("fin_investments.id"), nullable=False, index=True)
+    received_on = Column(Date, nullable=False)
+    principal = Column(MONEY, nullable=False)
+    interest = Column(MONEY, nullable=False)
+    voucher_id = _voucher(False)
+    created_by, created_at = _made()
+
+
+QUANTITY = Numeric(16, 3)
+
+
+class FinStockItem(Base):
+    __tablename__ = "fin_stock_items"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_fin_stock_code"),)
+
+    id = _pk()
+    tenant_id = _tenant()
+    code = Column(String(30), nullable=False)
+    name = Column(String(150), nullable=False)
+    unit = Column(String(20), nullable=False)
+    stock_head_id = _head()
+    expense_head_id = _head()
+
+
+class FinStockMove(Base):
+    """A goods receipt, issue or count from Stores (I-13), valued at the weighted average at the time (FIN-F18)."""
+    __tablename__ = "fin_stock_moves"
+    __table_args__ = (UniqueConstraint("tenant_id", "item_id", "kind", "reference", name="uq_fin_stock_move"),
+                      Index("ix_fin_stock_moves_item", "tenant_id", "item_id", "number"))
+
+    id = _pk()
+    tenant_id = _tenant()
+    item_id = Column(String(36), ForeignKey("fin_stock_items.id"), nullable=False)
+    number = Column(Integer, nullable=False)  # the order movements were recorded in
+    move_date = Column(Date, nullable=False)
+    kind = Column(String(8), nullable=False)  # RECEIPT, ISSUE, COUNT
+    quantity = Column(QUANTITY, nullable=False)  # signed: into stock is positive
+    value = Column(MONEY, nullable=False)  # signed the same way
+    reference = Column(String(80), nullable=False)
+    function_id = _function(True)
+    voucher_id = _voucher()  # the journal that took an issue or count difference to the books
+    created_by, created_at = _made()
+
+
+class FinGstService(Base):
+    """How one service is treated for GST (FIN-F19)."""
+    __tablename__ = "fin_gst_services"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_fin_gst_service"),)
+
+    id = _pk()
+    tenant_id = _tenant()
+    code = Column(String(30), nullable=False)
+    name = Column(String(150), nullable=False)
+    sac = Column(String(8), nullable=False)
+    treatment = Column(String(8), nullable=False)  # EXEMPT, FORWARD, REVERSE
+    rate = Column(Numeric(5, 2), nullable=False, default=0)
+    income_head_id = _head()
+    fund_id = _fund()
+    function_id = _function()
+    is_active = Column(Boolean, nullable=False, default=True)
+
+
+class FinTaxInvoice(Base):
+    __tablename__ = "fin_tax_invoices"
+    __table_args__ = (UniqueConstraint("tenant_id", "invoice_no", name="uq_fin_tax_invoice_no"),)
+
+    id = _pk()
+    tenant_id = _tenant()
+    invoice_no = Column(String(30), nullable=False)
+    service_id = Column(String(36), ForeignKey("fin_gst_services.id"), nullable=False)
+    invoice_date = Column(Date, nullable=False)
+    recipient_name = Column(String(150), nullable=False)
+    recipient_gstin = Column(String(15), nullable=True)
+    place_of_supply = Column(String(2), nullable=False)  # state code
+    description = Column(String(500), nullable=False)
+    treatment = Column(String(8), nullable=False)
+    sac = Column(String(8), nullable=False)
+    rate = Column(Numeric(5, 2), nullable=False)
+    taxable = Column(MONEY, nullable=False)
+    cgst = Column(MONEY, nullable=False, default=0)
+    sgst = Column(MONEY, nullable=False, default=0)
+    igst = Column(MONEY, nullable=False, default=0)
+    total = Column(MONEY, nullable=False)
+    module_ref = Column(String(80), nullable=True)  # the rent demand, hoarding permit and so on
+    irn = Column(String(70), nullable=True)  # entered by hand from the e-invoice portal
+    voucher_id = _voucher(False)
+    created_by, created_at = _made()
+
+
+class FinTaxReceipt(Base):
+    __tablename__ = "fin_tax_receipts"
+
+    id = _pk()
+    tenant_id = _tenant()
+    invoice_id = Column(String(36), ForeignKey("fin_tax_invoices.id"), nullable=False, index=True)
+    received_on = Column(Date, nullable=False)
+    amount = Column(MONEY, nullable=False)
+    voucher_id = _voucher(False)
+    created_by, created_at = _made()
+
+
+class FinInputCredit(Base):
+    """GST on a passed bill claimed as credit, and whether the supplier's own return shows it (FIN-F21)."""
+    __tablename__ = "fin_input_credits"
+
+    id = _pk()
+    tenant_id = _tenant()
+    bill_id = Column(String(36), ForeignKey("fin_bills.id"), nullable=False, index=True)
+    claimed_on = Column(Date, nullable=False)
+    supplier_gstin = Column(String(15), nullable=False)
+    invoice_no = Column(String(60), nullable=False)
+    taxable = Column(MONEY, nullable=False)
+    cgst = Column(MONEY, nullable=False, default=0)
+    sgst = Column(MONEY, nullable=False, default=0)
+    igst = Column(MONEY, nullable=False, default=0)
+    voucher_id = _voucher(False)
+    matched_on = Column(Date, nullable=True)
+    created_by, created_at = _made()
+
+
+class FinGstFiling(Base):
+    """A month's summary return as filed: the figures, the set-off of credit and what is left to pay."""
+    __tablename__ = "fin_gst_filings"
+
+    id = _pk()
+    tenant_id = _tenant()
+    month = Column(String(7), nullable=False)
+    acknowledgement = Column(String(60), nullable=False)
+    figures_json = Column(Text, nullable=False)
+    voucher_id = _voucher()  # the set-off journal, when there was credit to use
+    created_by, created_at = _made()
+
+
+class FinGstDue(Base):
+    __tablename__ = "fin_gst_dues"
+
+    id = _pk()
+    tenant_id = _tenant()
+    filing_id = Column(String(36), ForeignKey("fin_gst_filings.id"), nullable=False, index=True)
+    tax = Column(String(4), nullable=False)  # CGST, SGST, IGST
+    head_id = _head()
+    fund_id = _fund()
+    function_id = _function()
+    amount = Column(MONEY, nullable=False)
+
+
+class FinTdsCertificate(Base):
+    """GST deducted from one supplier in one month, certified once it has all been remitted (FIN-F20)."""
+    __tablename__ = "fin_tds_certificates"
+    __table_args__ = (UniqueConstraint("tenant_id", "vendor_id", "month", name="uq_fin_tds_certificate"),)
+
+    id = _pk()
+    tenant_id = _tenant()
+    number = Column(String(30), nullable=False)
+    month = Column(String(7), nullable=False)
+    vendor_id = Column(String(36), ForeignKey("fin_vendors.id"), nullable=False)
+    snapshot_json = Column(Text, nullable=False)
+    issued_by, issued_at = _made()

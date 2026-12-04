@@ -10,8 +10,8 @@ The single general ledger of the city. Requirements: SRS v2 section 16 (processe
 | 2. Money in | Daily summary vouchers from Property Tax and Water, exceptions, bank deposits (adds day-close-to-bank to Water), receipt realisation, deposit register, bank accounts | F07–F10 | Built |
 | 3. Money out | Vendors, budget and budget control, bills with deductions, two-person payments, advances and imprest | F03–F05, F11–F14 | Built |
 | 4. Banking and closing | Bank statements and reconciliation, month-end checks and accruals, year-end close with provisions, the four financial statements | F22–F25 | Built |
-| 5. Statutory and assets | Grants, payroll posting, fixed assets, borrowings, stock value, GST and GST TDS | F06, F15–F21 | Next |
-| 6. Oversight | Audit, publication, dashboards, rating pack, bonds and escrow | F26–F30 | |
+| 5. Statutory and assets | Grants, payroll posting, fixed assets, borrowings, stock value, GST and GST TDS | F06, F15–F21 | Built |
+| 6. Oversight | Audit, publication, dashboards, rating pack, bonds and escrow | F26–F30 | Next |
 
 Decisions: books are kept in PUROJAS (an export for another system can be added later); a sample chart, clearly marked, until the official one is loaded; module money arrives as one summary voucher per module, day and type.
 
@@ -61,12 +61,24 @@ Decisions: books are kept in PUROJAS (an export for another system can be added 
 - Reopening a year (commissioner, with a reason) reverses the closing vouchers, opens March and brings the orders back.
 - The statements come from posted vouchers, by fund or all together, beside the year before, with accounts under their major group and notes per year. Which groups count as investing, financing or non-cash in the cash flow is a setting. A year not yet closed is marked provisional.
 
+## Rules for statutory work and assets
+
+- A figure that depends on a voucher counts only while that voucher is posted and not reversed. Registers propose vouchers; a second person approves them as any other.
+- Grant money released is held as unspent until posted spending of the grant's fund is charged to it, once only. Used money becomes income (revenue grants) or capital contribution (capital grants). Utilisation certificates take their figures from the books and are approved by someone other than the preparer.
+- A payroll run is loaded as a file, checked against the budget (beyond it only with a reason, by the city's budget rule) and passed by someone other than the loader. Passing posts salaries and deductions; net pay, employee by employee, and deductions to be paid over then wait in Payments.
+- An asset comes onto the register from the opening balances or from posted spending, each entry used once. Depreciation is straight line, month by month, by class. Improvements, revaluations and disposals each post a voucher. The register is checked against the ledger account by account.
+- A loan carries its repayment schedule; instalments appear in Payments a month before they fall due. Investment receipts and interest accruals post vouchers; an accrual is reversed on the first day of the next month.
+- Stores movements arrive as a file, in date order, and are valued at weighted average. Receipts reach the books through the supplier's bill; issues and count differences by a journal for approval.
+- Tax invoices post to their own receivable and tax accounts. Input credit is claimed from passed bills, once, and checked against the supplier statement. A return is recorded as filed only for an ended month whose invoices are all posted and agree with the ledger; unused credit is carried to later returns, and what is payable waits in Payments. GST deducted from suppliers is certified once all of it is remitted.
+
 ## Where things are
 
-- API: `backend/services/core_service/app/api/v1/fin/` (`masters`, `vouchers`, `books`; money in: `sources` reads the modules, `posting`, `banking`, `deposits`, `nightly`; money out: `vendors`, `budget`, `bills`, `payments`, `advances`; banking and closing: `reconciliation`, `closing`, `statements`), pure rules in `app/core/fin_calc.py`, tables in `app/db/fin_models.py`.
+- API: `backend/services/core_service/app/api/v1/fin/` (`masters`, `vouchers`, `books`; money in: `sources` reads the modules, `posting`, `banking`, `deposits`, `nightly`; money out: `vendors`, `budget`, `bills`, `payments`, `advances`; banking and closing: `reconciliation`, `closing`, `statements`; statutory and assets: `grants`, `payroll`, `assets`, `treasury`, `stock`, `gst`, sharing `links`), pure rules in `app/core/fin_calc.py`, tables in `app/db/fin_models.py`.
 - A new module joins by adding its reader to `MODULES` in `sources.py` and its account mapping to the state pack.
 - Seed: `app/db/fin_seed.py` and `app/db/state_packs/sample_chart.json` (development only, except the 30 module components).
-- Console: `frontend/urban-console/src/app/modules/finance/` (Books, Money in, Money out, Banking and closing, Setup).
+- Console: `frontend/urban-console/src/app/modules/finance/` (Books, Money in, Money out, Banking and closing, Assets and statutory, Setup). The phase 5 screens share `sections/fin-register-screen.ts`, `fin-table` and the form, record and pick panels under `dialogs/`.
+- A register that has something to pay adds its list to `WAITING` and `STILL_PAYABLE` in `payments.py`.
+- Settings added: `payroll.setup`, `assets.setup`, `treasury.setup`, `stock.setup`, `gst.setup`.
 - Roles: `accountant`, `accounts_officer`, `internal_auditor`, `commissioner`, `cashier`, and `department_officer` (sends the department's own bills); permissions appear in the Roles & Permission Matrix.
 
 ## Test
@@ -84,6 +96,10 @@ python -m pytest tests/fin -q
 - Not built: accounting units with their own books and the elimination of dealings between them (wards are a tag on voucher lines), an export of statements in the state's own layout, and e-signing of reconciliations or accounts.
 - Deduction rates, thresholds and pre-audit points in the sample pack: confirm with the tax adviser and current government orders.
 - Stand-ins: PAN, GSTIN and bank details are checked for shape and verified by a person, not against government or bank services; payment orders download as a file (no digital signature, bank, treasury or PFMS connection); the deductions export gives the figures for returns and certificates but files and prints nothing.
-- Not yet built: departments entering their own estimates (the accounts section enters or loads them), payment advice sent to payees, the paid status shown back on Property Tax and Water refunds, matching supply bills to stores records (Module INV), and salary bills (phase 5 with payroll).
+- Not yet built: departments entering their own estimates (the accounts section enters or loads them), payment advice sent to payees, the paid status shown back on Property Tax and Water refunds, and matching supply bills to stores records (Module INV).
+- Stand-ins in phase 5: Payroll (Module 8) and Stores (Module 17) are not built, so pay runs and stock movements arrive as CSV files or API calls; the link to municipal property and the map (Module 15, GIS) is a typed reference.
+- No connection to the GST network or e-invoice portal: returns are exported or typed there, and the IRN and acknowledgement numbers are entered afterwards. The deduction certificate produced is not the portal's GSTR-7A.
+- Not built in phase 5: GST credit notes (an invoice in a filed return cannot be corrected), salary income tax returns, and the state's own utilisation certificate format.
+- To confirm for phase 5: payroll deduction codes and payees, asset classes and useful lives, GST treatment, rates and SAC codes per service.
 - Database migrations before real books go live (the repository has none).
 - Menu and page titles are in English and Telugu; the text inside Finance screens is English only.

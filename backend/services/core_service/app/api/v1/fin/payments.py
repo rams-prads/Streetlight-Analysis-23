@@ -34,7 +34,10 @@ router = APIRouter()
 ZERO = Decimal("0.00")
 LIVE = ("PENDING", "PAID")
 MODES = {"E_PAYMENT": "e-payment", "CHEQUE": "cheque", "TREASURY": "treasury"}
-KIND_NAMES = {"BILL": "Bill", "ADVANCE": "Advance", "DEDUCTION": "Deduction", "REFUND": "Refund"}
+KIND_NAMES = {"BILL": "Bill", "ADVANCE": "Advance", "DEDUCTION": "Deduction", "REFUND": "Refund", "SALARY": "Salary",
+              "PAYDED": "Salary deduction", "LOANPRIN": "Loan repayment", "LOANINT": "Loan interest", "GSTTAX": "GST payable"}
+# why an item of another register can no longer be paid: kind -> async (db, ctx, item) -> reason or None
+STILL_PAYABLE: Dict = {}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -135,11 +138,13 @@ async def _refunds_waiting(db, ctx, search, ids, skip, limit):
     return found[skip:skip + limit], len(found)
 
 
+# the other registers (payroll, loans, GST) add their own lists of what is waiting
 WAITING = {"BILL": _bills_waiting, "ADVANCE": _advances_waiting, "DEDUCTION": _deductions_waiting, "REFUND": _refunds_waiting}
 
 
 def _payable_view(x: Dict) -> Dict:
     vendor = x["vendor"]
+    named = x.get("named")  # the register already knows who is paid
     problem = None
     if vendor is not None and vendor.status != "ACTIVE":
         problem = "The payee is blocked." if vendor.status == "BLOCKED" else "The payee's details are waiting to be verified."
@@ -147,8 +152,8 @@ def _payable_view(x: Dict) -> Dict:
         problem = "No bank account on record: it can only be paid by cheque."
     return {"kind": x["kind"], "refId": x["refId"], "reference": x["reference"], "payee": x["payee"], "detail": x["detail"],
             "amount": x["amount"], "date": x["date"], "fundId": x["fund"].id, "fundCode": x["fund"].code,
-            "accountNumber": mask(vendor.account_number) if vendor else None, "ifsc": vendor.ifsc if vendor else None,
-            "needsPayee": vendor is None, "problem": problem}
+            "accountNumber": mask(vendor.account_number) if vendor else mask(x["account"]) if x.get("account") else None,
+            "ifsc": vendor.ifsc if vendor else x.get("ifsc"), "needsPayee": vendor is None and not named, "problem": problem}
 
 
 @router.get("/payables")
@@ -308,15 +313,17 @@ async def make_payment(db: AsyncSession, ctx: FinContext, payload: PaymentIn) ->
             if vendor.status != "ACTIVE":
                 raise bad_request(f"{vendor.name} is not verified, so cannot be paid.")
             name, account, ifsc = vendor.name, vendor.account_number, vendor.ifsc
+        elif x.get("account"):  # an employee's account, as Payroll sent it
+            name, account, ifsc = x["payee"], x["account"], x["ifsc"]
         else:
-            name = (extra.payee_name or "").strip() or (x["payee"] if x["kind"] == "DEDUCTION" else "")
+            name = (extra.payee_name or "").strip() or (x["payee"] if x["kind"] == "DEDUCTION" or x.get("named") else "")
             account, ifsc = extra.account_number or None, (extra.ifsc or "").upper() or None
             if not name:
                 raise bad_request(f"Name who receives {x['reference']}.")
             if ifsc and not re.match(IFSC_PATTERN, ifsc):
                 raise bad_request(f"{x['reference']}: that is not the shape of an IFSC.")
         # tax and cess are paid by challan; everyone else paid electronically needs an account
-        if payload.mode != "CHEQUE" and x["kind"] != "DEDUCTION" and not (account and ifsc):
+        if payload.mode != "CHEQUE" and not (x["kind"] == "DEDUCTION" or x.get("challan")) and not (account and ifsc):
             raise bad_request(f"{name} has no bank account and IFSC. Pay by cheque or add the account.")
         items.append(FinPaymentItem(tenant_id=ctx.tenant_id, kind=x["kind"], ref_id=x["refId"], reference=x["reference"][:80],
                                     payee_name=name, account_number=account, ifsc=ifsc, amount=money(x["amount"]), head_id=x["headId"],
@@ -361,6 +368,8 @@ async def _still_payable(db: AsyncSession, ctx: FinContext, item: FinPaymentItem
         vendor_id = bill.vendor_id if item.kind == "BILL" else None
     elif item.kind == "ADVANCE":
         vendor_id = await db.scalar(select(FinAdvance.vendor_id).where(FinAdvance.id == item.ref_id))
+    if item.kind in STILL_PAYABLE:
+        return await STILL_PAYABLE[item.kind](db, ctx, item)
     if vendor_id:
         vendor = await db.scalar(select(FinVendor).where(FinVendor.id == vendor_id))
         if vendor.status != "ACTIVE" or (vendor.account_number or None) != item.account_number or (vendor.ifsc or None) != item.ifsc:

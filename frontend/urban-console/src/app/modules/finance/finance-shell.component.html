@@ -98,6 +98,12 @@
               @case ('reconciliation') { <app-fin-recon [access]="a" (navigate)="go($event)" /> }
               @case ('closing') { <app-fin-closing [access]="a" (navigate)="go($event)" /> }
               @case ('statements') { <app-fin-statements [access]="a" /> }
+              @case ('grants') { <app-fin-grants [access]="a" /> }
+              @case ('payroll') { <app-fin-payroll [access]="a" /> }
+              @case ('assets') { <app-fin-assets [access]="a" /> }
+              @case ('borrowings') { <app-fin-borrowings [access]="a" /> }
+              @case ('stock') { <app-fin-stock [access]="a" /> }
+              @case ('gst') { <app-fin-gst [access]="a" /> }
             }
           }
         </main>

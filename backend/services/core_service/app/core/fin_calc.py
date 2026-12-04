@@ -268,3 +268,78 @@ def reconciliation(statement_balance, book_balance, unmatched_statement: Sequenc
     expected = money(money(book_balance) - not_credited + not_presented + bank_in - bank_out)
     return {"depositsNotCredited": money(not_credited), "paymentsNotPresented": money(not_presented), "bankCreditsNotBooked": money(bank_in),
             "bankDebitsNotBooked": money(bank_out), "expected": expected, "unexplained": money(money(statement_balance) - expected)}
+
+
+# ------------------------------------------------------------------------------------------------
+# Phase 5: depreciation, loan schedules, stock and GST
+# ------------------------------------------------------------------------------------------------
+
+def monthly_depreciation(cost, salvage_percent, life_years: int, so_far, months: int) -> Decimal:
+    """Straight line: the cost less what is kept at the end, spread over the life; never below what is kept."""
+    if life_years <= 0 or months <= 0:
+        return ZERO
+    depreciable = money(money(cost) * (Decimal("100") - Decimal(str(salvage_percent))) / Decimal("100"))
+    each = money(depreciable / Decimal(life_years * 12) * months)
+    return max(min(each, depreciable - money(so_far)), ZERO)
+
+
+def add_months(day: datetime.date, months: int) -> datetime.date:
+    index = day.year * 12 + day.month - 1 + months
+    year, month = index // 12, index % 12 + 1
+    return datetime.date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def loan_schedule(principal, rate, drawn_on: datetime.date, instalments: int, every_months: int, first_due: datetime.date) -> List[Dict]:
+    """Equal repayments of principal; interest on what was outstanding, by days, at a yearly rate on a 365-day year."""
+    principal = money(principal)
+    each = money(principal / instalments)
+    left, since, out = principal, drawn_on, []
+    for number in range(1, instalments + 1):
+        due = add_months(first_due, (number - 1) * every_months)
+        repay = left if number == instalments else min(each, left)
+        interest = money(left * Decimal(str(rate)) / Decimal("100") * (due - since).days / Decimal("365"))
+        out.append({"number": number, "due_on": due, "principal": repay, "interest": interest})
+        left, since = left - repay, due
+    return out
+
+
+def interest_between(outstanding, rate, since: datetime.date, upto: datetime.date) -> Decimal:
+    return money(money(outstanding) * Decimal(str(rate)) / Decimal("100") * max((upto - since).days, 0) / Decimal("365"))
+
+
+def average_issue(on_hand, held_value, quantity) -> Decimal:
+    """What `quantity` leaving stock is worth at the weighted average; taking everything takes the whole value."""
+    on_hand, quantity = Decimal(str(on_hand)), Decimal(str(quantity))
+    if on_hand <= 0:
+        return ZERO
+    if quantity >= on_hand:
+        return money(held_value)
+    return money(money(held_value) * quantity / on_hand)
+
+
+def gst_split(taxable, rate, interstate: bool) -> Dict[str, Decimal]:
+    """Tax on a supply: integrated tax between states, otherwise halved between the centre and the state."""
+    tax = money(money(taxable) * Decimal(str(rate)) / Decimal("100"))
+    if interstate:
+        return {"cgst": ZERO, "sgst": ZERO, "igst": tax}
+    half = money(tax / 2)
+    return {"cgst": half, "sgst": tax - half, "igst": ZERO}
+
+
+def set_off(output: Dict[str, Decimal], credit: Dict[str, Decimal]) -> Dict[str, Dict[str, Decimal]]:
+    """
+    Input credit against tax due, in the order the law allows: integrated credit first (against integrated, then central, then
+    state tax), then central credit against central and integrated, then state credit against state and integrated. Central and
+    state credit never meet. Returns used[credit][tax] and the tax left to pay.
+    """
+    due = {k: money(output.get(k, 0)) for k in ("IGST", "CGST", "SGST")}
+    have = {k: money(credit.get(k, 0)) for k in ("IGST", "CGST", "SGST")}
+    used: Dict[str, Dict[str, Decimal]] = {}
+    for source, targets in (("IGST", ("IGST", "CGST", "SGST")), ("CGST", ("CGST", "IGST")), ("SGST", ("SGST", "IGST"))):
+        for target in targets:
+            amount = min(have[source], due[target])
+            if amount > 0:
+                used.setdefault(source, {})[target] = amount
+                have[source] -= amount
+                due[target] -= amount
+    return {"used": used, "payable": due, "carried": have}

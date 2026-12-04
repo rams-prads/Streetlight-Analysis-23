@@ -66,6 +66,8 @@ export class FinHomeComponent implements OnInit {
     const c = d.closing;
     if (c?.yearClosesToApprove) out.push({ id: 'yearok', label: 'Year-end close waiting for your approval', count: c.yearClosesToApprove, go: 'closing?tab=year' });
     if (c?.reconciliationsToApprove) out.push({ id: 'recok', label: 'Bank reconciliations waiting for your approval', count: c.reconciliationsToApprove, go: 'reconciliation' });
+    if (c?.payrollToPass) out.push({ id: 'payroll', label: 'Payroll runs waiting to be passed', count: c.payrollToPass, go: 'payroll' });
+    if (c?.certificatesToApprove) out.push({ id: 'uc', label: 'Utilisation certificates waiting for your approval', count: c.certificatesToApprove, go: 'grants' });
     if (c?.statementLinesToMatch) out.push({ id: 'match', label: 'Bank statement lines not yet in the books', count: c.statementLinesToMatch, go: 'reconciliation' });
     if (d.monthsToClose?.length) {
       out.push({ id: 'close', label: `Months to close, from ${monthName(d.monthsToClose[0])}`, count: d.monthsToClose.length, go: 'closing', tag: 'Late', tone: 'pending' });

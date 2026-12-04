@@ -178,7 +178,7 @@ export interface FinDashboard {
   monthsToClose?: string[];
   money?: { held: number; receivedThisMonth: number; paidThisMonth: number };
   incoming?: { toPost?: number; suspense?: number; closesToBank?: number; depositsToConfirm?: number };
-  closing?: { statementLinesToMatch?: number; reconciliationsToApprove?: number; yearClosesToApprove?: number };
+  closing?: { statementLinesToMatch?: number; reconciliationsToApprove?: number; yearClosesToApprove?: number; payrollToPass?: number; certificatesToApprove?: number };
   outgoing?: {
     billsToPass?: number; billsReturned?: number; billsToPay?: number; paymentsToApprove?: number; paymentsAtBank?: number;
     payeesToVerify?: number; advancesToApprove?: number; budgetsToApprove?: number; movesToApprove?: number;
@@ -633,7 +633,7 @@ export interface FinAdvance {
   can?: { approve: boolean; reject: boolean; receive: boolean };
 }
 
-export type FinPayKind = 'BILL' | 'ADVANCE' | 'DEDUCTION' | 'REFUND';
+export type FinPayKind = 'BILL' | 'ADVANCE' | 'DEDUCTION' | 'REFUND' | 'SALARY' | 'PAYDED' | 'LOANPRIN' | 'LOANINT' | 'GSTTAX';
 
 export interface FinPayable {
   kind: FinPayKind;

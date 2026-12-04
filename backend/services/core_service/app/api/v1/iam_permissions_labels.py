@@ -126,5 +126,13 @@ PERMISSION_LABELS: Dict[str, Dict[str, str]] = {
         "yearclose.approve": "Approve the year-end close",
         "statements.view": "View the financial statements",
         "statements.manage": "Set up the statements and write their notes",
+        "grants.view": "View grants", "grants.manage": "Record grants, releases and spending",
+        "grants.certify": "Approve utilisation certificates", "payroll.view": "View payroll runs", "payroll.load": "Load payroll runs",
+        "payroll.pass": "Pass payroll runs into the books", "payroll.setup": "Set up salary deductions",
+        "assets.view": "View the asset register", "assets.manage": "Change the asset register and run depreciation",
+        "assets.setup": "Set up asset classes", "treasury.view": "View loans and investments",
+        "treasury.manage": "Record loans and investments", "stock.view": "View stock valuation", "stock.manage": "Load stock movements and post issues",
+        "gst.view": "View GST invoices and returns", "gst.manage": "Raise tax invoices and claim input credit", "gst.setup": "Set up GST",
+        "gst.file": "Record GST returns as filed and issue certificates",
     },
 }

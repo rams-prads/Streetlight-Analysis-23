@@ -78,6 +78,23 @@ export const FIN_NAV: FinNavGroup[] = [
     ],
   },
   {
+    key: 'statutory', en: 'Assets and statutory', te: 'ఆస్తులు, చట్టబద్ధ లెక్కలు',
+    items: [
+      { section: 'grants', icon: 'ri-medal-line', en: 'Grants', te: 'గ్రాంట్లు', permission: 'grants.view',
+        hint: 'Grants received, spending charged to them and utilisation certificates' },
+      { section: 'payroll', icon: 'ri-team-line', en: 'Payroll', te: 'వేతనాలు', permission: 'payroll.view',
+        hint: 'Pay runs checked against the budget, passed into the books and paid' },
+      { section: 'assets', icon: 'ri-building-2-line', en: 'Fixed assets', te: 'స్థిరాస్తులు', permission: 'assets.view',
+        hint: 'What the city owns, what it cost and what it stands at' },
+      { section: 'borrowings', icon: 'ri-exchange-funds-line', en: 'Loans and investments', te: 'రుణాలు, పెట్టుబడులు', permission: 'treasury.view',
+        hint: 'Money borrowed and invested, with repayments and interest' },
+      { section: 'stock', icon: 'ri-archive-line', en: 'Stores value', te: 'నిల్వల విలువ', permission: 'stock.view',
+        hint: 'What the stores hold, at weighted average cost, against the books' },
+      { section: 'gst', icon: 'ri-government-line', en: 'GST', te: 'జీఎస్టీ', permission: 'gst.view',
+        hint: 'Tax invoices, input credit, monthly returns and GST deducted' },
+    ],
+  },
+  {
     key: 'setup', en: 'Setup', te: 'అమరిక',
     items: [
       { section: 'chart', icon: 'ri-node-tree', en: 'Chart of accounts', te: 'ఖాతాల పట్టిక', permission: 'masters.view',

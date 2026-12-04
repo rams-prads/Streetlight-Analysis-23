@@ -13,8 +13,8 @@ from app.core.fin_calc import CASH_KINDS, balance_side
 from app.core.module_kit import bad_request, not_found, page, paginate, today
 from app.core.ptx_calc import financial_year_start, money
 from app.db.fin_models import (
-    FinAccountHead, FinAdvance, FinBankMatch, FinBill, FinBudget, FinFunction, FinFund, FinPayment, FinPaymentItem, FinPeriod,
-    FinReappropriation, FinReconciliation, FinSourceLink, FinStatementLine, FinVendor, FinVoucher, FinVoucherLine, FinYear, FinYearClose,
+    FinAccountHead, FinAdvance, FinBankMatch, FinBill, FinBudget, FinFunction, FinFund, FinGrantCertificate, FinPayment, FinPaymentItem,
+    FinPayrollRun, FinPeriod, FinReappropriation, FinReconciliation, FinSourceLink, FinStatementLine, FinVendor, FinVoucher, FinVoucherLine, FinYear, FinYearClose,
 )
 from app.db.session import get_read_db
 from .common import FinContext, csv_response, fin_context, get_setting
@@ -264,6 +264,11 @@ async def _closing(db: AsyncSession, ctx: FinContext):
                                                       FinReconciliation.prepared_by != ctx.username)
     if ctx.can("yearclose.approve"):
         out["yearClosesToApprove"] = await count(FinYearClose, FinYearClose.status == "PREPARED", FinYearClose.prepared_by != ctx.username)
+    if ctx.can("payroll.pass"):
+        out["payrollToPass"] = await count(FinPayrollRun, FinPayrollRun.status == "SUBMITTED", FinPayrollRun.loaded_by != ctx.username)
+    if ctx.can("grants.certify"):
+        out["certificatesToApprove"] = await count(FinGrantCertificate, FinGrantCertificate.status == "PREPARED",
+                                                   FinGrantCertificate.prepared_by != ctx.username)
     return out
 
 

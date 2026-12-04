@@ -38,7 +38,7 @@
         </table>
         @if (!r.loading() && !r.rows().length) {
           <pj-empty-state icon="ri-check-double-line" [heading]="r.narrowed() ? 'Nothing matches' : 'Nothing waiting here'"
-            [text]="r.narrowed() ? 'Try a different payee or number.' : 'Passed bills, approved advances, tax deducted and module refunds wait here to be paid.'" />
+            [text]="r.narrowed() ? 'Try a different payee or number.' : 'Passed bills, approved advances, salaries, instalments, taxes and module refunds wait here to be paid.'" />
         }
         <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="item" many="items"
           (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />

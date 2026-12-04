@@ -1,7 +1,7 @@
 """Request bodies for Module 4 (Finance & Accounting), mounted at /api/v1/fin."""
 import datetime
 from decimal import Decimal
-from typing import Dict, List, Literal, Optional
+from typing import Annotated, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -323,7 +323,7 @@ class AdvanceReturnIn(CamelModel):
 
 
 class PaymentItemIn(CamelModel):
-    kind: Literal["BILL", "ADVANCE", "DEDUCTION", "REFUND"]
+    kind: Literal["BILL", "ADVANCE", "DEDUCTION", "REFUND", "SALARY", "PAYDED", "LOANPRIN", "LOANINT", "GSTTAX"]
     ref_id: str
     payee_name: Optional[str] = Field(None, max_length=150)
     account_number: Optional[str] = Field(None, max_length=30, pattern=r"^([0-9]{6,30})?$")
@@ -411,3 +411,244 @@ class NotesIn(CamelModel):
     year_id: str
     text: str = Field("", max_length=20000)
 
+
+# ------------------------------------------------------------------------------------------------
+# Phase 5: grants, payroll, assets, loans, investments, stock and GST
+# ------------------------------------------------------------------------------------------------
+
+Amount = Annotated[Decimal, Field(gt=0, max_digits=16, decimal_places=2)]
+Rate = Annotated[Decimal, Field(ge=0, le=100, max_digits=6, decimal_places=3)]
+
+
+class GrantIn(CamelModel):
+    name: str = Field(..., min_length=3, max_length=200)
+    source: Literal["CENTRAL", "STATE", "OTHER"]
+    nature: Literal["REVENUE", "CAPITAL"]
+    sanction_ref: str = Field(..., min_length=2, max_length=80)
+    sanction_date: datetime.date
+    amount: Amount
+    bank_account_id: str
+    unspent_head_id: str
+    used_head_id: str
+    conditions: Optional[str] = Field(None, max_length=4000)
+    valid_until: Optional[datetime.date] = None
+
+
+class ReleaseIn(CamelModel):
+    release_date: datetime.date
+    amount: Amount
+    reference: str = Field(..., min_length=2, max_length=80)
+    already_in_books: bool = False
+
+
+class GrantUseIn(CamelModel):
+    voucher_line_ids: List[str] = Field(..., min_length=1, max_length=100)
+    project: str = Field(..., min_length=3, max_length=200)
+
+
+class PeriodIn(CamelModel):
+    date_from: datetime.date = Field(..., alias="from")
+    date_to: datetime.date = Field(..., alias="to")
+
+
+class PayrollIn(CamelModel):
+    month: str = Field(..., pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+    fund_id: str
+    reference: str = Field(..., min_length=2, max_length=80)
+    csv: str = Field(..., min_length=10, max_length=2_000_000,
+                     description="Columns: type,function,account,amount,employeeNo,name,bankAccount,ifsc")
+    over_budget_reason: Optional[str] = Field(None, max_length=500)
+
+
+class DeductionCodeIn(CamelModel):
+    code: str = Field(..., min_length=1, max_length=30, pattern=r"^[0-9A-Za-z\-]+$")
+    name: str = Field(..., min_length=3, max_length=120)
+    head_id: str
+    payee: str = Field("", max_length=150)
+    remit: bool = True
+
+
+class PayrollSetupIn(CamelModel):
+    salary_payable_head_id: str
+    deductions: List[DeductionCodeIn] = Field(..., min_length=1, max_length=60)
+
+
+class AssetClassIn(CamelModel):
+    code: str = Field(..., min_length=1, max_length=20, pattern=r"^[0-9A-Za-z\-]+$")
+    name: str = Field(..., min_length=3, max_length=120)
+    asset_head_id: str
+    accumulated_head_id: str
+    expense_head_id: str
+    life_years: int = Field(..., ge=0, le=200)
+    salvage_percent: Decimal = Field(Decimal("0"), ge=0, le=95, decimal_places=2)
+    is_active: bool = True
+
+
+class AssetSetupIn(CamelModel):
+    cwip_head_id: str
+    reserve_head_id: str
+    gain_head_id: str
+    loss_head_id: str
+
+
+class AssetIn(CamelModel):
+    name: str = Field(..., min_length=3, max_length=200)
+    class_id: str
+    fund_id: str
+    function_id: str
+    ward_id: Optional[str] = None
+    location: Optional[str] = Field(None, max_length=200)
+    external_ref: Optional[str] = Field(None, max_length=80)
+    acquired_on: datetime.date
+    in_use_from: datetime.date
+    source: Literal["OPENING", "SPENDING"]
+    cost: Optional[Decimal] = Field(None, gt=0, max_digits=16, decimal_places=2)
+    accumulated: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=2)
+    voucher_line_ids: List[str] = Field(default_factory=list, max_length=100)
+
+
+class ImproveIn(CamelModel):
+    voucher_line_ids: List[str] = Field(..., min_length=1, max_length=100)
+    remark: str = Field(..., min_length=3, max_length=300)
+
+
+class RevalueIn(CamelModel):
+    new_value: Amount
+    reason: str = Field(..., min_length=5, max_length=300)
+
+
+class DisposeIn(CamelModel):
+    disposal_date: datetime.date
+    proceeds: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=2)
+    money_head_id: Optional[str] = None
+    reason: str = Field(..., min_length=5, max_length=300)
+
+
+class MonthIn(CamelModel):
+    month: str = Field(..., pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+
+
+class LoanIn(CamelModel):
+    lender: str = Field(..., min_length=3, max_length=150)
+    sanction_ref: str = Field(..., min_length=2, max_length=80)
+    fund_id: str
+    function_id: str
+    loan_head_id: str
+    interest_head_id: str
+    principal: Amount
+    rate: Rate
+    drawn_on: datetime.date
+    instalments: int = Field(..., ge=1, le=480)
+    every_months: Literal[1, 3, 6, 12]
+    first_due: datetime.date
+    bank_account_id: Optional[str] = Field(None, description="Where the money was received; empty if already in the books")
+
+
+class InvestmentIn(CamelModel):
+    institution: str = Field(..., min_length=3, max_length=150)
+    reference: str = Field(..., min_length=2, max_length=80)
+    function_id: str
+    head_id: str
+    income_head_id: str
+    amount: Amount
+    rate: Rate
+    invested_on: datetime.date
+    matures_on: datetime.date
+    bank_account_id: str
+    already_in_books: bool = False
+
+
+class InvestmentReceiptIn(CamelModel):
+    received_on: datetime.date
+    principal: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=2)
+    interest: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=2)
+    bank_account_id: str
+
+
+class DateIn(CamelModel):
+    on: datetime.date
+
+
+class TreasurySetupIn(CamelModel):
+    interest_payable_head_id: str
+    interest_receivable_head_id: str
+
+
+class StockItemIn(CamelModel):
+    code: str = Field(..., min_length=1, max_length=30, pattern=r"^[0-9A-Za-z\-]+$")
+    name: str = Field(..., min_length=3, max_length=150)
+    unit: str = Field(..., min_length=1, max_length=20)
+    stock_head_id: str
+    expense_head_id: str
+
+
+class StockLoadIn(CamelModel):
+    csv: str = Field(..., min_length=10, max_length=2_000_000, description="Columns: date,item,type,quantity,value,reference,function")
+
+
+class StockSetupIn(CamelModel):
+    fund_id: str
+    function_id: str
+
+
+class GstSetupIn(CamelModel):
+    gstin: str = Field(..., min_length=15, max_length=15)
+    legal_name: str = Field(..., min_length=3, max_length=200)
+    e_invoice: bool = False
+    cgst_head_id: str
+    sgst_head_id: str
+    igst_head_id: str
+    receivable_head_id: str
+    credit_head_id: str
+
+
+class GstServiceIn(CamelModel):
+    code: str = Field(..., min_length=1, max_length=30, pattern=r"^[0-9A-Za-z\-]+$")
+    name: str = Field(..., min_length=3, max_length=150)
+    sac: str = Field(..., pattern=r"^[0-9]{4,8}$")
+    treatment: Literal["EXEMPT", "FORWARD", "REVERSE"]
+    rate: Rate = Decimal("0")
+    income_head_id: str
+    fund_id: str
+    function_id: str
+    is_active: bool = True
+
+
+class TaxInvoiceIn(CamelModel):
+    service_id: str
+    invoice_date: datetime.date
+    recipient_name: str = Field(..., min_length=3, max_length=150)
+    recipient_gstin: Optional[str] = Field(None, max_length=15)
+    place_of_supply: Optional[str] = Field(None, pattern=r"^[0-9]{2}$")
+    description: str = Field(..., min_length=5, max_length=500)
+    taxable: Amount
+    module_ref: Optional[str] = Field(None, max_length=80)
+
+
+class IrnIn(CamelModel):
+    irn: str = Field(..., min_length=10, max_length=70)
+
+
+class TaxReceiptIn(CamelModel):
+    received_on: datetime.date
+    amount: Amount
+    money_head_id: str
+    reference: Optional[str] = Field(None, max_length=80)
+
+
+class CreditIn(CamelModel):
+    bill_ids: List[str] = Field(..., min_length=1, max_length=100)
+
+
+class CreditMatchIn(CamelModel):
+    csv: str = Field(..., min_length=10, max_length=2_000_000, description="Columns: gstin,invoiceNo,taxable,tax")
+
+
+class FilingIn(CamelModel):
+    month: str = Field(..., pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+    acknowledgement: str = Field(..., min_length=3, max_length=60)
+
+
+class CertificateIn(CamelModel):
+    month: str = Field(..., pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+    vendor_id: str

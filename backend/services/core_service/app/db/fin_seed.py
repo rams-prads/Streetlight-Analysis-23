@@ -557,6 +557,229 @@ async def _seed_closing(db: AsyncSession) -> None:
     logger.info("Finance demo: bank statements, reconciliations and an accrual seeded.")
 
 
+async def _seed_statutory(db: AsyncSession) -> None:
+    """
+    Phase 5 demo: payroll codes and two runs, asset classes with the buildings and road already in the books and a depreciation
+    run, a grant part used with a certificate, a loan, an investment, stores stock, GST registration with invoices and input
+    credit. Runs once, and only for the sample chart.
+    """
+    from app.api.v1.fin.assets import add_asset, run_depreciation, save_class
+    from app.api.v1.fin.bills import checklist_for, enter_bill, pass_bill, submit_bill
+    from app.api.v1.fin.vendors import create_vendor, verify_vendor
+    from app.api.v1.fin.common import FinContext, get_setting, set_setting
+    from app.api.v1.fin.gst import claim_credit, file_month, raise_invoice, save_service
+    from app.api.v1.fin.grants import charge, certificate_figures, make_grant, release
+    from app.api.v1.fin.payroll import load_run, pass_run
+    from app.api.v1.fin.stock import add_item, load_moves, post_issues
+    from app.api.v1.fin.treasury import add_investment, add_loan
+    from app.api.v1.fin.vouchers import new_voucher, post_voucher, submit_voucher
+    from app.core.fin_calc import gstin_check_digit
+    from app.core.module_kit import dumps
+    from app.db.fin_models import FinAssetClass, FinBill, FinGrantCertificate, FinVoucher, FinVoucherLine
+    from app.schemas.fin import (
+        AssetClassIn, AssetIn, BillIn, GrantIn, GrantUseIn, GstServiceIn, InvestmentIn, LoanIn, PayrollIn, ReleaseIn, StockItemIn,
+        TaxInvoiceIn, VendorIn,
+    )
+
+    if await db.scalar(select(FinAssetClass.id).where(FinAssetClass.tenant_id == TENANT).limit(1)):
+        return
+    if await get_setting(db, TENANT, "chart.source") != "SAMPLE" or not await get_setting(db, TENANT, "posting.beginDate"):
+        return
+    pack = json.loads(SAMPLE_CHART.read_text(encoding="utf-8"))
+    heads = {h.code: h for h in (await db.execute(select(FinAccountHead).where(FinAccountHead.tenant_id == TENANT))).scalars().all()}
+    for code, name, head_type, parent, group, kind in pack["heads"]:
+        if code not in heads:
+            heads[code] = FinAccountHead(tenant_id=TENANT, code=code, name=name, head_type=head_type, parent_code=parent or None,
+                                         is_posting=group != "group", kind=kind)
+            db.add(heads[code])
+    await db.flush()
+    s = pack["statutory"]
+    h = {code: row.id for code, row in heads.items()}
+    funds = {f.code: f.id for f in (await db.execute(select(FinFund).where(FinFund.tenant_id == TENANT))).scalars().all()}
+    functions = {f.code: f.id for f in (await db.execute(select(FinFunction).where(FinFunction.tenant_id == TENANT))).scalars().all()}
+    banks = {b.account_head_id: b.id for b in (await db.execute(select(FinBankAccount).where(FinBankAccount.tenant_id == TENANT))).scalars().all()}
+
+    def person(username, role):
+        return FinContext(tenant_id=TENANT, user={}, username=username, roles={role}, ip="127.0.0.1")
+
+    accountant = person("accountant@gwmc.gov.in", "accountant")
+    officer = person("accounts.officer@gwmc.gov.in", "accounts_officer")
+    commissioner = person("commissioner@gwmc.gov.in", "commissioner")
+    now = today()
+    start = financial_year_start(now)
+    last_end = now.replace(day=1) - datetime.timedelta(days=1)  # the end of last month
+    before_end = last_end.replace(day=1) - datetime.timedelta(days=1)
+    ago = lambda days: max(now - datetime.timedelta(days=days), start)  # noqa: E731
+
+    async def journal(fund, function, when, narration, rows, approve=True, kind="JOURNAL"):
+        voucher = await new_voucher(db, accountant, voucher_type=kind, fund_id=funds[fund], voucher_date=when, narration=narration,
+                                    lines=[{"account_head_id": h[c], "function_id": functions[function], "ward_id": None,
+                                            "debit": Decimal(dr), "credit": Decimal(cr), "narration": None} for c, dr, cr in rows])
+        await submit_voucher(db, accountant, voucher)
+        if approve:
+            await post_voucher(db, commissioner, voucher)
+        return voucher
+
+    async def approve(voucher):
+        await post_voucher(db, commissioner, voucher)
+
+    # ---- settings -------------------------------------------------------------------------------------------------------
+    set_setting(db, TENANT, "payroll.setup", {
+        "salaryPayableHeadId": h[s["payroll"]["payable"]],
+        "deductions": [{"code": c, "name": n, "headId": h[a], "payee": payee, "remit": remit} for c, n, a, payee, remit in s["payroll"]["deductions"]]},
+        SEED_ACTOR, s["note"])
+    set_setting(db, TENANT, "assets.setup", {f"{k}HeadId": h[v] for k, v in s["assetSetup"].items()}, SEED_ACTOR, s["note"])
+    set_setting(db, TENANT, "treasury.setup", {"interestPayableHeadId": h[s["treasury"]["payable"]],
+                                               "interestReceivableHeadId": h[s["treasury"]["receivable"]]}, SEED_ACTOR, s["note"])
+    set_setting(db, TENANT, "stock.setup", {"fundId": funds["GEN"], "functionId": functions["PWR"]}, SEED_ACTOR, s["note"])
+    first = f"36{s['gst']['pan']}1Z"
+    set_setting(db, TENANT, "gst.setup", {
+        "gstin": first + gstin_check_digit(first), "legalName": s["gst"]["legalName"], "eInvoice": False, "cgstHeadId": h[s["gst"]["cgst"]],
+        "sgstHeadId": h[s["gst"]["sgst"]], "igstHeadId": h[s["gst"]["igst"]], "receivableHeadId": h[s["gst"]["receivable"]],
+        "creditHeadId": h[s["gst"]["credit"]]}, SEED_ACTOR, s["note"])
+    cash_flow = pack["closing"]["cashFlow"]
+    set_setting(db, TENANT, "statements.cashFlow", cash_flow, SEED_ACTOR, "Demo cash flow classification")
+    await db.commit()
+
+    # ---- fixed assets ---------------------------------------------------------------------------------------------------
+    classes = {}
+    for code, name, asset, accumulated, expense, life, salvage in s["assetClasses"]:
+        row = await save_class(db, officer, AssetClassIn(code=code, name=name, asset_head_id=h[asset], accumulated_head_id=h[accumulated],
+                                                         expense_head_id=h[expense], life_years=life, salvage_percent=Decimal(salvage)))
+        classes[code] = row.id
+    for name, cost, where in (("Municipal head office building", "42000000", "Warangal"), ("Hanamkonda zonal office", "20000000", "Hanamkonda")):
+        await add_asset(db, accountant, AssetIn(name=f"{name} (demo)", class_id=classes["BUILDING"], fund_id=funds["GEN"],
+                                                function_id=functions["GAD"], location=where, acquired_on=datetime.date(2015, 4, 1),
+                                                in_use_from=datetime.date(2015, 4, 1), source="OPENING", cost=Decimal(cost)))
+    road = await db.scalar(select(FinVoucherLine.id).join(FinVoucher, FinVoucher.id == FinVoucherLine.voucher_id).where(
+        FinVoucherLine.tenant_id == TENANT, FinVoucherLine.account_head_id == h["4103001"], FinVoucher.status == "POSTED",
+        FinVoucher.fund_id == funds["GEN"], FinVoucherLine.debit > 0, FinVoucher.voucher_type != "OPENING").limit(1))
+    if road:
+        await add_asset(db, accountant, AssetIn(name="Subedari storm water drain, first reach (demo)", class_id=classes["ROAD"],
+                                                fund_id=funds["GEN"], function_id=functions["PWR"], location="Subedari",
+                                                external_ref="ENG-PWR-18 (demo)", acquired_on=ago(30), in_use_from=ago(30), source="SPENDING",
+                                                voucher_line_ids=[road]))
+    await db.commit()
+    if before_end > start:
+        for voucher in await run_depreciation(db, accountant, before_end.strftime("%Y-%m")):
+            await approve(voucher)
+        await db.commit()
+
+    # ---- grant ----------------------------------------------------------------------------------------------------------
+    grant = await make_grant(db, accountant, GrantIn(
+        name="State grant for road works (demo)", source="STATE", nature="CAPITAL", sanction_ref="G.O. 214 (demo)", sanction_date=start,
+        amount=Decimal("10000000"), bank_account_id=banks[h["4504001"]], unspent_head_id=h["3202001"], used_head_id=h["3105001"],
+        conditions="Spend on roads and drains only. Utilisation certificate within three months of the year end. (Demo conditions.)",
+        valid_until=datetime.date(start.year + 1, 3, 31)))
+    received = await db.scalar(select(FinVoucher).where(FinVoucher.tenant_id == TENANT, FinVoucher.fund_id == funds["GRT"],
+                                                        FinVoucher.voucher_type == "RECEIPT", FinVoucher.status == "POSTED").limit(1))
+    await release(db, accountant, grant, ReleaseIn(release_date=received.voucher_date if received else ago(60), amount=Decimal("5000000"),
+                                                   reference="First instalment (demo)", already_in_books=True))
+    spent = await journal("GRT", "PWR", ago(25), "Cement concrete road, Kazipet main road, first bill (demo)",
+                          [("4103001", "1200000", "0"), ("4504001", "0", "1200000")], kind="PAYMENT")
+    line = await db.scalar(select(FinVoucherLine.id).where(FinVoucherLine.voucher_id == spent.id, FinVoucherLine.debit > 0))
+    await approve(await charge(db, accountant, grant, GrantUseIn(voucher_line_ids=[line], project="Kazipet main road (demo)")))
+    figures = await certificate_figures(db, grant, start, now)
+    db.add(FinGrantCertificate(tenant_id=TENANT, grant_id=grant.id, number="UC-DEMO-1", date_from=start, date_to=now,
+                               snapshot_json=dumps(figures), prepared_by=accountant.username))
+    await db.commit()
+
+    # ---- borrowings and investments -------------------------------------------------------------------------------------
+    loan = await add_loan(db, accountant, LoanIn(
+        lender="State Urban Finance Corporation (demo)", sanction_ref="SUFC/26/17 (demo)", fund_id=funds["GEN"],
+        function_id=functions["PWR"], loan_head_id=h["3301001"], interest_head_id=h["2401001"], principal=Decimal("6000000"),
+        rate=Decimal("8.5"), drawn_on=now, instalments=24, every_months=3, first_due=now + datetime.timedelta(days=21),
+        bank_account_id=banks[h["4502101"]]))
+    await approve(await db.scalar(select(FinVoucher).where(FinVoucher.id == loan.voucher_id)))
+    await add_investment(db, accountant, InvestmentIn(
+        institution="Sample State Bank", reference="FD 00417 (demo)", function_id=functions["ACC"], head_id=h["4201001"],
+        income_head_id=h["1710101"], amount=Decimal("5000000"), rate=Decimal("7.1"), invested_on=datetime.date(start.year - 1, 10, 1),
+        matures_on=datetime.date(start.year + 1, 3, 31), bank_account_id=banks[h["4502101"]], already_in_books=True))
+    await db.commit()
+
+    # ---- stores ---------------------------------------------------------------------------------------------------------
+    for code, name, unit, stock, expense in s["stockItems"]:
+        await add_item(db, accountant, StockItemIn(code=code, name=f"{name} (demo)", unit=unit, stock_head_id=h[stock], expense_head_id=h[expense]))
+    await journal("GEN", "PWR", ago(45), "Stores received on supplier invoices (demo)",
+                  [("4301001", "260000", "0"), ("3501001", "0", "260000")])
+    d1, d2, d3 = ago(45), max(before_end, ago(45)), max(now - datetime.timedelta(days=2), start)
+    await load_moves(db, accountant, "\n".join([
+        "date,item,type,quantity,value,reference,function",
+        f"{d1},CEMENT,RECEIPT,400,152000,GRN-101,", f"{d1},PIPE110,RECEIPT,600,84000,GRN-102,", f"{d1},BLEACH,RECEIPT,500,24000,GRN-103,",
+        f"{d2},CEMENT,ISSUE,150,,ISS-201,PWR", f"{d2},PIPE110,ISSUE,220,,ISS-202,WS", f"{d2},BLEACH,ISSUE,120,,ISS-203,PH",
+        f"{d3},CEMENT,ISSUE,60,,ISS-204,PWR"]))
+    await approve(await post_issues(db, accountant, d2))
+    await db.commit()
+
+    # ---- payroll --------------------------------------------------------------------------------------------------------
+    def payroll_file(extra=""):
+        rows = ["type,function,account,amount,employeeNo,name,bankAccount,ifsc",
+                "EARNING,GAD,2101001,186000,,,,", "EARNING,GAD,2102001,24000,,,,", "EMPLOYER,GAD,2102001,18600,,,,",
+                "DEDUCTION,GAD,PF,37200,,,,", "DEDUCTION,GAD,PT,600,,,,", "DEDUCTION,GAD,TDS-SAL,9000,,,,", "DEDUCTION,GAD,SOCIETY,3000,,,,",
+                "NET,GAD,,78000,E-1001,K. Lakshmi (demo),300000200001,SAMP0000009",
+                "NET,GAD,,61800,E-1002,M. Yadagiri (demo),300000200002,SAMP0000009",
+                "NET,GAD,,39000,E-1003,S. Rehana (demo),300000200003,SAMP0000009"]
+        return "\n".join(rows) + extra
+
+    for offset, month_end, passed in ((1, before_end, True), (2, last_end, False)):
+        if month_end <= start:
+            continue
+        month = month_end.strftime("%Y-%m")
+        run = await load_run(db, accountant, PayrollIn(month=month, fund_id=funds["GEN"], reference=f"HR-{month} (demo)", csv=payroll_file()))
+        if passed:
+            await pass_run(db, commissioner, run)
+        await db.commit()
+
+    # ---- GST ------------------------------------------------------------------------------------------------------------
+    services = {}
+    for code, name, sac, treatment, rate, income in s["gst"]["services"]:
+        row = await save_service(db, officer, GstServiceIn(code=code, name=name, sac=sac, treatment=treatment, rate=Decimal(rate),
+                                                           income_head_id=h[income], fund_id=funds["GEN"], function_id=functions["REV"]))
+        services[code] = row.id
+
+    def gstin(state, pan):
+        text = f"{state}{pan}1Z"
+        return text + gstin_check_digit(text)
+
+    async def invoice(code, when, name, value, recipient=None, description="", ref=None):
+        row = await raise_invoice(db, accountant, TaxInvoiceIn(service_id=services[code], invoice_date=when, recipient_name=name,
+                                                               recipient_gstin=recipient, description=description, taxable=Decimal(value),
+                                                               module_ref=ref))
+        await approve(await db.scalar(select(FinVoucher).where(FinVoucher.id == row.voucher_id)))
+        return row
+
+    two_back, one_back = max(before_end, start), max(last_end, start)
+    await invoice("RENT", two_back, "Sri Sai Medical Stores (demo)", "45000", gstin("36", "ABCPS4567K"),
+                  "Rent of shop 12, municipal complex", "MPM-SHOP-12 (demo)")
+    await invoice("RENT", one_back, "Sri Sai Medical Stores (demo)", "45000", gstin("36", "ABCPS4567K"),
+                  "Rent of shop 12, municipal complex", "MPM-SHOP-12 (demo)")
+    await invoice("ADVT", one_back, "Deccan Outdoor Media (demo)", "80000", gstin("27", "AACCD7788Q"), "Hoarding space, station road",
+                  "TPL-HOARD-4 (demo)")
+    await invoice("EXEMPT-SERV", one_back, "Resident Welfare Association (demo)", "6000", None, "Special sanitation drive")
+    await db.commit()
+    if two_back > start:
+        await file_month(db, officer, two_back.strftime("%Y-%m"), "AA3600000000001 (demo)")
+        await db.commit()
+    # upkeep of the rented shops: the one cost here whose GST can be claimed against the tax on rent
+    payee = await create_vendor(VendorIn(kind="SUPPLIER", name="Orugallu Facility Services (demo)", pan="AADCO5566F",
+                                         gstin=gstin("36", "AADCO5566F"), address="Warangal (demo)", bank_name="Sample Payee Bank",
+                                         account_number="200000100007", ifsc="SAMP0000009"), ctx=accountant, db=db)
+    await verify_vendor(payee["id"], ctx=officer, db=db)
+    made = await enter_bill(BillIn(bill_type="OTHER", vendor_id=payee["id"], fund_id=funds["GEN"], invoice_no="OFS/26/88",
+                                   invoice_date=ago(8), received_date=ago(5), narration="Upkeep of the municipal shop complex (demo)",
+                                   gst_amount=Decimal("5400"),
+                                   lines=[{"account_head_id": h["2305002"], "function_id": functions["PWR"], "amount": Decimal("35400")}]),
+                            ctx=accountant, db=db)
+    bill = await db.scalar(select(FinBill).where(FinBill.id == made["id"]))
+    await submit_bill(db, accountant, bill)
+    await pass_bill(db, commissioner, bill, await checklist_for(db, TENANT, "OTHER"))
+    await db.commit()
+    for voucher in await claim_credit(db, accountant, [bill.id]):
+        await approve(voucher)
+    await db.commit()
+    logger.info("Finance demo: grants, payroll, assets, loans, investments, stock and GST seeded.")
+
+
 async def seed_fin_data(db: AsyncSession) -> None:
     await _sync_components(db)
     if settings.ENVIRONMENT != "development":
@@ -571,3 +794,4 @@ async def seed_fin_data(db: AsyncSession) -> None:
     await _seed_money_in(db)
     await _seed_money_out(db)
     await _seed_closing(db)
+    await _seed_statutory(db)

@@ -52,6 +52,8 @@ export const MODULE_NAME: Record<string, string> = { PTX: 'Property Tax', WTR: '
 export const SOURCE_NAME: Record<string, string> = {
   PTX: 'Posted from Property Tax', WTR: 'Posted from Water', BANK: 'Made from the bank (settlement or statement line)', ACCRUAL: 'Made as a month-end accrual', CLOSING: 'Made by the year-end close', DEPOSIT: 'Made from a refundable deposit',
   BILL: 'Made from a passed bill', PAYMENT: 'Made from a payment order', ADVANCE: 'Made from advance money returned',
+  GRANT: 'Made from the grants register', PAYROLL: 'Made from a payroll run', ASSET: 'Made from the asset register',
+  TREASURY: 'Made from loans and investments', STOCK: 'Made from stores movements', GST: 'Made from GST invoices, credit or returns',
 };
 
 export const day = (value: string | null | undefined) => (value ? dateText(value) : '');

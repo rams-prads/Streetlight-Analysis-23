@@ -6,11 +6,15 @@ balances, ledger, cash and bank book and trial balance. Phase 2 (money in): dail
 bank accounts, bank deposits and online settlements, receipt realisation and refundable deposits. Phase 3 (money out): the
 payee master, budget and budget control, bills with deductions, advances and imprest, and payment orders. Phase 4 (banking
 and closing): bank statements and reconciliation, month-end checks and accruals, the year-end close and the financial
-statements.
+statements. Phase 5 (statutory and assets): grants, payroll posting, the asset register and depreciation, borrowings and
+investments, stock valuation and GST.
 """
 from fastapi import APIRouter
 
-from . import advances, banking, bills, books, budget, closing, deposits, masters, payments, posting, reconciliation, statements, vendors, vouchers
+from . import (
+    advances, assets, banking, bills, books, budget, closing, deposits, grants, gst, masters, payments, payroll, posting, reconciliation,
+    statements, stock, treasury, vendors, vouchers,
+)
 
 router = APIRouter(prefix="/fin")
 router.include_router(masters.router, tags=["Finance - Chart, funds and years"])
@@ -27,3 +31,9 @@ router.include_router(payments.router, tags=["Finance - Payments"])
 router.include_router(reconciliation.router, tags=["Finance - Bank reconciliation"])
 router.include_router(closing.router, tags=["Finance - Month and year close"])
 router.include_router(statements.router, tags=["Finance - Statements"])
+router.include_router(grants.router, tags=["Finance - Grants"])
+router.include_router(payroll.router, tags=["Finance - Payroll"])
+router.include_router(assets.router, tags=["Finance - Fixed assets"])
+router.include_router(treasury.router, tags=["Finance - Loans and investments"])
+router.include_router(stock.router, tags=["Finance - Stock"])
+router.include_router(gst.router, tags=["Finance - GST"])

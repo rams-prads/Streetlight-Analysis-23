@@ -106,7 +106,9 @@ app-finance-shell { display: flex; flex-direction: column; flex: 1; min-height: 
 // ---- money out ------------------------------------------------------------------------------------------------------------
 .fin-figure { width: 10rem; flex: 0 0 auto; align-self: center; }
 .fin-panel-lines li .fin-figure + * { flex: 0 0 auto; }
-.fin-pick { display: flex; align-items: flex-start; gap: var(--pj-space-2); min-height: var(--pj-touch-min); }
+.fin-pick { display: flex; align-items: flex-start; gap: var(--pj-space-2); min-height: var(--pj-touch-min);
+  input[type='checkbox'] { flex: none; width: 1.25rem; height: 1.25rem; margin: var(--pj-space-1) 0 0; } }
+.fin-switches > .pj-btn-row { align-items: flex-end; }
 .fin-chosen { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pj-space-3);
   padding: var(--pj-space-3) var(--pj-space-4); background: var(--pj-surface); border: 1px solid var(--pj-navy); border-radius: var(--pj-radius-md); }
 .fin .ptx-page > .fin-chosen { flex-direction: row; }

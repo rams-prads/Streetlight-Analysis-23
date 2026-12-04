@@ -83,6 +83,25 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "yearclose.approve": COMMISSIONER,
     "statements.view": BOOKKEEPERS,
     "statements.manage": ACCOUNTS_OFFICER,
+    "grants.view": BOOKKEEPERS,
+    "grants.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
+    # whoever prepared a utilisation certificate never approves it (enforced in grants.py)
+    "grants.certify": ACCOUNTS_OFFICER | COMMISSIONER,
+    "payroll.view": BOOKKEEPERS,
+    "payroll.load": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "payroll.pass": ACCOUNTS_OFFICER | COMMISSIONER,
+    "payroll.setup": ACCOUNTS_OFFICER,
+    "assets.view": BOOKKEEPERS,
+    "assets.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "assets.setup": ACCOUNTS_OFFICER,
+    "treasury.view": BOOKKEEPERS,
+    "treasury.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "stock.view": BOOKKEEPERS,
+    "stock.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "gst.view": BOOKKEEPERS,
+    "gst.manage": ACCOUNTANT | ACCOUNTS_OFFICER,
+    "gst.setup": ACCOUNTS_OFFICER,
+    "gst.file": ACCOUNTS_OFFICER,
     "audit.view": AUDITOR | COMMISSIONER,
     "settings.manage": ADMIN,
 }
@@ -114,6 +133,16 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "statements.cashFlow": {"investing": [], "financing": [], "nonCash": []},
     # notes printed under the statements, by year code
     "statements.notes": {},
+    # salary payable account and the deductions Payroll may send: [{"code", "name", "headId", "payee", "remit"}]
+    "payroll.setup": {},
+    # accounts used by the asset register: work in progress, revaluation reserve, gain and loss on disposal
+    "assets.setup": {},
+    # accounts that hold interest accrued at a period end
+    "treasury.setup": {},
+    # the fund and function stock issues are charged in
+    "stock.setup": {},
+    # the city's GST registration and the accounts the tax moves through
+    "gst.setup": {},
 }
 
 

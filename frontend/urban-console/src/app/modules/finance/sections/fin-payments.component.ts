@@ -39,10 +39,11 @@ export class FinPaymentsComponent implements OnInit {
   readonly voucherOpen = signal(false);
 
   readonly tabs = [{ id: 'waiting', label: 'To pay' }, { id: 'orders', label: 'Payment orders' }, { id: 'deductions', label: 'Deductions' }];
+  /** The kinds the registers add (salaries, loans, GST) get a tab only while something is waiting there. */
   readonly kinds = computed(() => [
-    { id: 'BILL', label: 'Bills', count: this.counts()['BILL'] }, { id: 'ADVANCE', label: 'Advances', count: this.counts()['ADVANCE'] },
-    { id: 'DEDUCTION', label: 'Tax and cess deducted', count: this.counts()['DEDUCTION'] }, { id: 'REFUND', label: 'Module refunds', count: this.counts()['REFUND'] },
-  ]);
+    ['BILL', 'Bills'], ['ADVANCE', 'Advances'], ['DEDUCTION', 'Tax and cess deducted'], ['REFUND', 'Module refunds'],
+    ['SALARY', 'Salaries'], ['PAYDED', 'Payroll deductions'], ['LOANPRIN', 'Loan instalments'], ['LOANINT', 'Loan interest'], ['GSTTAX', 'GST'],
+  ].map(([id, label], i) => ({ id, label, count: this.counts()[id], always: i < 4 })).filter((k) => k.always || k.count || k.id === this.kind()));
   readonly chosenTotal = computed(() => Math.round(this.chosen().reduce((s, x) => s + x.amount, 0) * 100) / 100);
 
   readonly statusOptions = [{ value: '', label: 'Any' }, { value: 'PREPARED', label: 'Waiting for approval' }, { value: 'APPROVED', label: 'With the bank' }, { value: 'COMPLETED', label: 'Completed' }, { value: 'REJECTED', label: 'Refused' }, { value: 'CANCELLED', label: 'Cancelled' }];
