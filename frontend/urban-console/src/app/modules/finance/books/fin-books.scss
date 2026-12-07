@@ -58,7 +58,7 @@
 .fb-line-card { padding: var(--pj-space-2) var(--pj-space-3); margin-bottom: var(--pj-space-3); background: var(--pj-surface); border: 1px solid var(--pj-line);
   border-radius: var(--pj-radius-md); }
 .fb-line { position: relative; display: block; min-width: 0;
-  svg { display: block; overflow: visible; }
+  svg { display: block; overflow: visible; max-width: 100%; height: auto; }
   .fb-grid { stroke: var(--pj-chart-grid); }
   .fb-tick { font-size: 11px; fill: var(--pj-slate); }
   .fb-area { fill: var(--pj-chart-held-fill); }
@@ -116,3 +116,59 @@ td .fv-kind + .fin-note { display: block; white-space: nowrap; }
   tfoot th, tfoot td { border-bottom: 0; border-top: 2px solid var(--pj-line); font-weight: var(--pj-weight-bold); color: var(--pj-navy); padding-top: var(--pj-space-2); }
 }
 .fv-r { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; padding-left: var(--pj-space-3) !important; }
+
+// ---- cash and bank book: the money held, its split, and the accounts by group ------------------------------------------------
+.fc-strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pj-space-3) var(--pj-space-5); margin-bottom: var(--pj-space-4);
+  padding: var(--pj-space-4) var(--pj-space-5); background: var(--pj-surface); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md);
+  span { color: var(--pj-slate); font-size: var(--pj-text-small); font-weight: var(--pj-weight-bold); display: inline-flex; align-items: center; gap: var(--pj-space-2); }
+  b { display: block; font-variant-numeric: tabular-nums; color: var(--pj-navy); }
+  small { display: block; color: var(--pj-slate); font-size: var(--pj-text-small); font-variant-numeric: tabular-nums; }
+}
+.fc-total b { font-size: var(--pj-text-display); line-height: 1.15; }
+.fc-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--pj-space-3);
+  b { font-size: var(--pj-text-lead); }
+}
+.fc-split { grid-column: 1 / -1; display: flex; gap: 2px; height: 10px; border-radius: var(--pj-radius-full); overflow: hidden; background: var(--pj-line-soft);
+  i { display: block; min-width: 3px; }
+}
+.fc-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+// one colour for each kind of place money sits, used for the dot, the split and each account's bar
+.fc-dot[data-kind='BANK'], .fc-split i[data-kind='BANK'], .fc-bar i[data-kind='BANK'] { background: var(--pj-chart-held); }
+.fc-dot[data-kind='CASH'], .fc-split i[data-kind='CASH'], .fc-bar i[data-kind='CASH'] { background: var(--pj-navy); }
+.fc-dot[data-kind='CHEQUES'], .fc-split i[data-kind='CHEQUES'], .fc-bar i[data-kind='CHEQUES'] { background: var(--pj-saffron); }
+.fc-dot[data-kind='GATEWAY'], .fc-split i[data-kind='GATEWAY'], .fc-bar i[data-kind='GATEWAY'] { background: var(--pj-blue); }
+
+.fc-group { margin-bottom: var(--pj-space-4); background: var(--pj-surface); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); overflow: hidden;
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--pj-space-2); padding: var(--pj-space-3) var(--pj-space-4);
+    border-bottom: 1px solid var(--pj-line); }
+  h2 { margin: 0; font-size: var(--pj-text-lead); }
+  header span { color: var(--pj-slate); font-size: var(--pj-text-small); font-variant-numeric: tabular-nums; }
+}
+.fc-table { width: 100%; border-collapse: collapse;
+  th { padding: var(--pj-space-2) var(--pj-space-4); text-align: left; color: var(--pj-slate); font-size: var(--pj-text-small); font-weight: var(--pj-weight-bold);
+    background: var(--pj-canvas); border-bottom: 1px solid var(--pj-line); }
+  td { padding: var(--pj-space-3) var(--pj-space-4); border-bottom: 1px solid var(--pj-line-soft); vertical-align: middle; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover td { background: var(--pj-selected); }
+  tbody tr:last-child td { border-bottom: 0; }
+}
+.fc-name { display: block; min-height: 24px; padding: 0; border: 0; background: none; color: var(--pj-navy); font: inherit; font-weight: var(--pj-weight-bold);
+  text-align: left; cursor: pointer; }
+.fc-name:hover { color: var(--pj-teal-ink); text-decoration: underline; text-underline-offset: 3px; }
+.fc-sub { display: block; color: var(--pj-slate); font-size: var(--pj-text-small); }
+.fc-col-share { display: none; }
+.fc-bar { display: inline-block; vertical-align: middle; width: 9rem; height: 6px; border-radius: var(--pj-radius-full); background: var(--pj-line-soft); overflow: hidden;
+  i { display: block; height: 100%; border-radius: var(--pj-radius-full); }
+}
+.fc-pct { margin-left: var(--pj-space-3); color: var(--pj-slate); font-size: var(--pj-text-small); font-variant-numeric: tabular-nums; }
+.fc-r { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: var(--pj-weight-bold); }
+.fc-empty .fc-name, .fc-empty .fc-r { color: var(--pj-slate); font-weight: var(--pj-weight-regular); }
+
+@media (min-width: 768px) {
+  .fc-strip { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .fc-total { padding-right: var(--pj-space-5); border-right: 1px solid var(--pj-line); }
+  // the same column widths in both tables, so shares and balances line up from one group to the next
+  .fc-table { table-layout: fixed; }
+  .fc-col-share { display: table-cell; width: 34%; }
+  .fc-table th.fc-r { width: 22%; }
+}

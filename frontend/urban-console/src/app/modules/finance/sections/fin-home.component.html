@@ -33,7 +33,7 @@
             <button type="button" class="pj-btn pj-btn-secondary" [attr.aria-pressed]="panel()?.kind === 'change'" (click)="open({ kind: 'change' })">Try a change</button>
           </div>
         </div>
-        <app-fin-runway-chart class="fa-keep" [height]="docked() ? 250 : 204" (pick)="pickDay($event)" />
+        <app-fin-runway-chart class="fa-keep" [height]="chartHeight()" (pick)="pickDay($event)" />
         <app-fin-month-columns class="fa-keep" [picked]="pickedColumn()" (open)="openColumn($event)" />
       </section>
 

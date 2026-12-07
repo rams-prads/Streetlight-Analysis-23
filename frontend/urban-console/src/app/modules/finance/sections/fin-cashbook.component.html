@@ -12,29 +12,50 @@
         [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
     </div>
     @if (held(); as h) {
-      <p class="fb-held"><b>{{ short(signed(h)) }}</b><span>held in cash and at banks today · {{ exact(signed(h)) }}</span></p>
+      <section class="fc-strip" aria-label="Money held today">
+        <div class="fc-total"><span>Held today</span><b>{{ short(signed(h)) }}</b><small>{{ exact(signed(h)) }}</small></div>
+        @if (kinds(); as ks) {
+          <div class="fc-kinds">
+            @for (k of ks; track k.key) {
+              <div><span><i class="fc-dot" [attr.data-kind]="k.key"></i>{{ k.label }}</span><b>{{ short(k.amount) }}</b><small>{{ k.count }} {{ k.count === 1 ? 'account' : 'accounts' }}</small></div>
+            }
+          </div>
+          <div class="fc-split" role="img" [attr.aria-label]="splitLabel()">
+            @for (k of ks; track k.key) { @if (k.share > 0) { <i [attr.data-kind]="k.key" [style.flex-grow]="k.share"></i> } }
+          </div>
+        }
+      </section>
     }
     @if (r.failed()) {
       <pj-error-state heading="We could not load the cash and bank accounts" (retry)="r.load()" />
     } @else {
       <div>
         @if (r.loading()) {
-          <ul class="fb-cards" aria-busy="true">@for (i of [1, 2, 3]; track i) { <li><pj-skeleton shape="block" height="8rem" /></li> }</ul>
+          <section class="fc-group" aria-busy="true"><pj-skeleton shape="block" height="12rem" /></section>
         } @else {
-          <ul class="fb-cards" aria-label="Cash and bank accounts, {{ r.total() }}">
-            @for (a of r.rows(); track a.id) {
-              <li>
-                <button type="button" class="fb-card" (click)="chosen.set(a)" [attr.aria-label]="a.name + ', ' + exact(signed(a.balance)) + '. Open its book.'">
-                  <span class="fb-kind"><app-icon [name]="icon(a.kind)" [size]="18"></app-icon>{{ kind[a.kind] }}</span>
-                  <span class="fb-name">{{ a.name }}</span>
-                  <span class="fb-code">{{ a.code }}</span>
-                  <span class="fb-amount" [class.fb-minus]="signed(a.balance) < 0">{{ exact(signed(a.balance)) }}</span>
-                  <span class="fb-share" aria-hidden="true"><i [style.width.%]="share(a)"></i></span>
-                  <small>{{ share(a) > 0 && share(a) < 1 ? 'Under 1%' : (share(a) | number: '1.0-0') + '%' }} of all money held</small>
-                </button>
-              </li>
-            }
-          </ul>
+          @for (g of groups(); track g.key) {
+            <section class="fc-group" [attr.aria-label]="g.title">
+              <header><h2>{{ g.title }}</h2><span>{{ g.rows.length }} {{ g.rows.length === 1 ? 'account' : 'accounts' }} · {{ exact(g.total) }}</span></header>
+              <table class="fc-table">
+                <thead><tr><th scope="col">Account</th><th scope="col" class="fc-col-share">Share of money held</th><th scope="col" class="fc-r">Balance today</th></tr></thead>
+                <tbody>
+                  @for (a of g.rows; track a.id) {
+                    <tr [class.fc-empty]="!signed(a.balance)" (click)="chosen.set(a)">
+                      <td>
+                        <button type="button" class="fc-name" (click)="$event.stopPropagation(); chosen.set(a)" [attr.aria-label]="'Open the book of ' + a.name">{{ a.name }}</button>
+                        <span class="fc-sub">{{ a.code }}</span>
+                      </td>
+                      <td class="fc-col-share">
+                        <span class="fc-bar" aria-hidden="true"><i [attr.data-kind]="a.kind" [style.width.%]="share(a)"></i></span>
+                        <span class="fc-pct">{{ pct(a) }}</span>
+                      </td>
+                      <td class="fc-r" [class.fb-minus]="signed(a.balance) < 0">{{ exact(signed(a.balance)) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </section>
+          }
         }
         @if (!r.loading() && !r.rows().length) {
           <pj-empty-state icon="ri-bank-line" [heading]="r.narrowed() ? 'No accounts match' : 'No cash or bank accounts'"

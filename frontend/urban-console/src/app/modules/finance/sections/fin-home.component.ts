@@ -147,6 +147,21 @@ export class FinHomeComponent implements OnInit {
   /** Panels that change the line sit beside the graph on a wide screen, so the line can be watched. */
   readonly docked = computed(() => !!this.panel());
 
+  /**
+   * The graph takes the room a taller screen gives, so the page fills it instead of leaving empty space below: the page is
+   * laid out to fit a 768px laptop screen, and every extra pixel of height goes to the graph, up to a readable limit.
+   */
+  private readonly viewHeight = signal(typeof window === 'undefined' ? 768 : window.innerHeight);
+  readonly chartHeight = computed(() => {
+    const extra = Math.max(0, this.viewHeight() - 768);
+    return Math.min((this.docked() ? 312 : 266) + extra, 720);
+  });
+
+  @HostListener('window:resize')
+  resized(): void {
+    this.viewHeight.set(window.innerHeight);
+  }
+
   readonly head = computed(() => {
     const p = this.panel(), f = this.f();
     if (!p || !f) return null;

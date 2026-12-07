@@ -37,7 +37,8 @@
 
 // ---- the line ------------------------------------------------------------------------------------------------------------
 .fa-chart { position: relative; display: block; min-width: 0;
-  svg { display: block; overflow: visible; }
+  // never wider than its box, so the box can shrink with the window and the graph is drawn again at the new width
+  svg { display: block; overflow: visible; max-width: 100%; height: auto; }
   .fa-tick { font-size: 11px; fill: var(--pj-slate); }
   .fa-grid { stroke: var(--pj-chart-grid); }
   .fa-month { stroke: var(--pj-line-soft); }

@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FinMoneyMap, FinMoneyMapGroup } from '../../../core/models/fin.model';
 import { FinService } from '../../../core/services/fin.service';
 import { moneyExact, moneyShort } from '../../../shared/format/pj-format';
@@ -6,10 +6,10 @@ import { ErrorStateComponent, SidePanelComponent, SkeletonComponent } from '../.
 import { day, errorText } from '../fin-utils';
 
 const SHOWN = 6; // groups drawn on each side; the rest are folded into "Everything else"
-const H = 340;
-const GAP = 10;
-const BAR = 14;
-const BOX = 150;
+const TOP = 34; // room for the column headings drawn above the streams
+const GAP = 12;
+const BAR = 16;
+const BOX = 190;
 
 interface Node { key: string; side: 'in' | 'fund' | 'out'; name: string; amount: number; y: number; h: number; group?: FinMoneyMapGroup; sub?: string }
 interface Band { key: string; from: string; to: string; d: string; side: 'in' | 'out'; amount: number }
@@ -31,32 +31,40 @@ interface Band { key: string; from: string; to: string; d: string; side: 'in' | 
     } @else {
       @if (map(); as m) {
         <section class="mm-sum" aria-label="The sum since {{ date(m.from) }}">
-          <div><span>Held on {{ date(m.from) }}</span><b>{{ short(m.opening) }}</b></div>
+          <div><span>Held on {{ date(m.from) }}</span><b>{{ short(m.opening) }}</b><small>{{ exact(m.opening) }}</small></div>
           <i aria-hidden="true">+</i>
-          <div class="mm-in"><span>Credits</span><b>{{ short(m.cameIn) }}</b></div>
+          <div><span>Credits</span><b class="mm-in">{{ short(m.cameIn) }}</b><small>{{ exact(m.cameIn) }}</small></div>
           <i aria-hidden="true">−</i>
-          <div class="mm-out"><span>Debits</span><b>{{ short(m.wentOut) }}</b></div>
+          <div><span>Debits</span><b class="mm-out">{{ short(m.wentOut) }}</b><small>{{ exact(m.wentOut) }}</small></div>
           <i aria-hidden="true">=</i>
-          <div class="mm-now"><span>Held today</span><b>{{ short(m.today) }}</b></div>
+          <div class="mm-now"><span>Held today</span><b>{{ short(m.today) }}</b><small>{{ exact(m.today) }}</small></div>
         </section>
 
         <div class="mm-bar">
-          <div class="mm-questions" role="group" aria-label="Ask the map">
-            @for (q of questions; track q.key) {
-              <button type="button" [attr.aria-pressed]="asked() === q.key" (click)="ask(q.key)">{{ q.text }}</button>
-            }
+          <div class="mm-view" role="group" aria-label="View">
+            <button type="button" [attr.aria-pressed]="!list()" (click)="showMap()">Map</button>
+            <button type="button" [attr.aria-pressed]="list()" (click)="list.set(true)">List</button>
           </div>
-          <button type="button" class="pj-btn pj-btn-secondary" [attr.aria-pressed]="list()" (click)="list.set(!list())">{{ list() ? 'Show the map' : 'Show as a list' }}</button>
+          @if (!list()) {
+            <div class="mm-questions" role="group" aria-label="Point out">
+              <span>Show:</span>
+              @for (q of questions; track q.key) {
+                <button type="button" [attr.aria-pressed]="asked() === q.key" (click)="ask(q.key)">{{ q.text }}</button>
+              }
+            </div>
+          }
         </div>
-        @if (answer()) { <p class="mm-answer" role="status">{{ answer() }}</p> }
+        @if (answer() && !list()) { <p class="mm-answer" role="status">{{ answer() }}</p> }
 
         @if (!list()) {
           <section class="mm-card">
-            <div class="mm-heads"><span>1. Where it came from</span><span>2. Which fund holds it</span><span>3. What it was spent on</span></div>
             <div class="mm-draw" #draw>
               @if (layout(); as l) {
                 <svg [attr.viewBox]="'0 0 ' + l.W + ' ' + l.tall" [attr.width]="l.W" [attr.height]="l.tall" role="img"
                   [attr.aria-label]="'Since ' + date(m.from) + ', ' + exact(m.cameIn) + ' was credited and ' + exact(m.wentOut) + ' debited. Use the list for every figure.'">
+                  <text class="mm-col" [attr.x]="l.left + BAR" y="14" text-anchor="end">1 · Where it came from</text>
+                  <text class="mm-col" [attr.x]="l.mid" y="14" text-anchor="middle">2 · Which fund holds it</text>
+                  <text class="mm-col" [attr.x]="l.right" y="14" text-anchor="start">3 · What it was spent on</text>
                   @for (b of l.bands; track b.key) {
                     <path class="mm-band" [class.mm-band-in]="b.side === 'in'" [class.mm-dim]="!!lit() && !isLit(b)" [attr.d]="b.d"
                       (mouseenter)="hover.set(b.side === 'in' ? b.from : b.to)" (mouseleave)="hover.set(null)"></path>
@@ -65,15 +73,15 @@ interface Band { key: string; from: string; to: string; d: string; side: 'in' | 
                     <g class="mm-node" [class.mm-dim]="!!lit() && !nodeLit(n)" tabindex="0" role="button" [attr.aria-label]="n.name + ', ' + exact(n.amount) + '. Open the accounts.'"
                       (click)="pick(n)" (keydown.enter)="pick(n)" (mouseenter)="hover.set(n.key)" (mouseleave)="hover.set(null)">
                       @if (n.side === 'fund') {
-                        <rect class="mm-fund" [attr.x]="l.mid - BOX / 2" [attr.y]="n.y" [attr.width]="BOX" [attr.height]="n.h" rx="8"></rect>
-                        <text class="mm-fund-name" [attr.x]="l.mid" [attr.y]="n.y + n.h / 2 - 2" text-anchor="middle">{{ n.name }}</text>
-                        <text class="mm-fund-sum" [attr.x]="l.mid" [attr.y]="n.y + n.h / 2 + 13" text-anchor="middle">{{ short(n.amount) }} today</text>
+                        <rect class="mm-fund" [attr.x]="l.mid - BOX / 2" [attr.y]="n.y" [attr.width]="BOX" [attr.height]="n.h" rx="6"></rect>
+                        <text class="mm-fund-name" [attr.x]="l.mid" [attr.y]="n.y + n.h / 2 - 3" text-anchor="middle">{{ n.name }}</text>
+                        <text class="mm-fund-sum" [attr.x]="l.mid" [attr.y]="n.y + n.h / 2 + 14" text-anchor="middle">{{ short(n.amount) }} held today</text>
                       } @else {
                         <rect [class]="n.side === 'in' ? 'mm-src' : 'mm-use'" [attr.x]="n.side === 'in' ? l.left : l.right" [attr.y]="n.y" [attr.width]="BAR" [attr.height]="n.h" rx="3"></rect>
-                        <text class="mm-label" [attr.x]="n.side === 'in' ? l.left - 8 : l.right + BAR + 8" [attr.y]="n.y + n.h / 2 - 1"
+                        <text class="mm-label" [attr.x]="n.side === 'in' ? l.left - 10 : l.right + BAR + 10" [attr.y]="n.y + n.h / 2 - 2"
                           [attr.text-anchor]="n.side === 'in' ? 'end' : 'start'">{{ n.name }}</text>
-                        <text class="mm-amount" [attr.x]="n.side === 'in' ? l.left - 8 : l.right + BAR + 8" [attr.y]="n.y + n.h / 2 + 13"
-                          [attr.text-anchor]="n.side === 'in' ? 'end' : 'start'">{{ short(n.amount) }}</text>
+                        <text class="mm-amount" [attr.x]="n.side === 'in' ? l.left - 10 : l.right + BAR + 10" [attr.y]="n.y + n.h / 2 + 14"
+                          [attr.text-anchor]="n.side === 'in' ? 'end' : 'start'">{{ short(n.amount) }} · {{ pct(n) }}</text>
                       }
                     </g>
                   }
@@ -84,7 +92,7 @@ interface Band { key: string; from: string; to: string; d: string; side: 'in' | 
           </section>
         } @else {
           <div class="mm-lists">
-            @for (part of [{ title: '1. Where it came from', rows: m.sources }, { title: '3. What it was spent on', rows: m.uses }]; track part.title) {
+            @for (part of [{ title: 'Where it came from', rows: m.sources }, { title: 'What it was spent on', rows: m.uses }]; track part.title) {
               <section class="mm-card">
                 <h2>{{ part.title }}</h2>
                 <table class="mm-table"><tbody>
@@ -95,7 +103,7 @@ interface Band { key: string; from: string; to: string; d: string; side: 'in' | 
               </section>
             }
             <section class="mm-card">
-              <h2>2. Which fund holds it</h2>
+              <h2>Which fund holds it</h2>
               <table class="mm-table">
                 <thead><tr><th>Fund</th><th class="mm-r">On {{ date(m.from) }}</th><th class="mm-r">Credits</th><th class="mm-r">Debits</th><th class="mm-r">Today</th></tr></thead>
                 <tbody>
@@ -128,7 +136,6 @@ interface Band { key: string; from: string; to: string; d: string; side: 'in' | 
 export class FinMoneyMapComponent implements OnInit, OnDestroy {
   private fin = inject(FinService);
   private draw = viewChild<ElementRef<HTMLElement>>('draw');
-  readonly H = H;
   readonly BOX = BOX;
   readonly BAR = BAR;
   readonly map = signal<FinMoneyMap | null>(null);
@@ -139,14 +146,40 @@ export class FinMoneyMapComponent implements OnInit, OnDestroy {
   readonly asked = signal<string | null>(null);
   readonly picked = signal<FinMoneyMapGroup | null>(null);
   readonly questions = [
-    { key: 'came', text: 'Where did most money come from?' },
-    { key: 'spent', text: 'What did we spend most on?' },
-    { key: 'fund', text: 'Which fund holds the most?' },
+    { key: 'came', text: 'Largest source' },
+    { key: 'spent', text: 'Largest spend' },
+    { key: 'fund', text: 'Fund holding most' },
   ];
   private observer = new ResizeObserver(() => this.measure());
 
   ngOnInit(): void {
     this.load();
+  }
+
+  /**
+   * The drawing fills the screen below the sum and the toolbar, leaving room for the note under it, so a tall monitor shows no
+   * empty space; it is never shorter than its labels need (a laptop scrolls a little) and never taller than reads well.
+   */
+  private readonly viewHeight = signal(typeof window === 'undefined' ? 768 : window.innerHeight);
+  private readonly drawTop = signal(0);
+  readonly height = computed(() => {
+    const room = this.drawTop() ? this.viewHeight() - this.drawTop() - 84 : 340;
+    return Math.round(Math.min(Math.max(room, 340), 720));
+  });
+
+  @HostListener('window:resize')
+  resized(): void {
+    this.viewHeight.set(window.innerHeight);
+    this.measure();
+  }
+
+  /** A stream's share of all that came in, or of all that went out. */
+  pct(n: Node): string {
+    const m = this.map();
+    if (!m) return '';
+    const whole = n.side === 'in' ? m.cameIn : m.wentOut;
+    const p = whole ? (n.amount / whole) * 100 : 0;
+    return p > 0 && p < 1 ? 'under 1%' : `${Math.round(p)}%`;
   }
 
   ngOnDestroy(): void {
@@ -170,7 +203,11 @@ export class FinMoneyMapComponent implements OnInit, OnDestroy {
 
   private measure(): void {
     const el = this.draw()?.nativeElement;
-    if (el) this.width.set(Math.floor(el.clientWidth));
+    if (!el) return;
+    this.width.set(Math.floor(el.clientWidth));
+    // where the drawing starts on the page, scrolled to the top, so its height can take the rest of the screen
+    const scroller = el.closest('.ptx-main') as HTMLElement | null;
+    this.drawTop.set(Math.round(el.getBoundingClientRect().top + (scroller?.scrollTop ?? 0)));
   }
 
   /** At most six groups a side; the rest become one. */
@@ -186,14 +223,15 @@ export class FinMoneyMapComponent implements OnInit, OnDestroy {
   readonly layout = computed(() => {
     const m = this.map(), W = this.width();
     if (!m || W < 520) return null;
-    const left = Math.min(230, W * 0.26), right = W - Math.min(230, W * 0.26) - BAR, mid = W / 2;
+    const H = this.height(), side = Math.min(280, Math.max(190, W * 0.22));
+    const left = side, right = W - side - BAR, mid = W / 2;
     const sources = this.fold(m.sources, 'OTHER-IN'), uses = this.fold(m.uses, 'OTHER-OUT');
     const funds = m.funds.filter((f) => f.cameIn || f.wentOut || f.today);
     const most = Math.max(m.cameIn, m.wentOut, 1);
-    const fit = (count: number) => (H - GAP * Math.max(count - 1, 0)) / most;
+    const fit = (count: number) => (H - TOP - GAP * Math.max(count - 1, 0)) / most;
     const k = Math.min(fit(sources.length), fit(uses.length), fit(funds.length));
     const stack = (items: { key: string; amount: number; min: number }[]) => {
-      let y = 0;
+      let y = TOP;
       return items.map((i) => {
         const h = Math.max(i.amount * k, i.min);
         const out = { y, h };
@@ -202,9 +240,9 @@ export class FinMoneyMapComponent implements OnInit, OnDestroy {
       });
     };
     const nodes: Node[] = [];
-    stack(sources.map((g) => ({ key: g.code, amount: g.amount, min: 22 }))).forEach((p, i) => nodes.push({ key: 'in:' + sources[i].code, side: 'in', name: sources[i].name, amount: sources[i].amount, group: sources[i], ...p }));
-    stack(funds.map((f) => ({ key: f.id, amount: Math.max(f.cameIn, f.wentOut), min: 40 }))).forEach((p, i) => nodes.push({ key: 'fund:' + funds[i].id, side: 'fund', name: funds[i].name, amount: funds[i].today, ...p }));
-    stack(uses.map((g) => ({ key: g.code, amount: g.amount, min: 22 }))).forEach((p, i) => nodes.push({ key: 'out:' + uses[i].code, side: 'out', name: uses[i].name, amount: uses[i].amount, group: uses[i], ...p }));
+    stack(sources.map((g) => ({ key: g.code, amount: g.amount, min: 30 }))).forEach((p, i) => nodes.push({ key: 'in:' + sources[i].code, side: 'in', name: sources[i].name, amount: sources[i].amount, group: sources[i], ...p }));
+    stack(funds.map((f) => ({ key: f.id, amount: Math.max(f.cameIn, f.wentOut), min: 46 }))).forEach((p, i) => nodes.push({ key: 'fund:' + funds[i].id, side: 'fund', name: funds[i].name, amount: funds[i].today, ...p }));
+    stack(uses.map((g) => ({ key: g.code, amount: g.amount, min: 30 }))).forEach((p, i) => nodes.push({ key: 'out:' + uses[i].code, side: 'out', name: uses[i].name, amount: uses[i].amount, group: uses[i], ...p }));
     const at = (key: string) => nodes.find((n) => n.key === key)!;
     const used: Record<string, number> = {};
     const take = (key: string, h: number) => {
@@ -234,7 +272,7 @@ export class FinMoneyMapComponent implements OnInit, OnDestroy {
       used['fund:' + f.id + ':out'] = (used['fund:' + f.id + ':out'] ?? 0) + h;
       bands.push({ key: `${f.id}>${g.code}`, from: 'fund:' + f.id, to: 'out:' + g.code, side: 'out', amount: a, d: band(mid + BOX / 2, y0, right, take('out:' + g.code, h), h) });
     }
-    const tall = Math.max(H, ...nodes.map((n) => n.y + n.h));
+    const tall = Math.max(H, ...nodes.map((n) => n.y + n.h)) + 4;
     return { W, tall, left, right, mid, nodes, bands };
   });
 
@@ -274,6 +312,15 @@ export class FinMoneyMapComponent implements OnInit, OnDestroy {
     const top = [...m.funds].sort((x, y) => y.today - x.today)[0];
     return top ? `The ${top.name.toLowerCase()} holds the most: ${moneyShort(top.today)} of the ${moneyShort(m.today)} held today.` : '';
   });
+
+  showMap(): void {
+    this.list.set(false);
+    setTimeout(() => {
+      const el = this.draw()?.nativeElement;
+      if (el) this.observer.observe(el);
+      this.measure();
+    });
+  }
 
   ask(key: string): void {
     this.asked.set(this.asked() === key ? null : key);

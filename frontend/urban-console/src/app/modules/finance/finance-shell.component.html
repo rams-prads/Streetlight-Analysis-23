@@ -67,12 +67,6 @@
         }
 
         <main class="ptx-page" id="pj-content" tabindex="-1">
-          @if (a.chartSource === 'SAMPLE') {
-            <p class="fin-sample" role="note">
-              <app-icon name="ri-information-line" [size]="18"></app-icon>
-              <span><b>Sample chart of accounts.</b> These accounts and demo figures are not the city’s official books.</span>
-            </p>
-          }
           @for (k of [routeKey()]; track k) {
             @switch (section()) {
               @case ('home') { <app-fin-home [access]="a" [greeting]="greeting()" [roleLine]="roleText()" (navigate)="go($event)" /> }
