@@ -214,22 +214,25 @@ async def list_vouchers(search: Optional[str] = Query(None), status: Optional[st
                         skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                         ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("voucher.view")
-    stmt = select(FinVoucher, FinFund).join(FinFund, FinFund.id == FinVoucher.fund_id).where(FinVoucher.tenant_id == ctx.tenant_id)
-    stmt = stmt.where(FinVoucher.status == status) if status else stmt.where(FinVoucher.status != "DISCARDED")
+    # every filter but the status: the status tabs show how many vouchers each status holds under the same search
+    where = [FinVoucher.tenant_id == ctx.tenant_id]
     if search and search.strip():
         like = f"%{search.strip()}%"
-        stmt = stmt.where(or_(FinVoucher.voucher_no.ilike(like), FinVoucher.draft_no.ilike(like), FinVoucher.narration.ilike(like),
-                              FinVoucher.reference.ilike(like), FinVoucher.prepared_by.ilike(like)))
+        where.append(or_(FinVoucher.voucher_no.ilike(like), FinVoucher.draft_no.ilike(like), FinVoucher.narration.ilike(like),
+                         FinVoucher.reference.ilike(like), FinVoucher.prepared_by.ilike(like)))
     if voucher_type:
-        stmt = stmt.where(FinVoucher.voucher_type == voucher_type)
+        where.append(FinVoucher.voucher_type == voucher_type)
     if source:
-        stmt = stmt.where(FinVoucher.source_module == source)
+        where.append(FinVoucher.source_module == source)
     if fund_id:
-        stmt = stmt.where(FinVoucher.fund_id == fund_id)
+        where.append(FinVoucher.fund_id == fund_id)
     if date_from:
-        stmt = stmt.where(FinVoucher.voucher_date >= date_from)
+        where.append(FinVoucher.voucher_date >= date_from)
     if date_to:
-        stmt = stmt.where(FinVoucher.voucher_date <= date_to)
+        where.append(FinVoucher.voucher_date <= date_to)
+    counts = dict((await db.execute(select(FinVoucher.status, func.count(FinVoucher.id)).where(*where).group_by(FinVoucher.status))).all())
+    stmt = select(FinVoucher, FinFund).join(FinFund, FinFund.id == FinVoucher.fund_id).where(*where)
+    stmt = stmt.where(FinVoucher.status == status) if status else stmt.where(FinVoucher.status != "DISCARDED")
     rows, total = await paginate(db, stmt.order_by(FinVoucher.voucher_date.desc(), FinVoucher.prepared_at.desc()), skip, limit)
     items = []
     for v, fund in rows:
@@ -237,7 +240,8 @@ async def list_vouchers(search: Optional[str] = Query(None), status: Optional[st
         if v.status == "SUBMITTED":
             item["blocker"] = await approve_blocker(db, ctx, v)
         items.append(item)
-    return page(items, total, skip, limit)
+    counts["ALL"] = sum(n for s, n in counts.items() if s != "DISCARDED")
+    return {**page(items, total, skip, limit), "counts": counts}
 
 
 async def voucher_detail(db: AsyncSession, ctx: FinContext, voucher: FinVoucher) -> Dict:

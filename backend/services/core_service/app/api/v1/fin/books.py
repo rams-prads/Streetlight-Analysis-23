@@ -109,6 +109,32 @@ async def ledger(head_id: str = Query(..., alias="headId"), date_from: Optional[
     return {**page([row(r) for r in rows], total, skip, limit), "summary": summary}
 
 
+@router.get("/books/ledger/line")
+async def ledger_line(head_id: str = Query(..., alias="headId"), date_from: Optional[datetime.date] = Query(None, alias="from"),
+                      date_to: Optional[datetime.date] = Query(None, alias="to"), fund_id: Optional[str] = Query(None, alias="fundId"),
+                      ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
+    """The account's balance at the end of each day of the period (debit minus credit), for the line above its ledger."""
+    head = await db.scalar(select(FinAccountHead).where(FinAccountHead.tenant_id == ctx.tenant_id, FinAccountHead.id == head_id))
+    if head is None:
+        raise not_found("This account was not found.")
+    ctx.require("cashbook.view" if head.kind in CASH_KINDS else "books.view")
+    date_from, date_to = _period(date_from, date_to)
+    if (date_to - date_from).days > 800:
+        raise bad_request("Choose a period of two years or less.")
+    base = _posted(ctx, fund_id) + [FinVoucherLine.account_head_id == head.id]
+    balance = await _net(db, *base, _opens(date_from))
+    moves = dict((await db.execute(select(FinVoucher.voucher_date, func.sum(FinVoucherLine.debit - FinVoucherLine.credit))
+                                   .join(FinVoucher, FinVoucher.id == FinVoucherLine.voucher_id)
+                                   .where(*base, ~_opens(date_from), FinVoucher.voucher_date <= date_to)
+                                   .group_by(FinVoucher.voucher_date))).all())
+    points, day = [], date_from
+    while day <= date_to:
+        balance += money(moves.get(day) or 0)
+        points.append([day, float(balance)])
+        day += datetime.timedelta(days=1)
+    return {"from": date_from, "to": date_to, "headType": head.head_type, "points": points}
+
+
 @router.get("/books/ledger/export")
 async def export_ledger(head_id: str = Query(..., alias="headId"), date_from: Optional[datetime.date] = Query(None, alias="from"),
                         date_to: Optional[datetime.date] = Query(None, alias="to"), fund_id: Optional[str] = Query(None, alias="fundId"),
@@ -186,9 +212,13 @@ async def _trial_rows(db: AsyncSession, ctx: FinContext, as_of, fund_id, search,
         func.coalesce(func.sum(sums.c.debit), 0), func.coalesce(func.sum(sums.c.credit), 0),
         func.coalesce(func.sum(case((closing > 0, closing), else_=0)), 0),
         func.coalesce(func.sum(case((closing < 0, -closing), else_=0)), 0)))).one()
+    # each kind of account, with its accounts and their net balance (debit minus credit), for the tabs above the table
+    kinds = (await db.execute(select(FinAccountHead.head_type, func.count(FinAccountHead.id), func.coalesce(func.sum(closing), 0))
+                              .join(sums, sums.c.head_id == FinAccountHead.id).group_by(FinAccountHead.head_type))).all()
     summary = {"asOf": as_of, "from": start, "debit": float(money(totals[0])), "credit": float(money(totals[1])),
                "closingDebit": float(money(totals[2])), "closingCredit": float(money(totals[3])),
-               "balanced": money(totals[2]) == money(totals[3])}
+               "balanced": money(totals[2]) == money(totals[3]),
+               "byType": [{"headType": k, "accounts": n, "net": float(money(v))} for k, n, v in kinds]}
 
     def row(r):
         head = r[0]

@@ -16,28 +16,42 @@
       }
       @if (problem()) { <p class="fin-problem" role="alert">{{ problem() }}</p> }
 
+      <section class="fv-top">
+        <p class="fv-meta"><span class="fv-kind" [attr.data-kind]="v.isReversal ? 'REVERSAL' : v.voucherType">{{ kindName() }}</span> · {{ dayText(v.voucherDate) }}</p>
+        <p class="fv-amount">{{ money(v.total) }}</p>
+        <p class="fv-what">{{ v.narration }}</p>
+        @if (sentence()) { <p class="fv-sentence">{{ sentence() }}</p> }
+      </section>
+
+      <ol class="fv-steps" aria-label="Where it stands">
+        @for (s of steps(); track s.label) {
+          <li [attr.data-state]="s.state"><b>{{ s.label }}</b>@if (s.who || s.when) { <span>{{ s.who }}{{ s.who && s.when ? ', ' : '' }}{{ s.when }}</span> }</li>
+        }
+      </ol>
+      @if (v.status === 'REJECTED' && v.decisionRemark) { <p class="fin-problem">Sent back: {{ v.decisionRemark }}</p> }
+
       <pj-summary-list [rows]="rows()" />
 
       @if (v.reversedBy) { <p><button type="button" class="pj-link" (click)="show.emit(v.reversedBy.id)">Reversed by {{ v.reversedBy.number }}</button></p> }
       @if (v.reversalOf) { <p><button type="button" class="pj-link" (click)="show.emit(v.reversalOf.id)">Reverses {{ v.reversalOf.number }}</button></p> }
       @if (v.pendingReversal) { <p><button type="button" class="pj-link" (click)="show.emit(v.pendingReversal.id)">A reversal is in progress: {{ v.pendingReversal.number }}</button></p> }
 
-      <h3 class="fin-subhead">Lines</h3>
-      <ul class="fin-panel-lines">
-        @for (l of v.lines; track l.lineNo) {
-          <li>
-            <div>
-              <b>{{ l.accountName }}</b>
-              <span class="pj-cell-sub">{{ l.accountCode }}</span>
-              <span class="fin-note">{{ l.functionName }}@if (l.wardLabel) { · {{ l.wardLabel }} }@if (l.narration) { · {{ l.narration }} }</span>
-            </div>
-            <div class="fin-panel-amount">
-              <span>{{ paise(l.debit || l.credit) }}</span>
-              <span class="fin-side">{{ l.debit ? 'Debit' : 'Credit' }}</span>
-            </div>
-          </li>
-        }
-      </ul>
+      <h3 class="fin-subhead">In the books</h3>
+      <table class="fv-lines">
+        <thead><tr><th scope="col">Account</th><th scope="col" class="fv-r">Debit</th><th scope="col" class="fv-r">Credit</th></tr></thead>
+        <tbody>
+          @for (l of v.lines; track l.lineNo) {
+            <tr>
+              <td><b>{{ l.accountName }}</b><span class="fin-note">{{ l.accountCode }} · {{ l.functionName }}@if (l.wardLabel) { · {{ l.wardLabel }} }@if (l.narration) { · {{ l.narration }} }</span></td>
+              <td class="fv-r">{{ l.debit ? paise(l.debit) : '' }}</td>
+              <td class="fv-r">{{ l.credit ? paise(l.credit) : '' }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">Total</th><td class="fv-r">{{ paise(totals().debit) }}</td><td class="fv-r">{{ paise(totals().credit) }}</td></tr>
+        </tfoot>
+      </table>
 
       @if (asking(); as what) {
         <form class="fin-ask" (submit)="$event.preventDefault(); confirmAsked()">

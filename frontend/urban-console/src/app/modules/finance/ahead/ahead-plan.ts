@@ -24,7 +24,7 @@ export type AheadHorizon = FinAheadHorizon['key'];
 type Point = [number, number];
 
 export const GROUP_NAME: Record<FinAheadGroup, string> = {
-  due: 'Approved or contracted', waiting: 'Waiting for approval', usual: 'Usual monthly costs', income: 'Money expected in', trial: 'Your trial entries',
+  due: 'Approved or contracted', waiting: 'Waiting for approval', usual: 'Usual monthly costs', income: 'Credits expected', trial: 'Your trial entries',
 };
 export const GROUP_WHY: Record<FinAheadGroup, string> = {
   due: 'Passed bills, pay runs, deductions, loan and bond dates', waiting: 'Counted as if all of it is approved',

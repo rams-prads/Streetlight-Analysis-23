@@ -7,7 +7,8 @@ import { FieldComponent, PjSummaryRow, SidePanelComponent, SummaryListComponent 
 import { day, errorText } from '../../fin-utils';
 import { FinHeadPickerComponent } from '../head-picker/fin-head-picker.component';
 
-/** Something only the bank knew (charges, interest, a direct credit): prepares the voucher for it. */
+/** Something only the bank knew (charges, interest, a direct credit): prepares the voucher for it, with the account suggested
+ * from earlier entries like it or from the statement's words, so it usually needs one OK. */
 @Component({
   selector: 'app-fin-bank-entry',
   standalone: true,
@@ -17,6 +18,7 @@ import { FinHeadPickerComponent } from '../head-picker/fin-head-picker.component
       <form class="pj-form-stack" id="fin-bank-entry" (submit)="$event.preventDefault(); save()" novalidate>
         @if (problem()) { <p class="fin-problem" role="alert">{{ problem() }}</p> }
         <pj-summary-list [rows]="rows()" />
+        @if (because()) { <p class="fin-suggest" role="status"><b>Suggested.</b> {{ because() }} Change it if it is not right.</p> }
         <pj-field [label]="(line()?.amount ?? 0) < 0 ? 'Charge it to' : 'Received on account of'">
           <app-fin-head-picker [head]="head()" (headChange)="head.set($event)" />
         </pj-field>
@@ -47,6 +49,7 @@ export class FinBankEntryComponent implements OnInit {
   readonly busy = signal(false);
   readonly problem = signal('');
   readonly rows = signal<PjSummaryRow[]>([]);
+  readonly because = signal('');
   functionId = '';
   narration = '';
 
@@ -57,8 +60,19 @@ export class FinBankEntryComponent implements OnInit {
       untracked(() => {
         if (!open || !x) return;
         this.head.set(null);
+        this.because.set('');
         this.problem.set('');
         this.narration = x.description;
+        this.fin.get<{ headId: string | null; headCode?: string; headName?: string; headKind?: string; functionId?: string | null; narration?: string | null; because: string | null }>(
+          `/recon/lines/${x.id}/suggest`).subscribe({
+          next: (s) => {
+            if (!s.headId || this.line()?.id !== x.id || this.head()) return;
+            this.head.set({ id: s.headId, code: s.headCode, name: s.headName, kind: s.headKind } as FinHead);
+            if (s.functionId) this.functionId = s.functionId;
+            this.because.set(s.because ?? '');
+          },
+          error: () => undefined, // no suggestion: the person chooses, as before
+        });
         this.rows.set([
           { label: x.amount < 0 ? 'Taken by the bank' : 'Credited by the bank', value: moneyExact(Math.abs(x.amount)) },
           { label: 'On', value: day(x.date) }, { label: 'Statement says', value: x.description },

@@ -169,6 +169,8 @@ export interface FinTrialSummary {
   closingDebit: number;
   closingCredit: number;
   balanced: boolean;
+  /** Each kind of account: how many accounts, and their net balance (debit minus credit). */
+  byType?: { headType: FinHeadType; accounts: number; net: number }[];
 }
 
 export interface FinDashboard {
@@ -241,6 +243,28 @@ export interface FinAheadSetup {
   safetyLine: number | null;
   payWithinDays: number;
   funds: { id: string; code: string; name: string }[];
+}
+
+/** The money map: since the year began, where money came from, which fund holds it, and what it was spent on. */
+export interface FinMoneyMapGroup {
+  code: string;
+  name: string;
+  amount: number;
+  byFund: Record<string, number>;
+  heads: { code: string; name: string; amount: number }[];
+}
+
+export interface FinMoneyMap {
+  from: string;
+  to: string;
+  yearCode: string;
+  opening: number;
+  cameIn: number;
+  wentOut: number;
+  today: number;
+  sources: FinMoneyMapGroup[];
+  uses: FinMoneyMapGroup[];
+  funds: { id: string; code: string; name: string; opening: number; cameIn: number; wentOut: number; today: number }[];
 }
 
 export type FinModuleCode = 'PTX' | 'WTR';

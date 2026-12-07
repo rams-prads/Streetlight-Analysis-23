@@ -21,9 +21,16 @@ interface Line {
 
 const paiseOf = (v: number | null) => Math.round((Number(v) || 0) * 100);
 
+/** A cash or bank account with what it holds today. */
+interface MoneyAccount { id: string; code: string; name: string; kind: string; balance: { amount: number; side: 'Dr' | 'Cr' } }
+/** The plain way to record a payment or receipt: the debit and credit are worked out from it. */
+interface Easy { amount: number | null; moneyId: string; head: FinHead | null; functionId: string }
+
 /**
- * Prepares or corrects a voucher (FIN-F06): what happened, then a line for each account with a debit or a credit. The two sides
- * are added up as you type and must be equal before it can be sent. Sending it ends on a confirmation with its number.
+ * Prepares or corrects a voucher (FIN-F06). A new payment or receipt is written plainly: the amount, the cash or bank account
+ * it moves through, and what it is for; the debit and credit are worked out and said in words, with the balance after it.
+ * Anything else is written as lines with a debit or a credit, added up as you type; they must be equal before it can be sent.
+ * Sending it ends on a confirmation with its number.
  */
 @Component({
   selector: 'app-fin-voucher-form',
@@ -48,6 +55,23 @@ export class FinVoucherFormComponent implements OnInit {
   readonly busy = signal(false);
   readonly errors = signal<PjFormError[]>([]);
   readonly saved = signal<FinVoucher | null>(null);
+  /** Plain entry (new payments and receipts) or debit and credit lines. */
+  readonly simple = signal(true);
+  readonly moneyAccounts = signal<MoneyAccount[]>([]);
+  readonly easy = signal<Easy>({ amount: null, moneyId: '', head: null, functionId: '' });
+  /** What the plain entry does to the books, in words, and to the account the money moves through. */
+  readonly effect = computed(() => {
+    const e = this.easy(), pay = this.form.voucherType === 'PAYMENT', money = this.moneyAccounts().find((m) => m.id === e.moneyId);
+    const amount = paiseOf(e.amount) / 100;
+    if (!money || !amount) return null;
+    const held = money.balance.side === 'Dr' ? money.balance.amount : -money.balance.amount;
+    const after = pay ? held - amount : held + amount;
+    const other = e.head?.name;
+    const words = other
+      ? pay ? `Debit ${other} and credit ${money.name}, ${moneyExact(amount)} each.` : `Debit ${money.name} and credit ${other}, ${moneyExact(amount)} each.`
+      : '';
+    return { money: money.name, held, after, words, short: after < 0 };
+  });
 
   readonly types: { value: FinVoucherType; label: string; hint: string }[] = [
     { value: 'PAYMENT', label: 'Payment', hint: 'Money goes out of cash or a bank account' },
@@ -79,7 +103,18 @@ export class FinVoucherFormComponent implements OnInit {
         this.funds.set(r.funds);
         this.functions.set(r.functions);
         this.wards.set(r.wards);
-        if (this.editId()) this.loadVoucher();
+        this.fin.get<{ items: MoneyAccount[] }>('/books/cash-accounts', { limit: 100 }).subscribe({
+          next: (c) => {
+            this.moneyAccounts.set(c.items);
+            const bank = c.items.find((m) => m.kind === 'BANK') ?? c.items[0];
+            if (bank && !this.easy().moneyId) this.setEasy({ moneyId: bank.id });
+          },
+          error: () => this.simple.set(false), // without the cash book, write debits and credits
+        });
+        if (this.editId()) {
+          this.simple.set(false);
+          this.loadVoucher();
+        }
         else {
           this.form.fundId = r.funds[0]?.id || '';
           this.ready.set(true);
@@ -106,6 +141,37 @@ export class FinVoucherFormComponent implements OnInit {
 
   private blank(functionId = ''): Line {
     return { key: ++this.nextKey, head: null, functionId, wardId: '', debit: null, credit: null };
+  }
+
+  setEasy(patch: Partial<Easy>): void {
+    this.easy.update((e) => ({ ...e, ...patch }));
+  }
+
+  /** Payment or receipt, written plainly; or a voucher of any kind as debit and credit lines. */
+  choose(kind: 'PAYMENT' | 'RECEIPT' | 'LINES'): void {
+    if (kind === 'LINES') {
+      this.toLines();
+      return;
+    }
+    this.form.voucherType = kind;
+    this.simple.set(true);
+    this.errors.set([]);
+    this.easy.update((e) => ({ ...e })); // the words under the form follow the kind
+  }
+
+  /** The plain entry becomes two lines, so nothing typed is lost. */
+  private toLines(): void {
+    const e = this.easy(), money = this.moneyAccounts().find((m) => m.id === e.moneyId), pay = this.form.voucherType === 'PAYMENT';
+    const amount = paiseOf(e.amount) / 100 || null;
+    if (money || e.head || amount) {
+      const moneyHead = money ? ({ id: money.id, code: money.code, name: money.name, kind: money.kind } as FinHead) : null;
+      this.lines.set([
+        { ...this.blank(e.functionId), head: pay ? e.head : moneyHead, debit: amount },
+        { ...this.blank(e.functionId), head: pay ? moneyHead : e.head, credit: amount },
+      ]);
+    }
+    this.simple.set(false);
+    this.errors.set([]);
   }
 
   typeHint(): string {
@@ -141,6 +207,14 @@ export class FinVoucherFormComponent implements OnInit {
     if (!this.form.fundId) errors.push({ fieldId: 'fv-fund', text: 'Choose the fund.' });
     if (!this.form.voucherDate) errors.push({ fieldId: 'fv-date', text: 'Give the date of the voucher.' });
     if (this.form.narration.trim().length < 5) errors.push({ fieldId: 'fv-narration', text: 'Say what this voucher is for (at least 5 letters).' });
+    if (this.simple()) {
+      const e = this.easy(), pay = this.form.voucherType === 'PAYMENT';
+      if (!(paiseOf(e.amount) > 0)) errors.push({ fieldId: 'fe-amount', text: 'Enter the amount.' });
+      if (!e.moneyId) errors.push({ fieldId: 'fe-money', text: pay ? 'Choose where it is paid from.' : 'Choose where it is received into.' });
+      if (!e.head) errors.push({ fieldId: 'fe-head', text: pay ? 'Choose what it is paid for.' : 'Choose what it is received as.' });
+      if (!e.functionId) errors.push({ fieldId: 'fe-function', text: 'Choose the service it belongs to.' });
+      return errors;
+    }
     this.lines().forEach((l, i) => {
       if (!l.head) errors.push({ fieldId: `fv-head-${l.key}`, text: `Line ${i + 1}: choose an account.` });
       if (!l.functionId) errors.push({ fieldId: `fv-function-${l.key}`, text: `Line ${i + 1}: choose a function.` });
@@ -156,6 +230,12 @@ export class FinVoucherFormComponent implements OnInit {
     const errors = this.check();
     this.errors.set(errors);
     if (errors.length || this.busy()) return;
+    if (this.simple()) {
+      const keep = this.form.voucherType;
+      this.toLines();
+      this.form.voucherType = keep;
+      this.simple.set(true);
+    }
     const body = {
       ...this.form,
       reference: this.form.reference.trim() || null,
@@ -183,5 +263,7 @@ export class FinVoucherFormComponent implements OnInit {
     this.saved.set(null);
     this.form = { ...this.form, reference: '', narration: '' };
     this.lines.set([this.blank(), this.blank()]);
+    this.setEasy({ amount: null, head: null });
+    this.fin.get<{ items: MoneyAccount[] }>('/books/cash-accounts', { limit: 100 }).subscribe({ next: (c) => this.moneyAccounts.set(c.items), error: () => undefined });
   }
 }

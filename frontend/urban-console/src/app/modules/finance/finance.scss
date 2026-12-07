@@ -148,3 +148,28 @@ app-finance-shell { display: flex; flex-direction: column; flex: 1; min-height: 
   &.watch span { background: var(--pj-pending-ink); }
   &.weak span { background: var(--pj-problem-ink); }
 }
+
+// ---- plain payment and receipt entry (dialogs/voucher-form) -----------------------------------------------------------------
+.fe-kinds { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin-bottom: var(--pj-space-3); background: var(--pj-line-soft); border-radius: var(--pj-radius-full);
+  button { min-height: 44px; padding: 0 var(--pj-space-4); border: 0; border-radius: var(--pj-radius-full); background: transparent; color: var(--pj-navy);
+    font: inherit; font-weight: var(--pj-weight-bold); cursor: pointer; }
+  button[aria-pressed='true'] { background: var(--pj-navy); color: var(--pj-on-dark); }
+}
+.fe-easy { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pj-space-3) var(--pj-space-4); }
+.fe-amount .pj-input { font-size: var(--pj-text-title); font-variant-numeric: tabular-nums; }
+.fe-effect { padding: var(--pj-space-3); border-radius: var(--pj-radius-sm); background: var(--pj-info-bg);
+  p { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pj-space-2); }
+  span { color: var(--pj-slate); font-weight: var(--pj-weight-bold); }
+  b { font-size: var(--pj-text-lead); font-variant-numeric: tabular-nums; }
+  small { color: var(--pj-slate); }
+  .fe-words { margin-top: var(--pj-space-2); color: var(--pj-info-ink); }
+  .fe-short { color: var(--pj-problem-ink); }
+}
+.fe-more { margin: var(--pj-space-3) 0;
+  summary { min-height: 44px; display: flex; align-items: center; color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); cursor: pointer; }
+}
+@media (min-width: 768px) {
+  .fe-easy { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fe-easy .fin-wide { grid-column: 1 / -1; }
+}
+.fin-suggest { margin: 0; padding: var(--pj-space-2) var(--pj-space-3); border-radius: var(--pj-radius-sm); background: var(--pj-info-bg); color: var(--pj-info-ink); }

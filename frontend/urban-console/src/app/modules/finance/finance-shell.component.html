@@ -77,7 +77,8 @@
             @switch (section()) {
               @case ('home') { <app-fin-home [access]="a" [greeting]="greeting()" [roleLine]="roleText()" (navigate)="go($event)" /> }
               @case ('vouchers') { <app-fin-vouchers [access]="a" [view]="view()" /> }
-              @case ('approvals') { <app-fin-vouchers [access]="a" [approvals]="true" /> }
+              @case ('approvals') { <app-fin-desk [access]="a" (navigate)="go($event)" /> }
+              @case ('money-map') { <app-fin-money-map /> }
               @case ('ledger') { <app-fin-ledger [access]="a" /> }
               @case ('cashbook') { <app-fin-cashbook [access]="a" /> }
               @case ('trial-balance') { <app-fin-trial [access]="a" /> }

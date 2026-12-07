@@ -14,7 +14,8 @@
 } @else if (!ready()) {
   <div class="ptx-home-panel fin-pad" aria-busy="true"><pj-skeleton width="40%" /><pj-skeleton shape="block" height="10rem" /></div>
 } @else {
-  <pj-page-header [title]="editId() ? 'Correct a voucher' : 'New voucher'" hint="Debits and credits must be equal before it can be sent"
+  <pj-page-header [title]="editId() ? 'Correct a voucher' : simple() ? (form.voucherType === 'PAYMENT' ? 'Record a payment' : 'Record a receipt') : 'New voucher'"
+    [hint]="simple() ? 'Say what was paid or received; the debit and credit are worked out for you' : 'Debits and credits must be equal before it can be sent'"
     tenancy="Level 2 — City / ULB municipal body">
     <button type="button" class="pj-btn pj-btn-tertiary" (click)="closed.emit(editId())">Cancel</button>
   </pj-page-header>
@@ -22,6 +23,62 @@
   <form class="fin-form" (submit)="$event.preventDefault(); save(true)" novalidate>
     <pj-error-summary [errors]="errors()" />
 
+    @if (!editId()) {
+      <div class="fe-kinds" role="group" aria-label="What to record">
+        <button type="button" [attr.aria-pressed]="simple() && form.voucherType === 'PAYMENT'" (click)="choose('PAYMENT')">A payment</button>
+        <button type="button" [attr.aria-pressed]="simple() && form.voucherType === 'RECEIPT'" (click)="choose('RECEIPT')">A receipt</button>
+        <button type="button" [attr.aria-pressed]="!simple()" (click)="choose('LINES')">Debits and credits</button>
+      </div>
+    }
+
+    @if (simple()) {
+      <section class="ptx-home-panel fin-pad fe-easy" aria-label="The payment">
+        <pj-field class="fe-amount" label="Amount (₹)" [error]="err('fe-amount')">
+          <input id="fe-amount" class="pj-input" type="number" min="0" step="0.01" inputmode="decimal" [value]="easy().amount ?? ''"
+            (input)="setEasy({ amount: $any($event.target).valueAsNumber || null })" />
+        </pj-field>
+        <pj-field [label]="form.voucherType === 'PAYMENT' ? 'Paid from' : 'Received into'" [error]="err('fe-money')">
+          <select id="fe-money" class="pj-input" (change)="setEasy({ moneyId: $any($event.target).value })">
+            <option value="" [selected]="!easy().moneyId">Choose</option>
+            @for (m of moneyAccounts(); track m.id) { <option [value]="m.id" [selected]="m.id === easy().moneyId">{{ m.name }}</option> }
+          </select>
+        </pj-field>
+        <pj-field [label]="form.voucherType === 'PAYMENT' ? 'Paid for' : 'Received as'" hint="Type a name, like “telephone” or “rent”" [error]="err('fe-head')">
+          <app-fin-head-picker inputId="fe-head" [head]="easy().head" (headChange)="setEasy({ head: $event })" />
+        </pj-field>
+        <pj-field label="Service it belongs to" [error]="err('fe-function')">
+          <select id="fe-function" class="pj-input" (change)="setEasy({ functionId: $any($event.target).value })">
+            <option value="" [selected]="!easy().functionId">Choose</option>
+            @for (f of functions(); track f.id) { <option [value]="f.id" [selected]="f.id === easy().functionId">{{ f.name }}</option> }
+          </select>
+        </pj-field>
+        <pj-field class="fin-wide" label="What it is for" [error]="err('fv-narration')">
+          <input id="fv-narration" class="pj-input" name="narration" maxlength="1000" [(ngModel)]="form.narration" autocomplete="off" />
+        </pj-field>
+        @if (effect(); as x) {
+          <div class="fe-effect fin-wide" aria-live="polite">
+            <p><span>{{ x.money }} after this</span><b [class.fe-short]="x.short">{{ money(x.after) }}</b><small>now {{ money(x.held) }}</small></p>
+            @if (x.words) { <p class="fe-words">In the books: {{ x.words }}</p> }
+          </div>
+        }
+      </section>
+      <details class="fe-more">
+        <summary>Fund, date and reference</summary>
+        <section class="ptx-home-panel fin-pad fin-fields">
+          <pj-field label="Fund" [error]="err('fv-fund')">
+            <select id="fv-fund" class="pj-input" name="fundIdEasy" [(ngModel)]="form.fundId">
+              @for (f of funds(); track f.id) { <option [value]="f.id">{{ f.name }}</option> }
+            </select>
+          </pj-field>
+          <pj-field label="Date" [error]="err('fv-date')">
+            <input id="fv-date" class="pj-input" type="date" name="voucherDateEasy" [max]="today" [(ngModel)]="form.voucherDate" />
+          </pj-field>
+          <pj-field label="File, bill or challan number" [optional]="true">
+            <input id="fv-reference" class="pj-input" name="referenceEasy" maxlength="80" [(ngModel)]="form.reference" autocomplete="off" />
+          </pj-field>
+        </section>
+      </details>
+    } @else {
     <section class="ptx-home-panel fin-pad fin-fields" aria-label="The voucher">
       <pj-field label="Kind of voucher" [hint]="typeHint()">
         <select id="fv-type" class="pj-input" name="voucherType" [(ngModel)]="form.voucherType">
@@ -83,6 +140,7 @@
         @else if (totals().difference) { <span class="fin-differs">They differ by {{ money(totals().difference) }}</span> }
       </div>
     </section>
+    }
 
     <div class="pj-btn-row">
       <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy()" [attr.aria-busy]="busy()">{{ busy() ? 'Saving…' : 'Send for approval' }}</button>

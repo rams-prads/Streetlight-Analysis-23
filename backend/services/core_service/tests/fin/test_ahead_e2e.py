@@ -20,6 +20,7 @@ from app.core.fin_ahead import (  # noqa: E402
     usual_costs,
 )
 from app.api.v1.fin.ahead import brief  # noqa: E402
+from app.api.v1.fin.recon_suggest import words  # noqa: E402
 from app.core.module_kit import today  # noqa: E402
 from app.db.fin_seed import DEMO_PASSWORD  # noqa: E402
 from app.db.water_seed import DEMO_PASSWORD as WATER_PASSWORD  # noqa: E402
@@ -66,6 +67,7 @@ def test_ahead_rules():
     assert expected_date(D(2026, 12, 7), D(2027, 3, 25), 7) == D(2027, 3, 25)
     assert [brief(x) for x in ("Salaries and wages", "Sri Balaji Constructions (demo)", "K. Srinivas, Advocate", "Power and fuel",
                                 "Patch repairs to the Hanamkonda main road")] == ["Salaries", "Sri Balaji", "K. Srinivas", "Power", "Patch repairs"]
+    assert words("NEFT BANK CHARGES AND GST 12/26") == {"charges", "gst"} and words("INTEREST CREDITED ON BALANCE") == {"interest", "credited", "balance"}
     assert default_safety_line(Decimal("1181140")) == Decimal("1200000") and default_safety_line(ZERO_ := Decimal("0")) == ZERO_
 
 
@@ -121,6 +123,32 @@ async def scenario():
             assert a["safetyLine"] > 0 and not a["safetyLineChosen"]
             assert all(d["late"] == (d["date"] < now.isoformat()) for d in a["dates"])
             assert [d["late"] for d in a["dates"]] == sorted((d["late"] for d in a["dates"]), reverse=True), "late first"
+
+            # the ledger line ends at the ledger's closing balance, and the trial balance's kinds cover every account
+            bank_head = next(h for h in (await api.call("GET", "/books/cash-accounts", "officer"))["items"] if h["kind"] == "BANK")
+            lg = await api.call("GET", "/books/ledger", "officer", headId=bank_head["id"])
+            ln = await api.call("GET", "/books/ledger/line", "officer", headId=bank_head["id"])
+            closing = lg["summary"]["closing"]["amount"] * (1 if lg["summary"]["closing"]["side"] == "Dr" else -1)
+            assert abs(ln["points"][-1][1] - closing) < 0.01 and ln["points"][0][0] == lg["summary"]["from"]
+            tb = await api.call("GET", "/books/trial-balance", "officer", limit=1)
+            assert sum(k["accounts"] for k in tb["summary"]["byType"]) == tb["total"]
+            assert abs(sum(k["net"] for k in tb["summary"]["byType"])) < 0.05, "debits and credits agree across the kinds"
+
+            # the voucher register counts each status under the same search
+            vs = await api.call("GET", "/vouchers", "officer", limit=1)
+            assert vs["counts"]["ALL"] == vs["total"] and vs["counts"]["ALL"] == sum(n for s, n in vs["counts"].items() if s not in ("ALL", "DISCARDED"))
+            posted = await api.call("GET", "/vouchers", "officer", status="POSTED", limit=1)
+            assert posted["total"] == vs["counts"]["POSTED"] and posted["counts"] == vs["counts"]
+
+            # the money map adds up: opening + came in - went out = held today, in total, per fund and per group
+            mm = await api.call("GET", "/money-map", "officer")
+            assert abs(mm["opening"] + mm["cameIn"] - mm["wentOut"] - mm["today"]) < 0.02
+            assert abs(mm["today"] - held) < 0.05, (mm["today"], held)
+            assert abs(sum(g["amount"] for g in mm["sources"]) - mm["cameIn"]) < 0.5 and abs(sum(g["amount"] for g in mm["uses"]) - mm["wentOut"]) < 0.5
+            assert all(abs(f["opening"] + f["cameIn"] - f["wentOut"] - f["today"]) < 0.02 for f in mm["funds"])
+            assert all(abs(sum(g["byFund"].values()) - g["amount"]) < 0.5 for g in mm["sources"] + mm["uses"])
+            assert mm["sources"] == sorted(mm["sources"], key=lambda g: -g["amount"])
+            await api.call("GET", "/money-map", "engineering", expect=403)
 
             # who may see it, and who may change which money is free
             await api.call("GET", "/ahead", "cashier")

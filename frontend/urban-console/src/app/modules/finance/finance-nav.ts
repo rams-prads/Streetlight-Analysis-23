@@ -28,10 +28,12 @@ export const FIN_NAV: FinNavGroup[] = [
   {
     key: 'books', en: 'Books', te: 'ఖాతా పుస్తకాలు',
     items: [
+      { section: 'money-map', icon: 'ri-flow-chart', en: 'Money map', te: 'డబ్బు పటం', permission: 'cashbook.view',
+        hint: 'Since 1 April: where money came from, which fund holds it, and what it was spent on' },
       { section: 'vouchers', icon: 'ri-file-list-3-line', en: 'Vouchers', te: 'వోచర్లు', permission: 'voucher.view',
         hint: 'Every entry in the books, from draft to posted' },
       { section: 'approvals', icon: 'ri-checkbox-circle-line', en: 'Approvals', te: 'ఆమోదాలు', permission: 'voucher.approve',
-        hint: 'Vouchers waiting for a second person' },
+        hint: 'Vouchers, bills, payment orders and advances waiting for your decision' },
       { section: 'ledger', icon: 'ri-book-open-line', en: 'Ledger', te: 'లెడ్జర్', permission: 'books.view',
         hint: 'Every entry of one account, with the running balance' },
       { section: 'cashbook', icon: 'ri-bank-line', en: 'Cash and bank book', te: 'నగదు, బ్యాంకు పుస్తకం', permission: 'cashbook.view',
@@ -41,7 +43,7 @@ export const FIN_NAV: FinNavGroup[] = [
     ],
   },
   {
-    key: 'incoming', en: 'Money in', te: 'వచ్చే డబ్బు',
+    key: 'incoming', en: 'Credits', te: 'క్రెడిట్',
     items: [
       { section: 'postings', icon: 'ri-download-2-line', en: 'Module postings', te: 'మాడ్యూల్ నమోదులు', permission: 'postings.view',
         hint: 'Money billed and collected in Property Tax and Water, posted into the books' },
@@ -52,7 +54,7 @@ export const FIN_NAV: FinNavGroup[] = [
     ],
   },
   {
-    key: 'outgoing', en: 'Money out', te: 'వెళ్లే డబ్బు',
+    key: 'outgoing', en: 'Debits', te: 'డెబిట్',
     items: [
       { section: 'budget', icon: 'ri-calculator-line', en: 'Budget', te: 'బడ్జెట్', permission: 'budget.view',
         hint: 'Estimates, what is spent and set aside, and what is still free' },

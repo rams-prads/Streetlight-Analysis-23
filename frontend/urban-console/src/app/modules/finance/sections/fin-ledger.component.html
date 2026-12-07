@@ -38,12 +38,23 @@
     }
 
     @if (summary(); as s) {
-      <dl class="fin-summary">
-        <div><dt>Opening, {{ s.from | pjDate }}</dt><dd>{{ balance(s.opening) }}</dd></div>
-        <div><dt>Debits</dt><dd>{{ paise(s.debit) || '0.00' }}</dd></div>
-        <div><dt>Credits</dt><dd>{{ paise(s.credit) || '0.00' }}</dd></div>
-        <div class="strong"><dt>Closing, {{ s.to | pjDate }}</dt><dd>{{ balance(s.closing) }}</dd></div>
-      </dl>
+      @if (!fixed()) {
+        <div class="fb-ledger-head"><h2>{{ s.head.name }}</h2><p>{{ s.head.code }} · {{ headWords() }}</p></div>
+      }
+      <section class="fb-sum" aria-label="The sum for {{ s.from | pjDate }} to {{ s.to | pjDate }}">
+        <div><span>On {{ s.from | pjDate }}</span><b>{{ signedBalance(s.opening) }}</b></div>
+        <i aria-hidden="true">+</i>
+        <div><span>{{ sumParts()!.addsLabel }}</span><b>{{ exact(sumParts()!.adds) }}</b></div>
+        <i aria-hidden="true">−</i>
+        <div><span>{{ sumParts()!.takesLabel }}</span><b>{{ exact(sumParts()!.takes) }}</b></div>
+        <i aria-hidden="true">=</i>
+        <div class="fb-strong"><span>On {{ s.to | pjDate }}</span><b>{{ signedBalance(s.closing) }}</b></div>
+      </section>
+      @if (line().length > 1) {
+        <div class="fb-line-card">
+          <app-fin-balance-line [points]="line()" [height]="140" [label]="'Balance of ' + s.head.name + ' each day from ' + (s.from | pjDate) + ' to ' + (s.to | pjDate)" />
+        </div>
+      }
     }
 
     @if (r.failed()) {

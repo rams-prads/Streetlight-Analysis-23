@@ -35,12 +35,21 @@
   }
 
   @if (summary(); as s) {
-    <dl class="fin-summary">
-      <div><dt>Period</dt><dd>{{ s.from | pjDate }} to {{ s.asOf | pjDate }}</dd></div>
-      <div><dt>Total of debit balances</dt><dd>{{ paise(s.closingDebit) || '0.00' }}</dd></div>
-      <div><dt>Total of credit balances</dt><dd>{{ paise(s.closingCredit) || '0.00' }}</dd></div>
-      <div><dt>Check</dt><dd><pj-tag [tone]="s.balanced ? 'done' : 'problem'">{{ s.balanced ? 'The two sides agree' : 'The sides differ' }}</pj-tag></dd></div>
-    </dl>
+    <section class="fb-check" [class.fb-differs]="!s.balanced" role="status">
+      <h2><app-icon [name]="s.balanced ? 'ri-checkbox-circle-fill' : 'ri-error-warning-fill'" [size]="24"></app-icon>
+        {{ s.balanced ? 'The books agree' : 'The two sides differ by ' + exact(diff(s)) }}</h2>
+      <p>Debit balances <b>{{ exact(s.closingDebit) }}</b> {{ s.balanced ? '=' : '≠' }} credit balances <b>{{ exact(s.closingCredit) }}</b></p>
+      <small>{{ s.from | pjDate }} to {{ s.asOf | pjDate }}</small>
+    </section>
+    <div class="fb-kinds" role="group" aria-label="Kind of account">
+      @for (k of kinds(); track k.value) {
+        <button type="button" [attr.aria-pressed]="r.filters().headType === k.value" (click)="kind(k.value)">
+          <small>{{ k.label }}</small>
+          <b>{{ k.amount === null ? k.accounts + ' accounts' : short(k.amount) }}</b>
+          @if (k.amount !== null) { <small>{{ k.accounts }} accounts</small> }
+        </button>
+      }
+    </div>
   }
 
   @if (r.failed()) {

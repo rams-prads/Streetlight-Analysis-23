@@ -55,6 +55,49 @@ export class FinVoucherPanelComponent {
   money = moneyExact;
   paise = paise;
   tag = voucherTag;
+  dayText = day;
+
+  readonly kindName = computed(() => {
+    const v = this.voucher();
+    return v ? (v.isReversal ? 'Reversal' : VOUCHER_TYPE[v.voucherType]) : '';
+  });
+
+  /** What the voucher does, in one plain sentence, when it is a payment, a receipt or a transfer through cash and bank. */
+  readonly sentence = computed(() => {
+    const v = this.voucher();
+    if (!v || v.isReversal) return '';
+    const cash = (l: { accountKind: string }) => ['CASH', 'BANK', 'CHEQUES', 'GATEWAY'].includes(l.accountKind);
+    const names = (ls: { accountName: string }[]) => ls.map((l) => l.accountName).join(', ');
+    const debits = v.lines.filter((l) => l.debit), credits = v.lines.filter((l) => l.credit), amount = moneyExact(v.total);
+    if (v.voucherType === 'PAYMENT' && credits.some(cash)) return `Pays ${amount} from ${names(credits.filter(cash))} for ${names(debits)}.`;
+    if (v.voucherType === 'RECEIPT' && debits.some(cash)) return `Receives ${amount} into ${names(debits.filter(cash))} as ${names(credits)}.`;
+    if (v.voucherType === 'CONTRA') return `Moves ${amount} from ${names(credits)} to ${names(debits)}.`;
+    return '';
+  });
+
+  /** Prepared, sent, then approved and posted (or sent back): who did each step and when. */
+  readonly steps = computed(() => {
+    const v = this.voucher();
+    if (!v) return [];
+    const at = (action: string) => [...v.history].reverse().find((h) => h.action === action);
+    if (v.preparedBy.startsWith('system:')) return [{ label: 'Posted automatically', who: '', when: day(v.voucherDate), state: 'done' }];
+    const made = at('VOUCHER_PREPARED');
+    const sent = v.submittedAt ? { who: who(at('VOUCHER_SENT')?.by ?? v.preparedBy), when: day(v.submittedAt) } : null;
+    const decided = v.decidedAt ? { who: who(v.decidedBy), when: day(v.decidedAt) } : null;
+    const back = v.status === 'REJECTED';
+    return [
+      { label: 'Prepared', who: who(v.preparedBy), when: made ? day(made.at) : '', state: 'done' },
+      { label: 'Sent for approval', who: sent?.who ?? '', when: sent?.when ?? '', state: sent && v.status !== 'DRAFT' ? 'done' : 'now' },
+      { label: back ? 'Sent back' : 'Approved and posted', who: decided?.who ?? '', when: decided?.when ?? '',
+        state: back ? 'back' : v.status === 'POSTED' ? 'done' : v.status === 'SUBMITTED' ? 'now' : 'later' },
+    ];
+  });
+
+  readonly totals = computed(() => {
+    const v = this.voucher();
+    if (!v) return { debit: 0, credit: 0 };
+    return { debit: v.lines.reduce((s, l) => s + l.debit, 0), credit: v.lines.reduce((s, l) => s + l.credit, 0) };
+  });
 
   readonly heading = computed(() => {
     const v = this.voucher();
@@ -64,19 +107,11 @@ export class FinVoucherPanelComponent {
   readonly rows = computed<PjSummaryRow[]>(() => {
     const v = this.voucher();
     if (!v) return [];
-    const rows: PjSummaryRow[] = [
-      { label: 'Amount', value: moneyExact(v.total) },
-      { label: 'Kind', value: v.isReversal ? 'Reversal' : VOUCHER_TYPE[v.voucherType] },
-      { label: 'Date', value: day(v.voucherDate) },
-      { label: 'Fund', value: v.fundName },
-      { label: 'What it is for', value: v.narration },
-    ];
+    // the amount, kind, date, fund, purpose and who did what are at the top of the panel; these are the remaining facts
+    const rows: PjSummaryRow[] = [{ label: 'Fund', value: v.fundName }];
     if (v.reference) rows.push({ label: 'Reference', value: v.reference });
     if (SOURCE_NAME[v.sourceModule]) rows.push({ label: 'Where from', value: SOURCE_NAME[v.sourceModule] });
-    rows.push({ label: 'Prepared by', value: v.preparedBy.startsWith('system:') ? 'Posted automatically' : who(v.preparedBy) });
-    if (v.status === 'POSTED') rows.push({ label: 'Approved by', value: `${who(v.decidedBy)} on ${day(v.decidedAt)}` });
-    if (v.status === 'REJECTED') rows.push({ label: 'Sent back by', value: `${who(v.decidedBy)}: ${v.decisionRemark}` });
-    else if (v.decisionRemark) rows.push({ label: 'Remark', value: v.decisionRemark });
+    if (v.status !== 'REJECTED' && v.decisionRemark) rows.push({ label: 'Remark', value: v.decisionRemark });
     return rows;
   });
 

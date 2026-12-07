@@ -13,6 +13,8 @@ import { ErrorStateComponent } from '../../shared/ui';
 import { FIN_HOME, FIN_NAV, FinNavGroup, FinNavItem } from './finance-nav';
 import { errorText } from './fin-utils';
 import { FinHomeComponent } from './sections/fin-home.component';
+import { FinDeskComponent } from './sections/fin-desk.component';
+import { FinMoneyMapComponent } from './sections/fin-money-map.component';
 import { FinVouchersComponent } from './sections/fin-vouchers.component';
 import { FinLedgerComponent } from './sections/fin-ledger.component';
 import { FinCashbookComponent } from './sections/fin-cashbook.component';
@@ -58,7 +60,7 @@ const PIN_KEY = 'urban_nav_pinned';
   standalone: true,
   encapsulation: ViewEncapsulation.None,
   imports: [
-    IconComponent, PageHeaderComponent, ErrorStateComponent, FinHomeComponent, FinVouchersComponent, FinLedgerComponent,
+    IconComponent, PageHeaderComponent, ErrorStateComponent, FinHomeComponent, FinDeskComponent, FinMoneyMapComponent, FinVouchersComponent, FinLedgerComponent,
     FinCashbookComponent, FinTrialComponent, FinChartComponent, FinFundsComponent, FinYearsComponent, FinPostingsComponent,
     FinBankingComponent, FinDepositsComponent, FinBanksComponent, FinPostingSetupComponent, FinBudgetComponent, FinBillsComponent, FinPaymentsComponent,
     FinAdvancesComponent, FinVendorsComponent, FinBillSetupComponent, FinReconComponent, FinClosingComponent, FinStatementsComponent,
@@ -66,7 +68,7 @@ const PIN_KEY = 'urban_nav_pinned';
     FinHealthComponent, FinAuditComponent, FinPublicationComponent, FinRatingComponent, FinBondsComponent,
   ],
   templateUrl: './finance-shell.component.html',
-  styleUrls: ['../property-tax/ptx.scss', './finance.scss', './ahead/fin-ahead.scss'],
+  styleUrls: ['../property-tax/ptx.scss', './finance.scss', './ahead/fin-ahead.scss', './desk/fin-desk.scss', './map/fin-map.scss', './books/fin-books.scss'],
 })
 export class FinanceShellComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);

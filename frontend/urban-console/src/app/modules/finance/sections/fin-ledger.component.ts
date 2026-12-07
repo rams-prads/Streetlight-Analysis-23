@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
@@ -8,6 +8,9 @@ import { FinService } from '../../../core/services/fin.service';
 import { DialogService } from '../../../core/services/dialog.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PjDatePipe } from '../../../shared/format/pj-format.pipes';
+import { moneyExact } from '../../../shared/format/pj-format';
+import { FinBalanceLineComponent } from '../books/fin-balance-line.component';
+import { HEAD_KIND, HEAD_TYPE } from '../fin-utils';
 import {
   EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent, PjPage, PjRegister, SkeletonRowsComponent,
 } from '../../../shared/ui';
@@ -18,14 +21,15 @@ import { balanceText, errorText, paise, saveBlob, todayIso } from '../fin-utils'
 type LedgerPage = PjPage<FinLedgerRow> & { summary: FinLedgerSummary };
 
 /**
- * The ledger of one account: opening balance, every posted entry with the running balance, and the closing balance, to the
- * paisa. Also used inside the cash and bank book, where the account is already chosen.
+ * The ledger of one account: the sum (opening, in, out, closing) written out, the balance as a line over the period, then every
+ * posted entry with the running balance, to the paisa. Also used inside the cash and bank book, where the account is already
+ * chosen.
  */
 @Component({
   selector: 'app-fin-ledger',
   standalone: true,
   imports: [IconComponent, PjDatePipe, FilterBarComponent, FieldComponent, PaginationComponent, SkeletonRowsComponent, EmptyStateComponent,
-    ErrorStateComponent, FinHeadPickerComponent, FinVoucherPanelComponent],
+    ErrorStateComponent, FinHeadPickerComponent, FinVoucherPanelComponent, FinBalanceLineComponent],
   templateUrl: './fin-ledger.component.html',
 })
 export class FinLedgerComponent implements OnInit {
@@ -49,6 +53,7 @@ export class FinLedgerComponent implements OnInit {
   readonly list = new PjRegister<FinLedgerRow, { fundId: string; from: string; to: string }>(
     (q) => {
       if (!this.headId()) return of({ items: [], total: 0, skip: 0, limit: 20 });
+      this.loadLine(q);
       return this.fin.get<LedgerPage>('/books/ledger', { ...q, headId: this.headId() }).pipe(tap((p) => this.summary.set(p.summary)));
     },
     { fundId: '', from: '', to: '' },
@@ -57,6 +62,43 @@ export class FinLedgerComponent implements OnInit {
 
   paise = paise;
   balance = balanceText;
+  exact = moneyExact;
+  readonly line = signal<[string, number][]>([]);
+  private lineKey = '';
+
+  /** Every account, cash and bank included, speaks of debits and credits. */
+  readonly words = computed(() => ({ dr: 'Debits', cr: 'Credits' }));
+  /** The sum in the account's own direction: what adds to it first, then what takes from it. */
+  readonly sumParts = computed(() => {
+    const s = this.summary(), w = this.words();
+    if (!s) return null;
+    return this.creditNatured()
+      ? { addsLabel: w.cr, adds: s.credit, takesLabel: w.dr, takes: s.debit }
+      : { addsLabel: w.dr, adds: s.debit, takesLabel: w.cr, takes: s.credit };
+  });
+  /** Income and liabilities are read as credit balances, everything else as debit balances. */
+  readonly creditNatured = computed(() => ['INCOME', 'LIABILITY'].includes(this.summary()?.head.headType ?? ''));
+  readonly headWords = computed(() => {
+    const h = this.summary()?.head;
+    return h ? [HEAD_TYPE[h.headType], h.kind ? HEAD_KIND[h.kind] : ''].filter(Boolean).join(' · ') : '';
+  });
+
+  signedBalance(b: { amount: number; side: string }): string {
+    const own = !b.amount || (this.creditNatured() ? b.side === 'Cr' : b.side === 'Dr');
+    return `${own ? '' : '− '}${moneyExact(b.amount)}`;
+  }
+
+  private loadLine(q: { [key: string]: any }): void {
+    const params = { headId: this.headId(), from: q['from'] || '', to: q['to'] || '', fundId: q['fundId'] || '' };
+    const key = JSON.stringify(params);
+    if (key === this.lineKey) return;
+    this.lineKey = key;
+    this.line.set([]);
+    this.fin.get<{ points: [string, number][]; headType: string }>('/books/ledger/line', params).subscribe({
+      next: (r) => this.line.set(r.points.map(([d, v]) => [d, ['INCOME', 'LIABILITY'].includes(r.headType) ? -v : v])),
+      error: () => this.line.set([]),
+    });
+  }
 
   ngOnInit(): void {
     this.list.limit.set(20);

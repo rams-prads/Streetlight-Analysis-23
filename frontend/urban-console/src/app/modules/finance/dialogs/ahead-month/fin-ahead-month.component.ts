@@ -51,7 +51,7 @@ export class FinAheadMonthComponent {
   readonly parts = computed(() => {
     const counted = (xs: AheadEvent[]) => xs.filter((e) => !this.plan.off().has(e.id)).reduce((s, e) => s + Math.abs(this.plan.effectOf(e)), 0);
     const out = this.rows().filter((e) => e.amount < 0), inn = this.rows().filter((e) => e.amount > 0);
-    return [{ title: 'Money out', rows: out, total: counted(out) }, { title: 'Money in', rows: inn, total: counted(inn) }];
+    return [{ title: 'Debits', rows: out, total: counted(out) }, { title: 'Credits', rows: inn, total: counted(inn) }];
   });
 
   note(e: AheadEvent): string {

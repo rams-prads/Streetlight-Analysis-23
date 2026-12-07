@@ -3,14 +3,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FinAccess, FinCodeName, FinVoucherRow } from '../../../core/models/fin.model';
 import { FinService } from '../../../core/services/fin.service';
-import { PjDatePipe, PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
+import { PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
 import {
   EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent, PjPage, PjRegister, SkeletonRowsComponent,
   TagComponent,
 } from '../../../shared/ui';
 import { FinVoucherFormComponent } from '../dialogs/voucher-form/fin-voucher-form.component';
 import { FinVoucherPanelComponent } from '../dialogs/voucher-panel/fin-voucher-panel.component';
-import { VOUCHER_TYPE, voucherTag, who } from '../fin-utils';
+import { VOUCHER_TYPE, day, todayIso, voucherTag, who } from '../fin-utils';
+import { tap } from 'rxjs/operators';
+
+type VoucherPage = PjPage<FinVoucherRow> & { counts?: Record<string, number> };
 
 /**
  * Voucher register, and the approvals queue (the same list of vouchers waiting for a second person). A row opens the voucher in
@@ -19,7 +22,7 @@ import { VOUCHER_TYPE, voucherTag, who } from '../fin-utils';
 @Component({
   selector: 'app-fin-vouchers',
   standalone: true,
-  imports: [PjDatePipe, PjMoneyPipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent, EmptyStateComponent,
+  imports: [PjMoneyPipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent, EmptyStateComponent,
     ErrorStateComponent, PaginationComponent, FinVoucherFormComponent, FinVoucherPanelComponent],
   templateUrl: './fin-vouchers.component.html',
 })
@@ -35,6 +38,13 @@ export class FinVouchersComponent implements OnInit {
 
   readonly funds = signal<FinCodeName[]>([]);
   readonly editId = signal('');
+  /** How many vouchers each status holds under the current search and filters, for the tabs. */
+  readonly counts = signal<Record<string, number>>({});
+  readonly tabs = [
+    { value: '', label: 'All', key: 'ALL' }, { value: 'DRAFT', label: 'Drafts', key: 'DRAFT' },
+    { value: 'SUBMITTED', label: 'Waiting for approval', key: 'SUBMITTED' }, { value: 'REJECTED', label: 'Sent back', key: 'REJECTED' },
+    { value: 'POSTED', label: 'Posted', key: 'POSTED' },
+  ];
 
   readonly statusOptions = [
     { value: '', label: 'Any' }, { value: 'DRAFT', label: 'Draft' }, { value: 'SUBMITTED', label: 'Waiting for approval' },
@@ -51,7 +61,8 @@ export class FinVouchersComponent implements OnInit {
   ];
 
   readonly list = new PjRegister<FinVoucherRow, { status: string; type: string; fundId: string; source: string; from: string; to: string }>(
-    (q) => this.fin.get<PjPage<FinVoucherRow>>('/vouchers', { ...q, ...(this.approvals() ? { status: 'SUBMITTED' } : {}) }),
+    (q) => this.fin.get<VoucherPage>('/vouchers', { ...q, ...(this.approvals() ? { status: 'SUBMITTED' } : {}) })
+      .pipe(tap((p: VoucherPage) => this.counts.set(p.counts ?? {}))),
     { status: '', type: '', fundId: '', source: '', from: '', to: '' },
     {
       status: (v) => this.statusOptions.find((o) => o.value === v)?.label || v,
@@ -64,6 +75,17 @@ export class FinVouchersComponent implements OnInit {
   );
 
   tag = voucherTag;
+
+  /** A day heading above the first voucher of each date: "Today", "Yesterday" or the date. */
+  dayLabel(iso: string): string {
+    const today = todayIso(), y = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
+    return iso === today ? 'Today' : iso === y ? 'Yesterday' : day(iso);
+  }
+
+  newDay(i: number): boolean {
+    const rows = this.list.rows();
+    return i === 0 || rows[i - 1].voucherDate !== rows[i].voucherDate;
+  }
   typeName = VOUCHER_TYPE;
   by = who;
 
