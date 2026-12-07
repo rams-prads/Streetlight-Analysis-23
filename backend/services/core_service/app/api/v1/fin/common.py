@@ -157,6 +157,9 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "assets.setup": {},
     # accounts that hold interest accrued at a period end
     "treasury.setup": {},
+    # the home page graph: funds whose money is free to use, the balance to warn below (null: one month of usual costs),
+    # and how many days after approval a payment without a due date is expected to leave
+    "ahead.setup": {"freeFundIds": [], "safetyLine": None, "payWithinDays": 7},
     # the fund and function stock issues are charged in
     "stock.setup": {},
     # the city's GST registration and the accounts the tax moves through

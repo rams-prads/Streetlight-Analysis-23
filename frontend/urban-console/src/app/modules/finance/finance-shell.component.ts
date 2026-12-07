@@ -66,7 +66,7 @@ const PIN_KEY = 'urban_nav_pinned';
     FinHealthComponent, FinAuditComponent, FinPublicationComponent, FinRatingComponent, FinBondsComponent,
   ],
   templateUrl: './finance-shell.component.html',
-  styleUrls: ['../property-tax/ptx.scss', './finance.scss'],
+  styleUrls: ['../property-tax/ptx.scss', './finance.scss', './ahead/fin-ahead.scss'],
 })
 export class FinanceShellComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);

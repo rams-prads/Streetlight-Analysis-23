@@ -186,6 +186,63 @@ export interface FinDashboard {
   };
 }
 
+/** Money ahead, for the home graph: what was held each day, and what is expected to come in and go out. */
+export type FinAheadGroup = 'due' | 'waiting' | 'usual' | 'income' | 'trial';
+
+export interface FinAheadEvent {
+  id: string;
+  date: string;
+  what: string;
+  /** A name short enough for a month column. */
+  short: string;
+  who: string;
+  /** Minus is money out. */
+  amount: number;
+  group: FinAheadGroup;
+  /** Its date is fixed: a trial may leave it out but not move it. */
+  fixed: boolean;
+  /** Money tied to a fund that is not free to use. */
+  tied: boolean;
+  section: string;
+}
+
+export interface FinAheadHorizon {
+  key: 'month' | 'quarter' | 'long';
+  label: string;
+  from: string;
+  to: string;
+}
+
+export interface FinAheadDate {
+  date: string;
+  what: string;
+  who: string;
+  section: string;
+  late: boolean;
+  amount: number | null;
+}
+
+export interface FinAhead {
+  today: string;
+  horizons: FinAheadHorizon[];
+  history: { from: string; all: number[]; free: number[] | null; cameIn: number[]; wentOut: number[] };
+  events: FinAheadEvent[];
+  dates: FinAheadDate[];
+  freeReady: boolean;
+  tiedToday: number;
+  payWithinDays: number;
+  safetyLine: number;
+  safetyLineChosen: boolean;
+  canSetUp: boolean;
+}
+
+export interface FinAheadSetup {
+  freeFundIds: string[];
+  safetyLine: number | null;
+  payWithinDays: number;
+  funds: { id: string; code: string; name: string }[];
+}
+
 export type FinModuleCode = 'PTX' | 'WTR';
 
 export interface FinPostingModule {

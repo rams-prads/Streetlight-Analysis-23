@@ -19,7 +19,9 @@ from app.core.config import settings
 from app.core.ptx_calc import financial_year_start
 from app.core.security import hash_password
 from app.core.module_kit import today
-from app.db.fin_models import FinAccountHead, FinBankAccount, FinCounter, FinDeductionRule, FinFunction, FinFund, FinPeriod, FinSourceLink, FinYear
+from app.db.fin_models import (
+    FinAccountHead, FinBankAccount, FinCounter, FinDeductionRule, FinFunction, FinFund, FinPeriod, FinSetting, FinSourceLink, FinYear,
+)
 from app.db.models import ComponentModel, ModuleModel, User
 
 logger = logging.getLogger("urban-fin")
@@ -951,6 +953,19 @@ async def _seed_oversight(db: AsyncSession) -> None:
     logger.info("Finance demo: published accounts, audit, rating and bond seeded.")
 
 
+async def _seed_ahead(db: AsyncSession) -> None:
+    """Demo: money in the general fund is free to use for the home page graph; grant, water and bond money is not."""
+    from app.api.v1.fin.common import set_setting
+
+    if await db.scalar(select(FinSetting.id).where(FinSetting.tenant_id == TENANT, FinSetting.key == "ahead.setup").limit(1)):
+        return
+    general = await db.scalar(select(FinFund.id).where(FinFund.tenant_id == TENANT, FinFund.code == "GEN"))
+    if general:
+        set_setting(db, TENANT, "ahead.setup", {"freeFundIds": [general], "safetyLine": None, "payWithinDays": 7}, SEED_ACTOR,
+                    "Demo: the general fund is free to use")
+        await db.commit()
+
+
 async def seed_fin_data(db: AsyncSession) -> None:
     await _sync_components(db)
     if settings.ENVIRONMENT != "development":
@@ -967,3 +982,4 @@ async def seed_fin_data(db: AsyncSession) -> None:
     await _seed_closing(db)
     await _seed_statutory(db)
     await _seed_oversight(db)
+    await _seed_ahead(db)

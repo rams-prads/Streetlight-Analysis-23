@@ -1,20 +1,100 @@
-<pj-page-header [title]="greeting()" [hint]="answer()" tenancy="Level 2 — City / ULB municipal body">
-  @if (actions()[1]; as a) {
-    <button type="button" class="pj-btn pj-btn-secondary" (click)="navigate.emit(a.go)"><app-icon [name]="a.icon" [size]="18"></app-icon> {{ a.label }}</button>
-  }
-  @if (actions()[0]; as a) {
-    <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit(a.go)"><app-icon [name]="a.icon" [size]="18"></app-icon> {{ a.label }}</button>
-  }
-</pj-page-header>
-
 @if (failed()) {
   <pj-error-state heading="We could not load your work" (retry)="load()" />
-} @else if (!dash()) {
+} @else if (!ready()) {
   <section class="ptx-section" aria-busy="true">
-    <pj-skeleton width="12rem" height="1.5rem" />
-    <pj-skeleton shape="block" height="8rem" />
+    <pj-skeleton width="16rem" height="2rem" />
+    <pj-skeleton shape="block" height="18rem" />
   </section>
+} @else if (calm() && f(); as f) {
+  <div class="fa-home" [class.fa-docked]="docked()">
+    <div class="fa-main">
+      <header class="fa-head">
+        <h1 class="pj-page-title" data-tooltip="Level 2 — City / ULB municipal body" title="Level 2 — City / ULB municipal body">
+          {{ short(f.end) }} will be {{ free() ? 'free to use' : 'left' }} on {{ endLabel() }}
+        </h1>
+        <p>{{ short(f.today) }} is {{ free() ? 'free' : 'held' }} today.
+          @if (f.below) { <b class="fa-warn">It goes below your safety line of {{ short(plan.floor()) }} on {{ dayAt(f.below[0]) }}.</b> }
+        </p>
+      </header>
+
+      <section class="fa-card" aria-label="Money held and expected">
+        <div class="fa-top">
+          <div class="fa-seg fa-keep" role="group" aria-label="How far to look">
+            @for (h of plan.data()!.horizons; track h.key) {
+              <button type="button" [attr.aria-pressed]="plan.horizon() === h.key" (click)="plan.horizon.set(h.key)">{{ h.label }}</button>
+            }
+          </div>
+          <p class="fa-key"><span><i class="fa-key-held"></i>What was held</span><span><i class="fa-key-ahead"></i>What is expected</span>
+            @if (plan.closer()) { <span class="fa-axis-note">The scale does not start at zero.</span> }</p>
+          <div class="fa-tools fa-keep">
+            @if (plan.changed()) {
+              <span class="fa-trying">You are trying a change<button type="button" (click)="plan.reset()">Undo all</button></span>
+            }
+            <button type="button" class="pj-btn pj-btn-secondary" [attr.aria-pressed]="panel()?.kind === 'change'" (click)="open({ kind: 'change' })">Try a change</button>
+          </div>
+        </div>
+        <app-fin-runway-chart class="fa-keep" [height]="docked() ? 250 : 204" (pick)="pickDay($event)" />
+        <app-fin-month-columns class="fa-keep" [picked]="pickedColumn()" (open)="openColumn($event)" />
+      </section>
+
+      <div class="fa-answers fa-keep">
+        @if (workCount()) {
+          <button type="button" class="fa-answer fa-answer-main" (click)="open({ kind: 'work' })">
+            <span>Needs your attention</span><b>{{ workCount() }} {{ workCount() === 1 ? 'thing' : 'things' }}</b>
+            <small>{{ tasks()[0].label }}</small><em>See the list</em>
+          </button>
+        } @else {
+          <div class="fa-answer fa-answer-main"><span>Needs your attention</span><b>Nothing</b><small>You are all caught up.</small></div>
+        }
+        <button type="button" class="fa-answer" (click)="openThisMonth()">
+          <span>Going out by {{ day(thisMonth().end) }}</span><b>{{ short(thisMonth().total) }}</b>
+          <small>{{ thisMonth().count ? thisMonth().count + (thisMonth().count === 1 ? ' payment' : ' payments') + ', the next on ' + day(thisMonth().next) : 'Nothing more this month' }}</small>
+          <em>See payments</em>
+        </button>
+        <button type="button" class="fa-answer" [class.fa-answer-late]="late().length" (click)="open({ kind: 'dates' })">
+          <span>Late</span><b>{{ late().length ? late().length + (late().length === 1 ? ' thing' : ' things') : 'Nothing' }}</b>
+          <small>{{ late().length ? 'Oldest: ' + late()[0].what : nextDate() ? 'Next: ' + nextDate()!.what + ', ' + day(nextDate()!.date) : 'Nothing due soon' }}</small>
+          <em>{{ late().length ? 'See what is late' : 'See dates' }}</em>
+        </button>
+      </div>
+    </div>
+
+    @if (panel(); as p) {
+      @if (head(); as h) {
+        <aside class="fa-dock" role="dialog" aria-modal="false" aria-labelledby="fa-dock-title">
+          <header class="fa-dock-head">
+            <div>
+              <h2 id="fa-dock-title" tabindex="-1">{{ h.title }}</h2>
+              <p class="fa-dock-amount">{{ h.amount }}</p>
+              <p class="fa-note">{{ h.text }}</p>
+            </div>
+            <button type="button" class="pj-btn pj-btn-tertiary pj-btn-icon" (click)="close()" aria-label="Close" title="Close">
+              <app-icon name="ri-close-line" [size]="24"></app-icon>
+            </button>
+          </header>
+          <div class="fa-dock-body">
+            @switch (p.kind) {
+              @case ('change') { <app-fin-ahead-change (setup)="setupOpen.set(true)" /> }
+              @case ('month') { <app-fin-ahead-month [index]="$any(p).index" /> }
+              @case ('dates') { <app-fin-ahead-dates [dates]="plan.data()!.dates" (navigate)="go($event)" /> }
+              @case ('work') { <pj-task-list [tasks]="tasks()" (open)="close(); openTask($event)" /> }
+            }
+          </div>
+        </aside>
+      }
+    }
+  </div>
+  <app-fin-ahead-setup [open]="setupOpen()" (closed)="setupOpen.set(false)" (saved)="loadAhead()" />
 } @else {
+  <pj-page-header [title]="greeting()" [hint]="answer()" tenancy="Level 2 — City / ULB municipal body">
+    @if (actions()[1]; as a) {
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="navigate.emit(a.go)"><app-icon [name]="a.icon" [size]="18"></app-icon> {{ a.label }}</button>
+    }
+    @if (actions()[0]; as a) {
+      <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit(a.go)"><app-icon [name]="a.icon" [size]="18"></app-icon> {{ a.label }}</button>
+    }
+  </pj-page-header>
+
   <section class="ptx-section" aria-labelledby="fin-home-tasks">
     <div class="ptx-section-head"><h2 id="fin-home-tasks">Needs your attention</h2></div>
     @if (tasks().length) {

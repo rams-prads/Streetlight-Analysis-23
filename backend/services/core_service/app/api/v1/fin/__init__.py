@@ -13,7 +13,7 @@ Commission conditions, the credit rating pack, municipal bonds with their escrow
 from fastapi import APIRouter
 
 from . import (
-    advances, assets, audit, banking, bills, bonds, books, budget, closing, deposits, grants, gst, insights, masters, payments, payroll,
+    ahead, advances, assets, audit, banking, bills, bonds, books, budget, closing, deposits, grants, gst, insights, masters, payments, payroll,
     posting, publication, rating, reconciliation, statements, stock, treasury, vendors, vouchers,
 )
 
@@ -44,3 +44,4 @@ router.include_router(publication.public, tags=["Finance - Published accounts (n
 router.include_router(rating.router, tags=["Finance - Credit rating"])
 router.include_router(bonds.router, tags=["Finance - Municipal bonds"])
 router.include_router(insights.router, tags=["Finance - Dashboard"])
+router.include_router(ahead.router, tags=["Finance - Money ahead"])

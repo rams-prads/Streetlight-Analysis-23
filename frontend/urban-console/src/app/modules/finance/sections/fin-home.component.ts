@@ -1,28 +1,36 @@
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
-import { FinAccess, FinDashboard } from '../../../core/models/fin.model';
+import { Component, ElementRef, HostListener, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { FinAccess, FinAhead, FinDashboard } from '../../../core/models/fin.model';
 import { FinService } from '../../../core/services/fin.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PageHeaderComponent } from '../../../shared/frame/page-header.component';
 import { PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
 import { moneyShort, plural } from '../../../shared/format/pj-format';
 import { EmptyStateComponent, ErrorStateComponent, FigureComponent, PjTask, SkeletonComponent, TaskListComponent } from '../../../shared/ui';
+import { AheadPlan, dayShort, isoOf } from '../ahead/ahead-plan';
+import { FinMonthColumnsComponent } from '../ahead/fin-month-columns.component';
+import { FinRunwayChartComponent } from '../ahead/fin-runway-chart.component';
+import { FinAheadChangeComponent } from '../dialogs/ahead-change/fin-ahead-change.component';
+import { FinAheadDatesComponent } from '../dialogs/ahead-dates/fin-ahead-dates.component';
+import { FinAheadMonthComponent } from '../dialogs/ahead-month/fin-ahead-month.component';
+import { FinAheadSetupComponent } from '../dialogs/ahead-setup/fin-ahead-setup.component';
 import { monthName } from '../fin-utils';
 
-interface Action {
-  label: string;
-  icon: string;
-  go: string;
-}
+/** Which panel is open beside the graph: a change to try, a month (by column), what is late, or what needs this person. */
+type Panel = { kind: 'change' } | { kind: 'month'; index: number } | { kind: 'dates' } | { kind: 'work' };
 
 /**
- * Finance home (PUROJAS spec 7.1): a one-sentence answer under the greeting, the main action on the right, the work waiting for
- * this person, then at most three figures about the money held and moving.
+ * Finance home. For people who see the cash book it answers one question in words ("how much will be left?"), draws the
+ * balance line from the past into the coming months with the months lined up under it, and gives three short answers:
+ * what needs this person, what goes out this month, and what is late. Everything else opens in a panel beside the graph.
+ * Others get the list of what needs them (PUROJAS spec 7.1).
  */
 @Component({
   selector: 'app-fin-home',
   standalone: true,
   imports: [IconComponent, PageHeaderComponent, TaskListComponent, FigureComponent, EmptyStateComponent, ErrorStateComponent, SkeletonComponent,
-    PjMoneyPipe],
+    PjMoneyPipe, FinRunwayChartComponent, FinMonthColumnsComponent, FinAheadChangeComponent, FinAheadMonthComponent, FinAheadDatesComponent,
+    FinAheadSetupComponent],
+  providers: [AheadPlan],
   templateUrl: './fin-home.component.html',
 })
 export class FinHomeComponent implements OnInit {
@@ -32,8 +40,20 @@ export class FinHomeComponent implements OnInit {
   readonly navigate = output<string>();
 
   private fin = inject(FinService);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly plan = inject(AheadPlan);
   readonly dash = signal<FinDashboard | null>(null);
   readonly failed = signal(false);
+  /** The money graph could not be read (no year open, for instance): the list of work is shown instead. */
+  readonly aheadFailed = signal(false);
+  readonly panel = signal<Panel | null>(null);
+  readonly setupOpen = signal(false);
+  private opener: HTMLElement | null = null;
+
+  readonly canMoney = computed(() => this.access().permissions.includes('cashbook.view'));
+  readonly calm = computed(() => this.canMoney() && !this.aheadFailed());
+  readonly ready = computed(() => !!this.dash() && (!this.calm() || !!this.plan.data()));
+  readonly f = this.plan.forecast;
 
   readonly tasks = computed<(PjTask & { go: string })[]>(() => {
     const d = this.dash();
@@ -78,6 +98,9 @@ export class FinHomeComponent implements OnInit {
     return out;
   });
 
+  /** How many things need this person: a task with a count is that many things. */
+  readonly workCount = computed(() => this.tasks().reduce((s, t) => s + (t.count ?? 1), 0));
+
   readonly answer = computed(() => {
     const d = this.dash();
     if (!d) return this.roleLine();
@@ -88,14 +111,52 @@ export class FinHomeComponent implements OnInit {
     return parts.join(' ');
   });
 
-  readonly actions = computed<Action[]>(() => {
+  readonly actions = computed(() => {
     const can = (p: string) => this.access().permissions.includes(p);
-    const list: Action[] = [];
+    const list: { label: string; icon: string; go: string }[] = [];
     if (can('voucher.approve') && this.dash()?.work?.toApprove) list.push({ label: 'Approve vouchers', icon: 'ri-checkbox-circle-line', go: 'approvals' });
     if (can('bills.prepare') && !can('voucher.prepare')) list.push({ label: 'New bill', icon: 'ri-add-line', go: 'bills/new' });
     if (can('voucher.prepare')) list.push({ label: 'New voucher', icon: 'ri-add-line', go: 'vouchers/new' });
-    if (can('cashbook.view')) list.push({ label: 'Cash and bank book', icon: 'ri-bank-line', go: 'cashbook' });
     return list.slice(0, 2);
+  });
+
+  // ---- the money answer -------------------------------------------------------------------------------------------------
+  readonly endLabel = computed(() => {
+    const f = this.f();
+    return f ? dayShort(isoOf(f.to)) : '';
+  });
+  readonly free = computed(() => this.plan.view() === 'free');
+
+  /** What still goes out this month, counted as the line counts it. */
+  readonly thisMonth = computed(() => {
+    const d = this.plan.data();
+    if (!d) return { total: 0, count: 0, next: '', end: '' };
+    const end = d.horizons[0].to;
+    const out = this.plan.events().filter((e) => this.plan.counted(e) && e.date <= end && this.plan.effectOf(e) < 0);
+    return { total: -out.reduce((s, e) => s + this.plan.effectOf(e), 0), count: out.length, next: out[0]?.date ?? '', end };
+  });
+
+  readonly late = computed(() => (this.plan.data()?.dates ?? []).filter((x) => x.late));
+  readonly nextDate = computed(() => (this.plan.data()?.dates ?? []).find((x) => !x.late) ?? null);
+
+  readonly pickedColumn = computed(() => {
+    const p = this.panel();
+    return p?.kind === 'month' ? p.index : null;
+  });
+
+  /** Panels that change the line sit beside the graph on a wide screen, so the line can be watched. */
+  readonly docked = computed(() => !!this.panel());
+
+  readonly head = computed(() => {
+    const p = this.panel(), f = this.f();
+    if (!p || !f) return null;
+    if (p.kind === 'change') return { title: 'Try a change', amount: `${moneyShort(f.end)} on ${this.endLabel()}`, text: 'The graph follows as you change things. Nothing here is recorded.' };
+    if (p.kind === 'month') {
+      const c = this.plan.columns()[p.index];
+      return c ? { title: c.period.long, amount: `Ends with ${moneyShort(c.ends)}`, text: 'Untick or move something to see what changes.' } : null;
+    }
+    if (p.kind === 'dates') return { title: 'Late and coming up', amount: this.late().length ? `${this.late().length} late` : 'Nothing late', text: 'Open one to act on it.' };
+    return { title: 'Needs your attention', amount: plural(this.workCount(), 'thing'), text: 'Open one to deal with it.' };
   });
 
   ngOnInit(): void {
@@ -105,10 +166,82 @@ export class FinHomeComponent implements OnInit {
   load(): void {
     this.failed.set(false);
     this.fin.get<FinDashboard>('/dashboard').subscribe({ next: (d) => this.dash.set(d), error: () => this.failed.set(true) });
+    if (this.canMoney()) this.loadAhead();
+  }
+
+  loadAhead(): void {
+    this.aheadFailed.set(false);
+    this.fin.get<FinAhead>('/ahead').subscribe({ next: (a) => this.plan.load(a), error: () => this.aheadFailed.set(true) });
+  }
+
+  short(n: number): string {
+    return moneyShort(n);
+  }
+
+  day(iso: string): string {
+    return iso ? dayShort(iso) : '';
+  }
+
+  dayAt(t: number): string {
+    return dayShort(isoOf(t));
   }
 
   openTask(row: PjTask): void {
     const t = this.tasks().find((x) => x.id === row.id);
     if (t) this.navigate.emit(t.go);
+  }
+
+  open(p: Panel, hot: string | null = null): void {
+    if (!this.panel()) this.opener = document.activeElement as HTMLElement | null;
+    this.plan.hot.set(hot);
+    this.panel.set(p);
+    setTimeout(() => {
+      this.host.nativeElement.querySelector<HTMLElement>('.fa-dock h2')?.focus({ preventScroll: true });
+      if (hot) this.host.nativeElement.querySelector<HTMLElement>(`.fa-dock [data-event="${CSS.escape(hot)}"]`)?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  openColumn(e: { index: number; id: string | null }): void {
+    this.open({ kind: 'month', index: e.index }, e.id);
+  }
+
+  /** A dot on the graph opens the month it falls in, at that day's first movement. */
+  pickDay(iso: string): void {
+    const index = this.plan.periodOf(iso);
+    const hit = this.plan.forecast()?.events.find((e) => e.date === iso);
+    if (index > 0) this.open({ kind: 'month', index }, hit?.id ?? null);
+  }
+
+  openThisMonth(): void {
+    const index = this.plan.periodOf(this.plan.tomorrow());
+    this.open({ kind: 'month', index: Math.max(index, 1) });
+  }
+
+  close(): void {
+    if (!this.panel()) return;
+    this.panel.set(null);
+    this.plan.hot.set(null);
+    const back = this.opener;
+    this.opener = null;
+    if (back?.isConnected) back.focus({ preventScroll: true });
+  }
+
+  go(section: string): void {
+    this.close();
+    this.navigate.emit(section);
+  }
+
+  @HostListener('document:keydown.escape')
+  escape(): void {
+    if (!this.setupOpen()) this.close();
+  }
+
+  /** A click anywhere but the panel and what opens panels closes it. */
+  @HostListener('document:click', ['$event'])
+  outside(event: MouseEvent): void {
+    const t = event.target as HTMLElement | null;
+    if (!this.panel() || this.setupOpen() || !t?.isConnected) return;
+    if (t.closest('.fa-dock, .fa-keep, dialog')) return;
+    this.close();
   }
 }

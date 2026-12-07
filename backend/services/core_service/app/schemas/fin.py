@@ -569,6 +569,12 @@ class DateIn(CamelModel):
     on: datetime.date
 
 
+class AheadSetupIn(CamelModel):
+    free_fund_ids: List[str] = Field(default_factory=list, max_length=50)
+    safety_line: Optional[Decimal] = Field(None, ge=0, le=Decimal("100000000000"))
+    pay_within_days: int = Field(7, ge=1, le=60)
+
+
 class TreasurySetupIn(CamelModel):
     interest_payable_head_id: str
     interest_receivable_head_id: str
