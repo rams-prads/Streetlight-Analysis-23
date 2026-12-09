@@ -20,7 +20,7 @@ from app.core.ptx_calc import financial_year_start
 from app.core.security import hash_password
 from app.core.module_kit import today
 from app.db.fin_models import (
-    FinAccountHead, FinBankAccount, FinCounter, FinDeductionRule, FinFunction, FinFund, FinPeriod, FinSetting, FinSourceLink, FinYear,
+    FinAccountHead, FinBankAccount, FinCounter, FinDeductionRule, FinFunction, FinFund, FinHeadMap, FinPeriod, FinSetting, FinSourceLink, FinYear,
 )
 from app.db.models import ComponentModel, ModuleModel, User
 
@@ -983,3 +983,63 @@ async def seed_fin_data(db: AsyncSession) -> None:
     await _seed_statutory(db)
     await _seed_oversight(db)
     await _seed_ahead(db)
+
+
+async def seed_module_posting(db: AsyncSession, code: str) -> bool:
+    """
+    Demo: maps a module that began posting after the sample books were seeded (Trade Licences) the way the money-in seed mapped
+    Property Tax and Water: its accounts from the sample chart, its fund, function and bank, and its link switched on. Once only,
+    and only for the sample chart.
+    """
+    from app.api.v1.fin.common import FinContext, get_setting, set_setting
+    from app.api.v1.fin.posting import set_mapping
+    from app.api.v1.fin.sources import MODULES
+
+    if code not in MODULES or await get_setting(db, TENANT, "chart.source") != "SAMPLE" or not await get_setting(db, TENANT, "posting.beginDate"):
+        return False
+    pack = json.loads(SAMPLE_CHART.read_text(encoding="utf-8"))
+    plan = pack["posting"].get(code)
+    if plan is None:
+        return False
+    mapped = set((await db.execute(select(FinHeadMap.source_code).where(FinHeadMap.tenant_id == TENANT, FinHeadMap.module == code))).scalars().all())
+    if mapped:
+        # mapped already: only the module's codes added since, such as a new waiver account, are mapped now
+        missing = {c: h for c, h in plan["heads"].items() if c not in mapped}
+        if missing:
+            from app.api.v1.fin.common import FinContext as _Ctx
+            heads = {h.code: h for h in (await db.execute(select(FinAccountHead).where(FinAccountHead.tenant_id == TENANT))).scalars().all()}
+            # a head the sample chart gained since, such as the penalty for trading without a licence
+            for head_code, name, head_type, parent, group, kind in pack["heads"]:
+                if head_code in missing.values() and head_code not in heads and parent in heads:
+                    heads[head_code] = FinAccountHead(tenant_id=TENANT, code=head_code, name=name, head_type=head_type, parent_code=parent or None,
+                                                      is_posting=group != "group", kind=kind)
+                    db.add(heads[head_code])
+            await db.flush()
+            officer = _Ctx(tenant_id=TENANT, user={}, username="accounts.officer@gwmc.gov.in", roles={"accounts_officer"}, ip="127.0.0.1")
+            for source_code, head_code in missing.items():
+                if head_code in heads:
+                    await set_mapping(db, officer, code, source_code, heads[head_code])
+            await db.commit()
+        return False
+    heads = {h.code: h for h in (await db.execute(select(FinAccountHead).where(FinAccountHead.tenant_id == TENANT))).scalars().all()}
+    for head_code, name, head_type, parent, group, kind in pack["heads"]:
+        if head_code not in heads:
+            heads[head_code] = FinAccountHead(tenant_id=TENANT, code=head_code, name=name, head_type=head_type, parent_code=parent or None,
+                                              is_posting=group != "group", kind=kind)
+            db.add(heads[head_code])
+    await db.flush()
+    funds = {f.code: f for f in (await db.execute(select(FinFund).where(FinFund.tenant_id == TENANT))).scalars().all()}
+    functions = {f.code: f for f in (await db.execute(select(FinFunction).where(FinFunction.tenant_id == TENANT))).scalars().all()}
+    bank = await db.scalar(select(FinBankAccount.id).where(FinBankAccount.tenant_id == TENANT, FinBankAccount.account_head_id == heads[plan["bankHead"]].id))
+    if plan["fund"] not in funds or plan["function"] not in functions or bank is None:
+        return False
+    officer = FinContext(tenant_id=TENANT, user={}, username="accounts.officer@gwmc.gov.in", roles={"accounts_officer"}, ip="127.0.0.1")
+    for source_code, head_code in plan["heads"].items():
+        await set_mapping(db, officer, code, source_code, heads[head_code])
+    setup = dict(await get_setting(db, TENANT, "posting.modules") or {})
+    setup[code] = {"fundId": funds[plan["fund"]].id, "functionId": functions[plan["function"]].id, "remittanceBankId": bank, "onlineBankId": bank}
+    set_setting(db, TENANT, "posting.modules", setup, SEED_ACTOR, f"Demo posting setup for {MODULES[code].name}")
+    await MODULES[code].set_link(db, TENANT, True, SEED_ACTOR)
+    await db.commit()
+    logger.info("Finance now posts %s money (demo mapping).", MODULES[code].name)
+    return True

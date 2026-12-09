@@ -1,0 +1,220 @@
+<h1 class="trl-portal-h1">Apply for a trade licence</h1>
+<p class="trl-portal-lead">Most shops get their licence the moment they pay. Trades that need an inspection hear within the days shown against them.</p>
+
+@if (sent() && sent()!.application.status !== 'PAYMENT_DUE') {
+  @let s = sent()!;
+  <pj-confirmation heading="Application sent" refLabel="Application number" [reference]="s.application.applicationNo">
+    <p>{{ s.message }}</p>
+    <p class="trl-row-actions"><button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit('mine')">Go to my licences</button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="again()">Apply for another</button></p>
+  </pj-confirmation>
+} @else {
+  <ol class="trl-steps-bar" aria-label="Steps">
+    @for (label of steps(); track label; let i = $index) {
+      <li [attr.aria-current]="step() === i + 1 ? 'step' : null" [class.done]="step() > i + 1"><span class="trl-step-n" aria-hidden="true">{{ step() > i + 1 ? '✓' : i + 1 }}</span>{{ label }}</li>
+    }
+  </ol>
+
+  <div class="trl-wiz">
+    <section class="trl-wiz-box" aria-live="polite">
+      @switch (step()) {
+        @case (1) {
+          <fieldset class="trl-fieldset">
+            <legend class="trl-portal-h2">What do you need?</legend>
+            <div class="trl-choices">
+              @for (k of kinds; track k.kind) {
+                <button type="button" class="trl-choice-card" [attr.aria-pressed]="kind() === k.kind" (click)="setKind(k.kind)"><b>{{ k.title }}</b><small>{{ k.text }}</small></button>
+              }
+            </div>
+          </fieldset>
+
+          @if (!temporary()) {
+            <fieldset class="trl-fieldset">
+              <legend class="trl-portal-h2">Where is the trade?</legend>
+              <p class="trl-note">The owner, the built area and the ward come from the city's property tax records, so you do not type them.</p>
+              @if (places().length) {
+                <div class="trl-choices">
+                  @for (p of places(); track p.id) {
+                    <button type="button" class="trl-choice-card" [attr.aria-pressed]="place()?.id === p.id" (click)="choose(p)">
+                      <b>{{ p.doorNo ? p.doorNo + ', ' : '' }}{{ p.address }}</b>
+                      <small>Yours, property <span class="pj-mono">{{ p.upin }}</span>, {{ p.builtSqft.toLocaleString('en-IN') }} sq ft built</small>
+                    </button>
+                  }
+                </div>
+              }
+              <div class="trl-rent">
+                <pj-field label="Another place, that you rent" hint="The property number from the owner's property tax bill">
+                  <div class="trl-inline">
+                    <input class="pj-input short" name="rent" maxlength="60" autocomplete="off" [(ngModel)]="rentNumber" (keydown.enter)="$event.preventDefault(); find()" />
+                    <button type="button" class="pj-btn pj-btn-secondary" [disabled]="busy()" (click)="find()">Find the property</button>
+                  </div>
+                </pj-field>
+                @if (found(); as f) {
+                  <dl class="trl-prop" [class.on]="place()?.id === f.id">
+                    <div><dt>Address</dt><dd>{{ f.doorNo ? f.doorNo + ', ' : '' }}{{ f.address }}</dd></div>
+                    <div><dt>Owner</dt><dd>{{ f.owners.join(', ') || 'Not recorded' }}</dd></div>
+                    <div><dt>Built area</dt><dd>{{ f.builtSqft.toLocaleString('en-IN') }} sq ft</dd></div>
+                    <div><dt>Ward</dt><dd>{{ f.ward ? 'Ward ' + f.ward.number + ', ' + f.ward.name : '' }}</dd></div>
+                  </dl>
+                }
+              </div>
+              @if (tenure() === 'RENT') {
+                <div class="trl-attach">
+                  <p><b>Attach the rent agreement and the owner's consent.</b> A clear photo of each page is fine.</p>
+                  <label class="pj-btn pj-btn-secondary trl-file-btn">Attach the rent agreement<input type="file" accept=".pdf,image/*" multiple (change)="attach($event, 'Rent agreement')" /></label>
+                  <label class="pj-btn pj-btn-secondary trl-file-btn">Attach the owner's consent<input type="file" accept=".pdf,image/*" multiple (change)="attach($event, 'Owner\'s consent')" /></label>
+                </div>
+              }
+              @if (docs().length) {
+                <ul class="trl-doc-list">@for (d of docs(); track d.ref) { <li>{{ d.name }}: {{ d.fileName }} <button type="button" class="pj-btn pj-btn-tertiary" (click)="removeDoc(d.ref)">Remove<span class="pj-sr-only"> {{ d.fileName }}</span></button></li> }</ul>
+              }
+            </fieldset>
+          } @else {
+            <fieldset class="trl-fieldset">
+              <legend class="trl-portal-h2">Your stall</legend>
+              <div class="trl-grid2">
+                <pj-field label="Name of the stall"><input class="pj-input" name="tname" maxlength="200" [(ngModel)]="temp.tradeName" /></pj-field>
+                <pj-field label="What it sells"><input class="pj-input" name="tact" maxlength="200" [(ngModel)]="temp.activity" placeholder="For example kites and cotton manja" /></pj-field>
+                <pj-field label="Ward">
+                  <select class="pj-input" name="tward" [(ngModel)]="temp.wardId">
+                    <option value="">Choose the ward</option>
+                    @for (w of setup()?.wards ?? []; track w.id) { <option [value]="w.id">Ward {{ w.number }}, {{ w.name }}</option> }
+                  </select>
+                </pj-field>
+                <pj-field label="Where in the ward" hint="The ground, the open plot or the road"><input class="pj-input" name="tplace" maxlength="200" [(ngModel)]="temp.placeNote" /></pj-field>
+                <pj-field label="First day"><input class="pj-input short" type="date" name="tfrom" [min]="setup()?.today ?? ''" [(ngModel)]="temp.from" (ngModelChange)="requote()" /></pj-field>
+                <pj-field label="Last day" [hint]="'At most ' + (setup()?.temporary?.maxDays ?? 60) + ' days'"><input class="pj-input short" type="date" name="tto" [min]="temp.from || setup()?.today || ''" [(ngModel)]="temp.to" (ngModelChange)="requote()" /></pj-field>
+              </div>
+              @if (quoteProblem()) { <p class="trl-problem" role="alert">{{ quoteProblem() }}</p> }
+            </fieldset>
+          }
+        }
+
+        @case (2) {
+          @if (!temporary()) {
+            <fieldset class="trl-fieldset">
+              <legend class="trl-portal-h2">What will you sell or do there?</legend>
+              <pj-field label="Find your trade">
+                <input class="pj-input" type="search" name="tq" [(ngModel)]="trades.search" (ngModelChange)="trades.reload()" placeholder="For example tiffin, medical, salon" autocomplete="off" />
+              </pj-field>
+              <div class="trl-trade-list" [attr.aria-busy]="trades.loading()">
+                @for (t of trades.rows(); track t.id) {
+                  <button type="button" class="trl-trade" [attr.aria-pressed]="trade()?.id === t.id" (click)="pick(t)">
+                    <span><b>{{ t.name }}</b><small>{{ t.className }}</small></span>
+                    @if (t.isGeneral && kind() === 'NEW') { <pj-tag tone="done">Issued at once</pj-tag> }
+                    @else { <pj-tag tone="pending">Inspection, {{ kind() === 'PART_AREA' ? (setup()?.partArea?.decideDays ?? t.decideDays) : t.decideDays }} days</pj-tag> }
+                  </button>
+                } @empty {
+                  @if (!trades.loading()) { <p class="trl-muted">No trade matches. Try another word, or ask at the licensing counter.</p> }
+                }
+              </div>
+              <pj-pagination [loading]="trades.loading()" [total]="trades.total()" [skip]="trades.skip()" [limit]="trades.limit()" one="trade" many="trades"
+                (skipChange)="trades.setSkip($event)" (limitChange)="trades.setLimit($event)" />
+            </fieldset>
+
+            @if (trade(); as t) {
+              <fieldset class="trl-fieldset">
+                <legend class="trl-portal-h2">{{ t.name }}</legend>
+                <div class="trl-grid2">
+                  <pj-field label="Name on the signboard"><input class="pj-input" name="sign" maxlength="200" [(ngModel)]="form.tradeName" placeholder="For example Lakshmi Mobiles" /></pj-field>
+                  @if (t.basis === 'PER_UNIT') {
+                    <pj-field [label]="'Number of ' + (t.unit || 'unit') + 's'"><input class="pj-input short" type="number" min="1" name="units" [(ngModel)]="form.units" (ngModelChange)="requote()" /></pj-field>
+                  } @else {
+                    <pj-field label="Area used for the trade, in sq ft" [hint]="place() ? 'Up to ' + place()!.builtSqft.toLocaleString('en-IN') + ' sq ft, the built area' : ''">
+                      <input class="pj-input short" type="number" min="1" name="area" [(ngModel)]="form.area" (ngModelChange)="requote()" /></pj-field>
+                  }
+                  @if (t.basis === 'AREA_ROAD') {
+                    <pj-field label="Width of the road in front, in feet" hint="An inspector may measure it"><input class="pj-input short" type="number" min="1" name="width" [(ngModel)]="form.width" (ngModelChange)="requote()" /></pj-field>
+                  }
+                </div>
+                @if (setup()?.msmePercent) {
+                  <label class="pj-choice"><input type="checkbox" name="msme" [(ngModel)]="form.msme" (ngModelChange)="requote()" /><span>My business is a small or micro enterprise, registered on Udyam<span class="trl-sub">{{ setup()!.msmePercent }}% off the fee for the first {{ setup()!.msmeYears }} years</span></span></label>
+                  @if (form.msme) { <pj-field label="Udyam registration number"><input class="pj-input" name="udyam" maxlength="40" [(ngModel)]="form.udyam" placeholder="UDYAM-TS-09-0031872" /></pj-field> }
+                }
+                <pj-field label="GST number, if the business is registered for GST" hint="15 characters, as on the GST certificate. Leave it empty if the business is not registered.">
+                  <input class="pj-input" name="gstin" maxlength="20" autocomplete="off" spellcheck="false" [(ngModel)]="form.gstin" [placeholder]="regExample('GST')" /></pj-field>
+                @if (quote()?.needs?.length) {
+                  <div class="trl-needs">
+                    <p><b>This trade needs {{ quote()!.needs.length === 1 ? 'a registration' : 'these registrations' }} from another office.</b>
+                      {{ quote()!.instant ? 'Give them now: the licence is issued at once.' : 'Give them if you have them; the licensing section checks them.' }}</p>
+                    @for (n of quote()!.needs; track n.kind) {
+                      <div class="trl-inline">
+                        <pj-field [label]="n.name + ' number'"><input class="pj-input" [name]="'reg-' + n.kind" maxlength="60" [(ngModel)]="regs[n.kind].number" [placeholder]="regExample(n.kind)" /></pj-field>
+                        <pj-field label="Valid to"><input class="pj-input short" type="date" [name]="'regto-' + n.kind" [(ngModel)]="regs[n.kind].validTo" /></pj-field>
+                      </div>
+                    }
+                  </div>
+                }
+                @if (quoteProblem()) { <p class="trl-problem" role="alert">{{ quoteProblem() }}</p> }
+              </fieldset>
+            }
+          } @else {
+            <ng-container [ngTemplateOutlet]="confirm" />
+          }
+        }
+
+        @case (3) { <ng-container [ngTemplateOutlet]="confirm" /> }
+
+        @case (4) {
+          @if (sent(); as s) {
+            <app-trl-pay-box [applicationNo]="s.application.applicationNo" [amount]="s.application.fee" (done)="paid.set($event)" />
+            @if (paid()) {
+              <p class="trl-row-actions"><button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit('mine')">Go to my licences</button>
+                <button type="button" class="pj-btn pj-btn-secondary" (click)="again()">Apply for another</button></p>
+            }
+          }
+        }
+      }
+
+      <ng-template #confirm>
+        <h2 class="trl-portal-h2">Check the fee and confirm</h2>
+        @if (quote(); as q) {
+          <app-trl-sum [working]="q.working" [className]="temporary() ? 'Temporary stall' : trade() ? 'Class ' + trade()!.classCode : ''" [unit]="trade()?.unit ?? null"
+            [answer]="temporary() ? 'Fee for the stall' : 'Fee to ' + date(q.validTo)" />
+          <p class="trl-how" [class.fast]="q.instant">{{ q.instant ? 'A general trade: your licence is issued the moment you pay.'
+            : 'The licensing section decides within ' + q.decideDays + ' days. You pay after it is approved, and the licence is issued the moment you pay.' }}</p>
+        }
+        <fieldset class="trl-fieldset">
+          <legend>Confirm each of these</legend>
+          @for (st of statements(); track $index; let i = $index) {
+            <label class="pj-choice"><input type="checkbox" [name]="'dec' + i" [(ngModel)]="declared[i]" /><span>{{ st }}</span></label>
+          }
+        </fieldset>
+        <div class="trl-grid2">
+          <pj-field label="Mobile number" hint="For messages about the licence"><input class="pj-input short" name="mobile" inputmode="numeric" maxlength="10" autocomplete="tel-national" [(ngModel)]="mobile" /></pj-field>
+          <pj-field label="Anything the licensing section should know" hint="Optional"><textarea class="pj-input" name="note" rows="2" maxlength="1000" [(ngModel)]="note"></textarea></pj-field>
+        </div>
+      </ng-template>
+
+      @if (problem()) { <p class="trl-problem" role="alert">{{ problem() }}</p> }
+      @if (step() < 4) {
+        <div class="trl-wiz-acts">
+          @if (step() > 1) { <button type="button" class="pj-btn pj-btn-secondary" (click)="back()">Back</button> }
+          @if (temporary() ? step() === 1 : step() < 3) {
+            <button type="button" class="pj-btn pj-btn-main" [disabled]="busy()" (click)="next()">Next: {{ lower(steps()[step()]) }}</button>
+          } @else {
+            <button type="button" class="pj-btn pj-btn-main" [disabled]="busy()" (click)="send()">{{ quote()?.instant ? 'Next: pay ' + money(quote()!.fee) : 'Send the application' }}</button>
+          }
+        </div>
+      }
+    </section>
+
+    <aside class="trl-sumcard" aria-label="Your licence">
+      <h2 class="trl-h3">Your licence</h2>
+      <p class="trl-sumcard-fee">{{ quote() ? money(quote()!.fee) : '₹ —' }}</p>
+      <p class="trl-note">{{ sumLine() }}</p>
+      <dl class="trl-sumcard-list">
+        @if (temporary()) {
+          <dt>Stall</dt><dd>{{ temp.tradeName || 'Not named' }}</dd>
+          <dt>Dates</dt><dd>{{ temp.from && temp.to ? date(temp.from) + ' to ' + date(temp.to) : 'Not chosen' }}</dd>
+        } @else {
+          <dt>Place</dt><dd>{{ place() ? place()!.address : 'Not chosen' }}</dd>
+          <dt>Trade</dt><dd>{{ trade()?.name || 'Not chosen' }}</dd>
+          <dt>Valid to</dt><dd>{{ quote() ? date(quote()!.validTo) : (setup() ? date(setup()!.yearEnds) : '') }}</dd>
+        }
+        <dt>Issued</dt><dd>{{ quote() ? (quote()!.instant ? 'When you pay' : 'Within ' + quote()!.decideDays + ' days, after you pay') : '—' }}</dd>
+      </dl>
+      @if (setup()?.feeSource === 'SAMPLE') { <p class="trl-note">Sample rates, for review.</p> }
+    </aside>
+  </div>
+}

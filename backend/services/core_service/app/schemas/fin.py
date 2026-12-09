@@ -90,7 +90,7 @@ class OpeningIn(CamelModel):
 
 class PostingSetupIn(CamelModel):
     begin_date: Optional[datetime.date] = None
-    module: Optional[Literal["PTX", "WTR"]] = None
+    module: Optional[Literal["PTX", "WTR", "TRL"]] = None
     fund_id: Optional[str] = None
     function_id: Optional[str] = None
     remittance_bank_id: Optional[str] = None
@@ -102,7 +102,7 @@ class LinkSwitch(CamelModel):
 
 
 class MapIn(CamelModel):
-    module: Literal["PTX", "WTR"]
+    module: Literal["PTX", "WTR", "TRL"]
     source_code: str = Field(..., max_length=60)
     account_head_id: str
 
@@ -118,7 +118,7 @@ class BankAccountIn(CamelModel):
 
 
 class BankDepositIn(CamelModel):
-    module: Literal["PTX", "WTR"]
+    module: Literal["PTX", "WTR", "TRL"]
     close_ids: List[str] = Field(..., min_length=1, max_length=100)
     bank_account_id: str
     deposit_date: datetime.date
@@ -135,7 +135,7 @@ class DepositConfirmIn(CamelModel):
 
 
 class SettlementIn(CamelModel):
-    module: Literal["PTX", "WTR"]
+    module: Literal["PTX", "WTR", "TRL"]
     upto: datetime.date
     bank_account_id: str
     settlement_date: datetime.date

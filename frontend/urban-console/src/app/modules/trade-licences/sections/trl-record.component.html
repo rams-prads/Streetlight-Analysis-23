@@ -1,0 +1,164 @@
+<a class="pj-btn pj-btn-tertiary ptx-back-link no-print" routerLink="/modules/trl/trades"><app-icon name="ri-arrow-left-line" [size]="20"></app-icon> All trades</a>
+
+@if (missing()) {
+  <div class="trl-card">
+    <h1 class="trl-record-title">No trade with licence number {{ licenceNo() }}</h1>
+    <p>Check the number on the licence, or search the register by name.</p>
+  </div>
+} @else if (failed()) {
+  <pj-error-state heading="We could not open this trade" [todo]="failed()" (retry)="load()" />
+} @else if (!record()) {
+  <div class="trl-card" aria-busy="true"><pj-skeleton width="40%" height="28px" /><pj-skeleton width="70%" /><pj-skeleton shape="block" height="96px" /></div>
+} @else {
+  @let r = record()!;
+  @let st = status()!;
+  <header class="trl-record-head">
+    <div class="trl-record-name">
+      <h1 class="trl-record-title">{{ r.name }}</h1>
+      <p class="trl-record-sub"><span class="pj-mono">{{ r.licenceNo }}</span> <span>{{ r.category.name }}, ward {{ r.ward?.number }}</span></p>
+    </div>
+    <div class="trl-record-acts">
+      <pj-tag [tone]="st.tone">{{ st.text }}</pj-tag>
+      @if (r.status === 'IN_FORCE') { <button type="button" class="pj-btn pj-btn-secondary no-print" (click)="certOpen.set(true)">View the licence</button> }
+      @if (canRenew()) { <button type="button" class="pj-btn pj-btn-main no-print" (click)="renewOpen.set(true)">Renew at the counter</button> }
+      @if (canRaise()) { <button type="button" class="pj-btn pj-btn-tertiary no-print" (click)="causeOpen.set(true)">Suspend or cancel</button> }
+    </div>
+  </header>
+
+  <div class="trl-record">
+    <div class="trl-record-main">
+      <section class="trl-card trl-now" aria-labelledby="trl-now-h">
+        <h2 id="trl-now-h" class="trl-h">Licence for {{ r.yearLabel }}</h2>
+        @if (r.status === 'NOT_RENEWED' && r.owes) {
+          <p class="trl-now-line">Not renewed since {{ date(r.validTo) }}. To renew today: {{ money(r.owes.fee) }} fee{{ r.owes.lateFee ? ' and ' + money(r.owes.lateFee) + ' late fee (' + r.owes.latePercent + '% more)' : '' }},
+            <b>{{ money(r.owes.total) }}</b> in all.</p>
+        } @else if (r.status === 'SUSPENDED') {
+          <p class="trl-now-line">Suspended{{ suspension()?.suspendUntil ? ' to ' + date(suspension()!.suspendUntil!) : '' }} after a show-cause hearing. The trade may not run until the suspension ends.</p>
+        } @else if (r.status === 'CANCELLED') {
+          <p class="trl-now-line">Cancelled after a show-cause hearing. The trade needs a new licence to run again.</p>
+        } @else if (r.status === 'CLOSED') {
+          <p class="trl-now-line">The trade closed{{ r.closedOn ? ' on ' + date(r.closedOn) : '' }}. No licence is needed.</p>
+        } @else if (thisYear(); as y) {
+          <p class="trl-now-line">In force to {{ date(r.validTo) }}.</p>
+          <p class="trl-paid">{{ payText(y) }}@if (y.receiptNo) { Receipt <span class="pj-mono">{{ y.receiptNo }}</span>.}</p>
+        }
+
+        @if (r.openCase; as oc) {
+          <p class="trl-case-line"><app-icon name="ri-scales-3-line" [size]="20"></app-icon>
+            @if (access().permissions.includes('cases.view')) { <button type="button" class="pj-link" (click)="openEvent(oc)">{{ oc.text }}</button> } @else { <span>{{ oc.text }}</span> }</p>
+        }
+        @if (r.fee?.working; as w) {
+          <h3 class="trl-h3">How the fee is worked out</h3>
+          <app-trl-sum [working]="w" [className]="r.tradeClass ? 'Class ' + r.tradeClass.code : ''" [unit]="r.tradeClass?.unit ?? null" />
+          @if (r.fee?.scheduleRef) {
+            <p class="trl-note">Under {{ r.fee!.scheduleRef }}.@if (r.isMsme && !w.concessionPercent) { The MSME concession has ended for this trade.}</p>
+          }
+        } @else if (r.fee?.problem) {
+          <p class="trl-note">{{ r.fee!.problem }}</p>
+        }
+        @if (r.application; as ap) {
+          <p class="trl-note">Issued from application <span class="pj-mono">{{ ap.applicationNo }}</span>, received {{ date(ap.receivedOn) }}{{ ap.channel === 'SINGLE_WINDOW' ? ' through the state single window' : ap.channel === 'PORTAL' ? ' through the portal' : '' }}.</p>
+          @if (ap.conditions.length) {
+            <h3 class="trl-h3">Conditions on the licence</h3>
+            <ol class="trl-steps">@for (c of ap.conditions; track $index) { <li>{{ c }}</li> }</ol>
+          }
+        }
+      </section>
+
+      <section class="trl-card" aria-labelledby="trl-years-h">
+        <h2 id="trl-years-h" class="trl-h">Year by year</h2>
+        <p class="trl-strip-text">{{ stripText() }}</p>
+        <div class="trl-strip" role="list">
+          @for (y of strip(); track y.year) {
+            <button type="button" role="listitem" [class]="'trl-strip-cell ' + yearTone(y)" [attr.aria-pressed]="picked()?.year === y.year"
+              [attr.aria-label]="cellText(y)" [title]="cellText(y)" (click)="pick(y)">
+              <span class="trl-strip-year">{{ y.label.slice(2) }}</span>
+            </button>
+          }
+        </div>
+        <ul class="trl-key" aria-label="What the colours mean">
+          <li><span class="trl-key-dot new"></span>First licence</li><li><span class="trl-key-dot ok"></span>On time</li><li><span class="trl-key-dot late"></span>Late</li>
+          <li><span class="trl-key-dot late-hi"></span>Late, 50% or more</li><li><span class="trl-key-dot none"></span>Not renewed</li>
+        </ul>
+        @if (picked(); as y) {
+          <div class="trl-year" aria-live="polite">
+            <h3 class="trl-h3">{{ y.label }}: {{ outcomeText(y) }}</h3>
+            @if (y.paid) {
+              <p>{{ payText(y) }}@if (y.receiptNo) { Receipt <span class="pj-mono">{{ y.receiptNo }}</span>.}</p>
+            } @else {
+              <p>No licence was taken for this year.</p>
+            }
+          </div>
+        }
+      </section>
+
+      @if (r.events.length) {
+        <section class="trl-card" aria-labelledby="trl-events-h">
+          <h2 id="trl-events-h" class="trl-h">What happened</h2>
+          <ol class="trl-events">
+            @for (e of r.events; track e.ref) {
+              <li [class.open]="e.open">
+                <time [attr.datetime]="e.on">{{ date(e.on) }}</time>
+                @if (e.type === 'CASE' && access().permissions.includes('cases.view')) {
+                  <button type="button" class="pj-link" (click)="openEvent(e)">{{ e.text }}</button>
+                } @else { <span>{{ e.text }}</span> }
+              </li>
+            }
+          </ol>
+        </section>
+      }
+    </div>
+
+    <aside class="trl-record-side">
+      <section class="trl-card" aria-labelledby="trl-details-h">
+        <h2 id="trl-details-h" class="trl-h">The trade</h2>
+        <pj-summary-list [rows]="details()" />
+      </section>
+
+      <section class="trl-card" aria-labelledby="trl-regs-h">
+        <h2 id="trl-regs-h" class="trl-h">Registrations</h2>
+        @for (g of r.registrations; track g.kind) {
+          <div class="trl-link-row">
+            <app-icon name="ri-shield-check-line" [size]="20"></app-icon>
+            <div>
+              <b>{{ g.name }} <span class="pj-mono">{{ g.number }}</span></b>
+              <span class="trl-sub">{{ g.validTo ? (g.state === 'ENDED' ? 'Ended ' : 'Valid to ') + date(g.validTo) : 'No end date' }}@if (g.state === 'ENDING' && g.remindOn) {; reminded from {{ date(g.remindOn) }}}</span>
+            </div>
+            @if (g.state !== 'IN_FORCE') { <pj-tag [tone]="g.state === 'ENDED' ? 'problem' : 'pending'">{{ g.state === 'ENDED' ? 'Ended' : 'Ends soon' }}</pj-tag> }
+          </div>
+        } @empty {
+          <p class="trl-muted">None on record. Registrations given with an application are kept here, with a reminder before each ends.</p>
+        }
+      </section>
+
+      <section class="trl-card" aria-labelledby="trl-city-h">
+        <h2 id="trl-city-h" class="trl-h">Shared across the city</h2>
+        @if (r.property; as p) {
+          <div class="trl-link-row">
+            <app-icon name="ri-home-4-line" [size]="20"></app-icon>
+            <div>
+              <b>Property <span class="pj-mono">{{ p.upin }}</span></b>
+              <span class="trl-sub">{{ p.address }}</span>
+              <span class="trl-sub">{{ p.totalDue > 0 ? 'Property tax due ' + money(p.totalDue) : 'No property tax due' }}</span>
+            </div>
+          </div>
+        } @else {
+          <p class="trl-muted">Not linked to a property yet.</p>
+        }
+        @for (w of r.water; track w.consumerNo) {
+          <div class="trl-link-row">
+            <app-icon name="ri-drop-line" [size]="20"></app-icon>
+            <div><b>Water connection <span class="pj-mono">{{ w.consumerNo }}</span></b><span class="trl-sub">{{ waterText(w) }}</span></div>
+          </div>
+        }
+      </section>
+    </aside>
+  </div>
+}
+
+@if (record(); as r) {
+  <app-trl-counter-renew [open]="renewOpen()" [licenceNo]="r.licenceNo" [name]="r.name" (closed)="renewOpen.set(false)" (done)="load()" />
+  <app-trl-show-cause [open]="causeOpen()" [licenceNo]="r.licenceNo" (closed)="causeOpen.set(false)" (done)="load()" />
+  <app-trl-case-panel [open]="!!caseOpen()" [caseNo]="caseOpen()" [permissions]="access().permissions" [today]="access().today" (closed)="caseOpen.set('')" (changed)="load()" />
+  <app-trl-certificate-panel [open]="certOpen()" [licenceNo]="r.licenceNo" [path]="'/establishments/' + r.licenceNo + '/certificate'" (closed)="certOpen.set(false)" />
+}

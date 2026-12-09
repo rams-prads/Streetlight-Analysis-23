@@ -33,7 +33,7 @@ export class FinBankingComponent implements OnInit {
 
   readonly module = signal('PTX');
   readonly tab = signal('closes');
-  readonly moduleTabs = [{ id: 'PTX', label: 'Property Tax' }, { id: 'WTR', label: 'Water' }];
+  readonly moduleTabs = [{ id: 'PTX', label: 'Property Tax' }, { id: 'WTR', label: 'Water' }, { id: 'TRL', label: 'Trade Licences' }];
   readonly tabs = [{ id: 'closes', label: 'To take to the bank' }, { id: 'deposits', label: 'Deposits' }, { id: 'online', label: 'Online money' }];
   readonly today = todayIso();
 

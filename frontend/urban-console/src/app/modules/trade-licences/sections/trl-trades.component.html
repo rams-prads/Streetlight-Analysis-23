@@ -1,0 +1,79 @@
+@if (answer()) { <p class="trl-answer">{{ answer() }}</p> }
+
+@let r = list;
+<section class="ptx-register" aria-label="Trades">
+  <div class="trl-quick" role="group" aria-label="Show">
+    @for (q of quick; track q.key) {
+      <button type="button" [attr.aria-pressed]="state.quick() === q.key" (click)="setQuick(q.key)">
+        {{ q.label }} @if (count(q)) { <span class="trl-quick-n">{{ count(q) }}</span> }
+      </button>
+    }
+  </div>
+
+  <div class="ptx-register-bar">
+    <pj-filter-bar searchLabel="Search trades" placeholder="Name, owner, licence number, road or trade" [(query)]="r.search" (search)="r.reload()"
+      [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+  </div>
+  @if (r.filtersOpen()) {
+    <div class="ptx-filter-panel" role="group" aria-label="Filters">
+      <pj-field label="Ward">
+        <select class="pj-input" (change)="r.setFilter('wardId', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().wardId">Any ward</option>
+          @for (w of wards(); track w.id) { <option [value]="w.id" [selected]="r.filters().wardId === w.id">Ward {{ w.number }}, {{ w.name }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="Fee class">
+        <select class="pj-input" (change)="r.setFilter('classCode', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().classCode">Any class</option>
+          @for (c of classes(); track c.code) { <option [value]="c.code" [selected]="r.filters().classCode === c.code">{{ c.name }}</option> }
+        </select>
+      </pj-field>
+      <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+    </div>
+  }
+
+  @if (r.failed()) {
+    <pj-error-state heading="We could not load the trades" (retry)="r.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table trl-register" [attr.aria-busy]="r.loading()">
+        <caption class="pj-sr-only">Trades, {{ r.total() }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Trade</th><th scope="col">Licence</th><th scope="col" class="pj-col-md">What they do</th>
+            <th scope="col" class="pj-col-lg">Ward</th><th scope="col">Status</th><th scope="col" class="pj-num">Paid this year</th>
+          </tr>
+        </thead>
+        @if (r.loading()) {
+          <tbody pjSkeletonRows [rows]="8" [columns]="6" [hideFrom]="{ md: [2], lg: [3] }"></tbody>
+        } @else {
+          <tbody>
+            @for (t of r.rows(); track t.id) {
+              @let st = statusOf(t);
+              <tr class="pj-row">
+                <td><a class="pj-row-link" [routerLink]="['/modules/trl/trades', t.licenceNo]">{{ t.name }}</a><span class="trl-sub">{{ t.owner }}</span></td>
+                <td class="pj-mono trl-nowrap">{{ t.licenceNo }}</td>
+                <td class="pj-col-md">{{ t.categoryName }}<span class="trl-sub">{{ t.className }}</span></td>
+                <td class="pj-col-lg trl-nowrap">Ward {{ t.wardNumber }}<span class="trl-sub">{{ t.wardName }}</span></td>
+                <td><pj-tag [tone]="st.tone">{{ st.text }}</pj-tag>@if (st.sub) { <span class="trl-sub">{{ st.sub }}</span> }</td>
+                <td class="pj-num">
+                  @if (t.thisYear?.paid) {
+                    {{ money(t.thisYear!.paid) }}
+                    @if (t.thisYear!.lateFee) { <span class="trl-sub">with {{ money(t.thisYear!.lateFee) }} late fee</span> }
+                  } @else { <span class="trl-muted">Not paid</span> }
+                </td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      @if (!r.loading() && !r.rows().length) {
+        <pj-empty-state icon="ri-store-2-line" [heading]="narrowed() ? 'No trades match' : 'No trades on the register yet'"
+          [text]="narrowed() ? 'Try a shorter word, or another view.' : 'Trades appear here once their first licence is issued.'" />
+        @if (narrowed()) { <p class="trl-center"><button type="button" class="pj-btn pj-btn-secondary" (click)="clearAll()">Show every trade</button></p> }
+      }
+      <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" [one]="noun()[0]" [many]="noun()[1]"
+        (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+    </div>
+  }
+</section>

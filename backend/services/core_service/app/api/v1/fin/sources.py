@@ -12,11 +12,13 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx import common as ptx_common
+from app.api.v1.trl import common as trl_common
 from app.api.v1.water import common as water_common
 from app.core.module_kit import not_found, today
 from app.core.ptx_calc import money
 from app.db.fin_models import FinSourceLink
 from app.db.ptx_models import PtxDayClose, PtxLedger, PtxProperty, PtxReceipt, PtxRemittance, PtxSetting
+from app.db.trl_models import TrlDayClose, TrlEstablishment, TrlLedger, TrlReceipt, TrlRemittance, TrlSetting
 from app.db.water_models import WaterConnection, WaterDayClose, WaterLedger, WaterReceipt, WaterRemittance, WaterSetting
 
 
@@ -116,13 +118,15 @@ MODULES: Dict[str, Module] = {
                   PtxLedger.property_id, PtxProperty.upin, "PRM"),
     "WTR": Module("WTR", "Water", water_common, WaterLedger, WaterReceipt, WaterDayClose, WaterRemittance, WaterSetting, WaterConnection,
                   WaterLedger.connection_id, WaterConnection.consumer_no, "WRM"),
+    "TRL": Module("TRL", "Trade Licences", trl_common, TrlLedger, TrlReceipt, TrlDayClose, TrlRemittance, TrlSetting, TrlEstablishment,
+                  TrlLedger.establishment_id, TrlEstablishment.licence_no, "TRM"),
 }
 
 
 def module_of(code: str) -> Module:
     module = MODULES.get((code or "").upper())
     if module is None:
-        raise not_found("Finance receives money from Property Tax and Water.")
+        raise not_found(f"Finance receives money from {', '.join(m.name for m in MODULES.values())}.")
     return module
 
 

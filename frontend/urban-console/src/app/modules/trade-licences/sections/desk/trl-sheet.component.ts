@@ -1,0 +1,164 @@
+import { Component, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { TrlApplication, TrlChangeSide } from '../../../../core/models/trl.model';
+import { TrlService } from '../../../../core/services/trl.service';
+import { IconComponent } from '../../../../shared/components/icon/icon.component';
+import { dateText, moneyWhole } from '../../../../shared/format/pj-format';
+import { TagComponent } from '../../../../shared/ui';
+import { TrlSumComponent } from '../../shared/trl-sum.component';
+import { CHECK_TEXT, appStatusOf, clockText, errorText } from '../../trl-utils';
+
+/**
+ * One application as a sheet of paper on the desk (TRL-T01 to T04, T16, T17, T21): what is asked for, by whom and where, the
+ * service-time clock, the fee as a sum, what other records say about it, and the documents that came with it.
+ */
+@Component({
+  selector: 'app-trl-sheet',
+  standalone: true,
+  imports: [RouterLink, IconComponent, TagComponent, TrlSumComponent],
+  template: `
+    @let a = app();
+    <article class="trl-paper" aria-labelledby="trl-paper-h">
+      <p class="trl-paper-kind"><span>{{ a.kindText }}</span><span class="pj-mono">{{ a.applicationNo }}</span><span>received {{ date(a.receivedOn) }}</span></p>
+      <h2 id="trl-paper-h" class="trl-paper-title">{{ a.title }}</h2>
+      <p class="trl-paper-who">{{ a.who }}@if (a.channel === 'SINGLE_WINDOW') {, through the state single window}<br />{{ a.where }}</p>
+
+      @if (a.clock; as c) {
+        <div class="trl-limit" [class]="'trl-limit ' + c.state">
+          <app-icon name="ri-time-line" [size]="20"></app-icon>
+          <span class="trl-clockbar" [class]="'trl-clockbar ' + c.state" aria-hidden="true"><i [style.width.%]="c.used * 100"></i></span>
+          <span><b>{{ clockText(c) }}</b> of {{ c.limitDays }} {{ c.limitDays === 1 ? 'day' : 'days' }}, due {{ date(c.dueOn) }}</span>
+        </div>
+      } @else {
+        <p class="trl-paper-state"><pj-tag [tone]="status().tone">{{ status().text }}</pj-tag>
+          @if (a.licenceNo) { <a class="pj-link pj-mono" [routerLink]="a.kind === 'TEMPORARY' ? null : ['/modules/trl/trades', a.licenceNo]">{{ a.licenceNo }}</a> }
+          @if (a.decidedOn) { <span class="trl-muted">decided {{ date(a.decidedOn) }}</span> }</p>
+      }
+
+      @if (a.change; as ch) {
+        <section class="trl-paper-sect" aria-labelledby="trl-change-h">
+          <h3 id="trl-change-h" class="trl-h3">{{ a.kind === 'SURRENDER' ? 'Closing' : 'What changes' }}</h3>
+          @if (a.kind === 'SURRENDER') {
+            <p>The trade closes from <b>{{ date(ch.closeFrom || a.receivedOn) }}</b>. Licence {{ a.licenceNo }} ends that day; no fee is refunded for the rest of the year.</p>
+          } @else {
+            <table class="trl-change">
+              <thead><tr><th scope="col"></th><th scope="col">On the licence</th><th scope="col">Asked for</th></tr></thead>
+              <tbody>
+                @for (row of changes(); track row.label) {
+                  <tr><th scope="row">{{ row.label }}</th><td>{{ row.before }}</td><td><b>{{ row.after }}</b></td></tr>
+                }
+              </tbody>
+            </table>
+          }
+        </section>
+      }
+
+      @if (a.kind !== 'SURRENDER') {
+        <section class="trl-paper-sect" aria-labelledby="trl-fee-h">
+          <h3 id="trl-fee-h" class="trl-h3">Fee</h3>
+          @if (a.working; as w) {
+            <app-trl-sum [working]="w" [className]="sumLabel()" [unit]="a.tradeClass?.unit ?? null"
+              [answer]="a.kind === 'TEMPORARY' ? 'Fee for the stall' : a.change ? 'New fee for the year' : 'Fee to 31 Mar'" />
+          }
+          @if (a.penalty; as p) {
+            <p class="trl-extra">With a one-time penalty of {{ money(p.amount) }}, {{ p.percent }}% of the fee, for trading here without a licence
+              (case <span class="pj-mono">{{ p.caseRef }}</span>): <b>{{ money(a.fee) }}</b> to pay.</p>
+          }
+          @if (a.change; as ch) {
+            <p class="trl-extra">Already paid this year {{ money(ch.paidThisYear) }}, so <b>{{ ch.extra ? money(ch.extra) + ' more to pay' : 'nothing more to pay' }}</b>.@if (!ch.extra) { A change that costs less is not refunded.}</p>
+          }
+          @if (a.schedule) { <p class="trl-note">Under {{ a.schedule.reference }}.</p> }
+        </section>
+      }
+
+      @if (a.checks.length) {
+        <section class="trl-paper-sect" aria-labelledby="trl-checks-h">
+          <h3 id="trl-checks-h" class="trl-h3">Checked against other records</h3>
+          <ul class="trl-checks">
+            @for (c of a.checks; track c.what) {
+              <li [class]="'trl-check ' + c.state">
+                <app-icon [name]="checkText[c.state].icon" [size]="20"></app-icon>
+                <div><b>{{ c.what }}</b><p>{{ c.text }}</p>
+                  @if (c.items.length) { <ul>@for (x of c.items; track x) { <li>{{ x }}</li> }</ul> }</div>
+                <pj-tag [tone]="checkText[c.state].tone">{{ checkText[c.state].text }}</pj-tag>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (a.conditions.length) {
+        <section class="trl-paper-sect" aria-labelledby="trl-cond-h">
+          <h3 id="trl-cond-h" class="trl-h3">Conditions on the licence</h3>
+          <ol class="trl-steps">@for (c of a.conditions; track $index) { <li>{{ c }}</li> }</ol>
+        </section>
+      }
+
+      <section class="trl-paper-sect" aria-labelledby="trl-docs-h">
+        <h3 id="trl-docs-h" class="trl-h3">Documents</h3>
+        @if (a.documents.length) {
+          <div class="trl-docs">
+            @for (d of a.documents; track d.ref) {
+              <button type="button" class="trl-doc" (click)="openDoc(d.ref)"><app-icon name="ri-file-text-line" [size]="18"></app-icon>{{ d.name }}</button>
+            }
+          </div>
+        } @else {
+          <p class="trl-muted">None attached.</p>
+        }
+        @if (docProblem()) { <p class="trl-problem" role="alert">{{ docProblem() }}</p> }
+      </section>
+    </article>
+  `,
+})
+export class TrlSheetComponent {
+  readonly app = input.required<TrlApplication>();
+  /** Where the documents are read from: the desk's address or the trader's. */
+  readonly docsPath = input<string>('/applications');
+  private trl = inject(TrlService);
+  readonly date = dateText;
+  readonly clockText = clockText;
+  readonly checkText = CHECK_TEXT;
+  readonly docProblem = signal('');
+
+  readonly money = moneyWhole;
+  readonly status = computed(() => appStatusOf(this.app().status));
+
+  /** For a change or a move: only the lines that differ, as the licence has them and as asked. */
+  readonly changes = computed(() => {
+    const ch = this.app().change;
+    if (!ch) return [];
+    const area = (s: TrlChangeSide) => `${s.areaSqft.toLocaleString('en-IN')} sq ft`;
+    const lines: [string, (s: TrlChangeSide) => string][] = [
+      ['Name', (s) => s.tradeName],
+      ['Trade', (s) => s.trade],
+      ['Area', area],
+      ['Units', (s) => String(s.units)],
+      ['Road in front', (s) => `${s.roadWidthFt} ft wide`],
+      ['Owner', (s) => s.ownerName],
+      ['Place', (s) => s.place || 'Not linked to a property'],
+    ];
+    return lines.map(([label, read]) => ({ label, before: read(ch.before), after: read(ch.after) })).filter((r) => r.before !== r.after);
+  });
+  readonly sumLabel = computed(() => {
+    const a = this.app();
+    if (a.kind === 'TEMPORARY') return 'Temporary stall';
+    return a.tradeClass ? `Class ${a.tradeClass.code}` : '';
+  });
+
+  openDoc(ref: string): void {
+    this.docProblem.set('');
+    const tab = window.open('', '_blank');
+    this.trl.blob(`${this.docsPath()}/${encodeURIComponent(this.app().applicationNo)}/documents/${ref}`).subscribe({
+      next: (b) => {
+        const url = URL.createObjectURL(b);
+        if (tab) tab.location.href = url;
+        else window.location.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      },
+      error: (e) => {
+        tab?.close();
+        this.docProblem.set(errorText(e));
+      },
+    });
+  }
+}

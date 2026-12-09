@@ -33,7 +33,7 @@ export interface AccessibleTenant {
 }
 
 /** Modules that have their own screens today. Every other module is listed, but is not built yet. */
-export const MODULE_WORKSPACES: { [code: string]: string } = { PTX: '/modules/ptx', WTR: '/modules/wtr', FIN: '/modules/fin' };
+export const MODULE_WORKSPACES: { [code: string]: string } = { PTX: '/modules/ptx', WTR: '/modules/wtr', FIN: '/modules/fin', TRL: '/modules/trl' };
 
 export interface ModuleMetadata {
   code: string;

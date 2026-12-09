@@ -1,0 +1,94 @@
+<pj-side-panel class="trl-wide-panel" [open]="open()" [heading]="heading()" (closed)="closed.emit()">
+  <form class="pj-form-stack trl-schedule-form" id="trl-schedule-form" (submit)="$event.preventDefault(); save()" novalidate>
+    @if (!row()) { <p class="trl-note">The form starts from the rates in force. Change what the council's resolution changed.</p> }
+    @if (problem()) { <p class="trl-problem" role="alert">{{ problem() }}</p> }
+
+    <pj-field label="The rates start on" hint="Rates in force carry on until this day">
+      <input class="pj-input short" type="date" name="from" [min]="tomorrow()" [(ngModel)]="draft.effectiveFrom" />
+    </pj-field>
+    <pj-field label="Council resolution" hint="Its number and date, as it will appear on licences">
+      <input class="pj-input" name="reference" maxlength="200" autocomplete="off" [(ngModel)]="draft.reference" />
+    </pj-field>
+
+    <fieldset class="trl-fieldset">
+      <legend>Road bands and sizes</legend>
+      <div class="trl-inline">
+        @for (b of draft.bands; track $index; let i = $index, last = $last) {
+          @if (!last) {
+            <pj-field [label]="'Band ' + (i + 1) + ', up to'" hint="Feet">
+              <input class="pj-input trl-num" type="number" min="1" [name]="'band' + i" [(ngModel)]="draft.bands[i]" />
+            </pj-field>
+          }
+        }
+      </div>
+      <div class="trl-inline">
+        @for (s of draft.scales; track $index; let i = $index, last = $last) {
+          <pj-field [label]="'Size ' + (i + 1)">
+            <input class="pj-input trl-name" [name]="'scale' + i" maxlength="30" [(ngModel)]="s.name" />
+          </pj-field>
+          @if (!last) {
+            <pj-field label="Up to" hint="Sq ft"><input class="pj-input trl-num" type="number" min="1" [name]="'scaleTo' + i" [(ngModel)]="s.upTo" /></pj-field>
+          }
+        }
+      </div>
+    </fieldset>
+
+    <fieldset class="trl-fieldset">
+      <legend>Rates</legend>
+      @for (c of charged(); track c.code) {
+        @if (draft.rates[c.code]; as rr) {
+        <div class="trl-rate-row">
+          <p class="trl-rate-class"><b>{{ c.code }}</b> {{ c.name }}</p>
+          <div class="trl-inline">
+            @for (col of columns(c); track $index; let i = $index) {
+              <pj-field [label]="col" [hint]="c.basis === 'PER_UNIT' ? 'Rupees' : 'Rupees a sq ft'">
+                <input class="pj-input trl-num" type="number" min="0" step="0.01" [name]="'rate-' + c.code + '-' + i" [(ngModel)]="rr[i]" />
+              </pj-field>
+            }
+          </div>
+        </div>
+        }
+      }
+    </fieldset>
+
+    <fieldset class="trl-fieldset">
+      <legend>Other rules</legend>
+      <div class="trl-inline">
+        <pj-field label="Smallest fee" hint="Rupees a year"><input class="pj-input trl-num" type="number" min="1" name="minimum" [(ngModel)]="draft.minimumFee" /></pj-field>
+        <pj-field label="Temporary licence" hint="Rupees a day"><input class="pj-input trl-num" type="number" min="0" name="temporary" [(ngModel)]="draft.temporaryPerDay" /></pj-field>
+      </div>
+      <div class="trl-inline">
+        <pj-field label="MSME concession" hint="Percent off"><input class="pj-input trl-num" type="number" min="0" max="100" name="msme" [(ngModel)]="draft.msmePercent" /></pj-field>
+        <pj-field label="For the first" hint="Years"><input class="pj-input trl-num" type="number" min="0" max="10" name="msmeYears" [(ngModel)]="draft.msmeYears" /></pj-field>
+      </div>
+    </fieldset>
+
+    <fieldset class="trl-fieldset">
+      <legend>Late fee</legend>
+      <p class="trl-note">A share of the year's fee, added when a trade renews after a date. Leave empty for no late fee.</p>
+      @for (s of draft.steps; track $index; let i = $index) {
+        <div class="trl-inline trl-step">
+          <pj-field label="From">
+            <select class="pj-input trl-day" [name]="'day' + i" [(ngModel)]="s.day">
+              @for (d of days; track d) { <option [ngValue]="d">{{ d }}</option> }
+            </select>
+          </pj-field>
+          <pj-field label="Month">
+            <select class="pj-input" [name]="'month' + i" [(ngModel)]="s.month">
+              @for (m of months; track m.n) { <option [ngValue]="m.n">{{ m.name }}</option> }
+            </select>
+          </pj-field>
+          <pj-field label="More" hint="Percent"><input class="pj-input trl-num" type="number" min="1" max="200" [name]="'pct' + i" [(ngModel)]="s.percent" /></pj-field>
+          <button type="button" class="pj-btn pj-btn-tertiary" (click)="removeStep(i)">Remove<span class="pj-sr-only"> this step</span></button>
+        </div>
+      }
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="addStep()">Add a step</button>
+    </fieldset>
+
+    <pj-field label="Note" hint="Optional"><textarea class="pj-input" name="note" rows="2" maxlength="1000" [(ngModel)]="draft.note"></textarea></pj-field>
+  </form>
+  <div pjPanelFoot class="trl-foot">
+    <button type="submit" form="trl-schedule-form" class="pj-btn pj-btn-main" [disabled]="busy()">{{ row() ? 'Save the changes' : 'Add the rates' }}</button>
+    <button type="button" class="pj-btn pj-btn-secondary" (click)="closed.emit()">Close</button>
+  </div>
+</pj-side-panel>

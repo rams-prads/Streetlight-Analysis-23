@@ -46,11 +46,11 @@ export function monthName(month: string): string {
   return new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 }
 
-export const MODULE_NAME: Record<string, string> = { PTX: 'Property Tax', WTR: 'Water' };
+export const MODULE_NAME: Record<string, string> = { PTX: 'Property Tax', WTR: 'Water', TRL: 'Trade Licences' };
 
 /** Where a voucher came from, when it was not typed in. */
 export const SOURCE_NAME: Record<string, string> = {
-  PTX: 'Posted from Property Tax', WTR: 'Posted from Water', BANK: 'Made from the bank (settlement or statement line)', ACCRUAL: 'Made as a month-end accrual', CLOSING: 'Made by the year-end close', DEPOSIT: 'Made from a refundable deposit',
+  PTX: 'Posted from Property Tax', WTR: 'Posted from Water', TRL: 'Posted from Trade Licences', BANK: 'Made from the bank (settlement or statement line)', ACCRUAL: 'Made as a month-end accrual', CLOSING: 'Made by the year-end close', DEPOSIT: 'Made from a refundable deposit',
   BILL: 'Made from a passed bill', PAYMENT: 'Made from a payment order', ADVANCE: 'Made from advance money returned',
   GRANT: 'Made from the grants register', PAYROLL: 'Made from a payroll run', ASSET: 'Made from the asset register',
   TREASURY: 'Made from loans and investments', STOCK: 'Made from stores movements', GST: 'Made from GST invoices, credit or returns', BOND: 'Made from a municipal bond or its escrow',

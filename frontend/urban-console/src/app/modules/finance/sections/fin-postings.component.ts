@@ -15,7 +15,7 @@ import { MODULE_NAME, balanceText, day, errorText, paise, voucherTag, who } from
 import { FinTabsComponent } from './fin-tabs.component';
 
 /**
- * Module postings (FIN-F07): whether Property Tax and Water money is flowing, "Post now", the check of books against modules,
+ * Module postings (FIN-F07): whether Property Tax, Water and Trade Licences money is flowing, "Post now", the check of books against modules,
  * the vouchers made, and the entries waiting in suspense.
  */
 @Component({
@@ -47,7 +47,7 @@ export class FinPostingsComponent implements OnInit {
     { id: 'vouchers', label: 'Vouchers posted' },
     { id: 'suspense', label: 'In suspense', count: this.setup()?.suspenseEntries },
   ]);
-  readonly moduleTabs = [{ id: 'PTX', label: 'Property Tax' }, { id: 'WTR', label: 'Water' }];
+  readonly moduleTabs = [{ id: 'PTX', label: 'Property Tax' }, { id: 'WTR', label: 'Water' }, { id: 'TRL', label: 'Trade Licences' }];
 
   readonly vouchers = new PjRegister<FinVoucherRow>((q) => this.fin.get<PjPage<FinVoucherRow>>('/vouchers', { ...q, source: this.module() }), {});
   readonly suspense = new PjRegister<FinSourceEntry>((q) => this.fin.get<PjPage<FinSourceEntry>>('/postings/exceptions', q), {});

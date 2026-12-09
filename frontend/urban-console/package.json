@@ -1,7 +1,7 @@
 {
   "name": "purojas-console",
-  "version": "1.40.1",
-  "versionCode": 150,
+  "version": "1.41.0",
+  "versionCode": 151,
   "scripts": {
     "ng": "ng",
     "start": "ng serve",

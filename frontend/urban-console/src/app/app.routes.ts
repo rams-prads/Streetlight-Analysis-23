@@ -46,6 +46,14 @@ export function finPage(segments: UrlSegment[]): UrlMatchResult | null {
   return { consumed: segments, posParams };
 }
 
+/** Trade Licences pages: modules/trl/:section with an optional :view (a trade's licence number under trades). */
+export function trlPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'trl') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
 /** Water pages: modules/wtr/:section with an optional :view (a part of the section chosen in the sidebar). */
 export function waterPage(segments: UrlSegment[]): UrlMatchResult | null {
   if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'wtr') return null;
@@ -59,6 +67,9 @@ export const routes: Routes = [
   { path: 'login', component: AuthComponent },
   // a city's published accounts, open to anyone (FIN-F27)
   { path: 'public/accounts', loadComponent: () => import('./modules/public-accounts/public-accounts.component').then((m) => m.PublicAccountsComponent) },
+  // check a trade licence, open to anyone: where the code on a licence leads (TRL-T01)
+  { path: 'public/licence', loadComponent: () => import('./modules/trade-licences/public/trl-public-check.component').then((m) => m.TrlPublicCheckComponent) },
+  { path: 'public/licence/:no', loadComponent: () => import('./modules/trade-licences/public/trl-public-check.component').then((m) => m.TrlPublicCheckComponent) },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, ptxHome] },
   { path: 'admin', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },
   { path: 'admin/:section', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },
@@ -85,6 +96,13 @@ export const routes: Routes = [
     matcher: finPage,
     canActivate: [authGuard],
     loadComponent: () => import('./modules/finance/finance-shell.component').then((m) => m.FinanceShellComponent),
+  },
+  // Module 5 - Trade Licences (lazy loaded)
+  { path: 'modules/trl', redirectTo: 'modules/trl/trades', pathMatch: 'full' },
+  {
+    matcher: trlPage,
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/trade-licences/trl-shell.component').then((m) => m.TrlShellComponent),
   },
   // City Map: one map every module publishes its layers to (SRS v2 4.2), for staff and citizens (lazy loaded with the map library)
   {

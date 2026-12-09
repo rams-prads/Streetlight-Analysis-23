@@ -75,7 +75,7 @@ export interface FinVoucherRow {
   status: FinVoucherStatus;
   isReversal: boolean;
   isReversed: boolean;
-  sourceModule: 'MANUAL' | 'PTX' | 'WTR' | 'BANK' | 'DEPOSIT';
+  sourceModule: 'MANUAL' | 'PTX' | 'WTR' | 'TRL' | 'BANK' | 'DEPOSIT';
   preparedBy: string;
   submittedAt: string | null;
   decidedBy: string | null;
@@ -267,7 +267,7 @@ export interface FinMoneyMap {
   funds: { id: string; code: string; name: string; opening: number; cameIn: number; wentOut: number; today: number }[];
 }
 
-export type FinModuleCode = 'PTX' | 'WTR';
+export type FinModuleCode = 'PTX' | 'WTR' | 'TRL';
 
 export interface FinPostingModule {
   code: FinModuleCode;

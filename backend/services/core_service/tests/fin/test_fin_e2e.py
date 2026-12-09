@@ -94,7 +94,14 @@ async def scenario():
             assert "voucher.prepare" in access["permissions"] and "voucher.approve" not in access["permissions"]
             funds = {f["code"]: f["id"] for f in (await api.get("/funds", ACCOUNTANT, limit=100))["items"]}
             functions = {f["code"]: f["id"] for f in (await api.get("/functions", ACCOUNTANT, limit=100))["items"]}
-            heads = {h["code"]: h["id"] for h in (await api.get("/heads", ACCOUNTANT, limit=100, postingOnly=True))["items"]}
+            # every posting account, page by page: the sample chart has more than one page of them
+            heads, skip = {}, 0
+            while True:
+                chunk = await api.get("/heads", ACCOUNTANT, limit=100, skip=skip, postingOnly=True)
+                heads.update({h["code"]: h["id"] for h in chunk["items"]})
+                skip += 100
+                if skip >= chunk["total"]:
+                    break
             for code in ("4501001", "4502101", "2201201", "2301001", "3101001"):
                 assert code in heads, code
             trial = await api.get("/books/trial-balance", ACCOUNTANT, limit=100)

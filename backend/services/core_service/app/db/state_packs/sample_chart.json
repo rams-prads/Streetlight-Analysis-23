@@ -27,6 +27,12 @@
       "AH-WTR-1300": "1404003", "AH-WTR-1301": "1401105", "AH-WTR-1302": "1401106", "AH-WTR-1303": "1401107", "AH-WTR-1304": "1404001",
       "AH-WTR-1305": "1404002", "AH-WTR-2101": "2701003", "AH-WTR-2102": "2702001", "AH-WTR-2103": "2703001", "AH-WTR-3401": "3504102",
       "AH-WTR-3402": "3504101", "AH-WTR-3403": "3508001"
+    }},
+    "TRL": {"fund": "GEN", "function": "REV", "bankHead": "4502101", "heads": {
+      "BUCKET:CURRENT": "4316001", "BUCKET:ARREAR": "4316001", "BUCKET:FEE": "4316001", "BUCKET:PENALTY": "4316002", "BUCKET:ADVANCE": "3504101",
+      "MODE:CASH": "4501001", "MODE:CHEQUE": "4501002", "MODE:ONLINE": "4501003", "OPENING": "3101001", "REFUNDS_PAYABLE": "3508001", "SUSPENSE": "3509001",
+      "AH-TRL-1101": "1402001", "AH-TRL-1102": "1402003", "AH-TRL-1201": "1402002", "AH-TRL-2101": "2701003", "AH-TRL-3402": "3504101",
+      "AH-TRL-3403": "3508001", "AH-TRL-1202": "1402004", "AH-TRL-1203": "1402005"
     }}
   },
   "deductionNote": "SAMPLE rates and thresholds. Confirm every deduction with the tax adviser and current government orders before use.",
@@ -113,6 +119,11 @@
     ["1401105", "Water connection charges", "INCOME", "1400000", "", ""],
     ["1401106", "Road cutting charges", "INCOME", "1400000", "", ""],
     ["1401107", "Water reconnection fees", "INCOME", "1400000", "", ""],
+    ["1402001", "Trade licence fees", "INCOME", "1400000", "", ""],
+    ["1402002", "Trade licence late fees", "INCOME", "1400000", "", ""],
+    ["1402003", "Temporary trade licence fees", "INCOME", "1400000", "", ""],
+    ["1402004", "Penalties for trading without a licence", "INCOME", "1400000", "", ""],
+    ["1402005", "Street vending fines", "INCOME", "1400000", "", ""],
     ["1404001", "Cheque return charges", "INCOME", "1400000", "", ""],
     ["1404002", "Illegal connection regularisation penalty", "INCOME", "1400000", "", ""],
     ["1404003", "Other fees", "INCOME", "1400000", "", ""],
@@ -210,6 +221,8 @@
     ["4314002", "Property tax interest receivable", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4314003", "Water fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4314004", "Water late fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
+    ["4316001", "Trade licence fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
+    ["4316002", "Trade licence late fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4315001", "Rent and fees owed on tax invoices", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4500000", "Cash and bank balances", "ASSET", "", "group", ""],
     ["4501001", "Cash in hand", "ASSET", "4500000", "", "CASH"],

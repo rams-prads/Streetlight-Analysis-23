@@ -126,7 +126,7 @@ export class FinBudgetEstimatesComponent implements OnInit {
   }
 
   projections(): void {
-    this.act(`/budgets/${this.budget()!.id}/projections`, (b) => b.loaded ? `${b.loaded} revenue lines added from Property Tax and Water.` : 'No new module revenue to add.');
+    this.act(`/budgets/${this.budget()!.id}/projections`, (b) => b.loaded ? `${b.loaded} revenue lines added from the modules that bill and collect.` : 'No new module revenue to add.');
   }
 
   submit(): void {

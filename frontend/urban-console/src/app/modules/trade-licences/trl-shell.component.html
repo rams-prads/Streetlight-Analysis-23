@@ -1,0 +1,99 @@
+<div class="ptx trl" [attr.lang]="i18n.lang()" [attr.aria-busy]="busy()">
+  <div class="ptx-progress no-print" [class.on]="showProgress()" role="progressbar" aria-label="Loading" [attr.aria-hidden]="!showProgress()"></div>
+  @if (loadError()) {
+    <div class="ptx-boot">
+      <pj-error-state heading="We could not open Trade Licences" [todo]="loadError()" (retry)="load()" />
+    </div>
+  } @else if (!access()) {
+    <div class="ptx-boot"><p class="ptx-muted">Loading…</p></div>
+  }
+
+  @if (access(); as a) {
+    @if (isTrader()) {
+      <!-- Traders: their own simple portal, no staff menus -->
+      <div class="trl-portal">
+        <main class="ptx-page trl-portal-page" id="pj-content" tabindex="-1">
+          @if (a.feeSource === 'SAMPLE') {
+            <p class="trl-sample no-print"><app-icon name="ri-information-line" [size]="18"></app-icon>
+              <span>Sample city and sample rates, for review. No money moves and no licence is real.</span></p>
+          }
+          @for (k of [routeKey()]; track k) { <app-trl-portal [access]="a" [section]="section()" (navigate)="go($event)" /> }
+        </main>
+        <footer class="ptx-footer no-print">© 2026 PUROJAS. All rights reserved.</footer>
+      </div>
+    } @else {
+    <div class="pj-ws pj-density-compact" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
+      @if (drawerOpen()) { <div class="pj-side-backdrop no-print" (click)="drawerOpen.set(false)"></div> }
+
+      <aside class="pj-side no-print" aria-label="Trade licences navigation">
+        <div class="pj-side-head">
+          <span class="pj-side-head-title"><app-icon name="trl" [size]="20"></app-icon> Trade Licences</span>
+          <button class="pj-frame-btn pj-side-close" (click)="drawerOpen.set(false)" aria-label="Close menu"><app-icon name="close" [size]="18"></app-icon></button>
+        </div>
+
+        <nav class="pj-side-list">
+          @for (g of groups(); track g.key) {
+            <div class="pj-side-group">
+              <div class="pj-side-title" [attr.title]="label(g)">{{ label(g) }}</div>
+              @for (it of g.items; track it.section) {
+                <button type="button" class="pj-side-item" [class.active]="isActive(it)" [attr.aria-current]="isActive(it) ? 'page' : null" (click)="open(it)">
+                  <app-icon [name]="it.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(it) }}</span>
+                </button>
+              }
+            </div>
+          }
+        </nav>
+
+        <div class="pj-side-foot">
+          <button class="pj-side-item pj-side-pin" (click)="toggleRail()" [attr.aria-pressed]="!rail()"
+            [attr.aria-label]="rail() ? 'Keep the menu open' : 'Collapse the menu to icons'">
+            <app-icon [name]="rail() ? 'ri-pushpin-line' : 'ri-unpin-line'" [size]="20"></app-icon><span class="pj-side-text">{{ rail() ? 'Keep the menu open' : 'Rest the menu as icons' }}</span>
+          </button>
+          <div class="pj-side-version" [attr.title]="appVersion.name + ' v' + appVersion.version + ' (build ' + appVersion.versionCode + ')'"><strong>v{{ appVersion.version }}</strong><span>Build {{ appVersion.versionCode }}</span></div>
+          <div class="pj-side-credit">Developed by <strong>{{ appVersion.developer }}</strong> with <i class="ri-heart-fill pj-side-heart" aria-label="love"></i> from {{ appVersion.location }}</div>
+        </div>
+      </aside>
+
+      <div class="ptx-main">
+        <!-- a trade's record writes its own header: the trade's name, with a way back to the list -->
+        @if (current(); as c) {
+          @if (!(section() === 'trades' && view())) {
+            <pj-page-header [title]="label(c)" [hint]="cityHome() && c.cityHint ? c.cityHint : c.hint" tenancy="Level 2 — City / ULB municipal body" />
+          }
+        }
+
+        <main class="ptx-page" id="pj-content" tabindex="-1">
+          @if (a.feeSource === 'SAMPLE') {
+            <p class="trl-sample no-print"><app-icon name="ri-information-line" [size]="18"></app-icon>
+              <span>Sample city and sample rates, for review. The council's notified rates are loaded under Fee schedule.</span></p>
+          }
+          @for (k of [routeKey()]; track k) {
+            @switch (section()) {
+              @case ('home') {
+                @if (cityHome()) { <app-trl-city-home [access]="a" (navigate)="go($event)" /> }
+                @else { <app-trl-home [access]="a" (navigate)="go($event)" /> }
+              }
+              @case ('applications') { <app-trl-desk [access]="a" [view]="view()" (navigate)="go($event)" /> }
+              @case ('trades') {
+                @if (view()) { <app-trl-record [access]="a" [licenceNo]="view()" (navigate)="go($event)" /> }
+                @else { <app-trl-trades [access]="a" (navigate)="go($event)" /> }
+              }
+              @case ('renewals') { <app-trl-renewals [access]="a" /> }
+              @case ('hearings') { <app-trl-hearings [access]="a" /> }
+              @case ('counter') { <app-trl-counter [access]="a" /> }
+              @case ('unlicensed') { <app-trl-unlicensed [access]="a" /> }
+              @case ('inspections') { <app-trl-inspections [access]="a" /> }
+              @case ('vending') { <app-trl-vending [access]="a" /> }
+              @case ('fees') { <app-trl-fees [access]="a" (navigate)="go($event)" /> }
+              @case ('classes') { <app-trl-classes [access]="a" /> }
+              @case ('reports') { <app-trl-reports [access]="a" (navigate)="go($event)" /> }
+            }
+          }
+        </main>
+
+        <footer class="ptx-footer no-print">© 2026 PUROJAS. All rights reserved.</footer>
+      </div>
+    </div>
+    }
+  }
+</div>

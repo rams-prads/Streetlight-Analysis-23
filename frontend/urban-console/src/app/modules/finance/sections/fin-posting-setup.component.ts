@@ -29,7 +29,7 @@ export class FinPostingSetupComponent implements OnInit {
   readonly functions = signal<FinCodeName[]>([]);
   readonly banks = signal<FinBankAccount[]>([]);
   readonly module = signal('PTX');
-  readonly moduleTabs = [{ id: 'PTX', label: 'Property Tax' }, { id: 'WTR', label: 'Water' }];
+  readonly moduleTabs = [{ id: 'PTX', label: 'Property Tax' }, { id: 'WTR', label: 'Water' }, { id: 'TRL', label: 'Trade Licences' }];
   readonly editing = signal<FinPostingModule | null>(null);
   readonly editOpen = signal(false);
   readonly mapRow = signal<FinMapRow | null>(null);
