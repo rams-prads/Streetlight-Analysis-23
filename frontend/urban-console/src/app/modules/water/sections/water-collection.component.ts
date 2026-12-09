@@ -1,148 +1,304 @@
-import { ChangeDetectorRef, Component, Input, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { DuesStatus, WaterAccess, WaterReceipt } from '../../../core/models/water.model';
+import { ActivatedRoute } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Observable, expand, reduce } from 'rxjs';
+import { Page } from '../../../core/models/ptx.model';
+import { WaterAccess, WaterDayClose, WaterReceipt } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { DialogService } from '../../../core/services/dialog.service';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { PjDatePipe, PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
+import { dateText, moneyExact } from '../../../shared/format/pj-format';
+import {
+  ConfirmationComponent, EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent,
+  PjFilterChip, SkeletonRowsComponent, TagComponent,
+} from '../../../shared/ui';
+import { PtxOutcome, PtxOutcomeComponent, PtxRegister } from '../../property-tax/shared/ptx-register';
 import { WaterDocumentComponent } from '../water-document.component';
-import { downloadCsv, dmy, errorText, newKey, todayIso } from '../water-utils';
+import { WaterPaymentFormComponent } from '../dialogs/payment-form/water-payment-form.component';
+import { WaterReceiptPanelComponent, waterPaidHow, waterReceiptTag } from '../dialogs/receipt-panel/water-receipt-panel.component';
+import { WaterDayCloseDialogComponent } from '../dialogs/day-close-dialog/water-day-close-dialog.component';
+import { downloadCsv, dmy, errorText, todayIso } from '../water-utils';
 
-/** Counter / field collection, receipts, cheque returns, day-end closing, online payment and reconciliation (WB-30..WB-37). */
+type View = 'counter' | 'receipts' | 'online' | 'dayclose' | 'reconcile';
+
+/**
+ * Counter and field collection (WB-30..WB-32), receipts with cancellations and returned cheques (WB-33, WB-36), day-end closing
+ * (WB-37), online payment and reconciliation (WB-34, WB-35), as in Property Tax. Take a payment: find the connection, take the
+ * payment, then a confirmation with the receipt to print. Receipts and day-end closings are registers (PUROJAS spec 7.2).
+ * What happened to money stays on the page until dismissed, never in a toast.
+ */
 @Component({
   selector: 'app-water-collection',
   standalone: true,
-  imports: [CommonModule, FormsModule, WaterDocumentComponent],
+  imports: [
+    CommonModule, FormsModule, IconComponent, PjMoneyPipe, PjDatePipe, FieldComponent, FilterBarComponent, TagComponent, SkeletonRowsComponent,
+    EmptyStateComponent, ErrorStateComponent, PaginationComponent, ConfirmationComponent, PtxOutcomeComponent, WaterDocumentComponent,
+    WaterPaymentFormComponent, WaterReceiptPanelComponent, WaterDayCloseDialogComponent,
+  ],
   templateUrl: './water-collection.component.html',
 })
 export class WaterCollectionComponent implements OnInit {
   @Input() access!: WaterAccess;
+  /** The part of the screen chosen in the sidebar (the :view of the route). */
+  @Input() part = '';
   private water = inject(WaterService);
   private dialog = inject(DialogService);
   private cdr = inject(ChangeDetectorRef);
+  private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
   i18n = inject(WaterI18nService);
   dmy = dmy;
+  paidHow = waterPaidHow;
+  receiptTag = waterReceiptTag;
+  readonly today = todayIso();
 
-  view = signal<'counter' | 'receipts' | 'online' | 'dayclose' | 'reconcile'>('counter');
+  readonly view = signal<View>('counter');
+  readonly notice = signal<PtxOutcome | null>(null);
 
-  pay: any = {};
-  dues = signal<DuesStatus | null>(null);
-  receiptDoc = signal<WaterReceipt | null>(null);
-  busy = signal(false);
+  // ----- Take a payment -----
+  consumerNo = '';
+  readonly payFor = signal<string | null>(null);
+  readonly lastReceipt = signal<WaterReceipt | null>(null);
+  readonly findError = signal('');
 
-  rq = { from: todayIso(), to: todayIso(), q: '', mode: '' };
-  receipts = signal<WaterReceipt[]>([]);
+  // ----- Receipts register -----
+  readonly modes = [
+    { value: 'CASH', label: 'Cash' },
+    { value: 'CHEQUE', label: 'Cheque' },
+    { value: 'DD', label: 'Demand draft' },
+    { value: 'UPI', label: 'UPI' },
+    { value: 'ONLINE', label: 'Online' },
+    { value: 'BBPS', label: 'Bharat BillPay' },
+  ];
+  readonly receipts = new PtxRegister<WaterReceipt>(
+    (q) => this.water.get<Page<WaterReceipt>>('/receipts', q),
+    { from: todayIso(), to: todayIso(), mode: '' },
+    {
+      from: (v) => (v === this.today ? 'From today' : `From ${dateText(v)}`),
+      to: (v) => (v === this.today ? 'Up to today' : `Up to ${dateText(v)}`),
+      mode: (v) => this.modes.find((m) => m.value === v)?.label || v,
+    },
+  );
+  readonly shown = signal<WaterReceipt | null>(null);
+  readonly exporting = signal(false);
 
-  online: any = { consumerNo: '', amount: 0 };
-  order = signal<any>(null);
+  /** The receipt filters as chips, with the two dates said as one: "Today", "1 Dec 2026 to 3 Dec 2026". */
+  readonly receiptChips = computed<PjFilterChip[]>(() => {
+    const f = this.receipts.filters();
+    const day = (v: string) => (v === this.today ? 'today' : dateText(v));
+    const list: PjFilterChip[] = [];
+    if (f['from'] || f['to']) {
+      const label = f['from'] && f['from'] === f['to'] ? (f['from'] === this.today ? 'Today' : dateText(f['from']))
+        : f['from'] && f['to'] ? `${dateText(f['from'])} to ${day(f['to'])}` : f['from'] ? `From ${day(f['from'])}` : `Up to ${day(f['to'])}`;
+      list.push({ id: 'dates', label });
+    }
+    if (f['mode']) list.push({ id: 'mode', label: this.modes.find((m) => m.value === f['mode'])?.label || f['mode'] });
+    return list;
+  });
 
-  closeForm = { closeDate: todayIso(), declaredCash: 0, remark: '' };
-  closes = signal<any[]>([]);
+  removeReceiptChip(id: string): void {
+    if (id !== 'dates') return this.receipts.remove(id);
+    this.receipts.filters.update((f) => ({ ...f, from: '', to: '' }));
+    this.receipts.reload();
+  }
 
+  // ----- Day-end closings register -----
+  readonly closes = new PtxRegister<WaterDayClose>(
+    (q) => this.water.get<Page<WaterDayClose>>('/day-close', q),
+    { status: '' },
+    { status: (v) => (v === 'SUBMITTED' ? 'Waiting to be counted' : 'Counted') },
+  );
+  readonly closeDialog = signal(false);
+
+  // ----- Online payment (restyled only) -----
+  online = { consumerNo: '', amount: 0 };
+  readonly order = signal<any>(null);
+
+  // ----- Reconciliation (restyled only) -----
   recDate = todayIso();
   recRows: { reference: string; amount: number }[] = [];
-  recResult = signal<any>(null);
-  recHistory = signal<any[]>([]);
+  readonly recResult = signal<any>(null);
+  readonly recHistory = signal<any[]>([]);
 
   ngOnInit(): void {
-    this.resetPay();
-    if (this.can('payment.collect')) this.view.set('counter');
-    else this.view.set('receipts');
-    this.loadReceipts();
+    const ok: Record<View, boolean> = {
+      counter: this.can('payment.collect'), receipts: true, online: true,
+      dayclose: this.can('dayclose.submit') || this.can('dayclose.verify'), reconcile: this.can('payment.reconcile'),
+    };
+    let start: View = ok.counter ? 'counter' : 'receipts';
+    if (ok[this.part as View]) start = this.part as View;
+    this.setView(start);
+    // "Take payment" from a connection's panel arrives with its consumer number: go straight to the payment
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((q) => {
+      const no = q.get('consumerNo');
+      if (no && this.view() === 'counter' && this.can('payment.collect')) {
+        this.consumerNo = no;
+        this.lastReceipt.set(null);
+        this.findError.set('');
+        this.payFor.set(no.trim().toUpperCase());
+      }
+    });
   }
 
   can(p: string): boolean {
     return this.access.permissions.includes(p);
   }
 
-  resetPay(): void {
-    this.pay = { consumerNo: '', amount: 0, paymentMode: 'CASH', channel: 'COUNTER', instrumentNo: '', instrumentBank: '', instrumentDate: todayIso(),
-      payerName: '', payerMobile: '', idempotencyKey: newKey() };
-    this.dues.set(null);
+  setView(v: View): void {
+    this.view.set(v);
+    this.notice.set(null);
+    this.shown.set(null);
+    if (v === 'receipts') this.receipts.load();
+    if (v === 'dayclose') this.closes.load();
+    if (v === 'reconcile') this.loadRecHistory();
   }
 
-  lookupDues(): void {
-    if (!this.pay.consumerNo) return;
-    this.water.dues(this.pay.consumerNo.trim().toUpperCase()).subscribe({
-      next: (d) => {
-        this.dues.set(d);
-        this.pay.amount = d.netPayable;
+  // ===== Take a payment =====
+
+  startPayment(): void {
+    const no = this.consumerNo.trim().toUpperCase();
+    if (!no) {
+      this.findError.set('Enter the consumer number from the bill');
+      return;
+    }
+    this.findError.set('');
+    // the old number from before the new system works too: find the connection that carries it
+    this.water.searchConnections({ search: no, limit: 5 }).subscribe({
+      next: (page) => {
+        const hit = page.items.find((c) => c.consumerNo.toUpperCase() === no || (c.oldConsumerNo || '').toUpperCase() === no);
+        this.payFor.set(hit ? hit.consumerNo : no);
       },
-      error: (e) => {
-        this.dues.set(null);
-        this.dialog.showToast(errorText(e), 'error');
-      },
+      error: () => this.payFor.set(no),
     });
   }
 
-  collect(): void {
-    const p = this.pay;
-    const body: any = { consumerNo: p.consumerNo.trim().toUpperCase(), amount: Number(p.amount), paymentMode: p.paymentMode, channel: p.channel,
-      payerName: p.payerName || null, payerMobile: p.payerMobile || null, idempotencyKey: p.idempotencyKey };
-    if (['CHEQUE', 'DD'].includes(p.paymentMode)) Object.assign(body, { instrumentNo: p.instrumentNo, instrumentBank: p.instrumentBank, instrumentDate: p.instrumentDate });
-    this.busy.set(true);
-    this.water.post<WaterReceipt>('/payments', body).subscribe({
-      next: (r) => {
-        this.busy.set(false);
-        this.dialog.showToast(`Receipt ${r.receiptNo} issued`, 'success');
-        this.openReceipt(r.receiptNo);
-        this.resetPay();
-        this.loadReceipts();
-      },
-      error: (e) => {
-        this.busy.set(false);
-        // same idempotency key on retry: a payment that did reach the server is never recorded twice
-        this.dialog.showToast(errorText(e), 'error');
-      },
+  /** The connection could not be opened: back to the number, with what went wrong next to it. */
+  lookupFailed(why: string): void {
+    this.payFor.set(null);
+    this.findError.set(why);
+  }
+
+  onPaid(r: WaterReceipt): void {
+    this.payFor.set(null);
+    this.lastReceipt.set(r);
+  }
+
+  newPayment(): void {
+    this.lastReceipt.set(null);
+    this.consumerNo = '';
+    this.findError.set('');
+  }
+
+  // ===== Receipts =====
+
+  showReceipt(no: string): void {
+    this.receipts.closePanel();
+    this.water.receipt(no).subscribe({
+      next: (r) => this.shown.set(r),
+      error: (e) => this.notice.set({ tone: 'error', text: `The receipt could not be opened: ${errorText(e)}` }),
     });
   }
 
-  loadReceipts(): void {
-    this.water.get<WaterReceipt[]>('/receipts', { from: this.rq.from, to: this.rq.to, q: this.rq.q, mode: this.rq.mode }).subscribe({
-      next: (r) => this.receipts.set(r),
-      error: () => this.receipts.set([]),
-    });
-  }
-
+  /** Every receipt that matches, not just this page, as a spreadsheet file. */
   exportReceipts(): void {
-    downloadCsv(`water-receipts-${this.rq.from}-${this.rq.to}`, this.receipts(), [
-      { key: 'receiptNo', label: 'Receipt no' }, { key: 'receiptDate', label: 'Date' }, { key: 'consumerNo', label: 'Consumer no' },
-      { key: 'applicationNo', label: 'Application no' }, { key: 'amount', label: 'Amount' }, { key: 'paymentMode', label: 'Mode' },
-      { key: 'channel', label: 'Channel' }, { key: 'status', label: 'Status' }, { key: 'collectedBy', label: 'Collected by' },
-    ]);
+    const query = { search: this.receipts.search().trim(), ...this.receipts.filters(), limit: 100 };
+    const page = (skip: number): Observable<Page<WaterReceipt>> => this.water.get<Page<WaterReceipt>>('/receipts', { ...query, skip });
+    this.exporting.set(true);
+    page(0)
+      .pipe(
+        expand((p) => (p.skip + p.items.length < p.total && p.items.length ? page(p.skip + p.items.length) : EMPTY)),
+        reduce((all, p) => all.concat(p.items), [] as WaterReceipt[]),
+      )
+      .subscribe({
+        next: (rows) => {
+          this.exporting.set(false);
+          const f = this.receipts.filters();
+          downloadCsv(`water-receipts-${f['from'] || 'start'}-${f['to'] || 'today'}`, rows, [
+            { key: 'receiptNo', label: 'Receipt no' }, { key: 'receiptDate', label: 'Date' }, { key: 'consumerNo', label: 'Consumer no' },
+            { key: 'applicationNo', label: 'Application no' }, { key: 'amount', label: 'Amount' }, { key: 'paymentMode', label: 'Mode' },
+            { key: 'channel', label: 'Channel' }, { key: 'status', label: 'Status' }, { key: 'collectedBy', label: 'Collected by' },
+          ]);
+        },
+        error: (e) => {
+          this.exporting.set(false);
+          this.notice.set({ tone: 'error', text: `The receipts could not be downloaded: ${errorText(e)}` });
+        },
+      });
   }
 
-  openReceipt(no: string): void {
-    this.water.receipt(no).subscribe({ next: (r) => this.receiptDoc.set(r), error: (e) => this.dialog.showToast(errorText(e), 'error') });
-  }
-
+  // the record panel sits in the top layer, so it closes before the question opens, or the question would be hidden behind it
   async cancelReceipt(r: WaterReceipt): Promise<void> {
-    const reason = await this.dialog.prompt({ title: `Cancel receipt ${r.receiptNo}`, message: 'Receipts are never edited. The cancellation is reversed only after approval.',
-      inputLabel: 'Reason', required: true });
+    this.receipts.closePanel();
+    const reason = await this.dialog.prompt({ title: `Cancel receipt ${r.receiptNo}?`,
+      message: 'A receipt is never changed. Cancelling it needs approval; once approved, the amount is owed on the connection again.',
+      inputLabel: 'Why it is being cancelled', required: true });
     if (!reason) return;
     this.water.post(`/receipts/${encodeURIComponent(r.receiptNo)}/cancel`, { reason }).subscribe({
-      next: (x) => this.dialog.showToast(x.message, 'success'),
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      next: () => this.notice.set({ tone: 'ok', text: `Cancelling receipt ${r.receiptNo} has been sent for approval. It stays valid until it is approved.` }),
+      error: (e) => this.notice.set({ tone: 'error', text: `Receipt ${r.receiptNo} was not cancelled: ${errorText(e)}` }),
     });
   }
 
   async chequeReturn(r: WaterReceipt): Promise<void> {
-    const reason = await this.dialog.prompt({ title: `Cheque returned - ${r.receiptNo}`, message: 'The receipt is reversed, the notified charge added and the payer informed.',
-      inputLabel: 'Bank return reason', required: true });
+    this.receipts.closePanel();
+    const what = r.paymentMode === 'DD' ? 'demand draft' : 'cheque';
+    const reason = await this.dialog.prompt({ title: `The ${what} on receipt ${r.receiptNo} came back`,
+      message: `The payment of ${moneyExact(r.amount)} is reversed, the return charge is added to the connection and the payer is told by SMS.`,
+      inputLabel: "The bank's reason", placeholder: 'For example, not enough money in the account', required: true });
     if (!reason) return;
     this.water.post(`/receipts/${encodeURIComponent(r.receiptNo)}/cheque-return`, { reason }).subscribe({
       next: (x) => {
-        this.dialog.showToast(`${x.message}. Charge ₹${x.chargeAdded}`, 'success');
-        this.loadReceipts();
+        const charge = x?.chargeAdded ? ` and the return charge of ${moneyExact(x.chargeAdded)}` : ' and the return charge';
+        this.notice.set({ tone: 'warn', text: `Returned ${what} recorded on receipt ${r.receiptNo}. ${moneyExact(r.amount)}${charge} are owed on ${r.consumerNo || 'the connection'} again.` });
+        this.receipts.load();
       },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      error: (e) => this.notice.set({ tone: 'error', text: `The returned ${what} was not recorded: ${errorText(e)}` }),
     });
   }
+
+  // ===== Day-end closings =====
+
+  /** "₹200.00 short" or "₹50.00 over": counted cash against what the receipts say. */
+  difference(variance: number): string {
+    return `${moneyExact(Math.abs(variance))} ${variance < 0 ? 'short' : 'over'}`;
+  }
+
+  async verify(c: WaterDayClose): Promise<void> {
+    const got = await this.dialog.prompt({ title: `Count the cash from ${c.collector}`,
+      message: `The receipts for ${dateText(c.closeDate)} come to ${moneyExact(c.systemCash)} in cash; ${c.collector} declared ${moneyExact(c.declaredCash)}.`,
+      inputLabel: 'Cash actually handed over (₹)', initialValue: String(c.declaredCash), required: true });
+    if (got === null) return;
+    const received = Number(got);
+    if (!Number.isFinite(received) || received < 0) {
+      this.notice.set({ tone: 'error', text: `"${got}" is not an amount. Nothing was saved; count the cash again.` });
+      return;
+    }
+    this.water.post<WaterDayClose>(`/day-close/${c.id}/verify`, { receivedCash: received }).subscribe({
+      next: (r) => {
+        this.notice.set(r.variance
+          ? { tone: 'warn', text: `${c.collector}'s day is counted: ${this.difference(r.variance)} against the receipts. The difference is on record.` }
+          : { tone: 'ok', text: `${c.collector}'s day is counted: the cash matches the receipts.` });
+        this.closes.load();
+      },
+      error: (e) => this.notice.set({ tone: 'error', text: `The count was not saved: ${errorText(e)}` }),
+    });
+  }
+
+  onClosed(done: boolean): void {
+    this.closeDialog.set(false);
+    if (done) this.closes.reload();
+  }
+
+  // ===== Online payment (stand-in gateway) =====
 
   startOnline(): void {
     this.water.post('/payments/online/initiate', { consumerNo: this.online.consumerNo.trim().toUpperCase(), amount: Number(this.online.amount) }).subscribe({
       next: (o) => this.order.set(o),
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      error: (e) => this.notice.set({ tone: 'error', text: `The online payment could not be started: ${errorText(e)}` }),
     });
   }
 
@@ -151,58 +307,35 @@ export class WaterCollectionComponent implements OnInit {
     this.water.post('/payments/online/stub-gateway', { orderId: o.orderId, outcome }).subscribe({
       next: (r) => {
         this.order.set({ ...o, result: r });
-        if (r.receipt) this.openReceipt(r.receipt.receiptNo);
-        this.dialog.showToast(r.message || `Payment ${r.status}`, r.status === 'FAILED' ? 'warning' : 'success');
+        this.notice.set({ tone: r.status === 'FAILED' ? 'warn' : 'ok', text: r.receipt
+          ? `Paid: receipt ${r.receipt.receiptNo} for ${moneyExact(r.receipt.amount)}.`
+          : r.message || (r.status === 'FAILED' ? 'The payment failed. Nothing was taken.' : 'The bank took the money, but its confirmation has not arrived yet.') });
+        if (r.receipt) this.showReceipt(r.receipt.receiptNo);
       },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      error: (e) => this.notice.set({ tone: 'error', text: errorText(e) }),
     });
   }
 
   statusCheck(): void {
     this.water.post('/payments/online/status-check', {}).subscribe({
       next: (r) => {
-        this.dialog.showToast(`Checked ${r.checked}: ${r.completed.length} completed, ${r.failed.length} failed`, 'success');
-        if (r.completed.length) this.openReceipt(r.completed[0].receiptNo);
+        this.notice.set({ tone: r.completed.length ? 'ok' : 'warn',
+          text: `${r.checked} waiting online ${r.checked === 1 ? 'payment' : 'payments'} checked: ${r.completed.length} completed, ${r.failed.length} failed.` });
+        if (r.completed.length) this.showReceipt(r.completed[0].receiptNo);
       },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      error: (e) => this.notice.set({ tone: 'error', text: errorText(e) }),
     });
   }
 
-  loadCloses(): void {
-    this.water.get('/day-close').subscribe({ next: (r) => this.closes.set(r), error: () => this.closes.set([]) });
-  }
-
-  submitClose(): void {
-    this.water.post('/day-close', { ...this.closeForm, declaredCash: Number(this.closeForm.declaredCash) }).subscribe({
-      next: (d) => {
-        const v = Number(this.closeForm.declaredCash) - d.systemCash;
-        this.dialog.showToast(`Day closed: system cash ₹${d.systemCash}${v ? ', difference ₹' + v.toFixed(2) : ''}`, v ? 'warning' : 'success');
-        this.loadCloses();
-      },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
-  }
-
-  async verifyClose(d: any): Promise<void> {
-    const cash = await this.dialog.prompt({ title: `Cash handed over by ${d.collector}`, message: `System cash for ${dmy(d.closeDate)}: ₹${d.systemCash}`,
-      inputLabel: 'Cash counted (₹)', initialValue: String(d.systemCash), required: true });
-    if (cash === null) return;
-    this.water.post(`/day-close/${d.id}/verify`, { receivedCash: Number(cash) }).subscribe({
-      next: (r) => {
-        this.dialog.showToast(`Verified. Variance ₹${r.variance}`, r.variance ? 'warning' : 'success');
-        this.loadCloses();
-      },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
-  }
+  // ===== Reconciliation =====
 
   loadStandIn(): void {
     this.water.get('/reconciliation/stand-in-statement', { date: this.recDate }).subscribe({
       next: (rows) => {
         this.recRows = rows.map((r: any) => ({ reference: r.reference, amount: r.amount }));
-        this.dialog.showToast(`${rows.length} line(s) loaded from the stand-in gateway statement`, 'info');
+        this.notice.set({ tone: 'ok', text: `${rows.length} ${rows.length === 1 ? 'line' : 'lines'} loaded from the stand-in gateway's statement.` });
       },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      error: (e) => this.notice.set({ tone: 'error', text: errorText(e) }),
     });
   }
 
@@ -222,7 +355,7 @@ export class WaterCollectionComponent implements OnInit {
         this.recResult.set(r);
         this.loadRecHistory();
       },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      error: (e) => this.notice.set({ tone: 'error', text: `The statement was not matched: ${errorText(e)}` }),
     });
   }
 
@@ -230,11 +363,9 @@ export class WaterCollectionComponent implements OnInit {
     this.water.get('/reconciliation').subscribe({ next: (r) => this.recHistory.set(r), error: () => this.recHistory.set([]) });
   }
 
-  setView(v: 'counter' | 'receipts' | 'online' | 'dayclose' | 'reconcile'): void {
-    this.view.set(v);
-    this.receiptDoc.set(null);
-    if (v === 'dayclose') this.loadCloses();
-    if (v === 'reconcile') this.loadRecHistory();
-    if (v === 'receipts') this.loadReceipts();
+  /** A mismatch type in words: "Not in system". */
+  words(code: string): string {
+    const t = (code || '').replaceAll('_', ' ').toLowerCase();
+    return t.charAt(0).toUpperCase() + t.slice(1);
   }
 }

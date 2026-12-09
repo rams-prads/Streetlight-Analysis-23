@@ -28,7 +28,6 @@ import { RevokeSubscriptionDialogComponent } from './dialogs/revoke-subscription
     RevokeSubscriptionDialogComponent
   ],
   templateUrl: './state-subscription-allocator.component.html',
-  styleUrl: './state-subscription-allocator.component.scss'
 })
 export class StateSubscriptionAllocatorComponent implements OnInit {
   private subscriptionService = inject(SubscriptionService);

@@ -21,7 +21,6 @@ import { AuthenticationAuditLog } from '../../../../../core/models/iam-sso.model
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './auth-logs-dialog.component.html',
-  styleUrl: './auth-logs-dialog.component.scss'
 })
 export class AuthLogsDialogComponent implements OnChanges {
   private iamService = inject(IamSsoService);

@@ -99,10 +99,39 @@ async def scenario():
             assert flat["basis"] == "FLAT" and flat["waterCharge"] == 150.0  # non-metered 15 mm (WB-17)
 
             # ---- ward scope (WB-NF-10): the reader is limited to ward 14 ----------------------------
-            mine = await api.get("/connections", READER, limit=200)
-            assert mine and {c["wardNumber"] for c in mine} == {14}
+            page = await api.get("/connections", READER, limit=200)
+            mine = page["items"]
+            assert mine and {c["wardNumber"] for c in mine} == {14} and page["total"] == len(mine)
+            assert len((await api.get("/connections", READER, skip=1, limit=1))["items"]) == 1
+            # the home page's work counts follow the role: a reader decides nothing and works no complaints
+            reader_work = await api.get("/dashboard/work", READER)
+            assert not {"approvals", "complaints", "dayCloses"} & set(reader_work)
+            officer_work = await api.get("/dashboard/work", OFFICER)
+            assert {"complaints", "readings"} <= set(officer_work) and all(v["late"] <= v["count"] for v in officer_work.values())
             await api.get("/connections/GWMC-W-0000006", READER, expect=403)
             await api.post("/billing/run", {"cycle": "2026-10"}, user=READER, expect=403)
+
+            # ---- a super admin's live permission override reaches real enforcement here too (PT-NF-10) ----
+            # (Phase 2 of the Roles & Permission Matrix redesign - same shared mechanism proven in tests/ptx,
+            # this just checks the Water side wires up correctly too; no write endpoint yet, so poke directly)
+            from app.db.session import AsyncSessionLocal
+            from app.db.models import PermissionOverride
+            from app.core.permission_overrides import invalidate_overrides
+
+            async def set_override(role: str, granted, effective_from) -> None:
+                async with AsyncSessionLocal() as sess:
+                    sess.add(PermissionOverride(tenant_id="GWMC", module_code="WTR", permission_key="reports.view",
+                                                role=role, granted=granted, created_by="test", effective_from=effective_from))
+                    await sess.commit()
+                await invalidate_overrides("GWMC", "WTR")
+
+            today = datetime.date.today()
+            await api.get("/arrears/ageing", FIELD, expect=403)  # baseline: field staff have neither permission that guards this
+            await set_override("water_field_staff", True, today)
+            await api.get("/arrears/ageing", FIELD)
+            await api.get("/arrears/ageing", READER, expect=403)  # the override is per-role: meter reader is untouched
+            await set_override("water_field_staff", None, today)  # tombstone: reverts to the hardcoded default
+            await api.get("/arrears/ageing", FIELD, expect=403)
 
             # ---- new connection workflow (WB-04, WB-05) -------------------------------------------
             wards = (await api.get("/me", OFFICER))["wards"]
@@ -137,6 +166,8 @@ async def scenario():
             conn = await api.get(f"/connections/{new_no}", OFFICER)
             assert conn["dues"]["depositHeld"] == 2000.0 and conn["meter"]["serialNo"] == "TEST-MTR-1"
             assert conn["aadhaarMasked"] == "XXXX-XXXX-0123"
+            meters = await api.get("/meters", OFFICER, search="TEST-MTR-1", limit=5)
+            assert meters["total"] == 1 and meters["items"][0]["consumerNo"] == new_no
 
             # ---- connection correction and history (WB-08) ----------------------------------------
             await api.patch(f"/connections/{new_no}", {"reason": "Applicant gave UPIN", "upin": "TG-GWMC-999"}, user=OFFICER)
@@ -160,7 +191,9 @@ async def scenario():
             low = await api.post("/readings/intake", {"source": "OFFICE", "readings": [
                 {"consumerNo": "GWMC-W-0000002", "readingValue": 1.0, "clientRef": key()}]}, user=OFFICER)
             assert low["results"][0]["flag"] == "LOWER_THAN_LAST"
-            pending = await api.get("/readings", OFFICER, status="PENDING_REVIEW")
+            pending = (await api.get("/readings", OFFICER, status="PENDING_REVIEW"))["items"]
+            found = await api.get("/readings", OFFICER, status="PENDING_REVIEW", search="GWMC-W-0000002", limit=5)
+            assert found["total"] >= 1 and all(r["consumerNo"] == "GWMC-W-0000002" for r in found["items"])
             low_id = next(r["id"] for r in pending if r["consumerNo"] == "GWMC-W-0000002")
             await api.post(f"/readings/{low_id}/review", {"decision": "ACCEPT", "remark": "Looks fine"}, user=OFFICER, expect=400)
             await api.post(f"/readings/{low_id}/review", {"decision": "REJECT", "remark": "Misread"}, user=OFFICER)
@@ -173,7 +206,9 @@ async def scenario():
             assert run1["billsRaised"] > 0
             run2 = await api.post("/billing/run", {"cycle": cycle}, user=OFFICER)
             assert run2["billsRaised"] == 0  # nothing billed twice
-            flagged = next(r for r in await api.get("/readings", OFFICER, status="PENDING_REVIEW") if r["consumerNo"] == "GWMC-W-0000001")
+            runs = await api.get("/billing/runs", OFFICER, search=cycle, limit=2)
+            assert runs["total"] >= 1 and len(runs["items"]) <= 2 and all(r["cycle"] == cycle for r in runs["items"])
+            flagged = next(r for r in (await api.get("/readings", OFFICER, status="PENDING_REVIEW"))["items"] if r["consumerNo"] == "GWMC-W-0000001")
             await api.post(f"/readings/{flagged['id']}/review", {"decision": "ACCEPT", "remark": "Verified leak inside premises"}, user=OFFICER)
             run3 = await api.post("/billing/run", {"cycle": cycle}, user=OFFICER)
             assert run3["billsRaised"] >= 1 and "GWMC-W-0000001" not in {h["consumerNo"] for h in run3["held"]}
@@ -232,12 +267,20 @@ async def scenario():
             after = (await api.get("/connections/GWMC-W-0000019/dues", CASHIER))
             assert round(after["totalDue"], 2) == round(before + 300, 2) and after["fees"] >= 300
 
+            # the receipts register pages and searches like every list (AGENTS.md 3.1)
+            found = await api.get("/receipts", CASHIER, search=chq["receiptNo"])
+            assert found["total"] == 1 and found["items"][0]["status"] == "BOUNCED"
+            one = await api.get("/receipts", CASHIER, skip=1, limit=1)
+            assert len(one["items"]) == 1 and one["total"] > 1 and one["skip"] == 1
+
             # ---- day-end closing (WB-37) --------------------------------------------------------
             close = await api.post("/day-close", {"closeDate": str(datetime.date.today()), "declaredCash": 1}, user=CASHIER)
             assert close["systemCash"] > 0
             await api.post(f"/day-close/{close['id']}/verify", {"receivedCash": 1}, user=CASHIER, expect=400)  # own closing
             verified = await api.post(f"/day-close/{close['id']}/verify", {"receivedCash": close["systemCash"]})
             assert verified["variance"] == 0.0
+            closes = await api.get("/day-close", status="VERIFIED", limit=5)
+            assert closes["total"] >= 1 and any(c["id"] == close["id"] for c in closes["items"])
 
             # ---- waiver with approval limits (WB-46) ---------------------------------------------
             hotel = await api.get("/connections/GWMC-W-0000013/dues", OFFICER)
@@ -258,7 +301,7 @@ async def scenario():
             assert b2["currentDemand"] == b["currentDemand"] and b2["approvedAdjustments"] == -20.0
 
             # ---- disconnection and reconnection (WB-43..WB-45) ------------------------------------
-            orders = await api.get("/orders", FIELD, type="DISCONNECTION", status="PENDING")
+            orders = (await api.get("/orders", FIELD, type="DISCONNECTION", status="PENDING"))["items"]
             assert orders, "seed should leave connections listed for disconnection"
             target = orders[0]
             cut_no = target["consumerNo"]
@@ -270,7 +313,7 @@ async def scenario():
             assert recon["status"] == "AWAITING_PAYMENT" and recon["amountToPay"] > 0
             await api.post("/payments", {"consumerNo": cut_no, "amount": recon["amountToPay"], "paymentMode": "CASH",
                                          "idempotencyKey": key()}, user=CASHIER)
-            ro = next(o for o in await api.get("/orders", FIELD, type="RECONNECTION") if o["orderNo"] == recon["orderNo"])
+            ro = next(o for o in (await api.get("/orders", FIELD, type="RECONNECTION", search=recon["orderNo"]))["items"] if o["orderNo"] == recon["orderNo"])
             assert ro["status"] == "PENDING" and ro["slaDueAt"]
             await api.post(f"/orders/{recon['orderNo']}/execute", {"photoRef": "y.jpg", "latitude": 17.97, "longitude": 79.59}, user=FIELD)
             assert (await api.get(f"/connections/{cut_no}", OFFICER))["status"] == "ACTIVE"
@@ -286,8 +329,24 @@ async def scenario():
                                     {"action": "CLOSE", "remark": "Joint replaced", "photoRef": "z.jpg"}, user=FIELD)
             assert closed["status"] == "CLOSED"
 
+            # ---- the staff lists search and page (AGENTS.md 3.1) ----------------------------------
+            apps = await api.get("/applications", OFFICER, search=no, limit=5)
+            assert apps["total"] == 1 and apps["items"][0]["applicationNo"] == no and apps["limit"] == 5
+            cmps = await api.get("/complaints", OFFICER, search=cmp["complaintNo"])
+            assert cmps["total"] == 1 and cmps["items"][0]["status"] == "CLOSED"
+            bills = await api.get("/bills", OFFICER, limit=2)
+            assert len(bills["items"]) <= 2 and bills["total"] >= len(bills["items"])
+            if bills["total"] > 2:
+                assert (await api.get("/bills", OFFICER, skip=2, limit=2))["items"][0]["billNo"] not in {x["billNo"] for x in bills["items"]}
+            aged = await api.get("/arrears/ageing", OFFICER, limit=1)
+            assert aged["defaulters"]["total"] == aged["defaulterCount"] and len(aged["defaulters"]["items"]) <= 1
+            if aged["defaulters"]["items"]:
+                top = aged["defaulters"]["items"][0]["consumerNo"]
+                one = await api.get("/arrears/ageing", OFFICER, search=top)
+                assert one["defaulters"]["total"] >= 1 and one["defaulterCount"] == aged["defaulterCount"]
+
             # ---- illegal connection regularised (WB-53) --------------------------------------------
-            case = next(c for c in await api.get("/illegal-cases", OFFICER) if c["status"] == "REPORTED")
+            case = next(c for c in (await api.get("/illegal-cases", OFFICER, limit=100))["items"] if c["status"] == "REPORTED")
             await api.post(f"/illegal-cases/{case['caseNo']}/inspection", {"findings": "Direct tap, no meter", "confirmedIllegal": True}, user=FIELD)
             reg = await api.post(f"/illegal-cases/{case['caseNo']}/decision", {"decision": "REGULARISE", "remark": "Owner agreed",
                                                                                "consumerName": "J. Ravi", "mobileNumber": "9000000999",
@@ -327,7 +386,7 @@ async def scenario():
                 {"oldConsumerNo": "OLD-X-2", "consumerName": "Bad Ward", "address": "Nowhere", "wardNumber": 999,
                  "categoryCode": "DOMESTIC", "pipeSizeMm": 15, "isMetered": False}]})
             assert len(mig["created"]) == 1 and len(mig["exceptions"]) == 1 and mig["locationPending"] == 1
-            found = await api.get("/connections", OFFICER, q="OLD-X-1")
+            found = (await api.get("/connections", OFFICER, search="OLD-X-1"))["items"]
             assert found and found[0]["totalDue"] == 1234.5
             look = await api.get("/citizen/lookup", None, consumerNo="GWMC-W-0000002", mobile="9000000102")
             assert look["consumerNo"] == "GWMC-W-0000002"

@@ -1,0 +1,24 @@
+// Animations used by the admin screens.
+
+@keyframes dialogFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialogScale { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+@keyframes dialogScaleIn { from { opacity: 0; transform: scale(0.96) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pulse { 0% { transform: scale(0.95); opacity: 0.8; } 50% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(0.95); opacity: 0.8; } }
+@keyframes scaleUp { from { transform: scale(0.97); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes slideDown { from { transform: translateY(-8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes spin { 100% { transform: rotate(360deg); } }
+@keyframes spin-action-dependency-registry { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-cascade-delegation { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-component-registry { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-module-catalogue { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-reset-password-dialog { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-roles-matrix { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-sso-config { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-state-subscription-allocator { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-tenant-lifecycle { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-tenant-management { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-ulb-allocation-dialog { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-ulb-management { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-verify-access-dialog { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes tooltipFadeIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: translateY(0); } }

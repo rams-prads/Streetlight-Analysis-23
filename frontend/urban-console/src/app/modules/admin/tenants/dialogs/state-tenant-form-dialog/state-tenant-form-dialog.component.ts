@@ -19,7 +19,6 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './state-tenant-form-dialog.component.html',
-  styleUrl: './state-tenant-form-dialog.component.scss',
 })
 export class StateTenantFormDialogComponent implements OnChanges {
   private tenantService = inject(TenantManagementService);

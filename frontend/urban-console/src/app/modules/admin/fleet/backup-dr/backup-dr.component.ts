@@ -31,7 +31,6 @@ import { DrillDialogComponent } from './dialogs/drill-dialog/drill-dialog.compon
     DrillDialogComponent,
   ],
   templateUrl: './backup-dr.component.html',
-  styleUrl: './backup-dr.component.scss',
 })
 export class BackupDrComponent implements OnInit {
   private backupService = inject(BackupDrService);

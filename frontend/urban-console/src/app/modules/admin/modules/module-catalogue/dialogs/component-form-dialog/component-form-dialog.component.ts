@@ -17,7 +17,6 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './component-form-dialog.component.html',
-  styleUrl: './component-form-dialog.component.scss'
 })
 export class ComponentFormDialogComponent implements OnChanges {
   private moduleService = inject(ModuleCatalogueService);

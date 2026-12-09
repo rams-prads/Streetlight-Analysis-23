@@ -1,5 +1,6 @@
 """Reports, Commissioner dashboard and GIS analytics (PT-50..PT-54, PT-60..PT-66)."""
 import datetime
+import math
 from decimal import Decimal
 from typing import Dict, List, Optional
 
@@ -117,15 +118,22 @@ def _window(view: str, on: datetime.date):
 async def collection_efficiency(by: str = Query("ward", description="ward, zone or collector"), view: str = Query("YTD", description="DAY, MONTH or YTD"),
                                 on: Optional[datetime.date] = Query(None, alias="date"), ctx: PtxContext = Depends(ptx_context),
                                 db: AsyncSession = Depends(get_read_db)):
-    """Collection efficiency by ward, zone or collector, daily, monthly and year-to-date, against targets (PT-61)."""
-    ctx.require("reports.view")
+    """Collection efficiency by ward, zone or collector, daily, monthly and year-to-date, against targets (PT-61).
+    A collector sees only their own line here (reports.view.own); everyone else sees every ward, zone and collector."""
+    own_only = not ctx.can("reports.view")
+    if own_only:
+        ctx.require("reports.view.own")
+        by = "collector"
     on = on or today()
     start, end, fraction = _window(view.upper(), on)
     targets = await get_setting(db, ctx.tenant_id, "collection.targets")
     if by == "collector":
-        rows = (await db.execute(select(PtxReceipt.collected_by, func.count(PtxReceipt.id), func.coalesce(func.sum(PtxReceipt.amount), 0)).where(
+        stmt = select(PtxReceipt.collected_by, func.count(PtxReceipt.id), func.coalesce(func.sum(PtxReceipt.amount), 0)).where(
             PtxReceipt.tenant_id == ctx.tenant_id, PtxReceipt.status == "VALID", PtxReceipt.receipt_date >= start, PtxReceipt.receipt_date <= end,
-            ctx.ward_filter(PtxReceipt.ward_id)).group_by(PtxReceipt.collected_by))).all()
+            ctx.ward_filter(PtxReceipt.ward_id))
+        if own_only:
+            stmt = stmt.where(PtxReceipt.collected_by == ctx.username)
+        rows = (await db.execute(stmt.group_by(PtxReceipt.collected_by))).all()
         out = []
         for collector, count, amount in rows:
             annual = targets.get("byCollector", {}).get(collector)
@@ -157,11 +165,15 @@ async def collection_efficiency(by: str = Query("ward", description="ward, zone 
 @router.get("/reports/daily-collection")
 async def daily_collection(on: Optional[datetime.date] = Query(None, alias="date"), ctx: PtxContext = Depends(ptx_context),
                            db: AsyncSession = Depends(get_read_db)):
-    """Daily collection by payment channel, mode and collector (PT-62)."""
-    ctx.require("reports.view")
+    """Daily collection by payment channel, mode and collector (PT-62). A collector sees only their own receipts for the day."""
+    own_only = not ctx.can("reports.view")
+    if own_only:
+        ctx.require("reports.view.own")
     on = on or today()
-    receipts = (await db.execute(select(PtxReceipt).where(PtxReceipt.tenant_id == ctx.tenant_id, PtxReceipt.receipt_date == on,
-                                                          ctx.ward_filter(PtxReceipt.ward_id)))).scalars().all()
+    stmt = select(PtxReceipt).where(PtxReceipt.tenant_id == ctx.tenant_id, PtxReceipt.receipt_date == on, ctx.ward_filter(PtxReceipt.ward_id))
+    if own_only:
+        stmt = stmt.where(PtxReceipt.collected_by == ctx.username)
+    receipts = (await db.execute(stmt)).scalars().all()
 
     def group(attr: str) -> List[Dict]:
         g: Dict[str, Dict] = {}
@@ -271,7 +283,12 @@ async def _recorded_area(db: AsyncSession, ids: List[str]) -> Dict[str, Decimal]
 async def gis_layers(ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_read_db)):
     """Properties coloured by payment status, buildings with no UPIN, and buildings bigger on the map than on record (PT-50, PT-51, PT-54)."""
     ctx.require("gis.view")
-    props = (await db.execute(select(PtxProperty).where(PtxProperty.tenant_id == ctx.tenant_id, PtxProperty.status == "ACTIVE", PtxProperty.latitude.isnot(None),
+    return await gis_layer_data(db, ctx)
+
+
+async def gis_layer_data(db: AsyncSession, ctx: PtxContext) -> Dict:
+    """The data behind the module's map layers, within the caller's area. Shared with the platform City Map (app/api/v1/gis)."""
+    props =(await db.execute(select(PtxProperty).where(PtxProperty.tenant_id == ctx.tenant_id, PtxProperty.status == "ACTIVE", PtxProperty.latitude.isnot(None),
                                                         ctx.ward_filter(PtxProperty.ward_id)))).scalars().all()
     bal = await bulk_balances(db, ctx.tenant_id, [p.id for p in props])
     wards, _ = await ward_maps(db, ctx.tenant_id)
@@ -293,12 +310,12 @@ async def gis_layers(ctx: PtxContext = Depends(ptx_context), db: AsyncSession = 
     no_location = await db.scalar(select(func.count()).select_from(PtxProperty).where(PtxProperty.tenant_id == ctx.tenant_id, PtxProperty.status == "ACTIVE",
                                                                                      PtxProperty.latitude.is_(None), ctx.ward_filter(PtxProperty.ward_id)))
     return {
-        "properties": [{"upin": p.upin, "lat": p.latitude, "lng": p.longitude, "wardNumber": wards.get(p.ward_id, {}).get("wardNumber"),
+        "properties": [{"upin": p.upin, "lat": p.latitude, "lng": p.longitude, "wardId": p.ward_id, "wardNumber": wards.get(p.ward_id, {}).get("wardNumber"),
                         "zoneId": wards.get(p.ward_id, {}).get("zoneId"), "paymentStatus": payment_status(bal[p.id]),
                         "totalDue": _f(sum((max(bal[p.id][b], Decimal("0")) for b in DUES_BUCKETS), Decimal("0"))),
                         "address": p.address} for p in props],
         "unassessed": [{"footprintId": f.id, "ref": f.footprint_ref, "lat": f.latitude, "lng": f.longitude, "mapSqft": float(f.map_builtup_sqft),
-                        "wardNumber": wards.get(f.ward_id, {}).get("wardNumber"), "status": f.verification_status}
+                        "wardId": f.ward_id, "wardNumber": wards.get(f.ward_id, {}).get("wardNumber"), "status": f.verification_status}
                        for f in fps if not f.property_id and f.verification_status != "NOT_A_BUILDING"],
         "areaMismatch": mismatch, "mismatchMarginPercent": float(margin), "propertiesWithoutLocation": no_location,
     }
@@ -400,6 +417,41 @@ async def tax_gap(ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Dep
     rows.sort(key=lambda r: -r["estimatedGap"])
     return {"rows": rows, "totals": {"actualDemand": round(sum(r["actualDemand"] for r in rows), 2), "estimatedGap": round(sum(r["estimatedGap"] for r in rows), 2)},
             "note": "Estimate only: annual tax at the ward's average tax per sq ft. Field verification decides the actual tax."}
+
+
+@router.get("/gis/parcels")
+async def gis_parcels(ward_id: Optional[str] = Query(None, alias="wardId"), lat: Optional[float] = Query(None), lng: Optional[float] = Query(None),
+                      limit: int = Query(12, ge=1, le=50), ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_read_db)):
+    """
+    GIS parcels (building footprints on the base map) with no property number yet, so a new property can be identified by
+    linking to one instead of typing its location by hand (PTX-P01). Nearest first when the caller's location is given,
+    else grouped by ward. Whether this is the only way to register a property, online, or there must also be an offline
+    paper-registry route, and what documents a registration needs, are still open questions and are not decided here;
+    today the officer can still type the location in by hand instead of picking a parcel.
+    """
+    ctx.require("case.create")
+    stmt = select(PtxFootprint).where(PtxFootprint.tenant_id == ctx.tenant_id, PtxFootprint.property_id.is_(None),
+                                      PtxFootprint.verification_status != "NOT_A_BUILDING")
+    if ward_id:
+        stmt = stmt.where(PtxFootprint.ward_id == ward_id)
+    if ctx.allowed_ward_ids is not None:
+        stmt = stmt.where(ctx.ward_filter(PtxFootprint.ward_id))
+    fps = (await db.execute(stmt.limit(500))).scalars().all()
+    wards, _ = await ward_maps(db, ctx.tenant_id)
+
+    def distance_m(f: PtxFootprint) -> Optional[float]:
+        if lat is None or lng is None:
+            return None
+        # flat-earth approximation: good enough at city scale, no need for a real geodesic library here
+        dlat = (f.latitude - lat) * 111_320
+        dlng = (f.longitude - lng) * 111_320 * math.cos(math.radians(lat))
+        return round((dlat * dlat + dlng * dlng) ** 0.5, 1)
+
+    rows = [{"footprintId": f.id, "ref": f.footprint_ref, "lat": f.latitude, "lng": f.longitude, "mapSqft": float(f.map_builtup_sqft),
+            "wardId": f.ward_id, "wardNumber": wards.get(f.ward_id, {}).get("wardNumber"), "wardName": wards.get(f.ward_id, {}).get("wardName"),
+            "status": f.verification_status, "distanceM": distance_m(f)} for f in fps]
+    rows.sort(key=(lambda r: r["distanceM"]) if (lat is not None and lng is not None) else (lambda r: (r["wardNumber"] or 0, r["ref"])))
+    return rows[:limit]
 
 
 @router.post("/gis/footprints/{footprint_id}/verify")

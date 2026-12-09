@@ -21,7 +21,6 @@ import { TestDetailsDialogComponent } from './dialogs/test-details-dialog/test-d
     TestDetailsDialogComponent
   ],
   templateUrl: './isolation-tests.component.html',
-  styleUrls: ['./isolation-tests.component.scss']
 })
 export class IsolationTestsComponent implements OnInit {
   private securityService = inject(TenantSecurityService);

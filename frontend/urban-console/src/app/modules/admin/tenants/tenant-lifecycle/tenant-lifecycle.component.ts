@@ -27,7 +27,6 @@ import { ArchiveTenantDialogComponent } from './dialogs/archive-tenant-dialog/ar
     ArchiveTenantDialogComponent
   ],
   templateUrl: './tenant-lifecycle.component.html',
-  styleUrl: './tenant-lifecycle.component.scss'
 })
 export class TenantLifecycleComponent implements OnInit {
   private lifecycleService = inject(TenantLifecycleService);

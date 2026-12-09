@@ -130,6 +130,55 @@ async def scenario():
             wards = {w["wardNumber"]: w for w in (await api.get("/me", OFFICER))["wards"]}
             assert {14, 22, 35, 48, 56} <= set(wards)
 
+            # ---- a revenue inspector surveys and files cases, but never collects money or reviews a survey (PT-NF-10) --
+            for granted in ("survey.capture", "case.create", "property.edit", "complaint.work", "notice.serve"):
+                assert granted in me["permissions"], (granted, me["permissions"])
+            for withheld in ("survey.review", "payment.collect", "dayclose.submit", "reports.view", "arrears.manage"):
+                assert withheld not in me["permissions"], (withheld, me["permissions"])
+            any_upin = (await api.get("/properties", OFFICER, limit=1))["items"][0]["upin"]
+            await api.post("/payments", {"upin": any_upin, "amount": 10, "paymentMode": "CASH", "idempotencyKey": key()}, INSPECTOR, expect=403)
+            await api.post("/day-close", {"closeDate": datetime.date.today().isoformat(), "declaredCash": 0}, INSPECTOR, expect=403)
+            await api.get("/surveys", INSPECTOR, expect=403)
+
+            # ---- a bill collector collects and serves notices, nothing an inspector or officer does (PT-NF-10) --------
+            collector_me = await api.get("/me", COLLECTOR)
+            for granted in ("payment.collect", "dayclose.submit", "notice.serve", "reports.view.own"):
+                assert granted in collector_me["permissions"], (granted, collector_me["permissions"])
+            for withheld in ("survey.capture", "survey.review", "property.edit", "case.create", "complaint.work", "reports.view", "arrears.manage"):
+                assert withheld not in collector_me["permissions"], (withheld, collector_me["permissions"])
+            assert collector_me["scope"] == "Ward-35" and len(collector_me["wards"]) == 1, collector_me["wards"]
+            await api.get("/field/sheet", COLLECTOR, wardId=wards[35]["wardId"])  # downloads with notice.serve alone, no survey.capture needed
+            await api.get("/surveys", COLLECTOR, expect=403)  # reviewing surveys is the officer's job alone
+            own_eff = await api.get("/reports/efficiency", COLLECTOR, by="ward")  # own-only view ignores "by" and never leaks other wards/collectors
+            assert all(r["name"] == COLLECTOR[0] for r in own_eff["rows"])
+            await api.get("/reports/dcb", COLLECTOR, expect=403)
+            defaulters35 = await api.get("/arrears/ageing", COLLECTOR, wardId=wards[35]["wardId"])
+            assert all(w["wardNumber"] == 35 for w in defaulters35["byWard"])
+
+            # ---- a super admin's live permission override reaches real enforcement, not just the admin screen ------
+            # (PT-NF-10; Phase 2 of the Roles & Permission Matrix redesign - no write endpoint yet, so this pokes
+            # the table directly the same way other tests poke rows directly, e.g. the complaint escalation above)
+            from app.db.session import AsyncSessionLocal
+            from app.db.models import PermissionOverride
+            from app.core.permission_overrides import invalidate_overrides
+
+            async def set_override(role: str, granted, effective_from) -> None:
+                async with AsyncSessionLocal() as sess:
+                    sess.add(PermissionOverride(tenant_id="GWMC", module_code="PTX", permission_key="survey.review",
+                                                role=role, granted=granted, created_by="test", effective_from=effective_from))
+                    await sess.commit()
+                await invalidate_overrides("GWMC", "PTX")
+
+            today = datetime.date.today()
+            await api.get("/surveys", COLLECTOR, expect=403)  # baseline: no override yet, collector still refused
+            await set_override("bill_collector", True, today + datetime.timedelta(days=30))  # not effective yet
+            await api.get("/surveys", COLLECTOR, expect=403)
+            await set_override("bill_collector", True, today)  # effective today: grants it live, no redeploy
+            await api.get("/surveys", COLLECTOR)
+            await api.get("/surveys", INSPECTOR, expect=403)  # the override is per-role: inspector is untouched
+            await set_override("bill_collector", None, today)  # tombstone: reverts to the hardcoded default
+            await api.get("/surveys", COLLECTOR, expect=403)
+
             # ---- register: migrated records keep their old numbers (PT-01, PT-05) ------------------------
             register = await api.get("/properties", OFFICER, limit=100)
             assert register["total"] == 25, register["total"]
@@ -285,8 +334,17 @@ async def scenario():
 
             # ---- day close and reconciliation (PT-37, PT-38) ---------------------------------------------
             today = datetime.date.today().isoformat()
-            field_rcpt = await api.post("/payments", {"upin": due_prop, "amount": 120, "paymentMode": "CASH", "channel": "FIELD",
+            # the bill collector is scoped to their own ward (Ward-35, PT-NF-10): collecting outside it is refused
+            await api.post("/payments", {"upin": due_prop, "amount": 120, "paymentMode": "CASH", "channel": "FIELD",
+                                         "idempotencyKey": key()}, COLLECTOR, expect=403)
+            collector_due = (await api.get("/properties", OFFICER, paymentStatus="ARREARS", wardId=wards[35]["wardId"], limit=100))["items"][0]["upin"]
+            field_rcpt = await api.post("/payments", {"upin": collector_due, "amount": 120, "paymentMode": "CASH", "channel": "FIELD",
                                                      "idempotencyKey": key()}, COLLECTOR)
+            # a bill collector's own Receipts screen never shows another collector's or cashier's receipts (PT-NF-10)
+            collector_receipts = await api.get("/receipts", COLLECTOR)
+            assert [r["receiptNo"] for r in collector_receipts["items"]] == [field_rcpt["receiptNo"]], collector_receipts["items"]
+            office_receipts = await api.get("/receipts", OFFICER)
+            assert office_receipts["total"] > collector_receipts["total"]
             close = await api.post("/day-close", {"closeDate": today, "declaredCash": 120}, COLLECTOR)
             assert close["systemCash"] == 120 and close["receiptCount"] == 1, close
             await api.post("/day-close", {"closeDate": today, "declaredCash": 120}, COLLECTOR, expect=409)
@@ -327,6 +385,7 @@ async def scenario():
             # a signed-in citizen keeps their properties: proved once with the owner's mobile, listed every time after
             mine = await api.get("/citizen/my-properties", CITIZEN)
             assert [m["oldAssessmentNo"] for m in mine] == ["1081400234"], mine                     # linked by the demo data
+            assert isinstance(mine[0]["overdue"], bool) and "dueBy" in mine[0]                      # the portal tags it Due or Late
             await api.post("/citizen/my-properties", {"number": "OLD-14-1000", "mobileNumber": "9000000000"}, CITIZEN, expect=404)
             await api.post("/citizen/my-properties", {"number": "OLD-14-1000", "mobileNumber": "9100000101"}, CITIZEN)
             await api.post("/citizen/my-properties", {"number": upin, "mobileNumber": "9100000101"}, CITIZEN)            # adding twice is harmless
@@ -404,6 +463,37 @@ async def scenario():
                 await api.post(f"/approvals/{w['approvalId']}/decide", {"decision": "APPROVE", "remark": "Within limit"}, OFFICER, expect=(400, 403))
                 await api.post(f"/approvals/{w['approvalId']}/decide", {"decision": "APPROVE", "remark": "Within limit"}, COMMISSIONER)
                 assert (await api.get(f"/properties/{w_upin}/dues", OFFICER))["interest"] < w_dues["interest"]
+
+            # ---- property registration and identification: a new property gets its UPIN by linking to a GIS
+            # parcel from the office, with no prior field visit needed (PT-01, PTX-P01) -----------------------
+            await api.get("/gis/parcels", CASHIER, expect=403)  # not someone who files applications
+            ward56_parcels = await api.get("/gis/parcels", OFFICER, wardId=wards[56]["wardId"])
+            assert ward56_parcels and all(p["wardNumber"] == 56 for p in ward56_parcels)
+            picked = ward56_parcels[0]
+            nearby = await api.get("/gis/parcels", OFFICER, lat=picked["lat"], lng=picked["lng"])
+            assert nearby[0]["footprintId"] == picked["footprintId"] and nearby[0]["distanceM"] == 0, nearby[0]  # nearest first
+            reg_case = await api.post("/cases", {
+                "appType": "NEW_ASSESSMENT", "channel": "COUNTER", "consent": True, "applicantName": "D. Ramesh", "mobileNumber": "9100000801",
+                "property": {"wardId": wards[56]["wardId"], "doorNo": "4-1-10", "address": "4-1-10, Near the tank bund", "siteAreaSqyd": 140,
+                             "constructionYear": 2024, "footprintId": picked["footprintId"]},
+                "floors": [{"floorNo": 0, "usageCode": "RESIDENTIAL", "constructionCode": "RCC", "builtupSqft": 950}],
+                "owners": [{"fullName": "D. Ramesh", "mobileNumber": "9100000801"}], "documents": ["doc-ref-reg"]}, OFFICER)
+            reg_no = reg_case["applicationNo"]
+            await advance(api, reg_no, OFFICER, "Documents in order")
+            await advance(api, reg_no, OFFICER, "Site matches the map parcel", floors=[{"floorNo": 0, "usageCode": "RESIDENTIAL", "constructionCode": "RCC", "builtupSqft": 950}])
+            reg_approved = await advance(api, reg_no, OFFICER, "Approved; parcel confirmed on the map")
+            reg_upin = reg_approved["upin"]
+            registered = await api.get(f"/properties/{reg_upin}", OFFICER)
+            assert registered["footprintId"] == picked["footprintId"]
+            assert (registered["latitude"], registered["longitude"]) == (picked["lat"], picked["lng"]) and not registered["locationPending"]
+            # a footprint already linked to a property cannot be claimed again
+            still_free = await api.get("/gis/parcels", OFFICER, wardId=wards[56]["wardId"])
+            assert picked["footprintId"] not in [p["footprintId"] for p in still_free]
+            await api.post("/cases", {"appType": "NEW_ASSESSMENT", "consent": True, "applicantName": "Someone else",
+                                      "property": {"wardId": wards[56]["wardId"], "address": "same parcel again", "siteAreaSqyd": 100,
+                                                   "footprintId": picked["footprintId"]},
+                                      "floors": [{"floorNo": 0, "usageCode": "RESIDENTIAL", "constructionCode": "RCC", "builtupSqft": 500}],
+                                      "owners": [{"fullName": "Someone else"}]}, OFFICER, expect=409)
 
             # ---- field survey offline sync, review opens a case (PT-06, PT-50) ----------------------------
             unassessed = [f for f in (await api.get("/gis/layers", OFFICER))["unassessed"] if f.get("wardNumber") == 14]
@@ -518,11 +608,21 @@ async def scenario():
             match = {"clientRef": key(), "surveyType": "VERIFY", "upin": v_upin, "photoRefs": ["p"], "latitude": 17.98, "longitude": 79.59}
             stored = await api.post("/field/surveys", {"surveys": [match]}, INSPECTOR)
             sid2 = stored["results"][0]["surveyId"]
-            await api.post(f"/surveys/{sid2}/decision", {"outcome": "MATCHES_RECORD", "remark": "Same as record"}, INSPECTOR)
-            await api.post(f"/surveys/{sid2}/decision", {"outcome": "CLOSE", "remark": "again"}, INSPECTOR, expect=400)
+            # the inspector who captured it cannot also be its checker - that is the officer's job alone (PT-NF-10)
+            await api.post(f"/surveys/{sid2}/decision", {"outcome": "MATCHES_RECORD", "remark": "Same as record"}, INSPECTOR, expect=403)
+            await api.post(f"/surveys/{sid2}/decision", {"outcome": "MATCHES_RECORD", "remark": "Same as record"}, OFFICER)
+            await api.post(f"/surveys/{sid2}/decision", {"outcome": "CLOSE", "remark": "again"}, OFFICER, expect=400)
             other = [f for f in (await api.get("/gis/layers", OFFICER))["unassessed"] if f["status"] == "NONE"]
             assert other
             await api.post(f"/gis/footprints/{other[0]['footprintId']}/verify", None, OFFICER)
+
+            # ---- even an officer, who may also capture a survey, cannot review their own (PT-NF-10) -----------
+            self_match = {"clientRef": key(), "surveyType": "VERIFY", "upin": scoped["items"][1]["upin"], "photoRefs": ["p"], "latitude": 17.98, "longitude": 79.59}
+            self_stored = await api.post("/field/surveys", {"surveys": [self_match]}, OFFICER)
+            self_sid = self_stored["results"][0]["surveyId"]
+            own_review = await client.post(f"{P}/surveys/{self_sid}/decision", headers=api.h(OFFICER),
+                                           json={"outcome": "MATCHES_RECORD", "remark": "Self review"})
+            assert own_review.status_code == 400 and "own survey" in own_review.text, own_review.text
 
             # ---- reports and the commissioner dashboard (PT-45..PT-49) --------------------------------------
             for level in ("property", "ward", "zone", "city"):

@@ -9,7 +9,6 @@ import { TenantIsolationTestCreatePayload } from '../../../../../../core/models/
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './create-test-run-dialog.component.html',
-  styleUrls: ['./create-test-run-dialog.component.scss']
 })
 export class CreateTestRunDialogComponent {
   @Output() save = new EventEmitter<TenantIsolationTestCreatePayload>();

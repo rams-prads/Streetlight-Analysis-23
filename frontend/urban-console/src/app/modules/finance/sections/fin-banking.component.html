@@ -1,0 +1,142 @@
+<div class="fin-switches">
+  <app-fin-tabs [tabs]="tabs" [(value)]="tab" label="What to look at" />
+  <app-fin-tabs [tabs]="moduleTabs" [(value)]="module" label="Module" />
+</div>
+
+@if (tab() === 'closes') {
+  @let r = closes;
+  <section class="ptx-register" aria-label="Day closings to take to the bank">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search by collector" placeholder="Collector" [(query)]="r.search" (search)="r.reload()" [showFilters]="false"
+        [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (can('banking.prepare')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="prepareOpen.set(true)" [disabled]="!pickedList().length">
+          <app-icon name="ri-bank-card-line" [size]="18"></app-icon> Prepare deposit@if (pickedList().length) { · {{ money(pickedTotal()) }} }
+        </button>
+      }
+    </div>
+    @if (notCounted()) { <p class="fin-note">{{ notCounted() }} {{ notCounted() === 1 ? 'closing is' : 'closings are' }} still waiting for the cashier to count the cash.</p> }
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the closings" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Counted day closings, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Closing</th><th scope="col" class="pj-num">Cash</th><th scope="col" class="pj-num">Cheques</th><th scope="col" class="pj-num pj-col-lg">Online (settles itself)</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="4" [columns]="4" [hideFrom]="{ md: [], lg: [3] }"></tbody>
+          } @else {
+            <tbody>
+              @for (c of r.rows(); track c.id) {
+                <tr [class.selected]="picked().has(c.id)">
+                  <td>
+                    <label class="pj-choice">
+                      @if (can('banking.prepare')) { <input type="checkbox" [checked]="picked().has(c.id)" (change)="toggle(c)" /> }
+                      <span><b>{{ by(c.collector) }}, {{ c.closeDate | pjDate }}</b>
+                        <span class="fin-note">{{ c.receiptCount }} {{ c.receiptCount === 1 ? 'receipt' : 'receipts' }}@if (c.cashShort) { · cash {{ c.cashShort < 0 ? 'short' : 'over' }} by {{ money(c.cashShort < 0 ? -c.cashShort : c.cashShort) }} }</span></span>
+                    </label>
+                  </td>
+                  <td class="pj-num">{{ c.cash | pjMoney: 'exact' }}</td>
+                  <td class="pj-num">{{ c.cheques | pjMoney: 'exact' }}</td>
+                  <td class="pj-num pj-col-lg">{{ c.online | pjMoney: 'exact' }}</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-bank-card-line" [heading]="r.narrowed() ? 'No closings match' : 'Nothing to take to the bank'"
+            [text]="r.narrowed() ? 'Try another name.' : 'Day closings appear here once the cashier has counted them in the module.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="closing" many="closings"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+} @else if (tab() === 'deposits') {
+  @let r = deposits;
+  <section class="ptx-register" aria-label="Bank deposits">
+    <pj-filter-bar searchLabel="Search deposits" placeholder="Deposit or challan number, bank" [(query)]="r.search" (search)="r.reload()" [showFilters]="false"
+      [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the deposits" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Bank deposits, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Deposit</th><th scope="col" class="pj-col-md">Date</th><th scope="col" class="pj-num">Amount</th><th scope="col">Status</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="4" [columns]="4" [hideFrom]="{ md: [1], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (d of r.rows(); track d.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === d.id">
+                  <td><button type="button" class="pj-row-link" (click)="r.open(d)">{{ d.bankName }}</button><span class="pj-cell-sub">{{ d.remittanceNo }} · {{ d.challanNo }}</span></td>
+                  <td class="pj-col-md fin-nowrap">{{ d.depositDate | pjDate }}</td>
+                  <td class="pj-num">{{ d.total | pjMoney: 'exact' }}</td>
+                  <td><pj-tag [tone]="tagOf(d.status).tone">{{ tagOf(d.status).text }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-bank-card-line" [heading]="r.narrowed() ? 'No deposits match' : 'No deposits yet'"
+            [text]="r.narrowed() ? 'Try another number.' : 'Prepare one from the counted closings.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="deposit" many="deposits"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+} @else {
+  @let r = online;
+  <section class="ptx-register" aria-label="Online money waiting for settlement">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search online receipts" placeholder="Receipt number, payer or gateway reference" [(query)]="r.search" (search)="r.reload()"
+        [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (can('banking.prepare')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="settleOpen.set(true)" [disabled]="!onlineTotal()">Record settlement</button>
+      }
+    </div>
+    <div class="fin-switches">
+      <pj-field label="Receipts up to"><input class="pj-input" type="date" [max]="today" [value]="upto()" (change)="upto.set($any($event.target).value || today)" /></pj-field>
+      <dl class="fin-summary"><div class="strong"><dt>Waiting with the payment gateway</dt><dd>{{ money(onlineTotal()) }}</dd></div></dl>
+    </div>
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the online receipts" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Online receipts waiting for settlement, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Receipt</th><th scope="col" class="pj-col-md">Date</th><th scope="col" class="pj-col-lg">Paid by</th><th scope="col" class="pj-num">Amount</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="5" [columns]="4" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+          } @else {
+            <tbody>
+              @for (x of r.rows(); track x.id) {
+                <tr>
+                  <td><b>{{ x.receiptNo }}</b><span class="fin-note">{{ x.payer || 'Name not recorded' }}</span></td>
+                  <td class="pj-col-md fin-nowrap">{{ x.receiptDate | pjDate }}</td>
+                  <td class="pj-col-lg">{{ x.paymentMode }}@if (x.gatewayRef) { <span class="fin-note pj-mono">{{ x.gatewayRef }}</span> }</td>
+                  <td class="pj-num">{{ x.amount | pjMoney: 'exact' }}</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-checkbox-circle-line" [heading]="r.narrowed() ? 'No receipts match' : 'Nothing is waiting'"
+            [text]="r.narrowed() ? 'Try another number.' : 'Online receipts appear here after they are posted, until a settlement covers them.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="receipt" many="receipts"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}
+
+<app-fin-bank-deposit-form [open]="prepareOpen()" [module]="moduleCode()" [closes]="pickedList()" (closed)="closePrepare()" (done)="deposited()" />
+<app-fin-deposit-confirm [open]="deposits.panelOpen()" [deposit]="deposits.panelRow()" (closed)="deposits.closePanel()" (changed)="deposits.load()" (voucher)="openVoucher($event)" />
+<app-fin-settlement-form [open]="settleOpen()" [module]="moduleCode()" [upto]="upto()" [amount]="onlineTotal()" (closed)="settleOpen.set(false)" (done)="online.load()" />
+<app-fin-voucher-panel [voucherId]="voucherId()" [open]="voucherOpen()" (closed)="voucherOpen.set(false)" (changed)="online.load()" (show)="openVoucher($event)" (edit)="voucherOpen.set(false)" />

@@ -12,7 +12,6 @@ import { RoleItem } from '../../../../../../core/models/iam-rbac.model';
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './copy-permissions-dialog.component.html',
-  styleUrl: './copy-permissions-dialog.component.scss'
 })
 export class CopyPermissionsDialogComponent implements OnInit {
   @Input() targetRole!: RoleItem;

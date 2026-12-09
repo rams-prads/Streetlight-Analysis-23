@@ -12,7 +12,6 @@ import { EffectivePermissionCheckResult } from '../../../../../../core/models/de
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './verify-access-dialog.component.html',
-  styleUrl: './verify-access-dialog.component.scss'
 })
 export class VerifyAccessDialogComponent implements OnInit {
   @Output() closed = new EventEmitter<void>();

@@ -1,0 +1,109 @@
+@let r = list;
+<section class="ptx-register" aria-label="Ledger">
+  @if (!fixed()) {
+    <div class="fin-choose">
+      <pj-field label="Account">
+        <app-fin-head-picker [head]="pickerHead()" (headChange)="pick($event)" />
+      </pj-field>
+    </div>
+  }
+
+  @if (!headId()) {
+    <div class="ptx-home-panel">
+      <pj-empty-state icon="ri-book-open-line" heading="Choose an account" text="Type its name or code above to read its ledger." />
+    </div>
+  } @else {
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search this ledger" placeholder="Voucher number, words or reference" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()"
+        (refresh)="r.load()" />
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="download()"><app-icon name="ri-download-2-line" [size]="18"></app-icon> Download</button>
+    </div>
+
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="From date" hint="Blank: start of the financial year"><input class="pj-input" type="date" [max]="today" [value]="r.filters().from" (change)="r.setFilter('from', $any($event.target).value)" /></pj-field>
+        <pj-field label="To date" hint="Blank: today"><input class="pj-input" type="date" [value]="r.filters().to" (change)="r.setFilter('to', $any($event.target).value)" /></pj-field>
+        <pj-field label="Fund">
+          <select class="pj-input" (change)="r.setFilter('fundId', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().fundId">All funds</option>
+            @for (f of funds(); track f.id) { <option [value]="f.id" [selected]="r.filters().fundId === f.id">{{ f.name }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions">
+          @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+        </div>
+      </div>
+    }
+
+    @if (summary(); as s) {
+      @if (!fixed()) {
+        <div class="fb-ledger-head"><h2>{{ s.head.name }}</h2><p>{{ s.head.code }} · {{ headWords() }}</p></div>
+      }
+      <section class="fb-sum" aria-label="The sum for {{ s.from | pjDate }} to {{ s.to | pjDate }}">
+        <div><span>On {{ s.from | pjDate }}</span><b>{{ signedBalance(s.opening) }}</b></div>
+        <i aria-hidden="true">+</i>
+        <div><span>{{ sumParts()!.addsLabel }}</span><b>{{ exact(sumParts()!.adds) }}</b></div>
+        <i aria-hidden="true">−</i>
+        <div><span>{{ sumParts()!.takesLabel }}</span><b>{{ exact(sumParts()!.takes) }}</b></div>
+        <i aria-hidden="true">=</i>
+        <div class="fb-strong"><span>On {{ s.to | pjDate }}</span><b>{{ signedBalance(s.closing) }}</b></div>
+      </section>
+      @if (line().length > 1) {
+        <div class="fb-line-card">
+          <app-fin-balance-line [points]="line()" [height]="140" [label]="'Balance of ' + s.head.name + ' each day from ' + (s.from | pjDate) + ' to ' + (s.to | pjDate)" />
+        </div>
+      }
+    }
+
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the ledger" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Ledger entries, {{ r.total() }} found</caption>
+          <thead>
+            <tr>
+              <th scope="col">Particulars</th>
+              <th scope="col" class="pj-col-md">Date</th>
+              <th scope="col" class="pj-num">Debit</th>
+              <th scope="col" class="pj-num">Credit</th>
+              <th scope="col" class="pj-num">Balance</th>
+            </tr>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="8" [columns]="5" [hideFrom]="{ md: [1], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (e of r.rows(); track $index) {
+                <tr [class.pj-row]="can('voucher.view')">
+                  <td>
+                    @if (can('voucher.view')) { <button type="button" class="pj-row-link" (click)="openVoucher(e.voucherId)">{{ e.narration }}</button> }
+                    @else { <b>{{ e.narration }}</b> }
+                    <span class="pj-cell-sub">{{ e.voucherNo }}</span>
+                  </td>
+                  <td class="pj-col-md fin-nowrap">{{ e.voucherDate | pjDate }}</td>
+                  <td class="pj-num">{{ paise(e.debit) }}</td>
+                  <td class="pj-num">{{ paise(e.credit) }}</td>
+                  <td class="pj-num">{{ balance(e.balance) }}</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-book-open-line" [heading]="r.narrowed() ? 'No entries match' : 'No entries this year'"
+            [text]="r.narrowed() ? 'Try different words or dates.' : 'Posted vouchers that use this account appear here.'">
+            @if (r.narrowed()) { <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Clear the search and filters</button> }
+          </pj-empty-state>
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="entry" many="entries"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  }
+</section>
+
+<app-fin-voucher-panel [voucherId]="voucherId()" [open]="voucherOpen()" (closed)="voucherOpen.set(false)" (changed)="r.load()"
+  (show)="openVoucher($event)" (edit)="voucherOpen.set(false)" />

@@ -1,0 +1,177 @@
+@if (answer()) { <p class="trl-answer">{{ answer() }}</p> }
+@if (done()) { <p class="trl-done" role="status">{{ done() }}</p> }
+@if (withdrawProblem()) { <p class="trl-problem" role="alert">{{ withdrawProblem() }}</p> }
+
+@if (failed()) {
+  <pj-error-state heading="We could not load the fee schedule" [todo]="failed()" (retry)="loadCurrent()" />
+} @else {
+  <div class="trl-fees">
+    <div class="trl-fees-main">
+      <section class="trl-card" aria-labelledby="trl-rates-h">
+        <div class="trl-card-head">
+          <h2 id="trl-rates-h" class="trl-h">{{ shown()?.id === current()?.id ? 'Rates in force' : 'Rates from ' + date(shown()?.effectiveFrom) }}</h2>
+          @if (shown() && shown()!.id !== current()?.id) {
+            <button type="button" class="pj-btn pj-btn-tertiary" (click)="backToCurrent()">Show the rates in force</button>
+          }
+        </div>
+        @if (shown(); as s) {
+          @if (s.id !== current()?.id) { <p class="trl-note">{{ s.reference }}, {{ s.endsOn ? 'to ' + date(s.endsOn) : 'until changed' }}.</p> }
+          @for (t of tables(); track t.basis) {
+            <h3 class="trl-h3">{{ t.heading }}</h3>
+            <div class="pj-table-wrap">
+              <table class="pj-table trl-rates">
+                <thead>
+                  <tr><th scope="col">Class</th>@for (col of t.columns; track col) { <th scope="col" class="pj-num">{{ col }}</th> }</tr>
+                </thead>
+                <tbody>
+                  @for (row of t.rows; track row.cls.code) {
+                    <tr>
+                      <th scope="row"><b>{{ row.cls.code }}</b> {{ row.cls.name }}@if (row.cls.examples) {<span class="trl-sub">{{ row.cls.examples }}</span>}</th>
+                      @for (v of row.rates; track $index) {
+                        <td class="pj-num trl-rate" [style.--trl-shade]="shade(v, t.top)">{{ rate(v, row.cls) }}</td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        } @else {
+          <div class="pj-table-wrap"><table class="pj-table"><tbody pjSkeletonRows [rows]="5" [columns]="4"></tbody></table></div>
+        }
+      </section>
+
+      @if (shown(); as s) {
+        <section class="trl-card" aria-labelledby="trl-rules-h">
+          <h2 id="trl-rules-h" class="trl-h">Other rules</h2>
+          <dl class="pj-summary">
+            @for (row of otherRules(); track row.label) {
+              <div class="pj-summary-row"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>
+            }
+            <div class="pj-summary-row">
+              <dt>Renewing late</dt>
+              <dd>
+                @if (lateSteps().length) { Renew by {{ dayBefore(lateSteps()[0].from) }} with no late fee. } @else { No late fee. }
+                @if (lateSteps().length) {
+                  <ol class="trl-steps">
+                    @for (st of lateSteps(); track st.from) { <li>From {{ dayText(st.from) }}: {{ st.percent }}% more</li> }
+                  </ol>
+                }
+              </dd>
+            </div>
+          </dl>
+          @if (s.note) { <p class="trl-note">{{ s.note }}</p> }
+        </section>
+      }
+    </div>
+
+    <aside class="trl-card trl-calc" aria-labelledby="trl-calc-h">
+      <h2 id="trl-calc-h" class="trl-h">Work out a fee</h2>
+      <form class="pj-form-stack" (submit)="$event.preventDefault()" novalidate>
+        <pj-field label="Trade">
+          <select class="pj-input" name="trade" (change)="pickTrade($any($event.target).value)">
+            <option value="" [selected]="!calc.categoryId">Choose a trade</option>
+            @for (g of groups(); track g.label) {
+              <optgroup [label]="g.label">
+                @for (c of g.items; track c.id) { <option [value]="c.id" [selected]="calc.categoryId === c.id">{{ c.name }}</option> }
+              </optgroup>
+            }
+          </select>
+        </pj-field>
+        @if (picked(); as t) {
+          <div class="trl-inline">
+            @if (t.basis === 'PER_UNIT') {
+              <pj-field [label]="'Number of ' + (t.unit || 'unit') + 's'">
+                <input class="pj-input trl-num" type="number" inputmode="numeric" min="1" name="units" [(ngModel)]="calc.units" (ngModelChange)="workOut()" />
+              </pj-field>
+            } @else {
+              <pj-field label="Area, sq ft">
+                <input class="pj-input trl-num" type="number" inputmode="decimal" min="1" name="area" [(ngModel)]="calc.area" (ngModelChange)="workOut()" />
+              </pj-field>
+              @if (t.basis === 'AREA_ROAD') {
+                <pj-field label="Road width, ft">
+                  <input class="pj-input trl-num" type="number" inputmode="decimal" min="1" name="width" [(ngModel)]="calc.width" (ngModelChange)="workOut()" />
+                </pj-field>
+              }
+            }
+          </div>
+          @if (shown()?.rules?.msmePercent) {
+            <label class="pj-choice"><input type="checkbox" name="msme" [(ngModel)]="calc.msme" (ngModelChange)="workOut()" /><span>MSME unit in its first {{ shown()!.rules.msmeYears }} years</span></label>
+          }
+          <details class="trl-when" [open]="!!calc.on">
+            <summary>Rates on another day</summary>
+            <pj-field label="Rates on"><input class="pj-input short" type="date" name="on" [(ngModel)]="calc.on" (ngModelChange)="workOut()" /></pj-field>
+          </details>
+        }
+      </form>
+      @if (calcProblem()) { <p class="trl-problem" role="alert">{{ calcProblem() }}</p> }
+      <div aria-live="polite">
+        @if (result(); as r) {
+          <app-trl-sum [working]="r.working" [className]="'Class ' + r.working.classCode" [unit]="r.trade.unit" [answer]="'Fee for ' + r.yearLabel" />
+          <p class="trl-note">Under {{ r.schedule.reference }}.</p>
+        } @else if (!picked()) {
+          <p class="trl-muted">Choose a trade and give its size to see the fee and how it is worked out.</p>
+        }
+      </div>
+    </aside>
+  </div>
+
+  <section class="trl-card trl-schedules" aria-labelledby="trl-sched-h">
+    <div class="trl-card-head">
+      <h2 id="trl-sched-h" class="trl-h">Fee schedules</h2>
+      @if (canManage()) { <button type="button" class="pj-btn pj-btn-main" (click)="newSchedule()">Add new rates</button> }
+    </div>
+    <p class="trl-note">Each schedule starts on a date and runs until the next one starts. Rates can be changed only before they start.</p>
+    @let r = list;
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search fee schedules" placeholder="Council resolution or note" [(query)]="r.search" (search)="r.reload()"
+        [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    </div>
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the fee schedules" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Fee schedules, {{ r.total() }}</caption>
+          <thead>
+            <tr><th scope="col">Starts</th><th scope="col" class="pj-col-md">Ends</th><th scope="col">Council resolution</th><th scope="col">State</th><th scope="col"><span class="pj-sr-only">Actions</span></th></tr>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="3" [columns]="5" [hideFrom]="{ md: [1], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (s of r.rows(); track s.id) {
+                <tr class="pj-row" [class.trl-row-on]="shown()?.id === s.id">
+                  <td class="trl-nowrap">{{ date(s.effectiveFrom) }}</td>
+                  <td class="pj-col-md trl-nowrap">{{ s.endsOn ? date(s.endsOn) : 'Until changed' }}</td>
+                  <td>{{ s.reference }}@if (s.source === 'SAMPLE') {<span class="trl-sub">Sample rates</span>}</td>
+                  <td><pj-tag [tone]="stateTone(s)">{{ stateText(s) }}</pj-tag></td>
+                  <td class="trl-row-actions">
+                    @if (shown()?.id !== s.id) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="show(s)">Show rates<span class="pj-sr-only"> from {{ date(s.effectiveFrom) }}</span></button> }
+                    @if (canManage() && s.state === 'UPCOMING') {
+                      <button type="button" class="pj-btn pj-btn-tertiary" (click)="change(s)">Change</button>
+                      <button type="button" class="pj-btn pj-btn-tertiary" (click)="withdrawProblem.set(''); withdrawing.set(s)">Withdraw</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-table-line" [heading]="r.narrowed() ? 'No fee schedules match' : 'No fee schedules yet'"
+            [text]="r.narrowed() ? 'Try a shorter word.' : 'Add the council\'s rates to start issuing licences.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="fee schedule" many="fee schedules"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}
+
+<app-trl-schedule-form [open]="formOpen()" [row]="formRow()" [base]="current()" [classes]="classes()" (closed)="formOpen.set(false)" (saved)="saved($event)" />
+
+<pj-confirm-dialog [open]="!!withdrawing()" heading="Withdraw these rates?" confirmLabel="Withdraw the rates" cancelLabel="Keep them"
+  (confirm)="withdraw()" (cancel)="withdrawing.set(null)">
+  The rates from {{ date(withdrawing()?.effectiveFrom) }} ({{ withdrawing()?.reference }}) will not start. The rates in force now carry on until other rates are added.
+</pj-confirm-dialog>

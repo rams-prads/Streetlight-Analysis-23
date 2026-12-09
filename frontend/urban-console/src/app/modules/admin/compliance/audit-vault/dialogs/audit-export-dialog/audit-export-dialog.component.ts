@@ -16,7 +16,6 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './audit-export-dialog.component.html',
-  styleUrl: './audit-export-dialog.component.scss'
 })
 export class AuditExportDialogComponent implements OnInit {
   @Output() closed = new EventEmitter<void>();

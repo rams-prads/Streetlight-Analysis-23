@@ -21,7 +21,6 @@ export type TenantTab = 'directory' | 'create' | 'audit';
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, StateTenantFormDialogComponent],
   templateUrl: './tenant-management.component.html',
-  styleUrl: './tenant-management.component.scss',
 })
 export class TenantManagementComponent implements OnInit {
   private tenantService = inject(TenantManagementService);

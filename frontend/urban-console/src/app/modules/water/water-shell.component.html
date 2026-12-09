@@ -1,55 +1,90 @@
-<div class="wtr" [attr.lang]="i18n.lang()">
-  <div class="wtr-head no-print">
-    <div class="wtr-title">
-      <span class="wtr-title-icon"><app-icon name="wtr" [size]="22"></app-icon></span>
-      <div>
-        <h1>{{ i18n.t('moduleTitle') }}</h1>
-        <p>{{ i18n.t('moduleSub') }}</p>
+<div class="ptx wtr" [attr.lang]="i18n.lang()" [class.http-busy]="busy()" [attr.aria-busy]="busy()">
+  <div class="ptx-progress no-print" [class.on]="showProgress()" role="progressbar" aria-label="Loading" [attr.aria-hidden]="!showProgress()"></div>
+  @if (loadError()) {
+    <div class="ptx-boot">
+      <div class="ptx-alert error">
+        {{ loadError() }}
+        <button class="ptx-btn sm" (click)="load()">{{ i18n.t('refresh') }}</button>
       </div>
     </div>
-    <div class="wtr-head-right">
-      @if (access(); as a) {
-        <span class="wtr-chip" title="{{ a.roles.join(', ') }}">{{ i18n.t('scope') }}: {{ a.scope }}</span>
-      }
-      <span class="wtr-chip muted" title="SRS 1.2 / 3.7">{{ i18n.t('standalone') }}</span>
-      <button class="wtr-btn" (click)="i18n.toggle()" aria-label="Switch language">{{ i18n.t('language') }}</button>
-    </div>
-  </div>
-
-  <nav class="wtr-tabs no-print" role="tablist">
-    @for (s of visible(); track s.key) {
-      <button role="tab" [class.active]="section() === s.key" [attr.aria-selected]="section() === s.key" (click)="go(s.key)">
-        <app-icon [name]="s.icon" [size]="15"></app-icon>
-        <span>{{ i18n.t(s.key) }}</span>
-      </button>
-    }
-  </nav>
-
-  @if (loadError()) {
-    <div class="wtr-alert error">
-      {{ loadError() }}
-      <button class="wtr-btn sm" (click)="load()">{{ i18n.t('refresh') }}</button>
-    </div>
+  } @else if (!access()) {
+    <div class="ptx-boot"><p class="ptx-muted">{{ i18n.t('loading') }}</p></div>
   }
 
   @if (access(); as a) {
-    @switch (section()) {
-      @case ('overview') { <app-water-overview [access]="a"></app-water-overview> }
-      @case ('connections') { <app-water-connections [access]="a"></app-water-connections> }
-      @case ('applications') { <app-water-applications [access]="a"></app-water-applications> }
-      @case ('readings') { <app-water-readings [access]="a"></app-water-readings> }
-      @case ('billing') { <app-water-billing [access]="a"></app-water-billing> }
-      @case ('collection') { <app-water-collection [access]="a"></app-water-collection> }
-      @case ('arrears') { <app-water-arrears [access]="a"></app-water-arrears> }
-      @case ('complaints') { <app-water-complaints [access]="a"></app-water-complaints> }
-      @case ('map') { <app-water-map [access]="a"></app-water-map> }
-      @case ('reports') { <app-water-reports [access]="a"></app-water-reports> }
-      @case ('approvals') { <app-water-approvals [access]="a"></app-water-approvals> }
-      @case ('admin') { <app-water-admin [access]="a"></app-water-admin> }
-      @case ('citizen') { <app-water-citizen [access]="a"></app-water-citizen> }
-      @case ('field') { <app-water-field [access]="a"></app-water-field> }
-    }
-  } @else if (!loadError()) {
-    <p class="wtr-muted">{{ i18n.t('loading') }}</p>
+    <div class="pj-ws" [class.pj-density-compact]="isStaff()" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
+      @if (drawerOpen()) { <div class="pj-side-backdrop no-print" (click)="drawerOpen.set(false)"></div> }
+
+      <!-- Laid out like the Property Tax sidebar: titled sections, pinned controls and version footer -->
+      <aside class="pj-side no-print" aria-label="Water and utility billing navigation">
+        <div class="pj-side-head">
+          <span class="pj-side-head-title"><app-icon name="wtr" [size]="20"></app-icon> {{ i18n.t('moduleTitle') }}</span>
+          <button class="pj-frame-btn pj-side-close" (click)="drawerOpen.set(false)" aria-label="Close menu"><app-icon name="close" [size]="18"></app-icon></button>
+        </div>
+
+        <nav class="pj-side-list">
+          @if (showHome()) {
+            <div class="pj-side-group">
+              <div class="pj-side-title" [attr.title]="i18n.t('moduleTitle')">{{ i18n.t('moduleTitle') }}</div>
+              <button type="button" class="pj-side-item" [class.active]="isActive(home)" [attr.aria-current]="(isActive(home)) ? 'page' : null" (click)="open(home)">
+                <app-icon [name]="home.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(home) }}</span>
+              </button>
+            </div>
+          }
+
+          @for (g of groups(); track g.key) {
+            <div class="pj-side-group">
+              <div class="pj-side-title" [attr.title]="groupLabel(g)">{{ groupLabel(g) }}</div>
+              @for (it of g.items; track key(it)) {
+                <button type="button" class="pj-side-item" [class.active]="isActive(it)" [attr.aria-current]="(isActive(it)) ? 'page' : null" (click)="open(it)">
+                  <app-icon [name]="it.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(it) }}</span>
+                </button>
+              }
+            </div>
+          }
+        </nav>
+
+        <div class="pj-side-foot">
+          <button class="pj-side-item pj-side-pin" (click)="toggleRail()" [attr.aria-pressed]="!rail()"
+            [attr.aria-label]="rail() ? 'Keep the menu open' : 'Collapse the menu to icons'">
+            <app-icon [name]="rail() ? 'ri-pushpin-line' : 'ri-unpin-line'" [size]="20"></app-icon><span class="pj-side-text">{{ rail() ? 'Keep the menu open' : 'Rest the menu as icons' }}</span>
+          </button>
+          <div class="pj-side-version" [attr.title]="appVersion.name + ' v' + appVersion.version + ' (build ' + appVersion.versionCode + ')'"><strong>v{{ appVersion.version }}</strong><span>Build {{ appVersion.versionCode }}</span></div>
+          <div class="pj-side-credit">Developed by <strong>{{ appVersion.developer }}</strong> with <i class="ri-heart-fill pj-side-heart" aria-label="love"></i> from {{ appVersion.location }}</div>
+        </div>
+      </aside>
+
+      <div class="ptx-main">
+        <!-- the home page and the citizen portal write their own headers: the greeting with a one-sentence answer -->
+        @if (current(); as c) {
+          @if (c.section !== 'overview' && c.section !== 'citizen') {
+            <pj-page-header [title]="label(c)" [hint]="c.hint || ''" tenancy="Level 2 — City / ULB municipal body"></pj-page-header>
+          }
+        }
+
+        <main class="ptx-page" id="pj-content" tabindex="-1">
+          @for (k of [routeKey()]; track k) {
+            @switch (section()) {
+              @case ('overview') { <app-water-overview [access]="a" [greeting]="greeting()" [roleLine]="homeHint()" (navigate)="go($event)"></app-water-overview> }
+              @case ('connections') { <app-water-connections [access]="a"></app-water-connections> }
+              @case ('applications') { <app-water-applications [access]="a"></app-water-applications> }
+              @case ('readings') { <app-water-readings [access]="a"></app-water-readings> }
+              @case ('billing') { <app-water-billing [access]="a" [part]="view()"></app-water-billing> }
+              @case ('collection') { <app-water-collection [access]="a" [part]="view()"></app-water-collection> }
+              @case ('arrears') { <app-water-arrears [access]="a" [part]="view()"></app-water-arrears> }
+              @case ('complaints') { <app-water-complaints [access]="a" [part]="view()"></app-water-complaints> }
+              @case ('map') { <app-water-map [access]="a"></app-water-map> }
+              @case ('reports') { <app-water-reports [access]="a" [part]="view()"></app-water-reports> }
+              @case ('approvals') { <app-water-approvals [access]="a"></app-water-approvals> }
+              @case ('admin') { <app-water-admin [access]="a" [part]="view()"></app-water-admin> }
+              @case ('citizen') { <app-water-citizen [access]="a" [part]="view()"></app-water-citizen> }
+              @case ('field') { <app-water-field [access]="a"></app-water-field> }
+            }
+          }
+        </main>
+
+        <footer class="ptx-footer no-print">© 2026 PUROJAS. All rights reserved.</footer>
+      </div>
+    </div>
   }
 </div>

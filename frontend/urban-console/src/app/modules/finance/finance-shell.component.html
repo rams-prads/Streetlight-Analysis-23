@@ -1,0 +1,115 @@
+<div class="ptx fin" [attr.lang]="i18n.lang()" [attr.aria-busy]="busy()">
+  <div class="ptx-progress no-print" [class.on]="showProgress()" role="progressbar" aria-label="Loading" [attr.aria-hidden]="!showProgress()"></div>
+  @if (loadError()) {
+    <div class="ptx-boot">
+      <pj-error-state heading="We could not open Finance" [todo]="loadError()" (retry)="load()" />
+    </div>
+  } @else if (!access()) {
+    <div class="ptx-boot"><p class="ptx-muted">Loading…</p></div>
+  }
+
+  @if (access(); as a) {
+    <div class="pj-ws pj-density-compact" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
+      @if (drawerOpen()) { <div class="pj-side-backdrop no-print" (click)="drawerOpen.set(false)"></div> }
+
+      <aside class="pj-side no-print" aria-label="Finance and accounting navigation">
+        <div class="pj-side-head">
+          <span class="pj-side-head-title"><app-icon name="fin" [size]="20"></app-icon> Finance</span>
+          <button class="pj-frame-btn pj-side-close" (click)="drawerOpen.set(false)" aria-label="Close menu"><app-icon name="close" [size]="18"></app-icon></button>
+        </div>
+
+        <nav class="pj-side-list">
+          <div class="pj-side-group">
+            <div class="pj-side-title" title="Finance &amp; Accounting">Finance</div>
+            <button type="button" class="pj-side-item" [class.active]="isActive(home)" [attr.aria-current]="isActive(home) ? 'page' : null" (click)="open(home)">
+              <app-icon [name]="home.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(home) }}</span>
+            </button>
+          </div>
+          @for (g of groups(); track g.key) {
+            <div class="pj-side-group">
+              <div class="pj-side-title" [attr.title]="label(g)">{{ label(g) }}</div>
+              @for (it of g.items; track it.section) {
+                <button type="button" class="pj-side-item" [class.active]="isActive(it)" [attr.aria-current]="isActive(it) ? 'page' : null" (click)="open(it)">
+                  <app-icon [name]="it.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(it) }}</span>
+                </button>
+              }
+            </div>
+          }
+        </nav>
+
+        <div class="pj-side-foot">
+          <button class="pj-side-item pj-side-pin" (click)="toggleRail()" [attr.aria-pressed]="!rail()"
+            [attr.aria-label]="rail() ? 'Keep the menu open' : 'Collapse the menu to icons'">
+            <app-icon [name]="rail() ? 'ri-pushpin-line' : 'ri-unpin-line'" [size]="20"></app-icon><span class="pj-side-text">{{ rail() ? 'Keep the menu open' : 'Rest the menu as icons' }}</span>
+          </button>
+          <div class="pj-side-version" [attr.title]="appVersion.name + ' v' + appVersion.version + ' (build ' + appVersion.versionCode + ')'"><strong>v{{ appVersion.version }}</strong><span>Build {{ appVersion.versionCode }}</span></div>
+          <div class="pj-side-credit">Developed by <strong>{{ appVersion.developer }}</strong> with <i class="ri-heart-fill pj-side-heart" aria-label="love"></i> from {{ appVersion.location }}</div>
+        </div>
+      </aside>
+
+      <div class="ptx-main">
+        <!-- the home page writes its own header: the greeting with a one-sentence answer -->
+        @if (current(); as c) {
+          @if (c.section !== 'home' && !view()) {
+            <pj-page-header [title]="label(c)" [hint]="c.hint" tenancy="Level 2 — City / ULB municipal body">
+              @if (c.section === 'bills' && a.permissions.includes('bills.prepare')) {
+                <button type="button" class="pj-btn pj-btn-main" (click)="go('bills/new')">
+                  <app-icon name="ri-add-line" [size]="18"></app-icon> New bill
+                </button>
+              }
+              @if (c.section === 'vouchers' && a.permissions.includes('voucher.prepare')) {
+                <button type="button" class="pj-btn pj-btn-main" (click)="go('vouchers/new')">
+                  <app-icon name="ri-add-line" [size]="18"></app-icon> New voucher
+                </button>
+              }
+            </pj-page-header>
+          }
+        }
+
+        <main class="ptx-page" id="pj-content" tabindex="-1">
+          @for (k of [routeKey()]; track k) {
+            @switch (section()) {
+              @case ('home') { <app-fin-home [access]="a" [greeting]="greeting()" [roleLine]="roleText()" (navigate)="go($event)" /> }
+              @case ('vouchers') { <app-fin-vouchers [access]="a" [view]="view()" /> }
+              @case ('approvals') { <app-fin-desk [access]="a" (navigate)="go($event)" /> }
+              @case ('money-map') { <app-fin-money-map /> }
+              @case ('ledger') { <app-fin-ledger [access]="a" /> }
+              @case ('cashbook') { <app-fin-cashbook [access]="a" /> }
+              @case ('trial-balance') { <app-fin-trial [access]="a" /> }
+              @case ('chart') { <app-fin-chart [access]="a" (changed)="load()" /> }
+              @case ('funds') { <app-fin-funds [access]="a" /> }
+              @case ('years') { <app-fin-years [access]="a" /> }
+              @case ('postings') { <app-fin-postings [access]="a" (navigate)="go($event)" /> }
+              @case ('banking') { <app-fin-banking [access]="a" /> }
+              @case ('deposits') { <app-fin-deposits [access]="a" /> }
+              @case ('banks') { <app-fin-banks [access]="a" /> }
+              @case ('posting-setup') { <app-fin-posting-setup [access]="a" /> }
+              @case ('budget') { <app-fin-budget [access]="a" /> }
+              @case ('bills') { <app-fin-bills [access]="a" [view]="view()" /> }
+              @case ('payments') { <app-fin-payments [access]="a" /> }
+              @case ('advances') { <app-fin-advances [access]="a" /> }
+              @case ('vendors') { <app-fin-vendors [access]="a" /> }
+              @case ('bill-setup') { <app-fin-bill-setup [access]="a" /> }
+              @case ('reconciliation') { <app-fin-recon [access]="a" (navigate)="go($event)" /> }
+              @case ('closing') { <app-fin-closing [access]="a" (navigate)="go($event)" /> }
+              @case ('statements') { <app-fin-statements [access]="a" /> }
+              @case ('grants') { <app-fin-grants [access]="a" /> }
+              @case ('payroll') { <app-fin-payroll [access]="a" /> }
+              @case ('assets') { <app-fin-assets [access]="a" /> }
+              @case ('borrowings') { <app-fin-borrowings [access]="a" /> }
+              @case ('stock') { <app-fin-stock [access]="a" /> }
+              @case ('gst') { <app-fin-gst [access]="a" /> }
+              @case ('health') { <app-fin-health [access]="a" /> }
+              @case ('audit') { <app-fin-audit [access]="a" /> }
+              @case ('publication') { <app-fin-publication [access]="a" /> }
+              @case ('rating') { <app-fin-rating [access]="a" /> }
+              @case ('bonds') { <app-fin-bonds [access]="a" /> }
+            }
+          }
+        </main>
+
+        <footer class="ptx-footer no-print">© 2026 PUROJAS. All rights reserved.</footer>
+      </div>
+    </div>
+  }
+</div>

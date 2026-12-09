@@ -1,162 +1,286 @@
+<!-- ===== Applications ===== -->
 @if (tab() === 'cases') {
-<div class="ptx-card flush">
-  <div class="ptx-card-head">
-    <div>
-      <p class="ptx-muted">Each application moves step by step; the owner gets an SMS at every step. Click a row to see it and act on it.</p>
+  @let r = cases;
+  <section class="ptx-register" aria-label="Applications">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search applications" placeholder="Application or property number, or a name" [(query)]="r.search"
+        (search)="r.reload()" [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+        [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (can('case.create')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="newCase()">{{ i18n.t('newApplication') }}</button>
+      }
     </div>
-    <div class="ptx-row">
-      <button class="ptx-btn" (click)="load()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-      @if (can('case.create')) { <button class="ptx-btn primary" (click)="newCase()">+ {{ i18n.t('newApplication') }}</button> }
-    </div>
-  </div>
+    <p class="ptx-muted">Each application moves step by step, and the owner gets an SMS at every step.</p>
 
-  <div class="ptx-filter-bar">
-    <div class="ptx-search">
-      <app-icon name="search" [size]="16"></app-icon>
-      <input [(ngModel)]="filters.search" (input)="onSearchInput()" (keyup.enter)="applyFilters()" aria-label="Search applications"
-        placeholder="Application no., UPIN or applicant name" />
-    </div>
-    <div class="ptx-filters">
-      <select [(ngModel)]="filters.status" (change)="applyFilters()" aria-label="Status">
-        <option value="">{{ i18n.t('status') }}: {{ i18n.t('all') }}</option>
-        <option value="IN_PROGRESS">{{ i18n.t('IN_PROGRESS') }}</option>
-        <option value="COMPLETED">{{ i18n.t('COMPLETED') }}</option>
-        <option value="REJECTED">{{ i18n.t('REJECTED') }}</option>
-      </select>
-      <select [(ngModel)]="filters.appType" (change)="applyFilters()" aria-label="Type">
-        <option value="">Type: {{ i18n.t('all') }}</option>
-        @for (t of types; track t.code) { <option [value]="t.code">{{ t.label }}</option> }
-      </select>
-      <select [(ngModel)]="filters.wardId" (change)="applyFilters()" aria-label="Ward">
-        <option value="">{{ i18n.t('ward') }}: {{ i18n.t('all') }}</option>
-        @for (w of access.wards; track w.wardId) { <option [value]="w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
-      </select>
-    </div>
-  </div>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Status">
+          <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().status">Any</option>
+            @for (o of caseStatuses; track o.value) { <option [value]="o.value" [selected]="r.filters().status === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="What it is for">
+          <select class="pj-input" (change)="r.setFilter('appType', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().appType">Any</option>
+            @for (t of types; track t.code) { <option [value]="t.code" [selected]="r.filters().appType === t.code">{{ t.label }}</option> }
+          </select>
+        </pj-field>
+        <pj-field [label]="i18n.t('ward')">
+          <select class="pj-input" (change)="r.setFilter('wardId', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().wardId">Any</option>
+            @for (w of access.wards; track w.wardId) { <option [value]="w.wardId" [selected]="r.filters().wardId === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions">
+          <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button>
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+        </div>
+      </div>
+    }
 
-  <div class="ptx-table-wrap">
-    <table class="ptx-table">
-      <thead>
-        <tr><th>{{ i18n.t('applicationNo') }}</th><th>Type</th><th>{{ i18n.t('upin') }} / applicant</th><th>{{ i18n.t('ward') }}</th>
-          <th>Now with</th><th>{{ i18n.t('status') }}</th><th>Filed</th></tr>
-      </thead>
-      <tbody>
-        @for (c of rows(); track c.id) {
-          <tr class="click" (click)="openNo.set(c.applicationNo)">
-            <td><span class="ptx-mono">{{ c.applicationNo }}</span><br /><small class="ptx-muted">{{ c.channel }}</small></td>
-            <td>{{ c.typeLabel }}</td>
-            <td>{{ c.upin || 'New property' }}<br /><small class="ptx-muted">{{ c.applicantName || '-' }}</small></td>
-            <td>{{ c.wardNumber ?? '-' }}</td>
-            <td>{{ c.status === 'IN_PROGRESS' ? currentStepLabel(c) : '-' }}
-              @if (overdue(c)) { <br /><span class="ptx-chip overdue">past due time</span> }
-              @if (c.objectionText && !c.objectionDecision) { <br /><span class="ptx-chip DUE">objection to decide</span> }</td>
-            <td><span class="ptx-chip" [ngClass]="c.status">{{ i18n.t(c.status) }}</span></td>
-            <td>{{ dmy(c.createdAt) }}</td>
-          </tr>
-        } @empty {
-          <tr><td colspan="7" class="ptx-muted">{{ loading() ? i18n.t('loading') : i18n.t('noRecords') }}</td></tr>
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the applications" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Applications, {{ r.total() }} found</caption>
+          <thead>
+            <tr>
+              <th scope="col">Application</th>
+              <th scope="col" class="pj-col-md">Property and applicant</th>
+              <th scope="col">Waiting on</th>
+              <th scope="col" class="pj-col-lg">Filed</th>
+              <th scope="col">{{ i18n.t('status') }}</th>
+            </tr>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="5" [hideFrom]="{ md: [1], lg: [3] }"></tbody>
+          } @else {
+            <tbody>
+              @for (c of r.rows(); track c.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === c.id">
+                  <td>
+                    <button type="button" class="pj-row-link" (click)="r.open(c)">{{ c.applicationNo }}</button>
+                    <span class="ptx-cell-note">{{ c.typeLabel }}</span>
+                  </td>
+                  <td class="pj-col-md">
+                    @if (c.upin) { <span class="pj-mono">{{ c.upin }}</span> } @else { A new property }
+                    <span class="ptx-cell-note">{{ c.applicantName || 'Applicant not recorded' }}@if (c.wardNumber != null) { · {{ i18n.t('ward') }} {{ c.wardNumber }} }</span>
+                  </td>
+                  <td>
+                    @if (c.status === 'IN_PROGRESS') {
+                      {{ stepLabel(c) || '—' }}
+                      @if (overdue(c)) { <span class="ptx-cell-note ptx-late">Past its time limit</span> }
+                      @if (c.objectionText && !c.objectionDecision) { <span class="ptx-cell-note ptx-late">Objection to decide</span> }
+                    } @else { <span class="ptx-muted">Nothing, it is finished</span> }
+                  </td>
+                  <td class="pj-col-lg">{{ c.createdAt | pjDate }}</td>
+                  <td><pj-tag [tone]="caseTag(c).tone">{{ i18n.t(caseTag(c).key) }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          @if (r.narrowed()) {
+            <pj-empty-state icon="ri-file-list-3-line" heading="No applications match" text="Try another number or name, or remove a filter.">
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Show all applications</button>
+            </pj-empty-state>
+          } @else {
+            <pj-empty-state icon="ri-file-list-3-line" heading="No applications yet" text="Applications appear here once an owner or the counter files one." />
+          }
         }
-      </tbody>
-    </table>
-  </div>
-  <app-ptx-pager [pager]="pager" (changed)="load()"></app-ptx-pager>
-</div>
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="application" many="applications"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+  <app-case-panel [row]="r.panelRow()" [open]="r.panelOpen()" (closed)="r.closePanel()" (openFull)="openApplication($event)" />
 }
 
+<!-- ===== Revision petitions and appeals ===== -->
 @if (tab() === 'petitions') {
-  <div class="ptx-card flush">
-    <div class="ptx-card-head">
-      <div>
-        <p class="ptx-muted">After a tax is final the owner can ask the Commissioner to revise it, and then appeal. Open a row to see the case and record the decision.</p>
+  @let r = petitions;
+  <section class="ptx-register" aria-label="Revision petitions and appeals">
+    <pj-filter-bar searchLabel="Search petitions" placeholder="Petition, application or property number"
+      [(query)]="r.search" (search)="r.reload()" [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+      [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    <p class="ptx-muted">Once a tax is final the owner can ask the Commissioner to revise it, and then appeal.</p>
+
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Status">
+          <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().status">Any</option>
+            @for (o of petitionStatuses; track o.value) { <option [value]="o.value" [selected]="r.filters().status === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Kind">
+          <select class="pj-input" (change)="r.setFilter('level', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().level">Any</option>
+            @for (o of petitionLevels; track o.value) { <option [value]="o.value" [selected]="r.filters().level === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions">
+          <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button>
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+        </div>
       </div>
-      <button class="ptx-btn" (click)="loadPetitions()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-    </div>
-    <div class="ptx-filter-bar">
-      <div class="ptx-search">
-        <app-icon name="search" [size]="16"></app-icon>
-        <input [(ngModel)]="pf.search" (input)="searchPetitions()" placeholder="Petition no., application no., UPIN or words from the grounds" aria-label="Search petitions" />
-      </div>
-      <div class="ptx-filters">
-        <select [(ngModel)]="pf.status" (change)="petPager.reset(); loadPetitions()" aria-label="Status">
-          <option value="FILED">Waiting for a decision</option><option value="ALLOWED">Allowed</option><option value="PARTLY_ALLOWED">Allowed in part</option>
-          <option value="REJECTED">Rejected</option><option value="">{{ i18n.t('all') }}</option>
-        </select>
-        <select [(ngModel)]="pf.level" (change)="petPager.reset(); loadPetitions()" aria-label="Level">
-          <option value="">Level: {{ i18n.t('all') }}</option><option value="REVISION_PETITION">Revision petition</option><option value="APPEAL">Appeal</option>
-        </select>
-      </div>
-    </div>
-    <div class="ptx-table-wrap">
-      <table class="ptx-table">
-        <thead><tr><th>Petition</th><th>Application</th><th>{{ i18n.t('upin') }}</th><th>Grounds</th><th>Filed</th><th>{{ i18n.t('status') }}</th></tr></thead>
-        <tbody>
-          @for (p of petitions(); track p.id) {
-            <tr class="click" (click)="p.applicationNo && openNo.set(p.applicationNo)">
-              <td><span class="ptx-mono">{{ p.petitionNo }}</span><br /><small class="ptx-muted">{{ p.levelName }}</small></td>
-              <td>{{ p.applicationNo }}</td><td>{{ p.upin }}</td>
-              <td style="max-width: 320px">{{ p.grounds }}</td>
-              <td>{{ dmy(p.filedAt) }}<br /><small class="ptx-muted">{{ p.filedBy }}</small></td>
-              <td><span class="ptx-chip" [ngClass]="p.status === 'FILED' ? 'PENDING' : p.status === 'REJECTED' ? 'REJECTED' : 'APPROVED'">{{ p.status.replace('_', ' ').toLowerCase() }}</span></td>
+    }
+
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the petitions" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Petitions and appeals, {{ r.total() }} found</caption>
+          <thead>
+            <tr>
+              <th scope="col">Petition</th>
+              <th scope="col" class="pj-col-md">Property and application</th>
+              <th scope="col" class="pj-col-lg">Filed</th>
+              <th scope="col">{{ i18n.t('status') }}</th>
             </tr>
-          } @empty { <tr><td colspan="6" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
-        </tbody>
-      </table>
-    </div>
-    <app-ptx-pager [pager]="petPager" (changed)="loadPetitions()"></app-ptx-pager>
-  </div>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="4" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+          } @else {
+            <tbody>
+              @for (p of r.rows(); track p.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === p.id">
+                  <td>
+                    <button type="button" class="pj-row-link" (click)="r.open(p)">{{ p.petitionNo }}</button>
+                    <span class="ptx-cell-note">{{ p.levelName }}</span>
+                  </td>
+                  <td class="pj-col-md"><span class="pj-mono">{{ p.upin || '—' }}</span><span class="ptx-cell-note">{{ p.applicationNo || 'No application' }}</span></td>
+                  <td class="pj-col-lg">{{ p.filedAt | pjDate }}<span class="ptx-cell-note">{{ p.filedBy }}</span></td>
+                  <td><pj-tag [tone]="petitionTag(p).tone">{{ petitionTag(p).text }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          @if (r.narrowed()) {
+            <pj-empty-state icon="ri-scales-3-line" heading="No petitions match" text="Try another number, or remove a filter.">
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Show all petitions</button>
+            </pj-empty-state>
+          } @else {
+            <pj-empty-state icon="ri-scales-3-line" heading="No petitions or appeals yet" text="They appear here once an owner asks for a tax to be revised." />
+          }
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="petition" many="petitions"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+  <app-petition-panel [row]="r.panelRow()" [open]="r.panelOpen()" (closed)="r.closePanel()" (openFull)="openApplication($event)" />
 }
 
+<!-- ===== Complaints ===== -->
 @if (tab() === 'complaints') {
-  <div class="ptx-card flush">
-    <div class="ptx-card-head">
-      <div>
-        <p class="ptx-muted">Each kind of complaint has a time limit. Overdue ones move up to the Revenue Officer and Commissioner on their own. The owner is told by SMS at each step.</p>
-      </div>
-      <div class="ptx-row">
-        <button class="ptx-btn" (click)="loadComplaints()"><app-icon name="refresh" [size]="16"></app-icon> {{ i18n.t('refresh') }}</button>
-        @if (can('case.create')) { <button class="ptx-btn primary" (click)="newComplaint.set(true)">+ Record a complaint</button> }
-      </div>
+  @let r = complaints;
+  <section class="ptx-register" aria-label="Complaints">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search complaints" placeholder="Complaint or property number, or a word" [(query)]="r.search"
+        (search)="r.reload()" [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+        [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (can('case.create')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="newComplaint.set(true)">Record a complaint</button>
+      }
     </div>
-    <div class="ptx-filter-bar">
-      <div class="ptx-search">
-        <app-icon name="search" [size]="16"></app-icon>
-        <input [(ngModel)]="cf.search" (input)="searchComplaints()" placeholder="Complaint no., UPIN or words from the complaint" aria-label="Search complaints" />
+    <p class="ptx-muted">Each kind of complaint has a time limit. Late ones move up to the Revenue Officer and then the Commissioner by themselves.</p>
+
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Status">
+          <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().status">Any</option>
+            @for (o of complaintStatuses; track o.value) { <option [value]="o.value" [selected]="r.filters().status === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="About">
+          <select class="pj-input" (change)="r.setFilter('category', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().category">Anything</option>
+            @for (c of access.codes.COMPLAINT_CATEGORY || []; track c.code) { <option [value]="c.code" [selected]="r.filters().category === c.code">{{ i18n.name(c) }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Time limit">
+          <select class="pj-input" (change)="r.setFilter('overdue', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().overdue">Any</option>
+            <option value="true" [selected]="r.filters().overdue === 'true'">Past the time limit</option>
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions">
+          <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button>
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+        </div>
       </div>
-      <div class="ptx-filters">
-        <select [(ngModel)]="cf.status" (change)="compPager.reset(); loadComplaints()" aria-label="Status">
-          <option value="UNRESOLVED">Not yet resolved</option><option value="OPEN">Received</option><option value="IN_PROGRESS">Being looked into</option><option value="RESOLVED">Resolved</option><option value="">{{ i18n.t('all') }}</option>
-        </select>
-        <select [(ngModel)]="cf.category" (change)="compPager.reset(); loadComplaints()" aria-label="Category">
-          <option value="">About: {{ i18n.t('all') }}</option>
-          @for (c of access.codes.COMPLAINT_CATEGORY || []; track c.code) { <option [value]="c.code">{{ i18n.name(c) }}</option> }
-        </select>
-        <label class="inline"><input type="checkbox" [(ngModel)]="cf.overdue" (change)="compPager.reset(); loadComplaints()" /> Past time limit only</label>
-      </div>
-    </div>
-    <div class="ptx-table-wrap">
-      <table class="ptx-table">
-        <thead><tr><th>Complaint</th><th>{{ i18n.t('upin') }}</th><th>About</th><th>Reply due</th><th>{{ i18n.t('status') }}</th></tr></thead>
-        <tbody>
-          @for (c of complaints(); track c.id) {
-            <tr class="click" (click)="complaintOpen.set(c.complaintNo)">
-              <td><span class="ptx-mono">{{ c.complaintNo }}</span><br /><small class="ptx-muted">{{ dmy(c.createdAt) }} · {{ c.channel }}</small></td>
-              <td>{{ c.upin }}<br /><small class="ptx-muted">ward {{ c.wardNumber }}</small></td>
-              <td>{{ c.categoryName }}<br /><small class="ptx-muted">{{ c.description.slice(0, 70) }}{{ c.description.length > 70 ? '…' : '' }}</small></td>
-              <td>{{ dmy(c.dueAt) }}@if (c.overdue) { <br /><span class="ptx-chip overdue">past limit{{ c.escalationLevel ? ' · escalated' : '' }}</span> }</td>
-              <td><span class="ptx-chip" [ngClass]="c.status === 'RESOLVED' ? 'DONE' : c.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING'">{{ c.status === 'OPEN' ? 'received' : c.status === 'IN_PROGRESS' ? 'being looked into' : 'resolved' }}</span></td>
+    }
+
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the complaints" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Complaints, {{ r.total() }} found</caption>
+          <thead>
+            <tr>
+              <th scope="col">Complaint</th>
+              <th scope="col" class="pj-col-md">Property</th>
+              <th scope="col">Reply due</th>
+              <th scope="col">{{ i18n.t('status') }}</th>
             </tr>
-          } @empty { <tr><td colspan="5" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
-        </tbody>
-      </table>
-    </div>
-    <app-ptx-pager [pager]="compPager" (changed)="loadComplaints()"></app-ptx-pager>
-  </div>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="4" [hideFrom]="{ md: [1], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (c of r.rows(); track c.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === c.id">
+                  <td>
+                    <button type="button" class="pj-row-link" (click)="r.open(c)">{{ c.complaintNo }}</button>
+                    <span class="ptx-cell-note">{{ i18n.lang() === 'te' && c.categoryNameTe ? c.categoryNameTe : c.categoryName }}</span>
+                  </td>
+                  <td class="pj-col-md">
+                    <span class="pj-mono">{{ c.upin || '—' }}</span>
+                    @if (c.wardNumber != null) { <span class="ptx-cell-note">{{ i18n.t('ward') }} {{ c.wardNumber }}</span> }
+                  </td>
+                  <td>
+                    @if (c.status === 'RESOLVED') { <span class="ptx-muted">Answered</span> } @else {
+                      {{ c.dueAt | pjDate }}
+                      @if (c.overdue) { <span class="ptx-cell-note ptx-late">Past the limit{{ c.escalationLevel ? ', moved up' : '' }}</span> }
+                    }
+                  </td>
+                  <td><pj-tag [tone]="complaintTag(c).tone">{{ complaintTag(c).text }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          @if (r.narrowed()) {
+            <pj-empty-state icon="ri-chat-1-line" heading="No complaints match" text="Try another number or word, or remove a filter.">
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Show all complaints</button>
+            </pj-empty-state>
+          } @else {
+            <pj-empty-state icon="ri-chat-1-line" heading="No complaints yet" text="Complaints appear here once an owner or the counter records one." />
+          }
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="complaint" many="complaints"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+  <app-complaint-panel [row]="r.panelRow()" [open]="r.panelOpen()" (closed)="r.closePanel()" (openFull)="openComplaint($event)" />
 }
+
 @if (newComplaint()) { <app-complaint-dialog [access]="access" (closed)="onComplaintClosed($event)"></app-complaint-dialog> }
 @if (complaintOpen(); as no) { <app-complaint-dialog [access]="access" [complaintNo]="no" (closed)="onComplaintClosed($event)"></app-complaint-dialog> }
 
 @if (formOpen()) {
-  <app-case-form-dialog [access]="access" [presetUpin]="presetUpin()" (closed)="onFiled($event)"></app-case-form-dialog>
+  <app-case-form-dialog [access]="access" [presetUpin]="presetUpin()" [presetType]="presetType()" [presetFootprint]="presetFootprint()" (closed)="onFiled($event)"></app-case-form-dialog>
 }
 @if (openNo(); as no) {
   <app-case-detail-dialog [access]="access" [applicationNo]="no" (closed)="onDetailClosed($event)"></app-case-detail-dialog>

@@ -32,7 +32,6 @@ import { VerifyAccessDialogComponent } from './dialogs/verify-access-dialog/veri
     VerifyAccessDialogComponent
   ],
   templateUrl: './cascade-delegation.component.html',
-  styleUrl: './cascade-delegation.component.scss'
 })
 export class CascadeDelegationComponent implements OnInit {
   private delegationService = inject(DelegationService);

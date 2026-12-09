@@ -77,7 +77,6 @@ export interface GlobalKPIs {
     BackupDrComponent
   ],
   templateUrl: './admin-dashboard.component.html',
-  styleUrl: './admin-dashboard.component.scss',
 })
 export class AdminDashboardComponent implements OnInit {
   private http = inject(HttpClient);

@@ -1,0 +1,55 @@
+@if (answer()) { <p class="trl-answer">{{ answer() }}</p> }
+
+@let r = list;
+<div class="trl-desk">
+  <section class="trl-tray" aria-labelledby="trl-tray-h">
+    <h2 id="trl-tray-h" class="pj-sr-only">Applications</h2>
+    <div class="trl-quick trl-tray-views" role="group" aria-label="Show">
+      @for (v of views; track v.key) {
+        <button type="button" [attr.aria-pressed]="tray() === v.key" (click)="setTray(v.key)">{{ v.label }} @if (count(v.key)) { <span class="trl-quick-n">{{ count(v.key) }}</span> }</button>
+      }
+    </div>
+    <pj-filter-bar searchLabel="Search applications" placeholder="Name, number or trade" [(query)]="r.search" (search)="r.reload()" [showFilters]="false"
+      [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the applications" (retry)="r.load()" />
+    } @else {
+      <ul class="trl-files" [attr.aria-busy]="r.loading()">
+        @if (r.loading() && !r.rows().length) {
+          @for (i of [1, 2, 3]; track i) { <li class="trl-file-skel"><pj-skeleton width="70%" /><pj-skeleton width="45%" /></li> }
+        }
+        @for (a of r.rows(); track a.id) {
+          <li>
+            <button type="button" class="trl-file" [attr.aria-current]="a.applicationNo === selectedNo() ? 'true' : null" (click)="pick(a)">
+              <b>{{ a.title }}</b>
+              <small>{{ a.kindText }}</small>
+              @if (a.clock; as c) {
+                <span class="trl-file-clock">
+                  <span [class]="'trl-clockbar ' + c.state" aria-hidden="true"><i [style.width.%]="c.used * 100"></i></span>
+                  <span [class]="'trl-clock-' + c.state">{{ clockText(c) }}</span>
+                </span>
+              } @else {
+                <span class="trl-file-clock"><pj-tag [tone]="statusOf(a.status).tone">{{ statusOf(a.status).text }}</pj-tag></span>
+              }
+            </button>
+          </li>
+        }
+      </ul>
+      @if (!r.loading() && !r.rows().length) {
+        <pj-empty-state icon="ri-inbox-line" [heading]="r.narrowed() ? 'No application matches' : tray() === 'WITH_DESK' ? 'Nothing waits for a decision' : 'None here'"
+          [text]="r.narrowed() ? 'Try a shorter word.' : tray() === 'WITH_DESK' ? 'General trades get their licence the moment they pay, so they never come here.' : ''" />
+      }
+      <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" [one]="noun().one" [many]="noun().many"
+        (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+    }
+  </section>
+
+  @if (openFailed()) {
+    <div class="trl-desk-sheet"><pj-error-state heading="We could not open this application" [todo]="openFailed()" (retry)="show(view() || selectedNo())" /></div>
+  } @else if (open(); as a) {
+    <div class="trl-desk-sheet"><app-trl-sheet [app]="a" /></div>
+    <app-trl-notes class="trl-desk-notes" [app]="a" [permissions]="access().permissions" [hasNext]="!!nextNo()" (changed)="changed($event)" (next)="openNext()" />
+  } @else if (r.loading() || view()) {
+    <div class="trl-desk-sheet"><div class="trl-paper" aria-busy="true"><pj-skeleton width="50%" height="28px" /><pj-skeleton width="70%" /><pj-skeleton shape="block" height="120px" /></div></div>
+  }
+</div>

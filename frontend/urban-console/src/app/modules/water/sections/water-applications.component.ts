@@ -1,175 +1,238 @@
-import { ChangeDetectorRef, Component, Input, OnInit, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { WaterAccess, WaterApplication } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
-import { DialogService } from '../../../core/services/dialog.service';
-import { currentPosition, dmy, errorText, newKey, todayIso } from '../water-utils';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { dateText, moneyExact } from '../../../shared/format/pj-format';
+import { PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
+import {
+  ConfirmDialogComponent, EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent,
+  SkeletonRowsComponent, TagComponent,
+} from '../../../shared/ui';
+import { PtxOutcome, PtxOutcomeComponent, PtxRegister, wardText } from '../../property-tax/shared/ptx-register';
+import { WaterApplicationFormComponent } from '../dialogs/application-form/water-application-form.component';
+import {
+  APPLICATION_TYPES, ApplicationPanelComponent, applicationTag, applicationTypeText, channelText, currentStep, stepOverdue,
+} from '../dialogs/application-panel/application-panel.component';
+import { currentPosition, errorText, newKey, todayIso } from '../water-utils';
 
-/** New connection and change-request workflow with SLA per step (WB-04, WB-05, WB-06). */
+/**
+ * Application register (WB-04, WB-05, WB-06; PUROJAS spec 7.2): new connections, changes and disconnections, each with its
+ * steps and their time limits. A row opens the record panel; "Work on it" opens the full application, where the step it
+ * waits on is completed or the application turned down. Outcomes show on the page, never in a toast.
+ */
 @Component({
   selector: 'app-water-applications',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [
+    FormsModule, IconComponent, PjMoneyPipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent, EmptyStateComponent,
+    ErrorStateComponent, PaginationComponent, ConfirmDialogComponent, PtxOutcomeComponent, ApplicationPanelComponent, WaterApplicationFormComponent,
+  ],
   templateUrl: './water-applications.component.html',
 })
 export class WaterApplicationsComponent implements OnInit {
   @Input() access!: WaterAccess;
   private water = inject(WaterService);
-  private dialog = inject(DialogService);
-  private cdr = inject(ChangeDetectorRef);
+  private route = inject(ActivatedRoute);
   i18n = inject(WaterI18nService);
-  dmy = dmy;
 
-  filters = { status: 'IN_PROGRESS', appType: '', q: '' };
-  rows = signal<WaterApplication[]>([]);
-  selected = signal<WaterApplication | null>(null);
-  showNew = signal(false);
-  warnings = signal<any[]>([]);
-  busy = signal(false);
+  readonly types = APPLICATION_TYPES;
+  readonly typeText = applicationTypeText;
+  readonly tagOf = applicationTag;
+  readonly stepOf = currentStep;
+  readonly overdue = stepOverdue;
+  readonly channelText = channelText;
+  readonly dateText = dateText;
+  readonly statusOptions = [
+    { value: 'IN_PROGRESS', label: 'In progress' },
+    { value: 'COMPLETED', label: 'Done' },
+    { value: 'REJECTED', label: 'Turned down' },
+    { value: '', label: 'Any' },
+  ];
 
-  form: any = {};
+  readonly list = new PtxRegister(
+    (q) => this.water.applications(q),
+    { status: 'IN_PROGRESS', appType: '', wardId: '' },
+    {
+      status: (v) => this.statusOptions.find((o) => o.value === v)?.label || v,
+      appType: (v) => applicationTypeText(v),
+      wardId: (v) => wardText(this.access.wards, v, this.i18n.t('ward')),
+    },
+  );
+
+  readonly filing = signal(false);
+  readonly notice = signal<PtxOutcome | null>(null);
+
+  /** The full application, opened from the panel. */
+  readonly selected = signal<WaterApplication | null>(null);
+  readonly stepNotice = signal<PtxOutcome | null>(null);
+  readonly busy = signal(false);
+  readonly askingCollect = signal(false);
+  readonly askingReject = signal(false);
   act: any = {};
 
   ngOnInit(): void {
-    this.resetForm();
-    this.load();
+    this.list.load();
+    const no = this.route.snapshot.queryParamMap.get('applicationNo');
+    if (no) this.openFull(no);
   }
 
   can(p: string): boolean {
     return this.access.permissions.includes(p);
   }
 
-  resetForm(): void {
-    this.form = { appType: 'NEW_CONNECTION', channel: 'COUNTER', applicantName: '', mobileNumber: '', email: '', aadhaarNumber: '',
-      consent: false, wardId: this.access?.wards[0]?.wardId || '', address: '', doorNo: '', locality: '', pincode: '', latitude: '',
-      longitude: '', oldAssessmentNo: '', upin: '', categoryCode: 'DOMESTIC', pipeSizeMm: 15, isMetered: true, supplyArea: '', documents: '' };
-    this.warnings.set([]);
+  /** The step label and its due date for the list. */
+  stepText(a: WaterApplication): string {
+    const s = currentStep(a);
+    return s ? s.label : a.status === 'COMPLETED' ? 'All steps done' : '–';
   }
 
-  load(): void {
-    this.water.applications(this.filters).subscribe({
-      next: (r) => this.rows.set(r),
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
+  filed(a: WaterApplication | null): void {
+    this.filing.set(false);
+    if (!a) return;
+    const warn = a.warnings?.length ? ' There may already be a connection at this address; the warning stays on the application.' : '';
+    this.notice.set({ tone: a.warnings?.length ? 'warn' : 'ok', text: `Application ${a.applicationNo} is filed for ${a.applicantName}.${warn}` });
+    this.list.reload();
+    this.openFull(a.applicationNo);
   }
 
-  open(no: string): void {
+  openFull(no: string): void {
+    this.list.closePanel();
+    this.stepNotice.set(null);
     this.water.get<WaterApplication>(`/applications/${encodeURIComponent(no)}`).subscribe({
-      next: (a) => {
-        this.selected.set(a);
-        this.act = { remark: '', roadCuttingMetres: 0, photoRef: '', latitude: null, longitude: null, finalReading: null,
-          meter: { serialNo: '', make: '', sizeMm: a.details?.pipeSizeMm || 15, sealNo: '', initialReading: 0, fixedOn: todayIso() } };
-      },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      next: (a) => this.show(a),
+      error: (e) => this.notice.set({ tone: 'error', text: `Application ${no} could not be opened: ${errorText(e)}` }),
     });
   }
 
-  currentStep(a: WaterApplication) {
-    return a.steps.find((s) => s.status === 'CURRENT');
+  private show(a: WaterApplication): void {
+    this.selected.set(a);
+    this.act = {
+      remark: '', roadCuttingMetres: 0, photoRef: '', latitude: null, longitude: null, finalReading: null,
+      meter: { serialNo: '', make: '', sizeMm: a.details?.pipeSizeMm || 15, sealNo: '', initialReading: 0, fixedOn: todayIso() },
+    };
   }
 
+  private refresh(no: string): void {
+    this.water.get<WaterApplication>(`/applications/${encodeURIComponent(no)}`).subscribe({ next: (a) => this.show(a), error: () => undefined });
+  }
+
+  close(): void {
+    if (!this.busy()) this.selected.set(null);
+  }
+
+  /** Steps done by someone else show who does them, instead of a form. */
   canAct(a: WaterApplication): boolean {
-    const step = this.currentStep(a);
+    const step = currentStep(a);
     if (!step) return false;
     return this.access.roles.some((r) => step.roles.includes(r) || r === 'super_admin' || r === 'system_admin');
   }
 
-  async locate(target: any): Promise<void> {
+  roleText(roles: string[]): string {
+    return roles.map((r) => r.replace(/^water_/, '').replace(/_/g, ' ')).join(' or ');
+  }
+
+  stepNote(s: { status: string; slaHours: number; dueAt?: string; doneBy?: string; doneAt?: string }): string {
+    if (s.status === 'DONE') return s.doneBy ? `Done by ${s.doneBy}, ${dateText(s.doneAt)}` : `Done ${dateText(s.doneAt)}`;
+    if (s.status === 'SKIPPED') return 'Not needed for this application';
+    if (s.status === 'REJECTED') return s.doneBy ? `Turned down by ${s.doneBy}, ${dateText(s.doneAt)}` : 'Turned down';
+    if (s.status === 'CURRENT') return s.dueAt ? `Due by ${dateText(s.dueAt)} (${s.slaHours} hours allowed)` : `${s.slaHours} hours allowed`;
+    return `${s.slaHours} hours allowed`;
+  }
+
+  stepTone(status: string): 'done' | 'pending' | 'problem' | 'neutral' | 'info' {
+    return ({ DONE: 'done', CURRENT: 'info', REJECTED: 'problem', SKIPPED: 'neutral' } as Record<string, any>)[status] || 'neutral';
+  }
+
+  stepTagText(status: string): string {
+    return ({ DONE: 'Done', CURRENT: 'Now', REJECTED: 'Turned down', SKIPPED: 'Not needed', PENDING: 'Later' } as Record<string, string>)[status] || status;
+  }
+
+  async locate(): Promise<void> {
     try {
       const p = await currentPosition();
-      target.latitude = p.lat;
-      target.longitude = p.lng;
-      this.cdr.markForCheck();
+      this.act.latitude = p.lat;
+      this.act.longitude = p.lng;
     } catch (e: any) {
-      this.dialog.showToast(e.message, 'warning');
+      this.stepNotice.set({ tone: 'warn', text: `The location could not be read: ${e?.message || 'the device did not give one'}.` });
     }
   }
 
-  checkDuplicates(): void {
-    const f = this.form;
-    this.water.post('/connections/duplicate-check', { address: f.address, doorNo: f.doorNo,
-      latitude: f.latitude === '' ? null : Number(f.latitude), longitude: f.longitude === '' ? null : Number(f.longitude) }).subscribe({
-      next: (w) => {
-        this.warnings.set(w);
-        if (!w.length) this.dialog.showToast('No existing connection at this address or nearby.', 'success');
-      },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
-  }
-
-  upload(ev: Event, target: any, field: string): void {
-    const file = (ev.target as HTMLInputElement).files?.[0];
+  upload(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (!file) return;
     this.water.upload(file, file.name).subscribe({
-      next: (r) => {
-        target[field] = field === 'documents' ? [target[field], r.ref].filter((x: string) => x).join(', ') : r.ref;
-        this.cdr.markForCheck();
-        this.dialog.showToast('Uploaded', 'success');
-      },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      next: (r) => (this.act.photoRef = r.ref),
+      error: (e) => this.stepNotice.set({ tone: 'error', text: `The photo was not uploaded: ${errorText(e)}` }),
     });
   }
 
-  submitNew(): void {
-    const f = this.form;
-    const body = { ...f, pipeSizeMm: Number(f.pipeSizeMm), latitude: f.latitude === '' ? null : Number(f.latitude),
-      longitude: f.longitude === '' ? null : Number(f.longitude), aadhaarNumber: f.aadhaarNumber || null,
-      documents: (f.documents || '').split(',').map((d: string) => d.trim()).filter((d: string) => d) };
-    this.busy.set(true);
-    this.water.post<WaterApplication>('/applications', body).subscribe({
-      next: (a) => {
-        this.busy.set(false);
-        this.showNew.set(false);
-        this.dialog.showToast(`Application ${a.applicationNo} filed${a.warnings.length ? ' - check the duplicate warnings' : ''}.`, 'success');
-        this.resetForm();
-        this.load();
-        this.open(a.applicationNo);
-      },
-      error: (e) => {
-        this.busy.set(false);
-        this.dialog.showToast(errorText(e), 'error');
-      },
-    });
+  remarkError(): string {
+    return (this.act.remark || '').trim().length >= 3 ? '' : 'Write a short note on what was done or found (3 letters or more)';
   }
 
   doAction(action: 'COMPLETE_STEP' | 'REJECT'): void {
     const a = this.selected()!;
-    const step = this.currentStep(a)!;
+    const step = currentStep(a)!;
+    if (this.remarkError()) {
+      this.act.tried = true;
+      return;
+    }
     const data: any = {};
     if (step.code === 'SITE_INSPECTION') data.roadCuttingMetres = Number(this.act.roadCuttingMetres || 0);
-    if (step.code === 'WORK_ORDER' && a.details?.isMetered) data.meter = { ...this.act.meter, sizeMm: Number(this.act.meter.sizeMm),
-      initialReading: Number(this.act.meter.initialReading) };
+    if (step.code === 'WORK_ORDER' && a.details?.isMetered) {
+      data.meter = { ...this.act.meter, sizeMm: Number(this.act.meter.sizeMm), initialReading: Number(this.act.meter.initialReading) };
+    }
     if (step.code === 'FIELD_EXECUTION' && this.act.finalReading !== null && this.act.finalReading !== '') data.finalReading = Number(this.act.finalReading);
-    const body = { action, remark: this.act.remark, data, photoRef: this.act.photoRef || null,
-      latitude: this.act.latitude, longitude: this.act.longitude };
+    const body = { action, remark: this.act.remark, data, photoRef: this.act.photoRef || null, latitude: this.act.latitude, longitude: this.act.longitude };
     this.busy.set(true);
-    this.water.post(`/applications/${encodeURIComponent(a.applicationNo)}/actions`, body).subscribe({
+    this.water.post<any>(`/applications/${encodeURIComponent(a.applicationNo)}/actions`, body).subscribe({
       next: (r) => {
         this.busy.set(false);
-        this.dialog.showToast(r.consumerNo && r.status === 'COMPLETED' ? `Completed. Consumer number ${r.consumerNo}` : r.message, 'success');
-        this.load();
-        this.open(a.applicationNo);
+        const text = action === 'REJECT'
+          ? `The application is turned down. ${a.applicantName || 'The applicant'} is told by SMS.`
+          : r.status === 'COMPLETED' && r.consumerNo
+            ? `All steps are done. The new consumer number is ${r.consumerNo}.`
+            : `"${step.label}" is done. ${r.message || ''}`.trim();
+        this.stepNotice.set({ tone: action === 'REJECT' ? 'warn' : 'ok', text });
+        this.list.reload();
+        this.refresh(a.applicationNo);
       },
       error: (e) => {
         this.busy.set(false);
-        this.dialog.showToast(errorText(e), 'error');
+        this.stepNotice.set({ tone: 'error', text: `Nothing was changed: ${errorText(e)}` });
       },
     });
   }
 
-  async collect(a: WaterApplication): Promise<void> {
-    const ok = await this.dialog.confirm({ title: 'Collect estimate', message: `Record cash payment of ₹${a.amountOutstanding} for ${a.applicationNo}?`,
-      confirmText: 'Record payment' });
-    if (!ok) return;
-    this.water.post('/payments', { applicationNo: a.applicationNo, amount: a.amountOutstanding, paymentMode: 'CASH', channel: 'COUNTER',
+  /** Charges are paid in full, in cash, at the counter; a receipt is issued. */
+  collect(): void {
+    this.askingCollect.set(false);
+    const a = this.selected()!;
+    this.busy.set(true);
+    this.water.post<any>('/payments', { applicationNo: a.applicationNo, amount: a.amountOutstanding, paymentMode: 'CASH', channel: 'COUNTER',
       idempotencyKey: newKey() }).subscribe({
       next: (r) => {
-        this.dialog.showToast(`Receipt ${r.receiptNo} issued`, 'success');
-        this.open(a.applicationNo);
+        this.busy.set(false);
+        this.stepNotice.set({ tone: 'ok', text: `${moneyExact(a.amountOutstanding)} received. Receipt ${r.receiptNo} is issued.` });
+        this.refresh(a.applicationNo);
       },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
+      error: (e) => {
+        this.busy.set(false);
+        this.stepNotice.set({ tone: 'error', text: `The payment was not recorded: ${errorText(e)}` });
+      },
     });
+  }
+
+  /** A timeline entry's action as words ("COMPLETE_STEP" reads "complete step"). */
+  actionText(action: string): string {
+    return (action || '').toLowerCase().replace(/_/g, ' ');
+  }
+
+  money(v: number | null | undefined): string {
+    return moneyExact(v ?? 0);
   }
 }

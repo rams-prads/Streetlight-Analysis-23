@@ -150,8 +150,8 @@ async def arrears_ageing(ward_id: Optional[str] = Query(None, alias="wardId"), s
                          min_due: float = Query(0, alias="minDue"), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                          ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_read_db)):
     """Arrears by age band and ward, and defaulters by amount (largest first)."""
-    if not ctx.can("arrears.manage"):
-        ctx.require("reports.view")
+    if not ctx.can("arrears.manage") and not ctx.can("reports.view"):
+        ctx.require("reports.view.own")
     bands = await get_setting(db, ctx.tenant_id, "arrearsBands")
     stmt = select(PtxProperty).where(PtxProperty.tenant_id == ctx.tenant_id, ctx.ward_filter(PtxProperty.ward_id))
     if ward_id:
@@ -405,7 +405,8 @@ async def list_recovery(search: Optional[str] = Query(None), status: Optional[st
         ctx.require("reports.view")
     stmt = select(PtxRecoveryCase, PtxProperty.upin).join(PtxProperty, PtxProperty.id == PtxRecoveryCase.property_id).where(
         PtxRecoveryCase.tenant_id == ctx.tenant_id, ctx.ward_filter(PtxRecoveryCase.ward_id))
-    if status:
+    # open cases unless asked otherwise; "ALL" lists open and closed together (an empty value is dropped before it arrives)
+    if status and status.upper() != "ALL":
         stmt = stmt.where(PtxRecoveryCase.status == status.upper())
     if search and search.strip():
         like = f"%{search.strip()}%"

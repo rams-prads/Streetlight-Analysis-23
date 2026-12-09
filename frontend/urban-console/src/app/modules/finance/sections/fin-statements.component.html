@@ -1,0 +1,83 @@
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+<div class="fin-switches no-print">
+  <app-fin-tabs [tabs]="tabs" [(value)]="kind" label="Which statement" />
+</div>
+<div class="fin-switches no-print">
+  <div class="pj-btn-row">
+    <pj-field label="Financial year">
+      <select class="pj-input" (change)="yearId.set($any($event.target).value)">
+        @for (y of years(); track y.id) { <option [value]="y.id" [selected]="y.id === (yearId() || report()?.yearId)">{{ y.code }}</option> }
+      </select>
+    </pj-field>
+    <pj-field label="Fund">
+      <select class="pj-input" (change)="fundId.set($any($event.target).value)">
+        <option value="" [selected]="!fundId()">All funds together</option>
+        @for (f of funds(); track f.id) { <option [value]="f.id" [selected]="f.id === fundId()">{{ f.name }}</option> }
+      </select>
+    </pj-field>
+    <label class="fin-check"><input type="checkbox" [checked]="accounts()" (change)="accounts.set($any($event.target).checked)" /> Show the accounts under each group</label>
+  </div>
+  <div class="pj-btn-row">
+    @if (can('statements.manage')) {
+      @if (kind() === 'cash-flow') { <button type="button" class="pj-btn pj-btn-secondary" (click)="setupOpen.set(true)">Classify accounts</button> }
+      <button type="button" class="pj-btn pj-btn-secondary" [disabled]="!report()" (click)="notesOpen.set(true)">Notes</button>
+    }
+    <button type="button" class="pj-btn pj-btn-secondary" [disabled]="!report()" (click)="print()"><app-icon name="ri-printer-line" [size]="18"></app-icon> Print</button>
+    <button type="button" class="pj-btn pj-btn-secondary" [disabled]="!report()" (click)="download()"><app-icon name="ri-download-2-line" [size]="18"></app-icon> Download</button>
+  </div>
+</div>
+
+@if (problem()) {
+  <pj-error-state heading="We could not make this statement" [todo]="problem()" (retry)="load()" />
+} @else if (report(); as r) {
+  <section class="ptx-home-panel fin-pad" [attr.aria-label]="r.title">
+    <div class="fin-switches">
+      <div><h2 class="fin-subhead">{{ r.title }}</h2><span class="fin-note">{{ r.fundName }} · {{ r.from | pjDate }} to {{ r.to | pjDate }}@if (r.sample) { · sample chart, not the city’s official books }</span></div>
+      <div class="pj-btn-row">
+        <pj-tag [tone]="r.closed ? 'done' : 'pending'">{{ r.closed ? 'Closed accounts' : 'Provisional' }}</pj-tag>
+        @if (r.check) { <pj-tag [tone]="r.check.ok ? 'done' : 'problem'">{{ r.check.text }}</pj-tag> }
+      </div>
+    </div>
+    @if (r.warning) { <p class="fin-problem">{{ r.warning }}</p> }
+    <div class="pj-table-wrap">
+      <table class="pj-table fin-statement">
+        <caption class="pj-sr-only">{{ r.title }}, {{ r.yearCode }}</caption>
+        <thead><tr><th scope="col">Particulars</th><th scope="col" class="pj-num">{{ columns()[0] }}</th><th scope="col" class="pj-num">{{ columns()[1] }}</th></tr></thead>
+        @for (s of r.sections; track s.key) {
+          <tbody>
+            <tr class="fin-group"><th scope="colgroup" colspan="3">{{ s.label }}</th></tr>
+            @for (row of s.rows; track row.code + row.name) {
+              <tr [class.fin-heading]="accounts() && row.accounts.length">
+                <td>{{ row.name }}</td>
+                <td class="pj-num">{{ signed(row.current) }}</td>
+                <td class="pj-num">{{ r.hasPrevious ? signed(row.previous) : '—' }}</td>
+              </tr>
+              @if (accounts()) {
+                @for (a of row.accounts; track a.id) {
+                  <tr class="fin-account"><td class="fin-child">{{ a.name }} <span class="pj-mono">{{ a.code }}</span></td><td class="pj-num">{{ signed(a.current) }}</td><td class="pj-num">{{ r.hasPrevious ? signed(a.previous) : '—' }}</td></tr>
+                }
+              }
+            } @empty { <tr><td colspan="3" class="fin-note">Nothing in this part.</td></tr> }
+            <tr class="fin-total"><td>{{ s.total.label }}</td><td class="pj-num">{{ signed(s.total.current) }}</td><td class="pj-num">{{ r.hasPrevious ? signed(s.total.previous) : '—' }}</td></tr>
+          </tbody>
+        }
+        @if (r.totals.length) {
+          <tfoot>
+            @for (t of r.totals; track t.label) {
+              <tr [class.fin-total]="t.strong"><td>{{ t.label }}</td><td class="pj-num">{{ signed(t.current) }}</td><td class="pj-num">{{ r.hasPrevious ? signed(t.previous) : '—' }}</td></tr>
+            }
+          </tfoot>
+        }
+      </table>
+    </div>
+    @if (r.notes) {
+      <h3 class="fin-subhead">Notes</h3>
+      <p class="fin-notes">{{ r.notes }}</p>
+    }
+  </section>
+} @else {
+  <pj-skeleton shape="block" height="20rem" />
+}
+
+<app-fin-statement-notes [report]="report()" [open]="notesOpen()" (closed)="notesOpen.set(false)" (saved)="load()" />
+<app-fin-cashflow-setup [open]="setupOpen()" (closed)="setupOpen.set(false)" (saved)="load()" />

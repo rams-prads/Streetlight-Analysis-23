@@ -1,0 +1,164 @@
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+<app-fin-tabs [tabs]="tabs" [(value)]="tab" label="Part of the budget" />
+
+@if (tab() === 'position') {
+  @let r = position;
+  @if (summary(); as s) {
+    @if (!s.inForce) {
+      <p class="fin-problem" role="note">No budget is approved for {{ s.yearCode }}{{ s.overspend === 'BLOCK' ? ', so orders and bills are refused.' : '.' }}</p>
+    }
+    <dl class="fin-summary">
+      <div><dt>Budget for {{ s.yearCode }}</dt><dd>{{ money(s.totals.budget + s.totals.moved) }}</dd></div>
+      <div><dt>Spent</dt><dd>{{ money(s.totals.actual) }}</dd></div>
+      <div><dt>On orders and waiting bills</dt><dd>{{ money(s.totals.committed + s.totals.pending) }}</dd></div>
+      <div class="strong"><dt>Free to spend</dt><dd>{{ money(s.totals.available) }}</dd></div>
+    </dl>
+  }
+  <section class="ptx-register" aria-label="Budget against spending">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search lines" placeholder="Account, code or function" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="export()"><app-icon name="ri-download-2-line" [size]="18"></app-icon> Export</button>
+    </div>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Fund">
+          <select class="pj-input" (change)="r.setFilter('fundId', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().fundId">All funds</option>
+            @for (f of funds(); track f.id) { <option [value]="f.id" [selected]="r.filters().fundId === f.id">{{ f.name }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the budget" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Expenditure and capital lines, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Account and function</th><th scope="col" class="pj-num pj-col-md">Budget</th><th scope="col" class="pj-num pj-col-md">Spent</th>
+            <th scope="col" class="pj-num pj-col-lg">On orders and bills</th><th scope="col" class="pj-num">Free</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="8" [columns]="5" [hideFrom]="{ md: [3], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (x of r.rows(); track x.fundId + x.accountHeadId + x.functionId) {
+                <tr>
+                  <td><b>{{ x.accountName }}</b><span class="pj-cell-sub">{{ x.accountCode }} · {{ x.fundCode }}</span><span class="fin-note">{{ x.functionName }}</span></td>
+                  <td class="pj-num pj-col-md">{{ x.budget + x.moved | pjMoney: 'exact' }}@if (x.moved) { <span class="fin-note">{{ money(x.moved) }} moved</span> }</td>
+                  <td class="pj-num pj-col-md">{{ x.actual | pjMoney: 'exact' }}@if (x.usedPercent !== null) { <span class="fin-note">{{ x.usedPercent }}% spoken for</span> }</td>
+                  <td class="pj-num pj-col-lg">{{ x.committed + x.pending | pjMoney: 'exact' }}</td>
+                  <td class="pj-num" [class.fin-differs]="x.available < 0">{{ x.available | pjMoney: 'exact' }}@if (x.available < 0) { <span class="fin-note">Over the budget</span> }</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-calculator-line" [heading]="r.narrowed() ? 'No lines match' : 'Nothing budgeted or spent yet'"
+            [text]="r.narrowed() ? 'Try different words or remove the filters.' : 'Approve the year’s estimates and the lines appear here.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="line" many="lines"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+} @else if (tab() === 'estimates') {
+  <app-fin-budget-estimates [access]="access()" />
+} @else if (tab() === 'orders') {
+  @let r = orders;
+  <section class="ptx-register" aria-label="Orders and sanctions">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search orders" placeholder="Number, reference, payee or purpose" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (can('commitments.manage')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="orderOpen.set(true)"><app-icon name="ri-add-line" [size]="18"></app-icon> Record an order</button>
+      }
+    </div>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Status">
+          <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+            @for (o of orderOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().status === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the orders" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Orders, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Order and payee</th><th scope="col" class="pj-col-md">Ordered</th><th scope="col" class="pj-num pj-col-md">Value</th><th scope="col" class="pj-num">Left to bill</th><th scope="col">Status</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="5" [columns]="5" [hideFrom]="{ md: [], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (c of r.rows(); track c.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === c.id">
+                  <td><button type="button" class="pj-row-link" (click)="r.open(c)">{{ c.vendorName }}</button><span class="pj-cell-sub">{{ c.number }} · {{ c.reference }}</span><span class="fin-note">{{ kind[c.kind] }} · {{ c.description }}</span></td>
+                  <td class="pj-col-md fin-nowrap">{{ c.orderDate | pjDate }}</td>
+                  <td class="pj-num pj-col-md">{{ c.amount | pjMoney: 'exact' }}</td>
+                  <td class="pj-num">{{ c.remaining | pjMoney: 'exact' }}</td>
+                  <td><pj-tag [tone]="c.status === 'OPEN' ? 'pending' : 'neutral'">{{ c.status === 'OPEN' ? 'Open' : 'Closed' }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-file-paper-2-line" [heading]="r.narrowed() ? 'No orders match' : 'No orders recorded'"
+            [text]="r.narrowed() ? 'Try different words or remove the filters.' : 'Work orders and purchase orders set budget aside until their bills arrive.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="order" many="orders"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+} @else {
+  @let r = moves;
+  <section class="ptx-register" aria-label="Moves between budget lines">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search moves" placeholder="Number or reason" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (can('budget.prepare')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="moveOpen.set(true)"><app-icon name="ri-add-line" [size]="18"></app-icon> Move budget</button>
+      }
+    </div>
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the moves" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Re-appropriations, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">From and to</th><th scope="col" class="pj-num">Amount</th><th scope="col">Status</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="4" [columns]="3"></tbody>
+          } @else {
+            <tbody>
+              @for (m of r.rows(); track m.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === m.id">
+                  <td><button type="button" class="pj-row-link" (click)="r.open(m)">{{ m.number }}</button><span class="fin-note">From {{ m.from }}</span><span class="fin-note">To {{ m.to }}</span></td>
+                  <td class="pj-num">{{ m.amount | pjMoney: 'exact' }}</td>
+                  <td><pj-tag [tone]="tagOf(m.status).tone">{{ tagOf(m.status).text }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-arrow-left-right-line" heading="No budget has been moved" text="When one line runs short and another has room, ask to move it here." />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="move" many="moves"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}
+
+<app-fin-commitment-form [open]="orderOpen()" (closed)="orderOpen.set(false)" (saved)="orderSaved($event)" />
+<app-fin-commitment-panel [order]="orders.panelRow()" [open]="orders.panelOpen()" [canManage]="can('commitments.manage')" (closed)="orders.closePanel()" (changed)="orders.load()" />
+<app-fin-move-form [open]="moveOpen()" (closed)="moveOpen.set(false)" (saved)="moveSaved($event)" />
+<app-fin-move-panel [move]="moves.panelRow()" [open]="moves.panelOpen()" (closed)="moves.closePanel()" (changed)="moves.load()" />

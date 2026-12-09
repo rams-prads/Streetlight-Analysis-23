@@ -1,0 +1,157 @@
+@if (saved(); as b) {
+  <div class="fin-narrow">
+    <pj-confirmation heading="Sent for pre-audit" refLabel="Bill number" [reference]="b.billNo">
+      <p>{{ money(b.net) }} to be paid to {{ b.vendorName }} out of a bill of {{ money(b.gross) }}.</p>
+      <p>It enters the books when someone else passes it.</p>
+      <div class="pj-btn-row">
+        <button type="button" class="pj-btn pj-btn-main" (click)="closed.emit(b.id)">Open the bill</button>
+        @if (!editId()) { <button type="button" class="pj-btn pj-btn-secondary" (click)="another()">Enter another</button> }
+      </div>
+    </pj-confirmation>
+  </div>
+} @else if (failed()) {
+  <pj-error-state heading="We could not open the form" [todo]="failed()" (retry)="load()" />
+} @else if (!ready()) {
+  <div class="ptx-home-panel fin-pad" aria-busy="true"><pj-skeleton width="40%" /><pj-skeleton shape="block" height="10rem" /></div>
+} @else {
+  <pj-page-header [title]="editId() ? 'Correct a bill' : 'New bill'" hint="Deductions, recoveries and the budget are worked out as you type"
+    tenancy="Level 2 — City / ULB municipal body">
+    <button type="button" class="pj-btn pj-btn-tertiary" (click)="closed.emit(editId())">Cancel</button>
+  </pj-page-header>
+
+  <form class="fin-form" (submit)="$event.preventDefault(); save(true)" novalidate>
+    <section class="ptx-home-panel fin-pad fin-fields" aria-label="The bill">
+      <pj-field label="Kind of bill">
+        <select class="pj-input" name="billType" [(ngModel)]="form.billType" (ngModelChange)="pickType()">
+          @for (t of types(); track t.value) { <option [value]="t.value">{{ t.label }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="Payee" hint="Only verified payees">
+        <app-fin-vendor-picker [vendor]="vendor()" (vendorChange)="pickVendor($event)" />
+      </pj-field>
+      @if (needsOrder() || orders().length) {
+        <pj-field label="Against the order" [optional]="!needsOrder()">
+          <select class="pj-input" name="order" (change)="pickOrder($any($event.target).value)">
+            <option value="" [selected]="!form.commitmentId">{{ orders().length ? 'Choose' : 'This payee has no open order' }}</option>
+            @for (o of orders(); track o.id) { <option [value]="o.id" [selected]="o.id === form.commitmentId">{{ o.reference }} · {{ money(o.remaining) }} left</option> }
+          </select>
+        </pj-field>
+      }
+      @if (form.billType === 'IMPREST') {
+        <pj-field label="Which imprest">
+          <select class="pj-input" name="imprest" [(ngModel)]="form.imprestId" (ngModelChange)="figuresChanged()">
+            @for (a of imprests(); track a.id) { <option [value]="a.id">{{ a.number }} · {{ money(a.amount) }}</option> } @empty { <option value="">This payee holds none</option> }
+          </select>
+        </pj-field>
+      }
+      <pj-field label="Fund">
+        <select class="pj-input" name="fund" [(ngModel)]="form.fundId" (ngModelChange)="figuresChanged()" [disabled]="!!form.commitmentId">
+          @for (f of funds(); track f.id) { <option [value]="f.id">{{ f.name }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="Invoice or bill number"><input class="pj-input" name="invoiceNo" maxlength="60" [(ngModel)]="form.invoiceNo" autocomplete="off" /></pj-field>
+      <pj-field label="Invoice date"><input class="pj-input" type="date" name="invoiceDate" [max]="today" [(ngModel)]="form.invoiceDate" /></pj-field>
+      <pj-field label="Received on"><input class="pj-input" type="date" name="receivedDate" [max]="today" [(ngModel)]="form.receivedDate" /></pj-field>
+      <pj-field label="GST included in the bill (₹)" [optional]="true">
+        <input class="pj-input fin-amount" type="number" min="0" step="0.01" name="gst" [(ngModel)]="form.gstAmount" (ngModelChange)="figuresChanged()" />
+      </pj-field>
+      @if (form.billType === 'SUPPLY') {
+        <pj-field label="Goods received note"><input class="pj-input" name="grn" maxlength="80" [(ngModel)]="form.grnRef" /></pj-field>
+      }
+      <pj-field label="File or measurement book reference" [optional]="true"><input class="pj-input" name="doc" maxlength="120" [(ngModel)]="form.documentRef" /></pj-field>
+      <pj-field class="fin-wide" label="What it is for"><input class="pj-input" name="narration" maxlength="500" [(ngModel)]="form.narration" autocomplete="off" /></pj-field>
+    </section>
+
+    <section class="ptx-home-panel fin-lines" aria-label="Charged to">
+      @for (l of lines(); track l.key; let i = $index) {
+        <fieldset class="fin-line fin-bill-line">
+          <legend class="pj-sr-only">Line {{ i + 1 }}</legend>
+          <pj-field class="fin-line-account" label="Charged to">
+            @if (form.commitmentId) {
+              <input class="pj-input" [value]="l.head ? l.head.code + ' · ' + l.head.name : ''" disabled />
+            } @else {
+              <app-fin-head-picker [head]="l.head" (headChange)="change(l.key, { head: $event })" [query]="{ spendable: true }" />
+            }
+          </pj-field>
+          <pj-field label="Function">
+            <select class="pj-input" (change)="change(l.key, { functionId: $any($event.target).value })" [disabled]="!!form.commitmentId">
+              @for (f of functions(); track f.id) { <option [value]="f.id" [selected]="f.id === l.functionId">{{ f.name }}</option> }
+            </select>
+          </pj-field>
+          <pj-field label="Ward" [optional]="true">
+            <select class="pj-input" (change)="change(l.key, { wardId: $any($event.target).value })">
+              <option value="" [selected]="!l.wardId">Whole city</option>
+              @for (w of wards(); track w.id) { <option [value]="w.id" [selected]="w.id === l.wardId">{{ w.number }} · {{ w.name }}</option> }
+            </select>
+          </pj-field>
+          <pj-field label="Amount with GST (₹)">
+            <input class="pj-input fin-amount" type="number" min="0" step="0.01" inputmode="decimal" [value]="l.amount ?? ''"
+              (input)="change(l.key, { amount: $any($event.target).valueAsNumber || null })" />
+          </pj-field>
+          <button type="button" class="pj-btn pj-btn-tertiary pj-btn-icon fin-line-remove" (click)="removeLine(l.key)" [disabled]="lines().length <= 1"
+            [attr.aria-label]="'Remove line ' + (i + 1)" title="Remove this line"><app-icon name="ri-delete-bin-line" [size]="20"></app-icon></button>
+        </fieldset>
+      }
+      <div class="fin-totals" aria-live="polite">
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="addLine()"><app-icon name="ri-add-line" [size]="18"></app-icon> Add a line</button>
+        <span>Bill <b>{{ money(gross()) }}</b></span>
+      </div>
+    </section>
+
+    <section class="ptx-home-panel fin-pad" aria-label="What will be paid" aria-live="polite">
+      <h2 class="fin-subhead">What will be paid</h2>
+      @if (previewProblem()) { <p class="fin-problem" role="alert">{{ previewProblem() }}</p> }
+      @if (preview(); as p) {
+        <ul class="fin-panel-lines">
+          <li><div><b>Bill</b></div><div class="fin-panel-amount">{{ money(p.gross) }}</div></li>
+          @for (d of p.deductions; track d.ruleId) {
+            <li>
+              <div><b>Less {{ d.name }}</b><span class="fin-note">{{ d.category === 'OTHER' ? 'Entered by hand' : d.rate + '% of ' + money(d.base) + ' = ' + money(d.computed) }}</span></div>
+              @if (d.category === 'OTHER') { <div class="fin-panel-amount">{{ money(d.amount) }}</div> }
+              @else { <input class="pj-input fin-amount fin-figure" type="number" min="0" step="0.01" [value]="d.amount" [attr.aria-label]="d.name" (change)="setDeduction(d.ruleId, $any($event.target).valueAsNumber)" /> }
+            </li>
+          }
+          @for (r of p.recoveries; track r.advanceId) {
+            <li>
+              <div><b>Less advance {{ r.number }}</b><span class="fin-note">{{ money(r.free) }} still to come back · the rule takes {{ money(r.suggested) }}</span></div>
+              <input class="pj-input fin-amount fin-figure" type="number" min="0" step="0.01" [value]="r.amount" [attr.aria-label]="'Recover from advance ' + r.number" (change)="setRecovery(r.advanceId, $any($event.target).valueAsNumber)" />
+            </li>
+          }
+          <li><div><b>To pay the payee</b></div><div class="fin-panel-amount">{{ money(p.net) }}</div></li>
+        </ul>
+        @if (p.order) { <p class="fin-note">The budget for this bill was set aside by order {{ p.order }}.</p> }
+        @for (b of p.budget; track b.accountCode + b.functionName) {
+          <p [class]="b.short > 0 ? 'fin-problem' : 'fin-note'">{{ b.accountName }} ({{ b.functionName }}): {{ money(b.available) }} free in the budget@if (b.short > 0) {, short by {{ money(b.short) }}{{ p.overspend === 'BLOCK' ? '. It cannot be sent until budget is moved to this line.' : '.' }} }</p>
+        }
+      } @else if (!previewProblem()) {
+        <p class="fin-note">Choose the payee{{ needsOrder() ? ', the order' : '' }} and give an account and amount on every line.</p>
+      }
+      @if (otherRules().length) {
+        <div class="fin-fields">
+          <pj-field label="Other recovery" [optional]="true">
+            <select class="pj-input" name="penalty" [(ngModel)]="penaltyRule" (ngModelChange)="figuresChanged()">
+              <option value="">None</option>
+              @for (r of otherRules(); track r.id) { <option [value]="r.id">{{ r.name }}</option> }
+            </select>
+          </pj-field>
+          @if (penaltyRule) {
+            <pj-field label="Amount (₹)"><input class="pj-input fin-amount" type="number" min="0" step="0.01" name="penaltyAmount" [(ngModel)]="penaltyAmount" (ngModelChange)="figuresChanged()" /></pj-field>
+          }
+        </div>
+      }
+      @if (adjusted()) {
+        <pj-field label="Why a figure differs from the rules"><input class="pj-input" name="adjust" maxlength="500" [(ngModel)]="form.adjustReason" /></pj-field>
+        <p><button type="button" class="pj-link" (click)="asRules()">Go back to what the rules work out</button></p>
+      }
+      @if (overBudget() && preview()?.overspend === 'ESCALATE') {
+        <pj-field label="Why it should be paid beyond the budget" hint="The commissioner decides"><input class="pj-input" name="over" maxlength="500" [(ngModel)]="form.overBudgetReason" /></pj-field>
+      }
+    </section>
+
+    @if (problem()) { <p class="fin-problem" role="alert">{{ problem() }}</p> }
+    <div class="pj-btn-row">
+      <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy()">Send for pre-audit</button>
+      <button type="button" class="pj-btn pj-btn-secondary" [disabled]="busy()" (click)="save(false)">Save as draft</button>
+    </div>
+  </form>
+}

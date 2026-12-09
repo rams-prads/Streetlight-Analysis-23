@@ -9,7 +9,6 @@ import { RLSPolicy, RLSPolicyCreatePayload } from '../../../../../../core/models
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './create-policy-dialog.component.html',
-  styleUrls: ['./create-policy-dialog.component.scss']
 })
 export class CreatePolicyDialogComponent {
   @Input() policy?: RLSPolicy | null = null;

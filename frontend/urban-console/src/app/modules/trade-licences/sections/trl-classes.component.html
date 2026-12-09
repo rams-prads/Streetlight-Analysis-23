@@ -1,0 +1,123 @@
+<p class="trl-answer">Every licence is for a trade, and every trade sits in a fee class that says how its fee is charged.</p>
+@if (done()) { <p class="trl-done" role="status">{{ done() }}</p> }
+
+<div class="trl-tabs" role="tablist" aria-label="Trades and classes" (keydown)="tabKey($event)">
+  <button type="button" role="tab" id="trl-tab-trades" aria-controls="trl-panel" [attr.aria-selected]="tab() === 'trades'" [attr.tabindex]="tab() === 'trades' ? 0 : -1"
+    (click)="setTab('trades')">Trades @if (trades.total()) { <span class="trl-quick-n">{{ trades.total() }}</span> }</button>
+  <button type="button" role="tab" id="trl-tab-classes" aria-controls="trl-panel" [attr.aria-selected]="tab() === 'classes'" [attr.tabindex]="tab() === 'classes' ? 0 : -1"
+    (click)="setTab('classes')">Fee classes @if (classes.total()) { <span class="trl-quick-n">{{ classes.total() }}</span> }</button>
+  @if (canManage()) {
+    <span class="trl-tabs-action">
+      @if (tab() === 'trades') { <button type="button" class="pj-btn pj-btn-main" (click)="editTrade(null)">Add a trade</button> }
+      @else { <button type="button" class="pj-btn pj-btn-main" (click)="editClass(null)">Add a fee class</button> }
+    </span>
+  }
+</div>
+
+<section id="trl-panel" role="tabpanel" class="ptx-register" [attr.aria-labelledby]="'trl-tab-' + tab()">
+  @if (tab() === 'trades') {
+    @let r = trades;
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search trades" placeholder="Trade name or code" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    </div>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Fee class">
+          <select class="pj-input" (change)="r.setFilter('classCode', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().classCode">Any class</option>
+            @for (c of allClasses(); track c.code) { <option [value]="c.code" [selected]="r.filters().classCode === c.code">{{ c.code }}, {{ c.name }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Risk">
+          <select class="pj-input" (change)="r.setFilter('risk', $any($event.target).value)">
+            <option value="" [selected]="!r.filters().risk">Any risk</option>
+            <option value="LOW" [selected]="r.filters().risk === 'LOW'">Low</option>
+            <option value="MEDIUM" [selected]="r.filters().risk === 'MEDIUM'">Medium</option>
+            <option value="HIGH" [selected]="r.filters().risk === 'HIGH'">High</option>
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the trades" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Trades, {{ r.total() }}</caption>
+          <thead>
+            <tr><th scope="col">Trade</th><th scope="col">Fee class</th><th scope="col" class="pj-col-md">How it is decided</th>
+              <th scope="col" class="pj-num pj-col-lg">Licences in force</th><th scope="col">State</th>@if (canManage()) { <th scope="col"><span class="pj-sr-only">Actions</span></th> }</tr>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="8" [columns]="canManage() ? 6 : 5" [hideFrom]="{ md: [2], lg: [3] }"></tbody>
+          } @else {
+            <tbody>
+              @for (t of r.rows(); track t.id) {
+                <tr class="pj-row">
+                  <td>{{ t.name }}<span class="pj-cell-sub">{{ t.code }}</span></td>
+                  <td class="trl-nowrap"><b>{{ t.classCode }}</b> {{ t.className }}</td>
+                  <td class="pj-col-md">{{ decideText(t) }}<span class="trl-sub">{{ riskText[t.risk] }}</span></td>
+                  <td class="pj-num pj-col-lg">{{ t.licences.toLocaleString('en-IN') }}</td>
+                  <td><pj-tag [tone]="t.isActive ? 'done' : 'neutral'">{{ t.isActive ? 'In use' : 'Not in use' }}</pj-tag></td>
+                  @if (canManage()) { <td class="trl-row-actions"><button type="button" class="pj-btn pj-btn-tertiary" (click)="editTrade(t)">Change<span class="pj-sr-only"> {{ t.name }}</span></button></td> }
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-store-2-line" [heading]="r.narrowed() ? 'No trades match' : 'No trades yet'"
+            [text]="r.narrowed() ? 'Try a shorter word, or remove a filter.' : 'Add the trades the city licenses.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="trade" many="trades"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  } @else {
+    @let r = classes;
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search fee classes" placeholder="Class name, code or example" [(query)]="r.search" (search)="r.reload()"
+        [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    </div>
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the fee classes" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Fee classes, {{ r.total() }}</caption>
+          <thead>
+            <tr><th scope="col">Class</th><th scope="col">Charged</th><th scope="col" class="pj-col-md">For example</th>
+              <th scope="col" class="pj-num pj-col-lg">Trades</th><th scope="col">State</th>@if (canManage()) { <th scope="col"><span class="pj-sr-only">Actions</span></th> }</tr>
+          </thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="6" [columns]="canManage() ? 6 : 5" [hideFrom]="{ md: [2], lg: [3] }"></tbody>
+          } @else {
+            <tbody>
+              @for (c of r.rows(); track c.id) {
+                <tr class="pj-row">
+                  <td><b>{{ c.code }}</b> {{ c.name }}</td>
+                  <td>{{ basisText(c) }}</td>
+                  <td class="pj-col-md">{{ c.examples || '—' }}</td>
+                  <td class="pj-num pj-col-lg">{{ c.trades }}</td>
+                  <td><pj-tag [tone]="c.isActive ? 'done' : 'neutral'">{{ c.isActive ? 'In use' : 'Not in use' }}</pj-tag></td>
+                  @if (canManage()) { <td class="trl-row-actions"><button type="button" class="pj-btn pj-btn-tertiary" (click)="editClass(c)">Change<span class="pj-sr-only"> class {{ c.code }}</span></button></td> }
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-list-settings-line" [heading]="r.narrowed() ? 'No fee classes match' : 'No fee classes yet'"
+            [text]="r.narrowed() ? 'Try a shorter word.' : 'Add the classes in the council\'s schedule of rates.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="fee class" many="fee classes"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  }
+</section>
+
+<app-trl-class-form [open]="classOpen()" [row]="classRow()" (closed)="classOpen.set(false)" (saved)="classSaved($event, !classRow())" />
+<app-trl-category-form [open]="tradeOpen()" [row]="tradeRow()" [classes]="allClasses()" (closed)="tradeOpen.set(false)" (saved)="tradeSaved($event, !tradeRow())" />

@@ -1,0 +1,115 @@
+<section class="wtr-dash" [attr.aria-label]="L('Your water account at a glance', 'మీ నీటి ఖాతా ఒక్క చూపులో')">
+  @if (selected(); as s) {
+    <div class="wtr-dash-grid">
+      <!-- One bar per month -->
+      <div class="ptx-card flush wtr-dash-chart-card">
+        <div class="ptx-card-head">
+          <div>
+            <h2>{{ showing() === 'usage' ? L('Water you used', 'మీరు వాడిన నీరు') : L('Your monthly bills', 'మీ నెలవారీ బిల్లులు') }}</h2>
+            <p>{{ L('Choose a month to see its bill.', 'బిల్లు చూడటానికి ఒక నెల ఎంచుకోండి.') }}</p>
+          </div>
+          @if (metered()) {
+            <div class="wtr-dash-switch" role="group" [attr.aria-label]="L('Show', 'చూపించు')" [class.right]="mode() === 'amount'">
+              <button type="button" [attr.aria-pressed]="mode() === 'usage'" (click)="mode.set('usage')"><app-icon name="ri-drop-line" [size]="16"></app-icon> {{ L('Usage', 'వినియోగం') }}</button>
+              <button type="button" [attr.aria-pressed]="mode() === 'amount'" (click)="mode.set('amount')"><span aria-hidden="true">₹</span> {{ L('Amount', 'మొత్తం') }}</button>
+            </div>
+          }
+        </div>
+        <div class="wtr-dash-plot">
+          <div class="wtr-dash-cols" role="group" [attr.aria-label]="L('Months, oldest first', 'నెలలు, పాతవి ముందు')" (keydown)="onKey($event)">
+            @if (months().length > 1) {
+              <span class="wtr-dash-avg" [style.--h]="averageAt()" aria-hidden="true"></span>
+            }
+            @for (m of months(); track m.key; let i = $index) {
+              <button type="button" class="wtr-dash-col" [ngClass]="m.status" [class.on]="m === s" [style.--h]="height(m)" [style.--i]="i"
+                [attr.aria-pressed]="m === s" [attr.tabindex]="m === s ? 0 : -1" [attr.aria-label]="colLabel(m)" (click)="pick(m)">
+                <span class="wtr-dash-track" aria-hidden="true">
+                  <span class="wtr-dash-bar"></span>
+                  <span class="wtr-dash-val">{{ format(value(m)) }}</span>
+                </span>
+                <span class="wtr-dash-month" aria-hidden="true">{{ m.short }}</span>
+                <span class="wtr-dash-state" aria-hidden="true"><app-icon [name]="icon(m.status)" [size]="12"></app-icon>{{ statusText(m.status) }}</span>
+              </button>
+            }
+          </div>
+          @if (months().length > 1) {
+            <p class="wtr-dash-note"><i aria-hidden="true"></i>{{ L('Your average', 'మీ సగటు') }}: {{ format(average()) }}</p>
+          }
+          <details class="wtr-dash-table">
+            <summary>{{ L('See the numbers as a table', 'సంఖ్యలను పట్టికగా చూడండి') }}</summary>
+            <div class="ptx-table-wrap">
+              <table class="ptx-table compact">
+                <thead><tr><th>{{ L('Month', 'నెల') }}</th>@if (metered()) { <th class="num">{{ L('Used', 'వాడకం') }}</th> }<th class="num">{{ L('Bill', 'బిల్లు') }}</th><th class="num">{{ L('Unpaid', 'బకాయి') }}</th><th>{{ L('Due date', 'గడువు') }}</th></tr></thead>
+                <tbody>
+                  @for (m of months(); track m.key) {
+                    <tr><td>{{ m.long }}</td>@if (metered()) { <td class="num">{{ kl(m.kl) }} kL</td> }<td class="num">₹{{ m.amount | number: '1.2-2' }}</td><td class="num">₹{{ m.unpaid | number: '1.2-2' }}</td><td>{{ dmy(m.bill.dueDate) }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <!-- The chosen month: the tank, and what the bill is made of -->
+      <div class="ptx-card wtr-dash-month-card">
+        <div class="wtr-dash-month-head">
+          <h2 aria-live="polite">{{ s.long }}</h2>
+          <pj-tag [tone]="tone(s.status)">{{ statusText(s.status) }}</pj-tag>
+        </div>
+
+        @if (metered()) {
+          <div class="wtr-dash-tank-row">
+            <div class="wtr-dash-tank" role="img" [attr.aria-label]="kl(s.kl) + ' kL ' + L('used in', 'వాడకం,') + ' ' + s.long">
+              <svg viewBox="0 0 120 160" aria-hidden="true">
+                <defs>
+                  <clipPath id="wtr-tank-clip"><rect x="4" y="4" width="112" height="152" rx="18"></rect></clipPath>
+                  <linearGradient id="wtr-tank-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--pj-water-light)"></stop><stop offset="1" style="stop-color: var(--pj-water)"></stop></linearGradient>
+                </defs>
+                <rect class="wtr-tank-back" x="4" y="4" width="112" height="152" rx="18"></rect>
+                <g clip-path="url(#wtr-tank-clip)">
+                  <g class="wtr-tank-level" [style.--level]="level()">
+                    <path class="wtr-tank-wave back" d="M0 6 Q15 -2 30 6 T60 6 T90 6 T120 6 T150 6 T180 6 T210 6 T240 6 V220 H0Z"></path>
+                    <path class="wtr-tank-wave" d="M0 8 Q15 0 30 8 T60 8 T90 8 T120 8 T150 8 T180 8 T210 8 T240 8 V220 H0Z"></path>
+                  </g>
+                </g>
+                @if (slabLimit() !== null) {
+                  <line class="wtr-tank-slab" x1="4" x2="116" [attr.y1]="4 + 152 * (1 - slabAt())" [attr.y2]="4 + 152 * (1 - slabAt())"></line>
+                }
+                <rect class="wtr-tank-rim" x="4" y="4" width="112" height="152" rx="18"></rect>
+              </svg>
+            </div>
+            <div class="wtr-dash-tank-text">
+              <b>{{ kl(s.kl) }} <small>kL</small></b>
+              <span>{{ L('about', 'సుమారు') }} {{ litresADay() | number }} {{ L('litres a day', 'లీటర్లు రోజుకు') }}</span>
+              @if (slabLimit() !== null) { <span class="wtr-dash-slab-key"><i aria-hidden="true"></i>{{ L('Higher rate starts at', 'ఎక్కువ రేటు మొదలు') }} {{ slabLimit() }} kL</span> }
+              @if (s.bill.previousReading !== null && s.bill.currentReading !== null) {
+                <span>{{ L('Meter', 'మీటర్') }} {{ s.bill.previousReading }} → {{ s.bill.currentReading }}</span>
+              }
+            </div>
+          </div>
+          <p class="wtr-dash-insight"><app-icon name="ri-lightbulb-line" [size]="18"></app-icon><span>{{ insight() }}</span></p>
+        }
+
+        <div class="wtr-dash-split">
+          <div class="wtr-dash-split-head"><h3>{{ L('What this bill is made of', 'ఈ బిల్లులో ఏముంది') }}</h3><b>₹{{ s.amount | number: '1.2-2' }}</b></div>
+          <div class="wtr-dash-segs" aria-hidden="true">
+            @for (p of parts(); track p.key) { <span [ngClass]="p.color" [class.dim]="hot() && hot() !== p.key" [style.flex-grow]="p.share" (mouseenter)="hot.set(p.key)" (mouseleave)="hot.set('')"></span> }
+          </div>
+          <ul>
+            @for (p of parts(); track p.key) {
+              <li [class.hot]="hot() === p.key" (mouseenter)="hot.set(p.key)" (mouseleave)="hot.set('')">
+                <i [ngClass]="p.color" aria-hidden="true"></i><span>{{ p.label }}@if (p.note) { <small>{{ p.note }}</small> }</span><b>₹{{ p.amount | number: '1.2-2' }}</b>
+              </li>
+            }
+          </ul>
+        </div>
+
+        <div class="wtr-dash-foot">
+          <span>{{ L('Due date', 'గడువు తేదీ') }} {{ dmy(s.bill.dueDate) }}@if (s.unpaid > 0.005) { · <b>₹{{ s.unpaid | number: '1.2-2' }} {{ L('unpaid', 'చెల్లించలేదు') }}</b> }</span>
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="openBill.emit(s.bill)"><app-icon name="ri-bill-line" [size]="16"></app-icon> {{ L('See full bill', 'పూర్తి బిల్లు చూడండి') }}</button>
+        </div>
+      </div>
+    </div>
+  }
+</section>

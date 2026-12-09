@@ -385,6 +385,8 @@ export interface Receipt {
   verificationCode: string;
   collectedBy: string;
   receiptDate: string;
+  /** The day Finance saw this money reach the bank. */
+  moneyRealisedOn?: string | null;
   createdAt: string;
   dayCloseId: string | null;
   verifyPath: string;

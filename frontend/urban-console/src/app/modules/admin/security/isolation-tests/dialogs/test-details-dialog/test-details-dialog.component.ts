@@ -8,7 +8,6 @@ import { TenantIsolationTestRun } from '../../../../../../core/models/tenant-sec
   standalone: true,
   imports: [CommonModule, IconComponent],
   templateUrl: './test-details-dialog.component.html',
-  styleUrls: ['./test-details-dialog.component.scss']
 })
 export class TestDetailsDialogComponent {
   @Input({ required: true }) testRun!: TenantIsolationTestRun;

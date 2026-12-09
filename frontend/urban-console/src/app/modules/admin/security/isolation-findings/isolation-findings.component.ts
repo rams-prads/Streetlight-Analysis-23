@@ -22,7 +22,6 @@ import { ExportReportDialogComponent } from './dialogs/export-report-dialog/expo
     ExportReportDialogComponent
   ],
   templateUrl: './isolation-findings.component.html',
-  styleUrls: ['./isolation-findings.component.scss']
 })
 export class IsolationFindingsComponent implements OnInit {
   private securityService = inject(TenantSecurityService);

@@ -14,7 +14,7 @@ export const CASE_TYPES: CaseTypeInfo[] = [
   { code: 'SELF_ASSESSMENT', label: 'Self-assessment of a new building', labelTe: 'కొత్త భవనానికి స్వీయ మదింపు',
     help: 'You built or completed a building that has no property number yet. Enter its details; an inspector checks them.',
     needsUpin: false, citizen: true },
-  { code: 'NEW_ASSESSMENT', label: 'New assessment (by GWMC)', labelTe: 'కొత్త మదింపు (జీడబ్ల్యూఎంసీ ద్వారా)',
+  { code: 'NEW_ASSESSMENT', label: 'New assessment (by the revenue staff)', labelTe: 'కొత్త మదింపు (రెవెన్యూ సిబ్బంది ద్వారా)',
     help: 'A building found without a property number, assessed by the revenue staff.', needsUpin: false, citizen: false },
   { code: 'MUTATION', label: 'Change of owner (mutation)', labelTe: 'యజమాని మార్పు (మ్యుటేషన్)',
     help: 'The property was sold, gifted, inherited, partitioned or changed by court order. Apply as the new owner.',

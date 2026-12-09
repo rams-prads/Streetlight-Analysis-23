@@ -1,28 +1,30 @@
-import { Component, effect, inject, signal, untracked } from '@angular/core';
-import { RouterOutlet, RouterModule, Router, NavigationEnd } from '@angular/router';
+import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
+import { RouterOutlet, Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { KeycloakAuthService } from './core/services/keycloak.service';
-import { PropertyService } from './core/services/property.service';
-import { AppSwitcherComponent } from './shared/components/app-switcher/app-switcher.component';
+import { KeycloakAuthService, MODULE_WORKSPACES } from './core/services/keycloak.service';
+import { APP_VERSION } from './core/constants/version';
 import { IconComponent } from './shared/components/icon/icon.component';
 import { GlobalDialogsComponent } from './shared/components/dialogs/global-dialogs.component';
 import { GlobalLoaderComponent } from './shared/components/global-loader/global-loader.component';
 import { SuperAdminSidebarComponent } from './shared/components/super-admin-sidebar/super-admin-sidebar.component';
-import { TenantInfo } from './core/models/property.model';
+import { GovStripComponent } from './shared/frame/gov-strip.component';
+import { TopBarComponent } from './shared/frame/top-bar.component';
+import { FrameContextService } from './shared/frame/frame-context.service';
+import { ToastHostComponent } from './shared/ui/toast';
+
+/** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it rests as icons and opens on hover. */
+const PIN_KEY = 'urban_nav_pinned';
 
 @Component({
   imports: [
     RouterOutlet,
-    RouterModule,
-    CommonModule,
-    FormsModule,
-    AppSwitcherComponent,
     IconComponent,
     GlobalDialogsComponent,
     GlobalLoaderComponent,
     SuperAdminSidebarComponent,
+    GovStripComponent,
+    TopBarComponent,
+    ToastHostComponent,
   ],
   selector: 'app-root',
   styleUrl: './app.scss',
@@ -30,38 +32,51 @@ import { TenantInfo } from './core/models/property.model';
 })
 export class App {
   public authService = inject(KeycloakAuthService);
-  public propertyService = inject(PropertyService);
   public router = inject(Router);
+  /** Created here so <html lang> and the text size are set from the first page, the sign-in page included. */
+  private frame = inject(FrameContextService);
+
+  readonly appVersion = APP_VERSION;
 
   public isMobileSidebarOpen = signal<boolean>(false);
   /** Property Tax pages have their own sidebar, so the platform sidebar is left out there. */
   public isPtxRoute = signal<boolean>(false);
-  public isSidebarCollapsed = signal<boolean>(false);
-  public isTenantDropdownOpen = signal<boolean>(false);
-  public isProfileMenuOpen = signal<boolean>(false);
-  public isNotificationMenuOpen = signal<boolean>(false);
-  public unreadNotificationCount = signal<number>(3);
-  public showNewTenantModal = signal<boolean>(false);
-  public isSubmittingTenant = signal<boolean>(false);
-  public isSuperAdminView = signal<boolean>(false);
-  public isWaterRoute = signal<boolean>(false);
+  /** Water & Utility Billing pages have their own sidebar too. */
+  public isWtrRoute = signal<boolean>(false);
+  /** Finance & Accounting pages, with their own sidebar. */
+  public isFinRoute = signal<boolean>(false);
+  /** Trade Licences pages, with their own sidebar. */
+  public isTrlRoute = signal<boolean>(false);
+  /** The City Map (/gis): a full-screen map with its own rail and panels. */
+  public isGisRoute = signal<boolean>(false);
+  /** True on any workspace that brings its own sidebar and page area (Property Tax, Water, City Map). */
+  public hasOwnShell = computed(() => this.isPtxRoute() || this.isWtrRoute() || this.isFinRoute() || this.isTrlRoute() || this.isGisRoute());
+  public isAdminRoute = signal<boolean>(false);
+  /** True (the default) while the menu rests as icons that open on hover; false when pinned open. */
+  public rail = signal<boolean>(App.storedPin() !== '1');
+
+  /** Services this person can open today (the switcher lists the rest). */
+  public openableModules = computed(() =>
+    this.authService.userModules().filter((m) => !!(m.hasAccess ?? m.has_access) && !!MODULE_WORKSPACES[m.code]),
+  );
 
   constructor() {
-    if (
-      this.authService.isSuperAdmin() &&
-      (window.location.pathname === '/' || window.location.pathname === '/dashboard')
-    ) {
+    if (this.authService.isSuperAdmin() && (window.location.pathname === '/' || window.location.pathname === '/dashboard')) {
       this.router.navigate(['/admin']);
     }
 
-    this.router.events
-      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
-      .subscribe((e) => {
-        this.isWaterRoute.set(e.urlAfterRedirects.startsWith('/modules/wtr') || e.urlAfterRedirects.startsWith('/modules/ptx'));
-        this.isPtxRoute.set(e.urlAfterRedirects.startsWith('/modules/ptx'));
-      });
+    this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((e) => {
+      const url = e.urlAfterRedirects;
+      this.isPtxRoute.set(url.startsWith('/modules/ptx'));
+      this.isWtrRoute.set(url.startsWith('/modules/wtr'));
+      this.isFinRoute.set(url.startsWith('/modules/fin'));
+      this.isTrlRoute.set(url.startsWith('/modules/trl'));
+      this.isGisRoute.set(url.startsWith('/gis'));
+      this.isAdminRoute.set(url.startsWith('/admin'));
+      this.isMobileSidebarOpen.set(false);
+    });
 
-    // Module 2 (WTR) has its own screens: open them when WTR is picked in the launcher, leave them when another module is picked
+    // Module 2 (WTR) has its own screens: open them when WTR is picked in the switcher, leave them when another module is picked
     let previous = this.authService.activeModule().code;
     effect(() => {
       const code = this.authService.activeModule().code;
@@ -70,118 +85,65 @@ export class App {
       untracked(() => {
         const onWater = this.router.url.startsWith('/modules/wtr');
         const onPtx = this.router.url.startsWith('/modules/ptx');
+        const onFin = this.router.url.startsWith('/modules/fin');
+        const onTrl = this.router.url.startsWith('/modules/trl');
+        if (code === 'FIN') {
+          if (!onFin) this.router.navigate(['/modules/fin']);
+          return;
+        }
+        if (code === 'TRL') {
+          if (!onTrl) this.router.navigate(['/modules/trl']);
+          return;
+        }
         if (code === 'WTR' && !onWater) this.router.navigate(['/modules/wtr']);
         else if (code === 'PTX' && !onPtx && !this.authService.isSuperAdmin()) this.router.navigate(['/modules/ptx']);
         else if (code !== 'WTR' && onWater) this.router.navigate(['/dashboard']);
         else if (code !== 'PTX' && onPtx) this.router.navigate(['/dashboard']);
+        else if (onFin || onTrl) this.router.navigate(['/dashboard']);
       });
     });
   }
 
-  toggleSidebarCollapse(): void {
-    this.isSidebarCollapsed.update((v) => !v);
+  get isAuthPage(): boolean {
+    // pages without the staff frame: sign-in, and the pages anyone may open
+    return this.router.url.includes('/login') || this.router.url.startsWith('/public/');
   }
 
-  toggleNotificationMenu(): void {
-    this.isNotificationMenuOpen.update((v) => !v);
-  }
-
-  closeNotificationMenu(): void {
-    this.isNotificationMenuOpen.set(false);
-  }
-
-  clearNotifications(): void {
-    this.unreadNotificationCount.set(0);
-  }
-
-  toggleProfileMenu(): void {
-    this.isProfileMenuOpen.update((v) => !v);
-  }
-
-  closeProfileMenu(): void {
-    this.isProfileMenuOpen.set(false);
-  }
-
-  toggleSuperAdminView(): void {
-    const next = !this.isSuperAdminView();
-    this.isSuperAdminView.set(next);
-    if (next) {
-      this.router.navigate(['/admin']);
-    } else {
-      this.router.navigate(['/dashboard']);
+  toggleRail(): void {
+    this.rail.update((v) => !v);
+    try {
+      localStorage.setItem(PIN_KEY, this.rail() ? '0' : '1');
+    } catch {
+      /* storage blocked: the choice lasts for this visit */
     }
   }
 
-  // New SaaS Tenant Onboarding Form Model
-  public newTenant = {
-    tenantId: '',
-    name: '',
-    stateCode: 'TG',
-    district: '',
-  };
-
-  get isAuthPage(): boolean {
-    return this.router.url.includes('/login');
+  private static storedPin(): string | null {
+    try {
+      return localStorage.getItem(PIN_KEY);
+    } catch {
+      return null;
+    }
   }
 
+  /** The top bar's menu button opens the drawer of whichever workspace is on screen. */
   toggleSidebar(): void {
-    if (this.isPtxRoute()) {
-      window.dispatchEvent(new CustomEvent('urban:ptx-nav'));
+    if (this.hasOwnShell()) {
+      // the workspace's own sidebar listens: Property Tax on urban:ptx-nav, Water on urban:wtr-nav, and so on
+      const event = this.isGisRoute() ? 'urban:gis-nav' : this.isWtrRoute() ? 'urban:wtr-nav' : this.isFinRoute() ? 'urban:fin-nav' : this.isTrlRoute() ? 'urban:trl-nav' : 'urban:ptx-nav';
+      window.dispatchEvent(new CustomEvent(event));
       return;
     }
     this.isMobileSidebarOpen.update((v) => !v);
   }
 
+  @HostListener('document:keydown.escape')
   closeSidebar(): void {
     this.isMobileSidebarOpen.set(false);
   }
 
-  toggleTenantDropdown(): void {
-    this.isTenantDropdownOpen.update((v) => !v);
-  }
-
-  closeTenantDropdown(): void {
-    this.isTenantDropdownOpen.set(false);
-  }
-
-  selectTenant(tenant: TenantInfo): void {
-    this.authService.switchTenant(tenant);
-    this.isTenantDropdownOpen.set(false);
-  }
-
-  openNewTenantModal(): void {
-    this.isTenantDropdownOpen.set(false);
-    this.newTenant = { tenantId: '', name: '', stateCode: 'TG', district: '' };
-    this.showNewTenantModal.set(true);
-  }
-
-  closeNewTenantModal(): void {
-    this.showNewTenantModal.set(false);
-  }
-
-  submitNewTenant(): void {
-    if (!this.newTenant.tenantId || !this.newTenant.name || !this.newTenant.district) {
-      alert('Please fill all required tenant fields.');
-      return;
-    }
-
-    this.isSubmittingTenant.set(true);
-    this.propertyService.createTenant(this.newTenant).subscribe({
-      next: (created) => {
-        this.isSubmittingTenant.set(false);
-        this.showNewTenantModal.set(false);
-        this.authService.loadTenants();
-        this.authService.switchTenant(created);
-      },
-      error: (err) => {
-        this.isSubmittingTenant.set(false);
-        alert(err.error?.detail || 'Failed to provision tenant.');
-      },
-    });
-  }
-
-  logout(): void {
-    this.authService.logout();
-    this.router.navigate(['/login']);
+  openMap(): void {
+    this.closeSidebar();
+    this.router.navigate(['/gis']);
   }
 }

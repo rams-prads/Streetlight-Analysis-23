@@ -152,6 +152,8 @@ export interface WaterBill {
 }
 
 export interface WaterReceipt {
+  /** The day Finance saw this money reach the bank. */
+  moneyRealisedOn?: string | null;
   id: string;
   receiptNo: string;
   consumerNo?: string;
@@ -164,7 +166,9 @@ export interface WaterReceipt {
   instrumentNo?: string;
   instrumentBank?: string;
   gatewayTxnId?: string;
+  instrumentDate?: string;
   payerName?: string;
+  payerMobileMasked?: string;
   allocation: { [bucket: string]: number };
   status: string;
   statusReason?: string;
@@ -173,6 +177,23 @@ export interface WaterReceipt {
   receiptDate: string;
   createdAt: string;
   verifyPath: string;
+}
+
+/** A collector's or counter's day-end closing, and the cashier's count of the cash handed over (WB-37). */
+export interface WaterDayClose {
+  id: string;
+  collector: string;
+  closeDate: string;
+  receiptCount: number;
+  systemCash: number;
+  systemNonCash: number;
+  declaredCash: number;
+  receivedCash: number | null;
+  variance: number | null;
+  status: 'SUBMITTED' | 'VERIFIED';
+  verifiedBy?: string;
+  verifiedAt?: string;
+  remark?: string;
 }
 
 export interface WaterReading {

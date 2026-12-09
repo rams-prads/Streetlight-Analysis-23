@@ -1,0 +1,60 @@
+@if (view() === 'new') {
+  <app-fin-bill-form [access]="access()" [editId]="editId()" (closed)="leaveForm($event)" />
+} @else {
+  @let r = list;
+  <section class="ptx-register" aria-label="Bill register">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search bills" placeholder="Bill or invoice number, payee or purpose" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    </div>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Status">
+          <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+            @for (o of statusOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().status === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Kind of bill">
+          <select class="pj-input" (change)="r.setFilter('type', $any($event.target).value)">
+            @for (o of typeOptions; track o.value) { <option [value]="o.value" [selected]="r.filters().type === o.value">{{ o.label }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the bills" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Bills, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Payee and bill</th><th scope="col" class="pj-col-md">Received</th><th scope="col" class="pj-num pj-col-md">Bill</th><th scope="col" class="pj-num">To pay</th><th scope="col">Where it is</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="6" [columns]="5" [hideFrom]="{ md: [], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (b of r.rows(); track b.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === b.id">
+                  <td><button type="button" class="pj-row-link" (click)="r.open(b)">{{ b.vendorName }}</button><span class="pj-cell-sub">{{ b.billNo }} · {{ b.invoiceNo }}</span><span class="fin-note">{{ b.typeName }} · {{ b.narration }}</span></td>
+                  <td class="pj-col-md fin-nowrap">{{ b.receivedDate | pjDate }}<span class="fin-note">{{ by(b.preparedBy) }}</span></td>
+                  <td class="pj-num pj-col-md">{{ b.gross | pjMoney: 'exact' }}</td>
+                  <td class="pj-num">{{ b.net | pjMoney: 'exact' }}</td>
+                  <td><pj-tag [tone]="tagOf(b).tone">{{ tagOf(b).text }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-bill-line" [heading]="r.narrowed() ? 'No bills match' : 'No bills yet'"
+            [text]="r.narrowed() ? 'Try different words or remove the filters.' : 'Works, supply, legal, energy and other bills appear here.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="bill" many="bills"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+
+  <app-fin-bill-panel [billId]="list.panelRow()?.id || ''" [open]="list.panelOpen()" (closed)="closePanel()" (changed)="list.load()" (edit)="edit($event)" (voucher)="openVoucher($event)" />
+  <app-fin-voucher-panel [voucherId]="voucherId()" [open]="voucherOpen()" (closed)="voucherOpen.set(false)" (changed)="list.load()" (show)="openVoucher($event)" (edit)="voucherOpen.set(false)" />
+}

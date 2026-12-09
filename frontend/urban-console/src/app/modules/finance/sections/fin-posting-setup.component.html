@@ -1,0 +1,59 @@
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+
+@if (failed()) {
+  <pj-error-state heading="We could not load the posting setup" (retry)="load()" />
+} @else if (!setup()) {
+  <div aria-busy="true"><pj-skeleton shape="block" height="9rem" /></div>
+} @else if (setup(); as s) {
+  <section class="ptx-home-panel fin-pad fin-run" aria-label="Starting date">
+    <div><b>{{ s.beginDate ? 'Module money posts from ' + (s.beginDate | pjDate) : 'No starting date yet' }}</b>
+      <span class="fin-note">{{ s.beginFixed ? 'Fixed, because records have posted.' : 'Earlier records come in with the opening balances.' }}</span></div>
+    @if (!s.beginFixed && can('postings.setup')) { <button type="button" class="pj-btn pj-btn-secondary" (click)="edit(null)">Set the date</button> }
+  </section>
+}
+
+<app-fin-tabs [tabs]="moduleTabs" [(value)]="module" label="Module" />
+
+@if (current(); as m) {
+  <section class="ptx-home-panel fin-pad" [attr.aria-label]="m.name + ' posting setup'">
+    <div class="fin-run">
+      <span><b>{{ m.name }}</b> <pj-tag [tone]="m.unmapped ? 'problem' : 'done'">{{ m.unmapped ? m.unmapped + ' without an account' : 'Every case has an account' }}</pj-tag></span>
+      @if (can('postings.setup')) { <button type="button" class="pj-btn pj-btn-secondary" (click)="edit(m)">Change fund and banks</button> }
+    </div>
+    <pj-summary-list [rows]="rows(m)" />
+  </section>
+}
+
+@let r = map;
+<section class="ptx-register" aria-label="Which account each kind of money goes to">
+  <pj-filter-bar searchLabel="Search kinds of money" placeholder="Words or account code" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" />
+  @if (r.failed()) {
+    <pj-error-state heading="We could not load the accounts for this module" (retry)="r.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="r.loading()">
+        <caption class="pj-sr-only">Kinds of module money and their accounts, {{ r.total() }}</caption>
+        <thead><tr><th scope="col">Kind of money in the module</th><th scope="col">Goes to</th></tr></thead>
+        @if (r.loading()) {
+          <tbody pjSkeletonRows [rows]="8" [columns]="2"></tbody>
+        } @else {
+          <tbody>
+            @for (x of r.rows(); track x.sourceCode) {
+              <tr [class.pj-row]="can('postings.setup')">
+                <td>@if (can('postings.setup')) { <button type="button" class="pj-row-link" (click)="openMap(x)">{{ x.label }}</button> } @else { <b>{{ x.label }}</b> }
+                  <span class="pj-cell-sub">{{ x.sourceCode }}</span></td>
+                <td>@if (x.accountName) { {{ x.accountName }}<span class="pj-cell-sub">{{ x.accountCode }}</span> } @else { <pj-tag tone="problem">No account</pj-tag> }</td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      @if (!r.loading() && !r.rows().length) { <pj-empty-state icon="ri-settings-3-line" heading="Nothing matches" text="Try different words." /> }
+      <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="kind" many="kinds"
+        (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+    </div>
+  }
+</section>
+
+<app-fin-posting-module [open]="editOpen()" [module]="editing()" [setup]="setup()" (closed)="editOpen.set(false)" (saved)="saved()" />
+<app-fin-map-form [open]="mapOpen()" [module]="moduleCode()" [row]="mapRow()" (closed)="mapOpen.set(false)" (saved)="saved()" />

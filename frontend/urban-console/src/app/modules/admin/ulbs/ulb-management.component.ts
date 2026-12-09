@@ -24,7 +24,6 @@ import { UlbStructureDialogComponent } from './dialogs/ulb-structure-dialog/ulb-
     UlbStructureDialogComponent,
   ],
   templateUrl: './ulb-management.component.html',
-  styleUrl: './ulb-management.component.scss',
 })
 export class UlbManagementComponent implements OnInit {
   private ulbService = inject(UlbManagementService);

@@ -12,7 +12,6 @@ import { TenantDirectoryItem, TenantStatusChangePayload } from '../../../../../.
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './status-change-dialog.component.html',
-  styleUrl: './status-change-dialog.component.scss'
 })
 export class StatusChangeDialogComponent implements OnInit {
   @Input() tenant: TenantDirectoryItem | null = null;

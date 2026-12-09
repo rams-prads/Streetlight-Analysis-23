@@ -8,7 +8,6 @@ import { MicroserviceRegistryItem } from '../../../../../../core/models/fleet.mo
   standalone: true,
   imports: [CommonModule, IconComponent],
   templateUrl: './service-details-dialog.component.html',
-  styleUrls: ['./service-details-dialog.component.scss'],
 })
 export class ServiceDetailsDialogComponent {
   @Input() service: MicroserviceRegistryItem | null = null;

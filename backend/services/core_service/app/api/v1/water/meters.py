@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.water_calc import classify_reading, cycle_for_date, qty
@@ -17,8 +17,9 @@ from app.schemas.water import (
 )
 from .common import (
     WaterAPIRoute, WaterContext, audit, bad_request, conflict, emit_event, get_setting, load_connection, local_date, to_utc_naive,
-    not_found, today, water_context,
+    not_found, page, paginate, today, water_context,
 )
+from .property_link import citizen_may_open
 from .connections import record_change
 
 router = APIRouter(route_class=WaterAPIRoute)
@@ -72,7 +73,8 @@ async def actual_history(db: AsyncSession, connection_id: str, before_cycle: str
 # ------------------------------------------------------------------------------------------------
 
 @router.get("/meters")
-async def list_meters(status: Optional[str] = Query(None), q: Optional[str] = Query(None),
+async def list_meters(status: Optional[str] = Query(None), search: Optional[str] = Query(None), q: Optional[str] = Query(None),
+                      skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                       ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("connection.view")
     stmt = select(WaterMeter, WaterConnection.consumer_no).join(
@@ -80,11 +82,12 @@ async def list_meters(status: Optional[str] = Query(None), q: Optional[str] = Qu
     ).where(WaterMeter.tenant_id == ctx.tenant_id, ctx.ward_filter(WaterConnection.ward_id))
     if status:
         stmt = stmt.where(WaterMeter.status == status.upper())
-    if q:
-        like = f"%{q.strip()}%"
+    text = (search or q or "").strip()  # q is the older name of search
+    if text:
+        like = f"%{text}%"
         stmt = stmt.where(WaterMeter.serial_no.ilike(like) | WaterConnection.consumer_no.ilike(like))
-    rows = (await db.execute(stmt.order_by(WaterMeter.fixed_on.desc()).limit(500))).all()
-    return [meter_dict(m, c) for m, c in rows]
+    rows, total = await paginate(db, stmt.order_by(WaterMeter.fixed_on.desc()), skip, limit)
+    return page([meter_dict(m, c) for m, c in rows], total, skip, limit)
 
 
 @router.get("/connections/{consumer_no}/meters")
@@ -414,7 +417,7 @@ async def consumer_self_reading(payload: ConsumerReading, ctx: WaterContext = De
         ctx.require("reading.self")
     conn = await db.scalar(select(WaterConnection).where(WaterConnection.tenant_id == ctx.tenant_id,
                                                          WaterConnection.consumer_no == payload.consumer_no.strip().upper()))
-    if conn is None or not conn.mobile_number or conn.mobile_number[-10:] != "".join(ch for ch in payload.mobile_number if ch.isdigit())[-10:]:
+    if not await citizen_may_open(db, ctx, conn, payload.mobile_number):
         raise not_found("Consumer number and registered mobile number do not match our records.")
     result = await ingest_reading(db, ctx, ReadingIn(
         consumer_no=conn.consumer_no, reading_value=payload.reading_value, photo_ref=payload.photo_ref,
@@ -424,8 +427,9 @@ async def consumer_self_reading(payload: ConsumerReading, ctx: WaterContext = De
 
 
 @router.get("/readings")
-async def list_readings(status: Optional[str] = Query("PENDING_REVIEW"), cycle: Optional[str] = Query(None),
-                        route_id: Optional[str] = Query(None, alias="routeId"), limit: int = Query(200, ge=1, le=1000),
+async def list_readings(status: Optional[str] = Query(None), cycle: Optional[str] = Query(None),
+                        route_id: Optional[str] = Query(None, alias="routeId"), search: Optional[str] = Query(None),
+                        skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                         ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("connection.view")
     stmt = select(WaterReading, WaterConnection).join(WaterConnection, WaterConnection.id == WaterReading.connection_id).where(
@@ -436,8 +440,11 @@ async def list_readings(status: Optional[str] = Query("PENDING_REVIEW"), cycle: 
         stmt = stmt.where(WaterReading.cycle == cycle)
     if route_id:
         stmt = stmt.where(WaterReading.route_id == route_id)
-    rows = (await db.execute(stmt.order_by(WaterReading.reading_at.desc()).limit(limit))).all()
-    return [reading_dict(r, c) for r, c in rows]
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        stmt = stmt.where(or_(WaterConnection.consumer_no.ilike(like), WaterConnection.consumer_name.ilike(like)))
+    rows, total = await paginate(db, stmt.order_by(WaterReading.reading_at.desc()), skip, limit)
+    return page([reading_dict(r, c) for r, c in rows], total, skip, limit)
 
 
 @router.post("/readings/{reading_id}/review")

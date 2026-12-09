@@ -19,7 +19,7 @@ exchanges no data with Property Tax or any other module.
 | Start-up data | `backend/services/core_service/app/db/water_seed.py` |
 | End-to-end test | `backend/services/core_service/tests/water/test_water_e2e.py` |
 | Frontend service, models, Telugu/English | `frontend/urban-console/src/app/core/services/water.service.ts`, `water-i18n.service.ts`, `core/models/water.model.ts` |
-| Frontend screens (lazy loaded at `/modules/wtr/:section`) | `frontend/urban-console/src/app/modules/water/` |
+| Frontend screens (lazy loaded at `/modules/wtr/:section` with an optional `/:view`; the shell and its sidebar reuse the Property Tax layout and stylesheet) | `frontend/urban-console/src/app/modules/water/` |
 
 Edits to shared files are limited to hook-up lines:
 - `app/main.py`: include the water router and run the water seed in its own session.
@@ -161,7 +161,8 @@ locally behind the interface the real service will use (WB-IR-10). **Open** = ne
 | WB-IR-05 | Account head, amount, date, ward, mode and reference on every financial row | Done |
 | WB-IR-06 | Property-tax dues check is a workflow step, switched off | Done |
 | WB-IR-07 | Meter make/size/serial kept for later Inventory matching | Done |
-| WB-IR-08 | Link switches in `integrationLinks`, all off | Done |
+| WB-IR-08 | Link switches in `integrationLinks`. The citizen's property link (`PTX-CITIZEN`) is on; every other planned link is off | Done |
+| WB-IR-12 | A citizen's Property Tax properties and the water connections on them: the portal lists the connection on sign-in (no consumer number or mobile), a property with no connection offers to apply with the form filled in, and staff run `POST /water/integration/property-links/run` to put UPINs on existing connections (matched by ward and address) | Done |
 | WB-IR-10 | Gateway, SMS/WhatsApp and base map stand-ins behind the module's interfaces | Done |
 | WB-IR-11 | Every water API call logged with caller, path, result and time | Done |
 

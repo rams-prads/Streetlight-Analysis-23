@@ -1,0 +1,160 @@
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+
+@if (failed()) {
+  <pj-error-state heading="We could not load the module postings" (retry)="load()" />
+} @else if (!setup()) {
+  <div aria-busy="true"><pj-skeleton shape="block" height="9rem" /></div>
+} @else if (setup(); as s) {
+  <section class="ptx-home-panel fin-pad" aria-label="Where posting stands">
+    <div class="fin-run">
+      <div>
+        @if (!s.beginDate) {
+          <b>The starting date is not set.</b> <span class="fin-note">Module money posts from that date. Set it under Posting setup.</span>
+        } @else {
+          <b>{{ waiting() ? (waiting() + (waiting() === 1 ? ' record is' : ' records are') + ' waiting to be posted') : 'Nothing is waiting to be posted' }}</b>
+          <span class="fin-note">Posting from {{ s.beginDate | pjDate }}.
+            @if (s.lastRun) { Last run {{ s.lastRun.runAt | pjDate }} by {{ s.lastRun.runBy.startsWith('system') ? 'the nightly run' : by(s.lastRun.runBy) }}. } It also runs every night.</span>
+        }
+      </div>
+      @if (can('postings.run')) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="post()" [disabled]="busy() || !s.beginDate">
+          <app-icon name="ri-download-2-line" [size]="18"></app-icon> {{ busy() ? 'Posting…' : 'Post now' }}
+        </button>
+      }
+    </div>
+    <ul class="fin-modules">
+      @for (m of s.modules; track m.code) {
+        <li>
+          <span><b>{{ m.name }}</b>
+            <span class="fin-note">{{ m.waiting }} waiting@if (m.unmapped) { · {{ m.unmapped }} without an account }</span></span>
+          <pj-tag [tone]="m.linked ? 'done' : 'neutral'">{{ m.linked ? 'Posting is on' : 'Posting is off' }}</pj-tag>
+          @if (can('postings.setup')) {
+            <button type="button" class="pj-btn pj-btn-tertiary" (click)="switchLink(m)">{{ m.linked ? 'Switch off' : 'Switch on' }}<span class="pj-sr-only"> {{ m.name }}</span></button>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+<app-fin-tabs [tabs]="tabs()" [(value)]="tab" label="What to look at" />
+
+@if (tab() === 'check') {
+  @if (control(); as c) {
+    <dl class="fin-summary">
+      <div><dt>Check</dt><dd><pj-tag [tone]="c.agrees ? 'done' : 'problem'">{{ c.agrees ? 'The books agree with the modules' : 'The books differ from the modules' }}</pj-tag></dd></div>
+      <div><dt>In suspense</dt><dd>{{ money(c.suspense < 0 ? -c.suspense : c.suspense) || '0.00' }}{{ c.suspense ? (c.suspense < 0 ? ' Cr' : ' Dr') : '' }}</dd></div>
+    </dl>
+    <div class="pj-table-wrap">
+      <table class="pj-table">
+        <caption class="pj-sr-only">What the modules hold against what the books hold, by account</caption>
+        <thead>
+          <tr>
+            <th scope="col">Account</th>
+            <th scope="col" class="pj-num pj-col-md">In the modules</th>
+            <th scope="col" class="pj-num pj-col-lg">Waiting to post</th>
+            <th scope="col" class="pj-num">In the books</th>
+            <th scope="col">Difference</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of c.rows; track r.accountHeadId) {
+            <tr class="pj-row">
+              <td><button type="button" class="pj-row-link" (click)="navigate.emit('ledger?headId=' + r.accountHeadId)">{{ r.accountName }}</button>
+                <span class="pj-cell-sub">{{ r.accountCode }} · {{ r.modules.join(' and ') }}</span></td>
+              <td class="pj-num pj-col-md">{{ money(r.module < 0 ? -r.module : r.module) || '0.00' }} {{ r.module < 0 ? 'Cr' : r.module ? 'Dr' : '' }}</td>
+              <td class="pj-num pj-col-lg">{{ money(r.waiting < 0 ? -r.waiting : r.waiting) }} {{ r.waiting < 0 ? 'Cr' : r.waiting ? 'Dr' : '' }}</td>
+              <td class="pj-num">{{ money(r.books < 0 ? -r.books : r.books) || '0.00' }} {{ r.books < 0 ? 'Cr' : r.books ? 'Dr' : '' }}</td>
+              <td><pj-tag [tone]="r.agrees ? 'done' : 'problem'">{{ r.agrees ? 'Agrees' : money(r.difference < 0 ? -r.difference : r.difference) }}</pj-tag></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (!c.rows.length) {
+        <pj-empty-state icon="ri-scales-3-line" heading="Nothing to compare yet" text="Give the modules their accounts under Posting setup." />
+      }
+    </div>
+  }
+} @else if (tab() === 'vouchers') {
+  @let r = vouchers;
+  <section class="ptx-register" aria-label="Vouchers posted from modules">
+    <app-fin-tabs [tabs]="moduleTabs" [(value)]="module" label="Module" />
+    <pj-filter-bar searchLabel="Search these vouchers" placeholder="Voucher number or words" [(query)]="r.search" (search)="r.reload()" [showFilters]="false"
+      [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the vouchers" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Vouchers, {{ r.total() }} found</caption>
+          <thead><tr><th scope="col">What it records</th><th scope="col" class="pj-col-md">Date</th><th scope="col" class="pj-num">Amount</th><th scope="col" class="pj-col-lg">Status</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="6" [columns]="4" [hideFrom]="{ md: [1], lg: [3] }"></tbody>
+          } @else {
+            <tbody>
+              @for (v of r.rows(); track v.id) {
+                <tr class="pj-row">
+                  <td><button type="button" class="pj-row-link" (click)="openVoucher(v.id)">{{ v.narration }}</button><span class="pj-cell-sub">{{ v.voucherNo || v.draftNo }}</span></td>
+                  <td class="pj-col-md fin-nowrap">{{ v.voucherDate | pjDate }}</td>
+                  <td class="pj-num">{{ v.total | pjMoney: 'exact' }}</td>
+                  <td class="pj-col-lg"><pj-tag [tone]="tag(v).tone">{{ tag(v).text }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-file-list-3-line" [heading]="r.narrowed() ? 'No vouchers match' : 'Nothing posted yet'"
+            [text]="r.narrowed() ? 'Try different words.' : 'Switch posting on and press Post now.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="voucher" many="vouchers"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+} @else {
+  @let r = suspense;
+  <section class="ptx-register" aria-label="Records in suspense">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search records in suspense" placeholder="Number or words" [(query)]="r.search" (search)="r.reload()" [showFilters]="false"
+        [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (can('postings.run') && r.total()) {
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="clearSuspense()" [disabled]="busy()">Move out of suspense</button>
+      }
+    </div>
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the suspense list" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Records in suspense, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Record</th><th scope="col" class="pj-col-md">Date</th><th scope="col">What has no account</th><th scope="col" class="pj-num">Amount</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="4" [columns]="4" [hideFrom]="{ md: [1], lg: [] }"></tbody>
+          } @else {
+            <tbody>
+              @for (e of r.rows(); track e.id) {
+                <tr [class.pj-row]="!!e.voucherId">
+                  <td>@if (e.voucherId) { <button type="button" class="pj-row-link" (click)="openVoucher(e.voucherId)">{{ e.reference || 'No number' }}</button> } @else { <b>{{ e.reference }}</b> }
+                    <span class="fin-note">{{ names[e.module] }} · {{ e.description }}</span></td>
+                  <td class="pj-col-md fin-nowrap">{{ e.entryDate | pjDate }}</td>
+                  <td>@for (s of e.suspense; track $index) { <span class="pj-mono fin-note">{{ s.sourceCode }}</span> }</td>
+                  <td class="pj-num">{{ money(e.amount < 0 ? -e.amount : e.amount) }}</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-checkbox-circle-line" [heading]="r.narrowed() ? 'Nothing matches' : 'Nothing is in suspense'"
+            [text]="r.narrowed() ? 'Try different words.' : 'Every module record has found its account.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="record" many="records"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}
+
+<app-fin-voucher-panel [voucherId]="voucherId()" [open]="voucherOpen()" (closed)="voucherOpen.set(false)" (changed)="load()" (show)="openVoucher($event)"
+  (edit)="voucherOpen.set(false)" />

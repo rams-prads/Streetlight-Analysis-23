@@ -9,7 +9,6 @@ import { IsolationFinding } from '../../../../../../core/models/tenant-security.
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './export-report-dialog.component.html',
-  styleUrls: ['./export-report-dialog.component.scss']
 })
 export class ExportReportDialogComponent {
   @Input({ required: true }) findings: IsolationFinding[] = [];
@@ -25,7 +24,7 @@ export class ExportReportDialogComponent {
     setTimeout(() => {
       this.isDownloading = false;
       const jsonContent = JSON.stringify({
-        reportTitle: 'SUVIDHA Municipal ERP — Tenant Isolation & Security Compliance Audit Report',
+        reportTitle: 'PUROJAS Municipal ERP — Tenant Isolation & Security Compliance Audit Report',
         auditStandard: 'CERT-In & Ministry of Housing and Urban Affairs (MoHUA)',
         generatedAt: new Date().toISOString(),
         totalFindings: this.findings.length,

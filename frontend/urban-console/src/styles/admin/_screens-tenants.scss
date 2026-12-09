@@ -1,0 +1,450 @@
+// Admin screens: tenants. Layout particular to these screens; the shared look is in _base.scss. Every colour is a token.
+
+// ---- tenant-lifecycle ----------------------------------------
+.admin-dashboard-wrapper app-tenant-lifecycle { display: block; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-tenant-lifecycle .tenant-lifecycle-wrapper { display: flex; flex-direction: column; width: 100%; box-sizing: border-box; gap: 1.25rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header { display: flex; flex-direction: column; gap: 1rem; width: 100%; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header { flex-direction: row; justify-content: space-between; align-items: center; }
+}
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-titles { flex: 1; min-width: 0; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-titles .page-title { margin: 0; position: relative; cursor: default; display: inline-block; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-titles .page-title[data-tooltip]::after { content: attr(data-tooltip); position: absolute; bottom: calc(100% + 8px); left: 0; padding: 0.4rem 0.65rem; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px); z-index: 100; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-titles .page-title[data-tooltip]::before { content: ""; position: absolute; bottom: calc(100% + 2px); left: 18px; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px); z-index: 100; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-titles .page-title[data-tooltip]:hover::after, .admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-titles .page-title[data-tooltip]:hover::before, .admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-titles .page-title[data-tooltip]:focus-visible::after, .admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-titles .page-title[data-tooltip]:focus-visible::before { opacity: 1; visibility: visible; transform: translateY(0); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-titles .page-subtitle { margin: 0.35rem 0 0 0; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-actions { display: flex; align-items: center; gap: 0.625rem; flex-wrap: nowrap; flex-shrink: 0; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: 40px; min-height: 40px; padding: 0 1rem; white-space: nowrap; flex-shrink: 0; cursor: pointer; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-actions .btn.btn-secondary .btn-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--pj-radius-full); background: var(--pj-selected); color: var(--pj-navy); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-actions .btn.btn-refresh:disabled { opacity: 0.6; cursor: not-allowed; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-actions .btn.btn-danger { background: var(--pj-problem-ink); color: var(--pj-on-dark); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-actions .btn.btn-danger:hover { background: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-page-header .header-actions .btn .spinning { animation: spin-tenant-lifecycle 1s linear infinite; }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; width: 100%; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 1024px) {
+  .admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid { grid-template-columns: repeat(4, 1fr); }
+}
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card { background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-md); padding: 1rem 1.25rem; display: flex; align-items: center; gap: 1rem; box-shadow: none; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card:hover { transform: translateY(-2px); box-shadow: none; }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card .kpi-icon-wrap { width: 46px; height: 46px; border-radius: var(--pj-radius-md); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card.kpi-active .kpi-icon-wrap { background: var(--pj-done-bg); color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card.kpi-maintenance .kpi-icon-wrap { background: var(--pj-pending-bg); color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card.kpi-suspended .kpi-icon-wrap { background: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card.kpi-archived .kpi-icon-wrap { background: var(--pj-selected); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card .kpi-content { display: flex; flex-direction: column; }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card .kpi-content .kpi-label { font-size: 0.75rem; font-weight: var(--pj-weight-bold); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card .kpi-content .kpi-value { font-size: 1.5rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); line-height: 1.2; margin: 0.15rem 0; }
+.admin-dashboard-wrapper app-tenant-lifecycle .lifecycle-kpi-grid .kpi-card .kpi-content .kpi-sub { font-size: var(--pj-text-caption); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar { display: flex; flex-direction: column; gap: 0.75rem; width: 100%; margin-bottom: 1rem; }
+@media (min-width: 1024px) {
+  .admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .search-box-wrap { position: relative; width: 100%; }
+@media (min-width: 1024px) {
+  .admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .search-box-wrap { flex: 1; max-width: 400px; }
+}
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .search-box-wrap .search-icon { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .search-box-wrap .search-input { width: 100%; height: 44px; padding: 0 2.2rem 0 2.4rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .search-box-wrap .clear-search-btn { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); cursor: pointer; padding: 0.2rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .filter-dropdowns { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .filter-dropdowns .custom-select-wrap { position: relative; flex: 1; min-width: 140px; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .filter-dropdowns .custom-select-wrap { flex: none; }
+}
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .filter-dropdowns .custom-select-wrap .purojas-select { width: 100%; appearance: none; background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-sm); height: 44px; padding: 0 2rem 0 0.85rem; font-size: 0.82rem; color: var(--pj-navy); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .filter-dropdowns .custom-select-wrap .purojas-select:focus { outline: none; border-color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .filter-dropdowns .custom-select-wrap .purojas-select.filter-applied { border-color: var(--pj-teal-ink); background: var(--pj-selected); color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .filter-dropdowns .custom-select-wrap .select-arrow { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--pj-slate); font-size: 0.75rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .filter-dropdowns .btn-clear-filters { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; padding: 0 0.85rem; border-radius: var(--pj-radius-sm); font-size: 0.82rem; font-weight: var(--pj-weight-bold); background: var(--pj-selected); border: 1px solid var(--pj-line); color: var(--pj-teal-ink); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-filter-bar .filter-dropdowns .btn-clear-filters:hover { background: var(--pj-selected); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table { overflow: hidden; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .table-scroll-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table { width: 100%; border-collapse: collapse; text-align: left; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table thead th { padding: 0.85rem 1rem; white-space: nowrap; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table thead th.text-right { text-align: right; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table tbody tr td { padding: 0.9rem 1rem; vertical-align: middle; white-space: nowrap; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table tbody tr td.text-right { text-align: right; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table tbody tr td.col-reason { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table tbody .col-entity .entity-cell { display: flex; align-items: center; gap: 0.75rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table tbody .col-entity .entity-cell .entity-avatar { width: 36px; height: 36px; border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-teal-ink); display: flex; align-items: center; justify-content: center; font-size: 0.9rem; font-weight: var(--pj-weight-bold); flex-shrink: 0; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table tbody .col-entity .entity-cell .entity-avatar.state { background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table tbody .col-entity .entity-cell .entity-text { display: flex; flex-direction: column; gap: 0.2rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table tbody .col-entity .entity-cell .entity-text .entity-title { font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-card-table .purojas-table tbody .col-entity .entity-cell .entity-text .level-pill { font-size: var(--pj-text-caption); color: var(--pj-slate); cursor: default; }
+.admin-dashboard-wrapper app-tenant-lifecycle .badge-code { display: inline-block; padding: 0.2rem 0.5rem; background: var(--pj-canvas); color: var(--pj-navy); border-radius: var(--pj-radius-sm); font-family: var(--pj-font-mono); font-size: 0.75rem; font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-lifecycle .badge-uuid { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.5rem; background: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); font-family: var(--pj-font-mono); font-size: 0.75rem; color: var(--pj-slate); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-tenant-lifecycle .badge-uuid:hover { background: var(--pj-selected); border-color: var(--pj-line); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-lifecycle .type-pill { display: inline-block; padding: 0.2rem 0.5rem; border-radius: var(--pj-radius-sm); font-size: 0.75rem; background: var(--pj-canvas); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-lifecycle .parent-state-label { font-size: 0.82rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-lifecycle .status-badge { display: inline-flex; align-items: center; padding: 0.25rem 0.65rem; border-radius: var(--pj-radius-full); font-size: 0.75rem; font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-lifecycle .status-badge.status-active { background: var(--pj-done-bg); color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .status-badge.status-draft { background: var(--pj-pending-bg); color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .status-badge.status-suspended { background: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .status-badge.status-locked { background: var(--pj-selected); color: var(--pj-slate); border: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-tenant-lifecycle .status-badge.status-maintenance { background: var(--pj-pending-bg); color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .status-badge.status-archived { background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-lifecycle .maint-indicator { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-lifecycle .maint-indicator.active { color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .maint-indicator.active .pulse-dot { width: 8px; height: 8px; background: var(--pj-saffron); border-radius: 50%; box-shadow: 0 0 0 2px var(--pj-selected); animation: pulse 1.5s infinite; }
+.admin-dashboard-wrapper app-tenant-lifecycle .maint-indicator.inactive { color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-lifecycle .event-pill { display: inline-block; padding: 0.2rem 0.55rem; border-radius: var(--pj-radius-sm); font-size: 0.75rem; font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-lifecycle .event-pill.suspend { background: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .event-pill.lock { background: var(--pj-selected); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-lifecycle .event-pill.active { background: var(--pj-done-bg); color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-tenant-lifecycle .table-actions { display: inline-flex; align-items: center; gap: 0.35rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .table-actions .btn-row-action { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; border: 1px solid var(--pj-line-soft); background: var(--pj-surface); border-radius: var(--pj-radius-sm); color: var(--pj-slate); cursor: pointer; transition: all 0.15s ease; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-tenant-lifecycle .table-actions .btn-row-action { width: 44px; height: 44px; }
+}
+.admin-dashboard-wrapper app-tenant-lifecycle .table-actions .btn-row-action:hover { background: var(--pj-canvas); color: var(--pj-navy); border-color: var(--pj-line); }
+.admin-dashboard-wrapper app-tenant-lifecycle .table-actions .btn-row-action.warning:hover { background: var(--pj-pending-bg); color: var(--pj-pending-ink); border-color: var(--pj-saffron); }
+.admin-dashboard-wrapper app-tenant-lifecycle .table-actions .btn-row-action.danger:hover { background: var(--pj-problem-bg); color: var(--pj-problem-ink); border-color: var(--pj-problem-bg); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.85rem 1.25rem; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .page-size-picker { display: flex; align-items: center; gap: 0.5rem; font-size: 0.82rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .page-size-picker .select-picker-wrap { position: relative; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .page-size-picker .select-picker-wrap select { appearance: none; background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-sm); height: 36px; padding: 0 1.8rem 0 0.65rem; font-size: 0.82rem; color: var(--pj-navy); cursor: pointer; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .page-size-picker .select-picker-wrap .picker-chevron { position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--pj-slate); font-size: 0.75rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .pagination-buttons { display: flex; align-items: center; gap: 0.25rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-nav, .admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-num { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line-soft); background: var(--pj-surface); font-size: 0.82rem; color: var(--pj-navy); cursor: pointer; transition: all 0.12s ease; }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-nav:hover:not(:disabled), .admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-num:hover:not(:disabled) { background: var(--pj-canvas); border-color: var(--pj-line); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-nav.active, .admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-num.active { background: var(--pj-navy); border-color: var(--pj-teal-ink); color: var(--pj-on-dark); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-nav:disabled, .admin-dashboard-wrapper app-tenant-lifecycle .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-num:disabled { opacity: 0.4; cursor: not-allowed; }
+.admin-dashboard-wrapper app-tenant-lifecycle .dialog-overlay { position: fixed; inset: 0; z-index: 1050; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .audit-modal-card { background: var(--pj-surface); width: 100%; max-width: 900px; max-height: 90vh; border-radius: var(--pj-radius-md); display: flex; flex-direction: column; box-shadow: var(--pj-shadow-dialog); overflow: hidden; }
+.admin-dashboard-wrapper app-tenant-lifecycle .audit-modal-card .dialog-header { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--pj-line); background-color: var(--pj-selected); }
+.admin-dashboard-wrapper app-tenant-lifecycle .audit-modal-card .dialog-header .header-titles h3 { font-size: 1.125rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); margin: 0; }
+.admin-dashboard-wrapper app-tenant-lifecycle .audit-modal-card .dialog-header .header-titles .subtitle { font-size: 0.8125rem; color: var(--pj-slate); margin: 0.25rem 0 0 0; }
+.admin-dashboard-wrapper app-tenant-lifecycle .audit-modal-card .dialog-header .close-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; background: transparent; border: none; color: var(--pj-slate); border-radius: var(--pj-radius-sm); cursor: pointer; }
+.admin-dashboard-wrapper app-tenant-lifecycle .audit-modal-card .dialog-header .close-btn:hover { background-color: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-lifecycle .audit-modal-card .audit-modal-body { flex: 1 1 auto; min-height: 0; padding: 1.25rem; overflow-y: auto; }
+.admin-dashboard-wrapper app-tenant-lifecycle .audit-modal-card .dialog-footer { flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; padding: 0.85rem 1.25rem; border-top: 1px solid var(--pj-line); background-color: var(--pj-selected); }
+.admin-dashboard-wrapper app-tenant-lifecycle .audit-modal-card .dialog-footer .btn { min-height: 38px; padding: 0 1.25rem; font-size: 0.85rem; font-weight: var(--pj-weight-bold); border-radius: var(--pj-radius-sm); cursor: pointer; background: var(--pj-surface); border: 1px solid var(--pj-line); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-lifecycle .audit-modal-card .dialog-footer .btn:hover { background: var(--pj-selected); }
+.admin-dashboard-wrapper app-tenant-lifecycle .empty-table-cell { padding: 3rem 1rem !important; text-align: center; }
+.admin-dashboard-wrapper app-tenant-lifecycle .empty-table-cell .empty-state-modern { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .empty-table-cell .empty-state-modern .empty-icon-badge { width: 56px; height: 56px; border-radius: var(--pj-radius-md); background: var(--pj-canvas); color: var(--pj-slate); display: flex; align-items: center; justify-content: center; margin-bottom: 0.5rem; }
+.admin-dashboard-wrapper app-tenant-lifecycle .empty-table-cell .empty-state-modern h4 { font-size: 1rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); margin: 0; }
+.admin-dashboard-wrapper app-tenant-lifecycle .empty-table-cell .empty-state-modern p { font-size: 0.85rem; color: var(--pj-slate); margin: 0 0 0.75rem 0; }
+
+// ---- tenant-management ----------------------------------------
+.admin-dashboard-wrapper app-tenant-management { display: block; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-tenant-management .tenant-management-wrapper { display: flex; flex-direction: column; width: 100%; box-sizing: border-box; }
+.admin-dashboard-wrapper app-tenant-management .purojas-page-header { display: flex; flex-direction: column; gap: 1rem; margin-bottom: 1.25rem; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-tenant-management .purojas-page-header { flex-direction: row; justify-content: space-between; align-items: flex-start; }
+}
+.admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-titles .page-title { margin: 0; position: relative; cursor: default; display: inline-block; }
+.admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-titles .page-title[data-tooltip]::after { content: attr(data-tooltip); position: absolute; bottom: calc(100% + 8px); left: 0; padding: 0.4rem 0.65rem; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px); z-index: 100; }
+.admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-titles .page-title[data-tooltip]::before { content: ""; position: absolute; bottom: calc(100% + 2px); left: 18px; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px); z-index: 100; }
+.admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-titles .page-title[data-tooltip]:hover::after, .admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-titles .page-title[data-tooltip]:hover::before, .admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-titles .page-title[data-tooltip]:focus-visible::after, .admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-titles .page-title[data-tooltip]:focus-visible::before { opacity: 1; visibility: visible; transform: translateY(0); }
+.admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-titles .page-subtitle { margin: 0.35rem 0 0 0; }
+.admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-actions .btn { height: 40px; min-height: 40px; padding: 0 1rem; display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; white-space: nowrap; }
+.admin-dashboard-wrapper app-tenant-management .purojas-page-header .header-actions .btn.btn-refresh:disabled { opacity: 0.6; cursor: not-allowed; }
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1.25rem; width: 100%; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-tenant-management .purojas-filter-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .search-box-wrap { position: relative; width: 100%; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .search-box-wrap { flex: 1; max-width: 540px; }
+}
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .search-box-wrap .search-icon { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .search-box-wrap .search-input { width: 100%; box-sizing: border-box; height: 40px; min-height: 40px; padding: 0 2.2rem 0 2.4rem; }
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .search-box-wrap .clear-search-btn { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); cursor: pointer; padding: 0.2rem; }
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .filter-dropdowns { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .filter-dropdowns .custom-select-wrap { position: relative; min-width: 150px; }
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .filter-dropdowns .custom-select-wrap .purojas-select { width: 100%; appearance: none; background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-sm); height: 40px; padding: 0 2.2rem 0 1rem; font-size: 0.85rem; color: var(--pj-navy); font-weight: var(--pj-weight-bold); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .filter-dropdowns .custom-select-wrap .purojas-select:focus { outline: none; border-color: var(--pj-teal-ink); box-shadow: 0 0 0 3px var(--pj-selected); }
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .filter-dropdowns .custom-select-wrap .select-arrow { position: absolute; right: 0.85rem; top: 50%; transform: translateY(-50%); color: var(--pj-slate); pointer-events: none; font-size: var(--pj-text-caption); }
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .filter-dropdowns .btn-clear-filters { display: inline-flex; align-items: center; gap: 0.35rem; height: 40px; padding: 0 0.85rem; border-radius: var(--pj-radius-sm); font-size: 0.82rem; font-weight: var(--pj-weight-bold); background: var(--pj-selected); border: 1px solid var(--pj-line); color: var(--pj-teal-ink); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-tenant-management .purojas-filter-bar .filter-dropdowns .btn-clear-filters:hover { background: var(--pj-selected); border-color: var(--pj-teal-ink); color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table { overflow: hidden; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .table-scroll-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table { width: 100%; border-collapse: collapse; text-align: left; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table thead th { padding: 0.95rem 1rem; white-space: nowrap; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table thead th.text-right { text-align: right; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .tenant-row { border-bottom: 1px solid var(--pj-line-soft); transition: background 0.12s ease; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .tenant-row:hover { background: var(--pj-selected); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .tenant-row td { padding: 1rem 1rem; color: var(--pj-navy); vertical-align: middle; white-space: nowrap; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .tenant-row td.text-right { text-align: right; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .col-entity .entity-cell { display: flex; align-items: center; gap: 0.85rem; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .col-entity .entity-cell .entity-avatar { width: 38px; height: 38px; border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-navy); display: flex; align-items: center; justify-content: center; font-size: 0.95rem; font-weight: var(--pj-weight-bold); flex-shrink: 0; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .col-entity .entity-cell .entity-text { display: flex; flex-direction: column; gap: 0.15rem; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .col-entity .entity-cell .entity-text .entity-title { font-weight: var(--pj-weight-bold); color: var(--pj-navy); font-size: 0.88rem; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .col-entity .entity-cell .entity-text .entity-sub { font-size: 0.75rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .badge-code { display: inline-block; font-family: var(--pj-font-mono); font-size: 0.75rem; font-weight: var(--pj-weight-bold); background: var(--pj-canvas); color: var(--pj-navy); padding: 0.25rem 0.55rem; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .badge-uuid { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--pj-font-mono); font-size: 0.75rem; color: var(--pj-slate); background: var(--pj-surface); border: 1px solid var(--pj-line-soft); padding: 0.25rem 0.55rem; border-radius: var(--pj-radius-sm); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .badge-uuid .copy-icon { color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .badge-uuid:hover { background: var(--pj-selected); color: var(--pj-teal-ink); border-color: var(--pj-line); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .badge-uuid:hover .copy-icon { color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .slug-link { font-family: var(--pj-font-mono); font-size: 0.8rem; color: var(--pj-navy); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .email-cell { display: inline-flex; align-items: center; gap: 0.45rem; color: var(--pj-navy); font-size: 0.82rem; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .email-cell .email-icon { color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .language-chip { display: inline-block; padding: 0.2rem 0.65rem; border-radius: var(--pj-radius-sm); background: var(--pj-canvas); color: var(--pj-navy); font-size: 0.78rem; font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .status-pill { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.65rem; border-radius: var(--pj-radius-full); font-size: 0.78rem; font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .status-pill .status-dot { width: 6px; height: 6px; border-radius: 50%; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .status-pill.active { background: var(--pj-done-bg); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .status-pill.active .status-dot { background: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .status-pill.draft { background: var(--pj-pending-bg); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .status-pill.draft .status-dot { background: var(--pj-saffron); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .status-pill.suspended { background: var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .status-pill.suspended .status-dot { background: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.45rem; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: var(--pj-radius-sm); cursor: pointer; transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1); background: var(--pj-surface); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action::after { content: attr(data-tooltip); position: absolute; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%) translateY(4px); background: var(--pj-navy); color: var(--pj-on-dark); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); line-height: 1; padding: 0.35rem 0.55rem; border-radius: var(--pj-radius-sm); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.15s ease, transform 0.15s ease; box-shadow: none; z-index: 100; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action::before { content: ""; position: absolute; bottom: calc(100% + 2px); left: 50%; transform: translateX(-50%) translateY(4px); border: 5px solid transparent; border-top-color: var(--pj-navy); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.15s ease, transform 0.15s ease; z-index: 100; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action:hover::after, .admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action:hover::before, .admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action:focus-visible::after, .admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action:focus-visible::before { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action:last-child::after { left: auto; right: 0; transform: translateY(4px); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action:last-child::before { left: auto; right: 11px; transform: translateY(4px); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action:last-child:hover::after, .admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action:last-child:focus-visible::after { transform: translateY(0); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action:last-child:hover::before, .admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action:last-child:focus-visible::before { transform: translateY(0); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action.edit { border: 1px solid var(--pj-line-soft); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action.edit:hover { background: var(--pj-canvas); border-color: var(--pj-control-line); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action.delete { border: 1px solid var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action.delete:hover { background: var(--pj-problem-bg); border-color: var(--pj-problem-ink); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action.suspend { border: 1px solid var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action.suspend:hover { background: var(--pj-problem-bg); border-color: var(--pj-problem-ink); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action.activate { border: 1px solid var(--pj-done-bg); color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .row-actions .btn-row-action.activate:hover { background: var(--pj-done-bg); border-color: var(--pj-done-ink); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .empty-table-cell { padding: 3.5rem 1.5rem; text-align: center; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .empty-table-cell .empty-state-modern { display: flex; flex-direction: column; align-items: center; gap: 0.65rem; color: var(--pj-slate); max-width: 400px; margin: 0 auto; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .empty-table-cell .empty-state-modern .empty-icon-badge { width: 54px; height: 54px; border-radius: var(--pj-radius-md); background: var(--pj-selected); color: var(--pj-slate); display: flex; align-items: center; justify-content: center; margin-bottom: 0.25rem; border: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .empty-table-cell .empty-state-modern h4 { margin: 0; color: var(--pj-navy); font-size: 1.05rem; font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .empty-table-cell .empty-state-modern p { margin: 0; font-size: 0.85rem; color: var(--pj-slate); line-height: 1.45; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .empty-table-cell .empty-state-modern .btn.btn-primary { margin-top: 0.65rem; height: 38px; min-height: 38px; padding: 0 1.25rem; border-radius: var(--pj-radius-sm); background: var(--pj-navy); border: 1px solid var(--pj-teal-ink); color: var(--pj-on-dark); font-size: 0.85rem; font-weight: var(--pj-weight-bold); display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; box-shadow: none; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .empty-table-cell .empty-state-modern .btn.btn-primary:hover { background: var(--pj-navy); border-color: var(--pj-teal-ink); transform: translateY(-1px); box-shadow: none; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-table tbody .empty-table-cell .empty-state-modern .btn.btn-primary:active { transform: translateY(0); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.85rem 1.25rem; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .page-size-picker { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .page-size-picker .select-picker-wrap { position: relative; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .page-size-picker .select-picker-wrap select { appearance: none; background: var(--pj-surface); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-sm); height: 32px; padding: 0 1.5rem 0 0.65rem; font-size: 0.82rem; color: var(--pj-navy); font-weight: var(--pj-weight-bold); cursor: pointer; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .page-size-picker .select-picker-wrap select:focus { outline: none; border-color: var(--pj-teal-ink); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .page-size-picker .select-picker-wrap .picker-chevron { position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); font-size: var(--pj-text-caption); color: var(--pj-slate); pointer-events: none; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .pagination-buttons { display: flex; align-items: center; gap: 0.35rem; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-nav { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-sm); background: var(--pj-surface); color: var(--pj-slate); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-nav:hover:not(:disabled) { background: var(--pj-canvas); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-nav:disabled { opacity: 0.4; cursor: not-allowed; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-num { min-width: 32px; height: 32px; padding: 0 0.5rem; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-sm); background: var(--pj-surface); color: var(--pj-navy); font-size: 0.82rem; font-weight: var(--pj-weight-bold); cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-num:hover:not(.active) { background: var(--pj-canvas); }
+.admin-dashboard-wrapper app-tenant-management .purojas-card-table .purojas-pagination-bar .pagination-controls .pagination-buttons .btn-page-num.active { background: var(--pj-navy); border-color: var(--pj-teal-ink); color: var(--pj-on-dark); }
+.admin-dashboard-wrapper app-tenant-management .purojas-page-footer { text-align: center; padding: 2.25rem 0 1rem; font-size: 0.82rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-tenant-management .spinning { animation: spin-tenant-management 0.8s linear infinite; }
+
+// ---- state-tenant-form-dialog ----------------------------------------
+.admin-dashboard-wrapper app-state-tenant-form-dialog { display: contents; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-backdrop { position: fixed; inset: 0; z-index: 1000; -webkit-backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 1rem; box-sizing: border-box; animation: fadeIn 0.18s ease-out; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-card { width: 100%; max-width: 860px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; animation: scaleUp 0.18s ease-out; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-header .header-left { display: flex; align-items: center; gap: 0.85rem; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-header .header-left .dialog-avatar-badge { width: 44px; height: 44px; min-width: 44px; border-radius: var(--pj-radius-md); background: var(--pj-selected); color: var(--pj-teal-ink); display: flex; align-items: center; justify-content: center; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-header .header-left .dialog-avatar-badge.edit-mode { background: var(--pj-pending-bg); color: var(--pj-pending-ink); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-header .header-left .header-titles .title-row { display: flex; align-items: center; gap: 0.5rem; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-header .header-left .header-titles .title-row .dialog-title { margin: 0; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-header .header-left .header-titles .title-row .code-badge-pill { padding: 0.15rem 0.45rem; background: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); font-family: var(--pj-font-mono); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-header .header-left .header-titles .dialog-subtitle { margin: 0.2rem 0 0 0; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-header .btn-close-dialog { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-body { padding: 1.25rem 1.5rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1.35rem; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-form-section { display: flex; flex-direction: column; gap: 0.85rem; padding-bottom: 1.15rem; border-bottom: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-form-section:last-child { border-bottom: none; padding-bottom: 0; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-form-section .section-title-wrap { display: flex; align-items: center; gap: 0.65rem; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-form-section .section-title-wrap .section-icon-badge { width: 26px; height: 26px; border-radius: var(--pj-radius-sm); background: var(--pj-selected); color: var(--pj-slate); display: flex; align-items: center; justify-content: center; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-form-section .section-title-wrap .section-header-text { display: flex; flex-direction: column; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-form-section .section-title-wrap .section-header-text .section-heading { font-size: 0.875rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-form-section .section-title-wrap .section-header-text .section-subheading { font-size: 0.75rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid { display: grid; grid-template-columns: 1fr; gap: 0.85rem; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group { display: flex; flex-direction: column; gap: 0.35rem; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group.col-span-2 { grid-column: span 2; }
+}
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .dialog-input { width: 100%; height: 38px; padding: 0 0.85rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .dialog-textarea { width: 100%; height: 38px; padding: 0 0.85rem; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); background: var(--pj-surface); font-size: 0.85rem; color: var(--pj-navy); transition: all 0.15s ease; box-sizing: border-box; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .dialog-textarea:focus { outline: none; border-color: var(--pj-teal-ink); box-shadow: 0 0 0 3px var(--pj-selected); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .dialog-select { width: 100%; height: 38px; padding: 0 2.2rem 0 0.85rem; -moz-appearance: none; cursor: pointer; box-sizing: border-box; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .dialog-textarea { height: auto; padding: 0.65rem 0.85rem; resize: vertical; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .dialog-input-wrap.readonly { position: relative; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .dialog-input-wrap.readonly input:disabled { background: var(--pj-selected); color: var(--pj-slate); cursor: not-allowed; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .dialog-input-wrap.readonly .input-lock-tag { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .slug-input-wrapper { display: flex; align-items: center; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-selected); overflow: hidden; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .slug-input-wrapper .slug-prefix { padding: 0 0.65rem; font-size: 0.78rem; color: var(--pj-slate); font-family: var(--pj-font-mono); background: var(--pj-selected); border-right: 1px solid var(--pj-line); line-height: 38px; white-space: nowrap; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .slug-input-wrapper .dialog-input { border: none; background: var(--pj-surface); border-radius: 0; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .slug-input-wrapper .dialog-input:focus { box-shadow: none; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-chip-selector { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-chip-selector .lang-chip-btn { padding: 0.35rem 0.65rem; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); background: var(--pj-selected); color: var(--pj-slate); font-size: 0.78rem; font-weight: var(--pj-weight-bold); cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; transition: all 0.12s ease; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-chip-selector .lang-chip-btn:hover { background: var(--pj-selected); border-color: var(--pj-line); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-chip-selector .lang-chip-btn.selected { background: var(--pj-selected); border-color: var(--pj-teal-ink); color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-file-upload { display: flex; align-items: center; gap: 0.75rem; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-file-upload .file-input-hidden { display: none; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-file-upload .modern-file-label { height: 38px; padding: 0 0.85rem; border-radius: var(--pj-radius-sm); border: 1px dashed var(--pj-line); background: var(--pj-selected); color: var(--pj-slate); font-size: 0.82rem; font-weight: var(--pj-weight-bold); display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; transition: all 0.15s ease; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-file-upload .modern-file-label:hover { background: var(--pj-selected); border-color: var(--pj-control-line); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-file-upload .modern-file-label .file-label-text { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-file-upload .emblem-thumb { width: 38px; height: 38px; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); overflow: hidden; background: var(--pj-surface); display: flex; align-items: center; justify-content: center; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-file-upload .emblem-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-file-upload .btn-remove-emblem { width: 28px; height: 28px; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-problem-bg); background: var(--pj-problem-bg); color: var(--pj-problem-ink); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group .modern-file-upload .btn-remove-emblem:hover { background: var(--pj-problem-bg); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .dialog-fields-grid .dialog-field-group.field-error .slug-input-wrapper { border-color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-footer { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.5rem; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-footer .btn { height: 38px; padding: 0 1.15rem; display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-footer .btn.btn-dialog-cancel { background: var(--pj-surface); border: 1px solid var(--pj-line); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-footer .btn.btn-dialog-cancel:hover { background: var(--pj-selected); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-footer .btn.btn-dialog-draft { background: var(--pj-surface); border: 1px solid var(--pj-line); color: var(--pj-slate); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-footer .btn.btn-dialog-draft:hover { background: var(--pj-selected); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-footer .btn.btn-dialog-primary { background: var(--pj-navy); border: 1px solid var(--pj-teal-ink); color: var(--pj-on-dark); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-footer .btn.btn-dialog-primary:hover { background: var(--pj-navy); }
+.admin-dashboard-wrapper app-state-tenant-form-dialog .modern-dialog-footer .dialog-footer-actions-right { display: flex; align-items: center; gap: 0.65rem; }
+
+// ---- archive-tenant-dialog ----------------------------------------
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-overlay { position: fixed; inset: 0; z-index: 1050; display: flex; align-items: flex-end; justify-content: center; padding: 0; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-archive-tenant-dialog .dialog-overlay { align-items: center; padding: 1.5rem; }
+}
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-card { width: 100%; max-width: 660px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-header { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-header .header-titles h3 { margin: 0; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-header .header-titles .subtitle { margin: 0.25rem 0 0 0; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-header .close-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-body { flex: 1 1 auto; min-height: 0; padding: 1.25rem 1.5rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .tenant-preview-card { display: flex; align-items: center; gap: 1rem; padding: 0.875rem 1rem; background-color: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .tenant-preview-card .preview-icon { width: 44px; height: 44px; border-radius: var(--pj-radius-sm); background-color: var(--pj-selected); color: var(--pj-teal-ink); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .tenant-preview-card .preview-meta { flex: 1; min-width: 0; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .tenant-preview-card .preview-meta .tenant-name { font-size: 1rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .tenant-preview-card .preview-meta .tenant-sub { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; font-size: 0.8125rem; flex-wrap: wrap; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .tenant-preview-card .preview-meta .tenant-sub .level-pill { background-color: var(--pj-selected); color: var(--pj-navy); font-weight: var(--pj-weight-bold); padding: 0.125rem 0.5rem; border-radius: var(--pj-radius-sm); cursor: help; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .tenant-preview-card .preview-meta .tenant-sub .code-pill { background-color: var(--pj-selected); border: 1px solid var(--pj-line); font-family: var(--pj-font-mono); font-weight: var(--pj-weight-bold); padding: 0.125rem 0.375rem; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .tenant-preview-card .preview-meta .tenant-sub .status-current { color: var(--pj-slate); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .alert-block { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.875rem 1rem; border-radius: var(--pj-radius-sm); font-size: 0.875rem; line-height: 1.4; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .alert-block.alert-danger { background-color: var(--pj-problem-bg); border: 1px solid var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .alert-block.alert-danger app-icon { color: var(--pj-problem-ink); flex-shrink: 0; margin-top: 2px; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .form-row-2 { display: flex; flex-direction: column; gap: 1rem; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-archive-tenant-dialog .form-row-2 { flex-direction: row; }
+  .admin-dashboard-wrapper app-archive-tenant-dialog .form-row-2 .form-group { flex: 1; }
+}
+.admin-dashboard-wrapper app-archive-tenant-dialog .form-group { display: flex; flex-direction: column; gap: 0.375rem; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .form-group .form-input, .admin-dashboard-wrapper app-archive-tenant-dialog .form-group .form-select { height: 38px; min-height: 38px; padding: 0 0.75rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .form-group .form-textarea { min-height: 70px; padding: 0.5rem 0.75rem; box-sizing: border-box; resize: vertical; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .export-box { background-color: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); padding: 1rem 1.125rem; display: flex; flex-direction: column; gap: 0.875rem; transition: all 0.2s ease; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .export-box.active { background-color: var(--pj-done-bg); border-color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .export-box .export-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .export-box .export-header .export-meta { flex: 1; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .export-box .export-header .export-meta .export-title { display: block; font-size: 0.875rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .export-box .export-header .export-meta .export-desc { font-size: 0.8rem; color: var(--pj-slate); margin: 0.2rem 0 0 0; line-height: 1.35; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .export-box .export-destination-field { display: flex; flex-direction: column; gap: 0.375rem; padding-top: 0.75rem; border-top: 1px solid var(--pj-line); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .export-box .export-destination-field label { font-size: 0.8125rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .export-box .export-destination-field label .required { color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .switch { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .switch input { opacity: 0; width: 0; height: 0; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .switch input:checked + .slider { background-color: var(--pj-done-ink); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .switch input:checked + .slider:before { transform: translateX(20px); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .switch .slider { position: absolute; cursor: pointer; inset: 0; background-color: var(--pj-selected); transition: 0.2s; border-radius: var(--pj-radius-md); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .switch .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: var(--pj-surface); transition: 0.2s; border-radius: 50%; box-shadow: none; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .confirmation-box { background-color: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); padding: 0.875rem 1rem; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .confirmation-box.danger-box { background-color: var(--pj-problem-bg); border-color: var(--pj-problem-bg); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .confirmation-box.danger-box .checkbox-label { color: var(--pj-navy); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .confirmation-box .checkbox-label { display: flex; align-items: flex-start; gap: 0.75rem; cursor: pointer; font-size: 0.8125rem; color: var(--pj-navy); line-height: 1.4; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .confirmation-box .checkbox-label input[type=checkbox] { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: var(--pj-problem-ink); cursor: pointer; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-footer { flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; padding: 1rem 1.5rem; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-footer .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 44px; padding: 0.5rem 1.25rem; cursor: pointer; }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-footer .btn.btn-danger { background-color: var(--pj-problem-ink); color: var(--pj-on-dark); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-footer .btn.btn-danger:hover:not(:disabled) { background-color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-archive-tenant-dialog .dialog-footer .btn.btn-danger:disabled { opacity: 0.6; cursor: not-allowed; }
+
+// ---- maintenance-mode-dialog ----------------------------------------
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-overlay { position: fixed; inset: 0; z-index: 1050; display: flex; align-items: flex-end; justify-content: center; padding: 0; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-overlay { align-items: center; padding: 1.5rem; }
+}
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-card { width: 100%; max-width: 660px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-header { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-header .header-titles h3 { margin: 0; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-header .header-titles .subtitle { margin: 0.25rem 0 0 0; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-header .close-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-body { flex: 1 1 auto; min-height: 0; padding: 1.25rem 1.5rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .tenant-preview-card { display: flex; align-items: center; gap: 1rem; padding: 0.875rem 1rem; background-color: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .tenant-preview-card .preview-icon { width: 44px; height: 44px; border-radius: var(--pj-radius-sm); background-color: var(--pj-pending-bg); color: var(--pj-pending-ink); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .tenant-preview-card .preview-meta { flex: 1; min-width: 0; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .tenant-preview-card .preview-meta .tenant-name { font-size: 1rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .tenant-preview-card .preview-meta .tenant-sub { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; font-size: 0.8125rem; flex-wrap: wrap; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .tenant-preview-card .preview-meta .tenant-sub .level-pill { background-color: var(--pj-selected); color: var(--pj-navy); font-weight: var(--pj-weight-bold); padding: 0.125rem 0.5rem; border-radius: var(--pj-radius-sm); cursor: help; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .tenant-preview-card .preview-meta .tenant-sub .code-pill { background-color: var(--pj-selected); border: 1px solid var(--pj-line); font-family: var(--pj-font-mono); font-weight: var(--pj-weight-bold); padding: 0.125rem 0.375rem; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .tenant-preview-card .preview-meta .tenant-sub .status-current { color: var(--pj-slate); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .toggle-card { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; background-color: var(--pj-selected); border: 2px solid var(--pj-line); border-radius: var(--pj-radius-sm); transition: all 0.2s ease; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .toggle-card.active { background-color: var(--pj-pending-bg); border-color: var(--pj-saffron); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .toggle-card .toggle-meta .toggle-title { font-size: 0.9375rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .toggle-card .toggle-meta .toggle-desc { font-size: 0.8125rem; color: var(--pj-slate); margin-top: 0.25rem; max-width: 480px; line-height: 1.4; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .switch { position: relative; display: inline-block; width: 50px; height: 28px; flex-shrink: 0; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .switch input { opacity: 0; width: 0; height: 0; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .switch input:checked + .slider { background-color: var(--pj-saffron); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .switch input:checked + .slider:before { transform: translateX(22px); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--pj-selected); transition: 0.2s; border-radius: var(--pj-radius-md); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .switch .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: var(--pj-surface); transition: 0.2s; border-radius: 50%; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .form-row-2 { display: flex; flex-direction: column; gap: 1rem; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-maintenance-mode-dialog .form-row-2 { flex-direction: row; }
+  .admin-dashboard-wrapper app-maintenance-mode-dialog .form-row-2 .form-group { flex: 1; }
+}
+.admin-dashboard-wrapper app-maintenance-mode-dialog .form-row-2.checkbox-row { flex-direction: column; gap: 0.75rem; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .form-group { display: flex; flex-direction: column; gap: 0.375rem; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .form-group .form-input, .admin-dashboard-wrapper app-maintenance-mode-dialog .form-group .form-select { height: 38px; min-height: 38px; padding: 0 0.75rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .form-group .hint-text { font-size: 0.75rem; color: var(--pj-slate); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .form-group .form-textarea { min-height: 70px; padding: 0.5rem 0.75rem; box-sizing: border-box; resize: vertical; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .checkbox-label { display: flex; align-items: center; gap: 0.625rem; font-size: 0.8125rem; color: var(--pj-navy); cursor: pointer; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .checkbox-label input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--pj-teal-ink); cursor: pointer; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-footer { flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; padding: 1rem 1.5rem; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-footer .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 44px; padding: 0.5rem 1.25rem; cursor: pointer; }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-footer .btn.btn-warning { background-color: var(--pj-saffron); color: var(--pj-on-dark); }
+.admin-dashboard-wrapper app-maintenance-mode-dialog .dialog-footer .btn.btn-warning:hover:not(:disabled) { background-color: var(--pj-saffron); }
+
+// ---- status-change-dialog ----------------------------------------
+.admin-dashboard-wrapper app-status-change-dialog .dialog-overlay { position: fixed; inset: 0; z-index: 1050; display: flex; align-items: flex-end; justify-content: center; padding: 0; }
+@media (min-width: 768px) {
+  .admin-dashboard-wrapper app-status-change-dialog .dialog-overlay { align-items: center; padding: 1.5rem; }
+}
+.admin-dashboard-wrapper app-status-change-dialog .dialog-card { width: 100%; max-width: 640px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.admin-dashboard-wrapper app-status-change-dialog .dialog-header { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem; }
+.admin-dashboard-wrapper app-status-change-dialog .dialog-header .header-titles h3 { margin: 0; }
+.admin-dashboard-wrapper app-status-change-dialog .dialog-header .header-titles .subtitle { margin: 0.25rem 0 0 0; }
+.admin-dashboard-wrapper app-status-change-dialog .dialog-header .close-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+.admin-dashboard-wrapper app-status-change-dialog .dialog-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.admin-dashboard-wrapper app-status-change-dialog .dialog-body { flex: 1 1 auto; min-height: 0; padding: 1.25rem 1.5rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
+.admin-dashboard-wrapper app-status-change-dialog .tenant-preview-card { display: flex; align-items: center; gap: 1rem; padding: 0.875rem 1rem; background-color: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-status-change-dialog .tenant-preview-card .preview-icon { width: 44px; height: 44px; border-radius: var(--pj-radius-sm); background-color: var(--pj-selected); color: var(--pj-navy); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.admin-dashboard-wrapper app-status-change-dialog .tenant-preview-card .preview-meta { flex: 1; min-width: 0; }
+.admin-dashboard-wrapper app-status-change-dialog .tenant-preview-card .preview-meta .tenant-name { font-size: 1rem; font-weight: var(--pj-weight-bold); color: var(--pj-navy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-dashboard-wrapper app-status-change-dialog .tenant-preview-card .preview-meta .tenant-sub { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; font-size: 0.8125rem; flex-wrap: wrap; }
+.admin-dashboard-wrapper app-status-change-dialog .tenant-preview-card .preview-meta .tenant-sub .level-pill { background-color: var(--pj-selected); color: var(--pj-navy); font-weight: var(--pj-weight-bold); padding: 0.125rem 0.5rem; border-radius: var(--pj-radius-sm); cursor: help; }
+.admin-dashboard-wrapper app-status-change-dialog .tenant-preview-card .preview-meta .tenant-sub .code-pill { background-color: var(--pj-selected); border: 1px solid var(--pj-line); font-family: var(--pj-font-mono); font-weight: var(--pj-weight-bold); padding: 0.125rem 0.375rem; border-radius: var(--pj-radius-sm); }
+.admin-dashboard-wrapper app-status-change-dialog .tenant-preview-card .preview-meta .tenant-sub .status-current { color: var(--pj-slate); }
+.admin-dashboard-wrapper app-status-change-dialog .alert-block { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.875rem 1rem; border-radius: var(--pj-radius-sm); font-size: 0.875rem; line-height: 1.4; }
+.admin-dashboard-wrapper app-status-change-dialog .alert-block.alert-danger { background-color: var(--pj-problem-bg); border: 1px solid var(--pj-problem-bg); color: var(--pj-problem-ink); }
+.admin-dashboard-wrapper app-status-change-dialog .alert-block.alert-danger app-icon { color: var(--pj-problem-ink); flex-shrink: 0; margin-top: 2px; }
+.admin-dashboard-wrapper app-status-change-dialog .form-row-2 { display: flex; flex-direction: column; gap: 1rem; }
+@media (min-width: 640px) {
+  .admin-dashboard-wrapper app-status-change-dialog .form-row-2 { flex-direction: row; }
+  .admin-dashboard-wrapper app-status-change-dialog .form-row-2 .form-group { flex: 1; }
+}
+.admin-dashboard-wrapper app-status-change-dialog .form-group { display: flex; flex-direction: column; gap: 0.375rem; }
+.admin-dashboard-wrapper app-status-change-dialog .form-group .form-input, .admin-dashboard-wrapper app-status-change-dialog .form-group .form-select { height: 38px; min-height: 38px; padding: 0 0.75rem; box-sizing: border-box; }
+.admin-dashboard-wrapper app-status-change-dialog .form-group .form-textarea { min-height: 72px; padding: 0.5rem 0.75rem; box-sizing: border-box; resize: vertical; }
+.admin-dashboard-wrapper app-status-change-dialog .confirmation-box { background-color: var(--pj-selected); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); padding: 0.875rem 1rem; }
+.admin-dashboard-wrapper app-status-change-dialog .confirmation-box .checkbox-label { display: flex; align-items: flex-start; gap: 0.75rem; cursor: pointer; font-size: 0.8125rem; color: var(--pj-navy); line-height: 1.4; }
+.admin-dashboard-wrapper app-status-change-dialog .confirmation-box .checkbox-label input[type=checkbox] { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: var(--pj-teal-ink); cursor: pointer; }
+.admin-dashboard-wrapper app-status-change-dialog .dialog-footer { flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; padding: 1rem 1.5rem; }
+.admin-dashboard-wrapper app-status-change-dialog .dialog-footer .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 44px; padding: 0.5rem 1.25rem; cursor: pointer; }
+.admin-dashboard-wrapper app-status-change-dialog .dialog-footer .btn.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }

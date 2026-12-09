@@ -18,7 +18,6 @@ import { UlbTenant } from '../../../../../../core/models/ulb-tenant.model';
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './invite-user-dialog.component.html',
-  styleUrl: './invite-user-dialog.component.scss'
 })
 export class InviteUserDialogComponent implements OnInit {
   @Output() saved = new EventEmitter<void>();
@@ -46,7 +45,7 @@ export class InviteUserDialogComponent implements OnInit {
   wardScope: string = '';
   invitationExpiryDays: number = 7;
   requireMfa: boolean = true;
-  invitationMessage: string = 'You are invited to access the SUVIDHA Integrated Municipal ERP Platform. Please verify your identity and set up your multi-factor authentication credentials.';
+  invitationMessage: string = 'You are invited to access the PUROJAS Integrated Municipal ERP Platform. Please verify your identity and set up your multi-factor authentication credentials.';
 
   readonly userTypes = [
     'Government Officer',

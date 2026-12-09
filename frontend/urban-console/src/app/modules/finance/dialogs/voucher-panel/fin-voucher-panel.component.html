@@ -1,0 +1,121 @@
+<pj-side-panel [open]="open()" [heading]="heading()" (closed)="closed.emit()">
+  @if (voucher(); as v) {
+    <pj-tag pjPanelTag [tone]="tag(v).tone">{{ tag(v).text }}</pj-tag>
+  }
+
+  @if (failed()) {
+    <pj-error-state heading="We could not open this voucher" [todo]="failed()" (retry)="load()" />
+  } @else if (!voucher()) {
+    <div aria-busy="true"><pj-skeleton width="60%" /><pj-skeleton shape="block" height="12rem" /></div>
+  } @else if (voucher(); as v) {
+    <div class="fin-panel">
+      @if (justPosted()) {
+        <pj-confirmation heading="Voucher posted" refLabel="Voucher number" [reference]="v.voucherNo || ''">
+          <p>{{ money(v.total) }} is now in the books.</p>
+        </pj-confirmation>
+      }
+      @if (problem()) { <p class="fin-problem" role="alert">{{ problem() }}</p> }
+
+      <section class="fv-top">
+        <p class="fv-meta"><span class="fv-kind" [attr.data-kind]="v.isReversal ? 'REVERSAL' : v.voucherType">{{ kindName() }}</span> · {{ dayText(v.voucherDate) }}</p>
+        <p class="fv-amount">{{ money(v.total) }}</p>
+        <p class="fv-what">{{ v.narration }}</p>
+        @if (sentence()) { <p class="fv-sentence">{{ sentence() }}</p> }
+      </section>
+
+      <ol class="fv-steps" aria-label="Where it stands">
+        @for (s of steps(); track s.label) {
+          <li [attr.data-state]="s.state"><b>{{ s.label }}</b>@if (s.who || s.when) { <span>{{ s.who }}{{ s.who && s.when ? ', ' : '' }}{{ s.when }}</span> }</li>
+        }
+      </ol>
+      @if (v.status === 'REJECTED' && v.decisionRemark) { <p class="fin-problem">Sent back: {{ v.decisionRemark }}</p> }
+
+      <pj-summary-list [rows]="rows()" />
+
+      @if (v.reversedBy) { <p><button type="button" class="pj-link" (click)="show.emit(v.reversedBy.id)">Reversed by {{ v.reversedBy.number }}</button></p> }
+      @if (v.reversalOf) { <p><button type="button" class="pj-link" (click)="show.emit(v.reversalOf.id)">Reverses {{ v.reversalOf.number }}</button></p> }
+      @if (v.pendingReversal) { <p><button type="button" class="pj-link" (click)="show.emit(v.pendingReversal.id)">A reversal is in progress: {{ v.pendingReversal.number }}</button></p> }
+
+      <h3 class="fin-subhead">In the books</h3>
+      <table class="fv-lines">
+        <thead><tr><th scope="col">Account</th><th scope="col" class="fv-r">Debit</th><th scope="col" class="fv-r">Credit</th></tr></thead>
+        <tbody>
+          @for (l of v.lines; track l.lineNo) {
+            <tr>
+              <td><b>{{ l.accountName }}</b><span class="fin-note">{{ l.accountCode }} · {{ l.functionName }}@if (l.wardLabel) { · {{ l.wardLabel }} }@if (l.narration) { · {{ l.narration }} }</span></td>
+              <td class="fv-r">{{ l.debit ? paise(l.debit) : '' }}</td>
+              <td class="fv-r">{{ l.credit ? paise(l.credit) : '' }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">Total</th><td class="fv-r">{{ paise(totals().debit) }}</td><td class="fv-r">{{ paise(totals().credit) }}</td></tr>
+        </tfoot>
+      </table>
+
+      @if (asking(); as what) {
+        <form class="fin-ask" (submit)="$event.preventDefault(); confirmAsked()">
+          @if (what === 'reverse') {
+            <pj-field label="Date of the reversal">
+              <input class="pj-input" type="date" name="reversalDate" [min]="v.voucherDate" [max]="today" [(ngModel)]="reversalDate" />
+            </pj-field>
+          }
+          <pj-field [label]="what === 'reverse' ? 'Why it is being reversed' : 'What needs correcting'">
+            <textarea class="pj-input" name="reason" rows="3" maxlength="500" [(ngModel)]="reason"></textarea>
+          </pj-field>
+          <div class="pj-btn-row">
+            <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy()">{{ what === 'reverse' ? 'Send the reversal for approval' : 'Send it back' }}</button>
+            <button type="button" class="pj-btn pj-btn-secondary" (click)="asking.set(null)">Go back</button>
+          </div>
+        </form>
+      }
+
+      @if (v.status === 'SUBMITTED' && v.approveBlocker && !v.can.recall) { <p class="fin-note">{{ v.approveBlocker }}</p> }
+
+      @if (v.sourceEntries) {
+        <h3 class="fin-subhead">Records behind it</h3>
+        @if (!entries().length) {
+          <p><button type="button" class="pj-link" (click)="moreEntries()">Show the {{ v.sourceEntries }} {{ v.sourceEntries === 1 ? 'record' : 'records' }}</button></p>
+        } @else {
+          <ul class="fin-panel-lines">
+            @for (e of entries(); track e.id) {
+              <li>
+                <div><b>{{ e.reference || 'No number' }}</b><span class="fin-note">{{ e.description }} · {{ when(e.entryDate) }}</span></div>
+                <div class="fin-panel-amount"><span>{{ paise(e.amount < 0 ? -e.amount : e.amount) }}</span></div>
+              </li>
+            }
+          </ul>
+          @if (entries().length < entriesTotal()) {
+            <p><button type="button" class="pj-link" (click)="moreEntries()">Show more ({{ entries().length }} of {{ entriesTotal() }})</button></p>
+          }
+        }
+      }
+
+      <h3 class="fin-subhead">History</h3>
+      <ol class="fin-history">
+        @for (h of v.history; track $index) {
+          <li><span>{{ historyText(h.action) }}</span><span class="fin-note">{{ by(h.by) }} · {{ when(h.at) }}@if (h.detail?.reason) { · {{ h.detail.reason }} }</span></li>
+        }
+      </ol>
+    </div>
+  }
+
+  <div pjPanelFoot class="fin-foot">
+    @if (voucher(); as v) {
+      @if (!asking()) {
+        @if (v.can.approve) { <button type="button" class="pj-btn pj-btn-main" (click)="confirming.set(true)" [disabled]="busy()">Approve and post</button> }
+        @else if (v.can.submit) { <button type="button" class="pj-btn pj-btn-main" (click)="send()" [disabled]="busy()">Send for approval</button> }
+        @if (v.can.reject) { <button type="button" class="pj-btn pj-btn-secondary" (click)="ask('reject')">Send it back</button> }
+        @if (v.can.edit && !v.isReversal && v.voucherType !== 'OPENING') { <button type="button" class="pj-btn pj-btn-secondary" (click)="edit.emit(v.id)">Change it</button> }
+        @if (v.can.recall) { <button type="button" class="pj-btn pj-btn-secondary" (click)="recall()" [disabled]="busy()">Take it back</button> }
+        @if (v.can.reverse) { <button type="button" class="pj-btn pj-btn-secondary" (click)="ask('reverse')">Reverse this voucher</button> }
+        @if (v.can.discard) { <button type="button" class="pj-btn pj-btn-danger" (click)="discard()" [disabled]="busy()">Discard</button> }
+      }
+    }
+  </div>
+</pj-side-panel>
+
+<pj-confirm-dialog [open]="confirming()" heading="Post this voucher?" confirmLabel="Post to the books" cancelLabel="Go back" [destructive]="false"
+  (confirm)="approve()" (cancel)="confirming.set(false)">
+  {{ money(voucher()?.total) }} will enter the books. A posted voucher cannot be changed; a mistake is undone only by reversing it.
+</pj-confirm-dialog>

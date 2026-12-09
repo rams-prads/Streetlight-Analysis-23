@@ -13,7 +13,6 @@ import { ModuleModel } from '../../../../../../core/models/module-catalogue.mode
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './renewal-expiry-dialog.component.html',
-  styleUrl: './renewal-expiry-dialog.component.scss'
 })
 export class RenewalExpiryDialogComponent implements OnInit {
   @Input() subscription: StateSubscription | null = null;

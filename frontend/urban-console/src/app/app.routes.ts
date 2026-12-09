@@ -5,10 +5,29 @@ import { DashboardComponent } from './modules/dashboard/dashboard.component';
 import { AuthComponent } from './modules/auth/auth.component';
 import { AdminDashboardComponent } from './modules/admin/admin-dashboard.component';
 
-/** Property Tax (Module 1) has its own screens: the old landing page is shown only while another module is active. */
+/**
+ * Property Tax (Module 1) and Water (Module 2) have their own screens, so the old landing page is not where staff and citizens
+ * start: everyone except the Super Admin is sent to their own module (the one they used last, else the first they are assigned),
+ * and a Water officer therefore opens Water without switching to it.
+ */
 const ptxHome = () => {
   const auth = inject(KeycloakAuthService);
-  return auth.activeModule().code === 'PTX' && !auth.isSuperAdmin() ? inject(Router).createUrlTree(['/modules/ptx']) : true;
+  if (auth.isSuperAdmin()) return true;
+  const home = auth.homeModuleRoute();
+  if (home) return inject(Router).createUrlTree([home]);
+  return auth.activeModule().code === 'PTX' ? inject(Router).createUrlTree(['/modules/ptx']) : true;
+};
+
+/** Every workspace route needs a real sign-in for this tab: the session (token) lives per-tab, not shared across the browser. */
+const authGuard = () => {
+  const auth = inject(KeycloakAuthService);
+  return auth.isAuthenticated() ? true : inject(Router).createUrlTree(['/login']);
+};
+
+/** The Super Admin console is for super_admin/system_admin only - no other signed-in role may land here. */
+const superAdminGuard = () => {
+  const auth = inject(KeycloakAuthService);
+  return auth.isSuperAdmin() ? true : inject(Router).createUrlTree(['/dashboard']);
 };
 
 /** Property Tax pages: modules/ptx/:section with an optional :view (a part of the section chosen in the sidebar). */
@@ -19,25 +38,83 @@ export function ptxPage(segments: UrlSegment[]): UrlMatchResult | null {
   return { consumed: segments, posParams };
 }
 
+/** Finance pages: modules/fin/:section with an optional :view (for example vouchers/new). */
+export function finPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'fin') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
+/** Trade Licences pages: modules/trl/:section with an optional :view (a trade's licence number under trades). */
+export function trlPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'trl') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
+/** Water pages: modules/wtr/:section with an optional :view (a part of the section chosen in the sidebar). */
+export function waterPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'wtr') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
 export const routes: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
   { path: 'login', component: AuthComponent },
-  { path: 'dashboard', component: DashboardComponent, canActivate: [ptxHome] },
-  { path: 'admin', component: AdminDashboardComponent },
-  { path: 'admin/:section', component: AdminDashboardComponent },
-  { path: 'admin/:section/:sub', component: AdminDashboardComponent },
+  // a city's published accounts, open to anyone (FIN-F27)
+  { path: 'public/accounts', loadComponent: () => import('./modules/public-accounts/public-accounts.component').then((m) => m.PublicAccountsComponent) },
+  // check a trade licence, open to anyone: where the code on a licence leads (TRL-T01)
+  { path: 'public/licence', loadComponent: () => import('./modules/trade-licences/public/trl-public-check.component').then((m) => m.TrlPublicCheckComponent) },
+  { path: 'public/licence/:no', loadComponent: () => import('./modules/trade-licences/public/trl-public-check.component').then((m) => m.TrlPublicCheckComponent) },
+  { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, ptxHome] },
+  { path: 'admin', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },
+  { path: 'admin/:section', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },
+  { path: 'admin/:section/:sub', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },
   // Module 1 - Property Tax & Revenue Management (lazy loaded)
   { path: 'modules/ptx', redirectTo: 'modules/ptx/home', pathMatch: 'full' },
   {
     // one route for /modules/ptx/:section and /modules/ptx/:section/:view, so the shell and its sidebar stay put between pages
     matcher: ptxPage,
+    canActivate: [authGuard],
     loadComponent: () => import('./modules/property-tax/ptx-shell.component').then((m) => m.PtxShellComponent),
   },
   // Module 2 - Water & Utility Billing (lazy loaded)
   { path: 'modules/wtr', redirectTo: 'modules/wtr/overview', pathMatch: 'full' },
   {
-    path: 'modules/wtr/:section',
+    // one route for /modules/wtr/:section and /modules/wtr/:section/:view, so the shell and its sidebar stay put between pages
+    matcher: waterPage,
+    canActivate: [authGuard],
     loadComponent: () => import('./modules/water/water-shell.component').then((m) => m.WaterShellComponent),
+  },
+  // Module 4 - Finance & Accounting (lazy loaded)
+  { path: 'modules/fin', redirectTo: 'modules/fin/home', pathMatch: 'full' },
+  {
+    matcher: finPage,
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/finance/finance-shell.component').then((m) => m.FinanceShellComponent),
+  },
+  // Module 5 - Trade Licences (lazy loaded)
+  { path: 'modules/trl', redirectTo: 'modules/trl/trades', pathMatch: 'full' },
+  {
+    matcher: trlPage,
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/trade-licences/trl-shell.component').then((m) => m.TrlShellComponent),
+  },
+  // City Map: one map every module publishes its layers to (SRS v2 4.2), for staff and citizens (lazy loaded with the map library)
+  {
+    path: 'gis',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/gis/gis-workspace.component').then((m) => m.GisWorkspaceComponent),
+  },
+  // The component page: every shared component in every state (docs/PUROJAS_DESIGN_SYSTEM.md, phase 2)
+  {
+    path: 'design-system',
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/design-system/design-system.component').then((m) => m.DesignSystemComponent),
   },
   { path: '**', redirectTo: 'dashboard' }
 ];

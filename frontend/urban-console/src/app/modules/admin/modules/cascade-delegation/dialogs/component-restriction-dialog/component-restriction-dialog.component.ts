@@ -14,7 +14,6 @@ import { ComponentRestrictionCreatePayload, StateDelegationScope } from '../../.
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './component-restriction-dialog.component.html',
-  styleUrl: './component-restriction-dialog.component.scss'
 })
 export class ComponentRestrictionDialogComponent implements OnInit {
   @Input() preselectedStateId: string = '';

@@ -121,6 +121,9 @@ export interface DashboardStats {
   total_demand?: number;
   totalCollected: number;
   total_collected?: number;
+  /** Opening arrears plus this financial year's bills; collectionEfficiency is null when this is zero. */
+  totalDue?: number;
+  collectionEfficiency?: number | null;
   residentialCount: number;
   residential_count?: number;
   commercialCount: number;

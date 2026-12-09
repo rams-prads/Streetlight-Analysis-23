@@ -45,18 +45,23 @@
 
     <div class="kpi-card">
       <div class="kpi-header">
-        <span class="kpi-title">COLLECTION EFFICIENCY</span>
+        <span class="kpi-title">COLLECTED SO FAR</span>
         <div class="kpi-icon efficiency-icon">
           <app-icon name="efficiency" [size]="20"></app-icon>
         </div>
       </div>
-      <div class="kpi-value">76.4%</div>
-      <div class="kpi-progress">
-        <div class="progress-bar" style="width: 76.4%"></div>
-      </div>
-      <div class="kpi-subtext">
-        Collected: ₹{{ stats()?.totalCollected ?? stats()?.total_collected ?? 0 | number: '1.0-0' }}
-      </div>
+      @if (stats()?.collectionEfficiency != null) {
+        <div class="kpi-value">{{ stats()?.collectionEfficiency | number: '1.0-0' }}%</div>
+        <div class="kpi-progress">
+          <div class="progress-bar" [style.width.%]="stats()?.collectionEfficiency"></div>
+        </div>
+        <div class="kpi-subtext">
+          ₹{{ stats()?.totalCollected | number: '1.0-0' }} of ₹{{ stats()?.totalDue | number: '1.0-0' }} due this year
+        </div>
+      } @else {
+        <div class="kpi-value">—</div>
+        <div class="kpi-subtext">{{ stats() ? 'Nothing billed yet' : 'Figures not loaded' }}</div>
+      }
     </div>
   </div>
 

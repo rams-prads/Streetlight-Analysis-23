@@ -12,7 +12,6 @@ import { TenantDirectoryItem, TenantArchivePayload } from '../../../../../../cor
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './archive-tenant-dialog.component.html',
-  styleUrl: './archive-tenant-dialog.component.scss'
 })
 export class ArchiveTenantDialogComponent implements OnInit {
   @Input({ required: true }) tenant!: TenantDirectoryItem;

@@ -1,0 +1,23 @@
+// The component page's own layout (the components themselves are styled in src/styles/ui.scss). Tokens only, mobile first.
+.ds { display: flex; flex-direction: column; gap: var(--pj-space-5); max-width: 72rem; color: var(--pj-navy); }
+.ds-note { margin: calc(-1 * var(--pj-space-3)) 0 0; }
+.ds-toc { display: flex; flex-wrap: wrap; gap: var(--pj-space-2) var(--pj-space-4); }
+.ds-section { display: flex; flex-direction: column; gap: var(--pj-space-3); padding-top: var(--pj-space-5); border-top: 1px solid var(--pj-line); }
+.ds-section h2:focus { outline: none; }
+.ds-sub { margin: var(--pj-space-4) 0 0; font-size: var(--pj-text-lead); font-weight: var(--pj-weight-bold); }
+.ds-lead { margin: 0; max-width: var(--pj-reading-width); color: var(--pj-slate); }
+.ds-demo { display: flex; flex-direction: column; gap: var(--pj-space-4); min-width: 0; }
+.ds-demo > p, .ds-demo > .pj-caption { margin: 0; }
+.ds-demo.pj-btn-row { flex-direction: row; }
+.ds-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--pj-space-5); align-items: start; }
+.ds-card { background: var(--pj-surface); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); overflow: hidden; }
+.ds-card > .pj-summary, .ds-progress { padding: var(--pj-space-2) var(--pj-space-5); }
+.ds-progress { display: flex; flex-direction: column; gap: var(--pj-space-4); padding-block: var(--pj-space-4); }
+.ds-pad { padding: var(--pj-space-5); }
+.ds-pad p { margin: 0 0 var(--pj-space-3); }
+.ds-narrow { max-width: 36rem; }
+.ds-register { display: flex; flex-direction: column; gap: var(--pj-space-3); min-width: 0; }
+.ds-states { margin-bottom: var(--pj-space-2); }
+.ds-skeleton-card { display: flex; flex-direction: column; gap: var(--pj-space-3); padding: var(--pj-space-5); }
+.ds-skeleton-head { display: flex; align-items: center; gap: var(--pj-space-3); }
+.ds-grow { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--pj-space-2); }

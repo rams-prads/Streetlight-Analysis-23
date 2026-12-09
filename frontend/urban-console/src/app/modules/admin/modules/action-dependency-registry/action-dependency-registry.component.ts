@@ -22,7 +22,6 @@ import { DependencyRuleDialogComponent } from './dialogs/dependency-rule-dialog/
     DependencyRuleDialogComponent
   ],
   templateUrl: './action-dependency-registry.component.html',
-  styleUrl: './action-dependency-registry.component.scss'
 })
 export class ActionDependencyRegistryComponent implements OnInit {
   private catalogueService = inject(ModuleCatalogueService);

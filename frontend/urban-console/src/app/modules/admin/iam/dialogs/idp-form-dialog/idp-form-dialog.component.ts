@@ -25,7 +25,6 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './idp-form-dialog.component.html',
-  styleUrl: './idp-form-dialog.component.scss'
 })
 export class IdpFormDialogComponent implements OnChanges {
   private iamService = inject(IamSsoService);

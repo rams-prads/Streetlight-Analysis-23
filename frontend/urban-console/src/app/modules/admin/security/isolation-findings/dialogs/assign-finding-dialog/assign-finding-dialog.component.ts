@@ -9,7 +9,6 @@ import { IsolationFinding, IsolationFindingUpdatePayload } from '../../../../../
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './assign-finding-dialog.component.html',
-  styleUrls: ['./assign-finding-dialog.component.scss']
 })
 export class AssignFindingDialogComponent {
   @Input({ required: true }) finding!: IsolationFinding;

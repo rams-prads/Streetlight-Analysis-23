@@ -8,7 +8,6 @@ import { RLSPolicy } from '../../../../../../core/models/tenant-security.model';
   standalone: true,
   imports: [CommonModule, IconComponent],
   templateUrl: './view-policy-dialog.component.html',
-  styleUrls: ['./view-policy-dialog.component.scss']
 })
 export class ViewPolicyDialogComponent {
   @Input({ required: true }) policy!: RLSPolicy;

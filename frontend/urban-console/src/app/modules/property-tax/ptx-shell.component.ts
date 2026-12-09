@@ -4,11 +4,13 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { KeycloakAuthService } from '../../core/services/keycloak.service';
+import { APP_VERSION } from '../../core/constants/version';
 import { PtxService } from '../../core/services/ptx.service';
 import { PtxI18nService } from '../../core/services/ptx-i18n.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { PtxAccess } from '../../core/models/ptx.model';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+import { PageHeaderComponent } from '../../shared/frame/page-header.component';
 import { errorText } from './ptx-utils';
 import { HOME, NAV, NavGroup, NavItem, ROLE_LABEL, allowed, mainRole, navKey } from './ptx-nav';
 import { PtxOverviewComponent } from './overview/ptx-overview.component';
@@ -24,9 +26,9 @@ import { PtxAdminComponent } from './admin/ptx-admin.component';
 import { PtxConnectionsComponent } from './admin/ptx-connections.component';
 import { PtxCitizenComponent } from './citizen/ptx-citizen.component';
 import { PtxFieldComponent } from './field/ptx-field.component';
-import { PtxEmblemComponent } from './shared/ptx-emblem.component';
 
-const RAIL_KEY = 'urban_ptx_rail';
+/** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
+const PIN_KEY = 'urban_nav_pinned';
 
 /**
  * Module 1 shell. Staff get a Property Tax sidebar (grouped by kind of work, filtered by their permissions, PT-NF-10) and one
@@ -38,9 +40,9 @@ const RAIL_KEY = 'urban_ptx_rail';
   standalone: true,
   encapsulation: ViewEncapsulation.None,
   imports: [
-    CommonModule, IconComponent, PtxOverviewComponent, PtxPropertiesComponent, PtxCasesComponent, PtxBillingComponent,
+    CommonModule, IconComponent, PageHeaderComponent, PtxOverviewComponent, PtxPropertiesComponent, PtxCasesComponent, PtxBillingComponent,
     PtxCollectionComponent, PtxArrearsComponent, PtxMapComponent, PtxReportsComponent, PtxApprovalsComponent, PtxAdminComponent,
-    PtxConnectionsComponent, PtxCitizenComponent, PtxFieldComponent, PtxEmblemComponent,
+    PtxConnectionsComponent, PtxCitizenComponent, PtxFieldComponent,
   ],
   templateUrl: './ptx-shell.component.html',
   styleUrl: './ptx.scss',
@@ -64,8 +66,14 @@ export class PtxShellComponent implements OnInit, OnDestroy {
   section = signal<string>('');
   view = signal<string>('');
   loadError = signal<string>('');
-  rail = signal<boolean>(this.stored(RAIL_KEY) === '1');
+  /** True (the default) while the menu is icons that open on hover; false when pinned open. */
+  rail = signal<boolean>(this.stored(PIN_KEY) !== '1');
   drawerOpen = signal(false);
+  /** Escape closes the menu drawer on phones and tablets. */
+  @HostListener('document:keydown.escape')
+  closeDrawer(): void {
+    this.drawerOpen.set(false);
+  }
   badges = signal<{ [k: string]: number }>({});
   /** Groups opened in the sidebar; opening a page keeps just its own group open. */
   private openGroups = signal<Set<string>>(new Set());
@@ -86,6 +94,8 @@ export class PtxShellComponent implements OnInit, OnDestroy {
     const list = this.items();
     return list.find((i) => i.section === this.section() && (i.view || '') === this.view()) || null;
   });
+  /** Version and build shown at the foot of the sidebar, as in the platform's admin sidebar. */
+  readonly appVersion = APP_VERSION;
   roleLabel = computed(() => {
     const r = ROLE_LABEL[mainRole(this.access()?.roles ?? [])];
     return r ? (this.i18n.lang() === 'te' ? r.te : r.en) : '';
@@ -133,7 +143,8 @@ export class PtxShellComponent implements OnInit, OnDestroy {
   private activity = () => this.resetIdle();
 
   ngOnInit(): void {
-    // a page reload lands here directly: make PTX the active module in the shared header
+    // a page reload lands here directly: make PTX the active module in the shared header, and remember it as the one in use
+    this.auth.rememberModule('PTX');
     const ptxModule = this.auth.userModules().find((m) => m.code === 'PTX');
     if (this.auth.activeModule().code !== 'PTX') {
       this.auth.activeModule.set(
@@ -183,18 +194,6 @@ export class PtxShellComponent implements OnInit, OnDestroy {
         this.loadError.set(errorText(e));
         this.dialog.showToast(errorText(e), 'error');
       },
-    });
-  }
-
-  /** Refresh button: reload the page on screen (screens load their data when they open) and the counts. */
-  reload(): void {
-    const s = this.section();
-    const v = this.view();
-    this.section.set('');
-    setTimeout(() => {
-      this.section.set(s);
-      this.view.set(v);
-      this.loadBadges();
     });
   }
 
@@ -265,12 +264,6 @@ export class PtxShellComponent implements OnInit, OnDestroy {
   }
 
   toggleGroup(key: string): void {
-    if (this.rail()) {
-      this.rail.set(false);
-      this.store(RAIL_KEY, '0');
-      this.setOpen(key, true);
-      return;
-    }
     this.setOpen(key, !this.openGroups().has(key));
   }
 
@@ -294,7 +287,7 @@ export class PtxShellComponent implements OnInit, OnDestroy {
 
   toggleRail(): void {
     this.rail.update((v) => !v);
-    this.store(RAIL_KEY, this.rail() ? '1' : '0');
+    this.store(PIN_KEY, this.rail() ? '0' : '1');
   }
 
   open(i: NavItem): void {

@@ -9,7 +9,6 @@ import { DrillExecutionPayload } from '../../../../../../core/models/backup-dr.m
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './drill-dialog.component.html',
-  styleUrls: ['./drill-dialog.component.scss'],
 })
 export class DrillDialogComponent {
   @Output() cancel = new EventEmitter<void>();
