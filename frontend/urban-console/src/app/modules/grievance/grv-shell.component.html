@@ -1,0 +1,87 @@
+<div class="ptx wtr grv" [attr.lang]="i18n.lang()" [class.http-busy]="busy()" [attr.aria-busy]="busy()">
+  <div class="ptx-progress no-print" [class.on]="showProgress()" role="progressbar" aria-label="Loading" [attr.aria-hidden]="!showProgress()"></div>
+  @if (loadError()) {
+    <div class="ptx-boot">
+      <div class="ptx-alert error">
+        {{ loadError() }}
+        <button class="pj-btn pj-btn-secondary" (click)="load()">{{ i18n.L('Try again', 'మళ్లీ ప్రయత్నించండి') }}</button>
+      </div>
+    </div>
+  } @else if (!access()) {
+    <div class="ptx-boot"><p class="ptx-muted">{{ i18n.L('Loading…', 'లోడ్ అవుతోంది…') }}</p></div>
+  }
+
+  @if (access(); as a) {
+    <div class="pj-ws" [class.pj-density-compact]="isStaff()" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
+      @if (drawerOpen()) { <div class="pj-side-backdrop no-print" (click)="drawerOpen.set(false)"></div> }
+
+      <aside class="pj-side no-print" aria-label="Grievance navigation">
+        <div class="pj-side-head">
+          <span class="pj-side-head-title"><app-icon name="grv" [size]="20"></app-icon> {{ i18n.L('Citizen Desk & Grievance', 'పౌర సేవా కేంద్రం & ఫిర్యాదులు') }}</span>
+          <button class="pj-frame-btn pj-side-close" (click)="drawerOpen.set(false)" aria-label="Close menu"><app-icon name="close" [size]="18"></app-icon></button>
+        </div>
+
+        <nav class="pj-side-list">
+          @if (showHome()) {
+            <div class="pj-side-group">
+              <div class="pj-side-title">{{ i18n.L('Grievances & RTI', 'ఫిర్యాదులు & RTI') }}</div>
+              <button type="button" class="pj-side-item" [class.active]="isActive(home)" [attr.aria-current]="isActive(home) ? 'page' : null" (click)="open(home)">
+                <app-icon [name]="home.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(home) }}</span>
+              </button>
+            </div>
+          }
+          @for (g of groups(); track g.key) {
+            <div class="pj-side-group">
+              <div class="pj-side-title" [attr.title]="groupLabel(g)">{{ groupLabel(g) }}</div>
+              @for (it of g.items; track key(it)) {
+                <button type="button" class="pj-side-item" [class.active]="isActive(it)" [attr.aria-current]="isActive(it) ? 'page' : null" (click)="open(it)">
+                  <app-icon [name]="it.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(it) }}</span>
+                </button>
+              }
+            </div>
+          }
+        </nav>
+
+        <div class="pj-side-foot">
+          <button class="pj-side-item pj-side-pin" (click)="toggleRail()" [attr.aria-pressed]="!rail()"
+            [attr.aria-label]="rail() ? 'Keep the menu open' : 'Collapse the menu to icons'">
+            <app-icon [name]="rail() ? 'ri-pushpin-line' : 'ri-unpin-line'" [size]="20"></app-icon><span class="pj-side-text">{{ rail() ? 'Keep the menu open' : 'Rest the menu as icons' }}</span>
+          </button>
+          <div class="pj-side-version" [attr.title]="appVersion.name + ' v' + appVersion.version + ' (build ' + appVersion.versionCode + ')'"><strong>v{{ appVersion.version }}</strong><span>Build {{ appVersion.versionCode }}</span></div>
+          <div class="pj-side-credit">Developed by <strong>{{ appVersion.developer }}</strong> with <i class="ri-heart-fill pj-side-heart" aria-label="love"></i> from {{ appVersion.location }}</div>
+        </div>
+      </aside>
+
+      <div class="ptx-main">
+        @if (current(); as c) {
+          @if (c.section !== 'overview' && c.section !== 'citizen') {
+            <pj-page-header [title]="label(c)" [hint]="c.hint" tenancy="Level 2 — City / ULB municipal body"></pj-page-header>
+          }
+        }
+
+        <main class="ptx-page" id="pj-content" tabindex="-1">
+          @for (k of [routeKey()]; track k) {
+            @switch (section()) {
+              @case ('overview') { <app-grv-home [access]="a" [greeting]="greeting()" [roleLine]="roleLabel()" (navigate)="go($event)" /> }
+              @case ('complaints') { <app-grv-tickets [access]="a" [part]="view()" /> }
+              @case ('log') { <app-grv-intake [access]="a" (navigate)="go($event)" /> }
+              @case ('extensions') { <app-grv-extensions [access]="a" /> }
+              @case ('dashboard') { <app-grv-dashboard [access]="a" /> }
+              @case ('admin') { <app-grv-admin [access]="a" [part]="view()" /> }
+              @case ('citizen') { <app-grv-citizen [access]="a" [part]="view()" [greeting]="greeting()" (navigate)="go($event)" /> }
+              @case ('rti') { <app-rti-applications [access]="a" [part]="view()" /> }
+              @case ('rti-appeals') { <app-rti-appeals [access]="a" /> }
+              @case ('rti-take') { <app-rti-apply [access]="a" (navigate)="go($event)" /> }
+              @case ('rti-register') { <app-rti-disclosures [access]="a" /> }
+              @case ('rti-dashboard') { <app-rti-dashboard [access]="a" (navigate)="go($event)" /> }
+              @case ('rti-units') { <app-rti-units [access]="a" /> }
+              @case ('rti-rules') { <app-rti-rules [access]="a" /> }
+            }
+          }
+        </main>
+
+        <footer class="ptx-footer no-print">© 2026 PUROJAS. All rights reserved.</footer>
+      </div>
+    </div>
+  }
+</div>

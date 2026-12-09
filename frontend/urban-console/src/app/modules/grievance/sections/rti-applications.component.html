@@ -1,0 +1,91 @@
+@let r = list;
+<section class="ptx-register" aria-label="RTI applications">
+  <div class="ptx-register-bar">
+    <pj-filter-bar searchLabel="Search RTI applications" placeholder="Application number, subject, words or applicant" [(query)]="r.search"
+      (search)="r.reload()" [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+      [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+  </div>
+
+  @if (r.filtersOpen()) {
+    <div class="ptx-filter-panel" role="group" aria-label="Filters">
+      <pj-field label="Show">
+        <select class="pj-input" (change)="r.setFilter('view', $any($event.target).value)">
+          @for (o of views; track o.value) { <option [value]="o.value" [selected]="r.filters()['view'] === o.value">{{ o.label }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="Unit">
+        <select class="pj-input" (change)="r.setFilter('unitCode', $any($event.target).value)">
+          <option value="" [selected]="!r.filters()['unitCode']">Every unit</option>
+          @for (u of setup()?.units || []; track u.code) { <option [value]="u.code" [selected]="r.filters()['unitCode'] === u.code">{{ i18n.name(u) }}</option> }
+        </select>
+      </pj-field>
+      <div class="ptx-filter-panel-actions">
+        @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+      </div>
+    </div>
+  }
+
+  @if (r.failed()) {
+    <pj-error-state heading="We could not load the applications" (retry)="r.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="r.loading()">
+        <caption class="pj-sr-only">RTI applications, {{ r.total() }} found</caption>
+        <thead>
+          <tr>
+            <th scope="col">Subject and number</th>
+            <th scope="col" class="pj-col-md">From</th>
+            <th scope="col" class="pj-col-lg">Unit and PIO</th>
+            <th scope="col">Time limit</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        @if (r.loading()) {
+          <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="5" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+        } @else {
+          <tbody>
+            @for (a of r.rows(); track a.id) {
+              <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.rtiNo === a.rtiNo">
+                <td>
+                  <button type="button" class="pj-row-link" (click)="r.open(a)">{{ a.subject }}</button>
+                  <span class="pj-cell-sub"><span class="pj-mono">{{ a.rtiNo }}</span>@if (a.lifeLiberty) { · 48 hours }@if (a.isBpl) { · BPL }@if (a.openAppealNo) { · in appeal }</span>
+                </td>
+                <td class="pj-col-md">{{ a.applicantName }}<span class="ptx-cell-note">Received {{ dayText(a.createdAt) }}</span></td>
+                <td class="pj-col-lg">{{ i18n.L(a.unitEn || '–', a.unitTe) }}<span class="ptx-cell-note">{{ a.pioName || 'No PIO named' }}</span></td>
+                <td>
+                  <span [class.grv-late]="a.late">{{ due(a) }}</span>
+                  <span class="ptx-cell-note">{{ a.repliedAt ? dayText(a.repliedAt) : a.dueAt ? dayText(a.dueAt) : '' }}</span>
+                </td>
+                <td><pj-tag [tone]="tag(a).tone">{{ tag(a).text }}</pj-tag></td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      @if (!r.loading() && !r.rows().length) {
+        <pj-empty-state icon="ri-file-search-line" [heading]="r.narrowed() ? 'No applications match' : 'No RTI applications'"
+          [text]="r.narrowed() ? 'Try a different number or word, or remove the filters.' : 'Applications from the portal, the counters and the post appear here.'">
+          @if (r.narrowed()) { <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Clear the search and filters</button> }
+        </pj-empty-state>
+      }
+      <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="application" many="applications"
+        (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+    </div>
+  }
+</section>
+
+<pj-side-panel [open]="r.panelOpen()" [heading]="r.panelRow()?.subject || ''" (closed)="r.closePanel()">
+  @if (r.panelRow(); as a) { <pj-tag pjPanelTag [tone]="tag(a).tone">{{ tag(a).text }}</pj-tag> }
+  @if (r.panelRow()?.deemedRefusal && r.panelRow()?.status === 'WITH_PIO') {
+    <p class="ptx-panel-note">No reply within the time limit: treated as refused. The applicant may appeal.</p>
+  }
+  <pj-summary-list [rows]="facts()" />
+  <div pjPanelFoot class="pj-btn-row">
+    <button type="button" class="pj-btn pj-btn-main" (click)="open(r.panelRow()!.rtiNo)" [disabled]="!r.panelRow()">Open the application</button>
+  </div>
+</pj-side-panel>
+
+@if (opened()) {
+  <app-rti-drawer [rtiNo]="opened()" [access]="access" (closed)="opened.set('')" (changed)="r.load()" />
+}

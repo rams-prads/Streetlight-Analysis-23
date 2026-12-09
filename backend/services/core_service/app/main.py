@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,9 +26,34 @@ from app.db.fin_seed import seed_fin_data
 from app.api.v1.trl import router as trl_router
 from app.db.trl_seed import seed_trl_data
 from app.api.v1.fin.nightly import post_every_night
+from app.api.v1.grv import router as grv_router
+from app.db.grv_seed import seed_grv_data
+from app.api.v1.fnc import router as fnc_router
+from app.db.fnc_seed import seed_fnc_data
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("urban-core")
+
+async def _grievance_jobs() -> None:
+    """Every few minutes (GRV_JOB_INTERVAL_SECONDS, 600 by default): escalate late complaints and close fixed ones nobody rated."""
+    from sqlalchemy import select
+    from app.api.v1.grv.tickets import run_jobs
+    from app.db.grv_models import GrvDepartment
+    interval = max(60, int(os.getenv("GRV_JOB_INTERVAL_SECONDS", "600")))
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            async with AsyncSessionLocal() as session:
+                tenants = (await session.execute(select(GrvDepartment.tenant_id).distinct())).scalars().all()
+                for tenant in tenants:
+                    result = await run_jobs(session, tenant)
+                    if result["escalated"] or result["closed"]:
+                        logger.info("Grievance jobs for %s: %s", tenant, result)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Grievance jobs failed; trying again next time.")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -86,8 +112,27 @@ async def lifespan(app: FastAPI):
         logger.exception("City Map outline seed failed; the rest of the service continues.")
 
     nightly = asyncio.create_task(post_every_night())
+    # Module 3 (Grievance) departments, complaint kinds and time limits, after the map so a demo complaint finds its ward
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_grv_data(session)
+    except Exception:
+        logger.exception("Grievance module seed failed; the rest of the service continues.")
+
+    # Fire NOC rules (and demo applications in development)
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_fnc_data(session)
+    except Exception:
+        logger.exception("Fire NOC seed failed; the rest of the service continues.")
+
+    # Late complaints move up their department's chain without anyone pressing a button (GRV-G15)
+    grv_jobs = asyncio.create_task(_grievance_jobs()) if os.getenv("GRV_AUTO_JOBS", "1") != "0" else None
 
     yield
+
+    if grv_jobs:
+        grv_jobs.cancel()
 
     # Cleanup
     nightly.cancel()
@@ -147,6 +192,8 @@ app.include_router(ptx_router, prefix=settings.API_V1_STR)
 app.include_router(gis_router, prefix=settings.API_V1_STR)
 app.include_router(fin_router, prefix=settings.API_V1_STR)
 app.include_router(trl_router, prefix=settings.API_V1_STR)
+app.include_router(grv_router, prefix=settings.API_V1_STR)
+app.include_router(fnc_router, prefix=settings.API_V1_STR)
 
 @app.get("/health", tags=["Health"])
 async def health_check():

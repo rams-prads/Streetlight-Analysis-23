@@ -1,0 +1,86 @@
+<form class="grv-form" (ngSubmit)="send()" novalidate>
+  <pj-error-summary [errors]="summary()" />
+
+  <section class="ptx-home-panel wtr-section" aria-labelledby="rti-f-who">
+    <h2 id="rti-f-who" class="wtr-block-title">1. {{ staff() ? 'Who is applying' : L('About you', 'మీ వివరాలు') }}</h2>
+    <div class="wtr-form-grid">
+      @if (staff()) {
+        <pj-field label="How it came in">
+          <select class="pj-input" name="channel" [(ngModel)]="f.channel">
+            @for (c of channels; track c) { <option [value]="c">{{ channelText(c) }}</option> }
+          </select>
+        </pj-field>
+      }
+      <pj-field [label]="L('Name', 'పేరు')" [error]="err('rti-name')">
+        <input id="rti-name" class="pj-input" name="name" [(ngModel)]="f.applicantName" autocomplete="name" />
+      </pj-field>
+      <pj-field [label]="L('Mobile number', 'మొబైల్ నంబర్')" [hint]="L('Told by SMS at each step', 'ప్రతి దశలో SMS')" [optional]="!!f.email" [error]="err('rti-mobile')">
+        <input id="rti-mobile" class="pj-input short" name="mobile" type="tel" inputmode="numeric" maxlength="10" [(ngModel)]="f.mobile" autocomplete="tel-national" />
+      </pj-field>
+      <pj-field [label]="L('E-mail', 'ఇ-మెయిల్')" [optional]="true">
+        <input class="pj-input" name="email" type="email" [(ngModel)]="f.email" autocomplete="email" />
+      </pj-field>
+    </div>
+    <pj-field [label]="L('Postal address', 'తపాలా చిరునామా')" [hint]="L('Where the reply and copies are posted, if they are posted', 'సమాధానం, ప్రతులు పంపే చిరునామా')" [error]="err('rti-address')">
+      <textarea id="rti-address" class="pj-input" name="address" rows="2" maxlength="500" [(ngModel)]="f.address" autocomplete="street-address"></textarea>
+    </pj-field>
+  </section>
+
+  <section class="ptx-home-panel wtr-section" aria-labelledby="rti-f-what">
+    <h2 id="rti-f-what" class="wtr-block-title">2. {{ L('What information do you want?', 'మీకు ఏ సమాచారం కావాలి?') }}</h2>
+    <p class="ptx-muted">{{ L('Ask for records the corporation holds: copies, figures, dates, file notes. You do not have to say why.', 'కార్పొరేషన్ వద్ద ఉన్న రికార్డులు అడగండి: ప్రతులు, గణాంకాలు, తేదీలు. కారణం చెప్పనవసరం లేదు.') }}</p>
+    <pj-field [label]="L('Subject', 'విషయం')" [hint]="L('A few words, for example “Road works in ward 22”', 'కొన్ని పదాలు, ఉదా. “వార్డు 22 రోడ్డు పనులు”')" [error]="err('rti-subject')">
+      <input id="rti-subject" class="pj-input" name="subject" maxlength="200" [(ngModel)]="f.subject" autocomplete="off" />
+    </pj-field>
+    <pj-field [label]="L('The information', 'సమాచారం')" [hint]="L('Each item you want, and the period it covers', 'కావలసిన ప్రతి అంశం, అది ఏ కాలానిదో')" [error]="err('rti-info')">
+      <textarea id="rti-info" class="pj-input" name="information" rows="5" maxlength="5000" [(ngModel)]="f.information"></textarea>
+    </pj-field>
+    @if (staff()) {
+      <pj-field label="Unit that holds it" [optional]="true" hint="Left empty, it is sent by the words used">
+        <select class="pj-input" name="unitCode" [(ngModel)]="f.unitCode">
+          <option value="">Find it from the words</option>
+          @for (u of setup()?.units || []; track u.code) { @if (u.isActive) { <option [value]="u.code">{{ i18n.name(u) }}</option> } }
+        </select>
+      </pj-field>
+    }
+    <label class="pj-choice"><input type="checkbox" name="lifeLiberty" [(ngModel)]="f.lifeLiberty" />
+      <span>{{ L('It concerns someone’s life or liberty (answered within 48 hours)', 'ఇది ఒకరి ప్రాణం లేదా స్వేచ్ఛకు సంబంధించినది (48 గంటల్లో సమాధానం)') }}</span></label>
+  </section>
+
+  <section class="ptx-home-panel wtr-section" aria-labelledby="rti-f-fee">
+    <h2 id="rti-f-fee" class="wtr-block-title">3. {{ L('The fee', 'రుసుము') }}</h2>
+    <label class="pj-choice"><input type="checkbox" name="isBpl" [(ngModel)]="f.isBpl" />
+      <span>{{ L('Below the poverty line (white ration card): no fee', 'దారిద్ర్యరేఖకు దిగువ (తెల్ల రేషన్ కార్డు): రుసుము లేదు') }}</span></label>
+    @if (f.isBpl) {
+      <div class="wtr-form-grid">
+        <pj-field [label]="L('BPL card number', 'BPL కార్డు సంఖ్య')" [error]="err('rti-bpl')">
+          <input id="rti-bpl" class="pj-input pj-mono" name="bplCardNo" [(ngModel)]="f.bplCardNo" autocomplete="off" />
+        </pj-field>
+        <pj-field [label]="L('Copy of the card', 'కార్డు ప్రతి')" [optional]="true" [hint]="uploading() ? L('Adding…', 'జత చేస్తోంది…') : f.bplProofRef ? L('Added', 'జత చేశారు') : ''">
+          <input class="pj-input" type="file" accept="application/pdf,image/*" (change)="attachProof($event)" />
+        </pj-field>
+      </div>
+    }
+    <p class="ptx-muted">{{ feeLine() }}</p>
+    @if (staff() && !noFee()) {
+      <div class="wtr-form-grid">
+        <pj-field label="Fee taken as">
+          <select class="pj-input" name="feeMode" [(ngModel)]="f.feeMode">
+            @for (m of feeModes; track m) { <option [value]="m">{{ feeModeText(m) }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Receipt, draft or stamp number" [optional]="f.feeMode === 'CASH'" [hint]="f.feeMode === 'CASH' ? 'Left empty, a receipt number is made' : ''" [error]="err('rti-fee-ref')">
+          <input id="rti-fee-ref" class="pj-input pj-mono" name="feeReference" [(ngModel)]="f.feeReference" autocomplete="off" />
+        </pj-field>
+      </div>
+    } @else if (!staff() && !noFee()) {
+      <p class="pj-citizen-note">{{ L('After you send it, pay the fee online. The 30 days start when it is paid.', 'పంపిన తర్వాత ఆన్‌లైన్‌లో రుసుము చెల్లించండి. చెల్లించినప్పటి నుండి 30 రోజులు.') }}</p>
+    }
+  </section>
+
+  @if (sendError()) { <p class="grv-error" role="alert">{{ sendError() }}</p> }
+  <div class="pj-btn-row">
+    <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy() || uploading()" [attr.aria-busy]="busy()">
+      {{ staff() ? 'Register the application' : L('Send the application', 'దరఖాస్తు పంపండి') }}</button>
+  </div>
+</form>

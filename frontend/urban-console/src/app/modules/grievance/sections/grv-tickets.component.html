@@ -1,0 +1,114 @@
+@let r = list;
+<section class="ptx-register" aria-label="Complaint register">
+  <div class="ptx-register-bar">
+    <pj-filter-bar searchLabel="Search complaints" placeholder="Complaint number, words, address, name or mobile" [(query)]="r.search"
+      (search)="r.reload()" [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)"
+      [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+  </div>
+
+  @if (r.filtersOpen()) {
+    <div class="ptx-filter-panel" role="group" aria-label="Filters">
+      <pj-field label="Show">
+        <select class="pj-input" (change)="r.setFilter('view', $any($event.target).value)">
+          @for (o of views; track o.value) { <option [value]="o.value" [selected]="r.filters()['view'] === o.value">{{ o.label }}</option> }
+        </select>
+      </pj-field>
+      @if (access.departments.length > 1) {
+        <pj-field label="Department">
+          <select class="pj-input" (change)="r.setFilter('departmentCode', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['departmentCode']">Every department</option>
+            @for (d of access.departments; track d.code) { <option [value]="d.code" [selected]="r.filters()['departmentCode'] === d.code">{{ i18n.name(d) }}</option> }
+          </select>
+        </pj-field>
+      }
+      <pj-field label="Ward">
+        <select class="pj-input" (change)="r.setFilter('wardId', $any($event.target).value)">
+          <option value="" [selected]="!r.filters()['wardId']">All wards</option>
+          @for (w of access.wards; track w.wardId) { <option [value]="w.wardId" [selected]="r.filters()['wardId'] === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="Priority">
+        <select class="pj-input" (change)="r.setFilter('priority', $any($event.target).value)">
+          <option value="" [selected]="!r.filters()['priority']">Any</option>
+          @for (p of ['URGENT', 'HIGH', 'NORMAL']; track p) { <option [value]="p" [selected]="r.filters()['priority'] === p">{{ priorityText(p) }}</option> }
+        </select>
+      </pj-field>
+      <pj-field label="Came in">
+        <select class="pj-input" (change)="r.setFilter('channel', $any($event.target).value)">
+          <option value="" [selected]="!r.filters()['channel']">Any way</option>
+          @for (c of access.channels; track c) { <option [value]="c" [selected]="r.filters()['channel'] === c">{{ channelText(c) }}</option> }
+        </select>
+      </pj-field>
+      <div class="ptx-filter-panel-actions">
+        @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
+      </div>
+    </div>
+  }
+
+  @if (r.failed()) {
+    <pj-error-state heading="We could not load the complaints" (retry)="r.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="r.loading()">
+        <caption class="pj-sr-only">Complaints, {{ r.total() }} found</caption>
+        <thead>
+          <tr>
+            <th scope="col">Complaint and number</th>
+            <th scope="col" class="pj-col-md">Where</th>
+            <th scope="col" class="pj-col-lg">With</th>
+            <th scope="col">Time limit</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        @if (r.loading()) {
+          <tbody pjSkeletonRows [rows]="r.limit() > 10 ? 10 : r.limit()" [columns]="5" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+        } @else {
+          <tbody>
+            @for (t of r.rows(); track t.id) {
+              <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.ticketNo === t.ticketNo">
+                <td>
+                  <button type="button" class="pj-row-link" (click)="r.open(t)">{{ i18n.L(t.categoryEn, t.categoryTe) }}</button>
+                  <span class="pj-cell-sub"><span class="pj-mono">{{ t.ticketNo }}</span>@if (t.isVip) { · VIP }@if (t.priority !== 'NORMAL') { · {{ priorityText(t.priority) }} }@if (t.possibleDuplicateOf) { · repeat? }</span>
+                </td>
+                <td class="pj-col-md">
+                  {{ t.address || ('Ward ' + (t.wardNumber ?? '–')) }}
+                  <span class="ptx-cell-note">Ward {{ t.wardNumber ?? '–' }} · received {{ whenText(t.createdAt) }}</span>
+                </td>
+                <td class="pj-col-lg">{{ t.assignedToName || '–' }}<span class="ptx-cell-note">{{ i18n.L(t.departmentEn, t.departmentTe) }}</span></td>
+                <td>
+                  <span [class.grv-late]="t.late && !t.resolvedAt">{{ due(t) }}</span>
+                  <span class="ptx-cell-note">{{ whenText(t.resolvedAt || t.slaDueAt) }}</span>
+                </td>
+                <td><pj-tag [tone]="tag(t).tone">{{ tag(t).text }}</pj-tag></td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      @if (!r.loading() && !r.rows().length) {
+        <pj-empty-state icon="ri-customer-service-2-line" [heading]="r.narrowed() ? 'No complaints match' : 'No complaints'"
+          [text]="r.narrowed() ? 'Try a different number or word, or remove the filters.' : 'Complaints from every channel appear here.'">
+          @if (r.narrowed()) { <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Clear the search and filters</button> }
+        </pj-empty-state>
+      }
+      <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="complaint" many="complaints"
+        (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+    </div>
+  }
+</section>
+
+<pj-side-panel [open]="r.panelOpen()" [heading]="r.panelRow() ? i18n.L(r.panelRow()!.categoryEn, r.panelRow()!.categoryTe) : ''" (closed)="r.closePanel()">
+  @if (r.panelRow(); as t) { <pj-tag pjPanelTag [tone]="tag(t).tone">{{ tag(t).text }}</pj-tag> }
+  @if (r.panelRow()?.late && !r.panelRow()?.resolvedAt) {
+    <p class="ptx-panel-note">Past its time limit{{ r.panelRow()!.escalationLevel ? ', and moved up to a senior officer' : '' }}.</p>
+  }
+  <pj-summary-list [rows]="facts()" />
+  <div pjPanelFoot class="pj-btn-row">
+    <button type="button" class="pj-btn pj-btn-main" (click)="open(r.panelRow()!.ticketNo)" [disabled]="!r.panelRow()">Open the complaint</button>
+  </div>
+</pj-side-panel>
+
+@if (opened()) {
+  <app-grv-ticket-drawer [ticketNo]="opened()" [access]="access" (closed)="opened.set('')" (changed)="r.load()" />
+}
