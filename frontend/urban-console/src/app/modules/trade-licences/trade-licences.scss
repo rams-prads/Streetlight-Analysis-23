@@ -680,3 +680,17 @@ app-trl-my { display: flex; flex-direction: column; gap: var(--pj-space-6); min-
 @media (min-width: 768px) {
   .pj-table .trl-share-col { width: 24%; }
 }
+
+// ---- the papers and reasons an application must satisfy ------------------------------------------------------------------
+// each paper the city asks for, with the reason under it and a button to attach it
+.trl-papers { display: grid; gap: var(--pj-space-3); margin: 0; padding: 0; list-style: none; }
+.trl-papers li { display: grid; gap: var(--pj-space-2); min-width: 0; padding: var(--pj-space-3) var(--pj-space-4); background: var(--pj-surface);
+  border: 1px solid var(--pj-line); border-left: 3px solid var(--pj-saffron); border-radius: var(--pj-radius-sm); }
+.trl-papers li.done { border-left-color: var(--pj-done-ink); }
+.trl-papers li > div { display: flex; flex-direction: column; gap: var(--pj-space-1); min-width: 0; }
+.trl-doc-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2); color: var(--pj-done-ink); font-size: var(--pj-text-small); overflow-wrap: anywhere; }
+.trl-reasons { margin: 0; padding-left: var(--pj-space-5); font-size: var(--pj-text-small); }
+
+@media (min-width: 768px) {
+  .trl-papers li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+}

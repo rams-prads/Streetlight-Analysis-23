@@ -216,7 +216,7 @@ async def establishment_record(licence_no: str, ctx: TrlContext = Depends(trl_co
         late = rupees(this_year.fee * percent / 100)
         owes = {"fee": float(this_year.fee), "latePercent": percent, "lateFee": float(late), "total": float(this_year.fee + late)}
 
-    from .licensing import registration_kinds
+    from .licensing import business_view, registration_kinds
     kinds = await registration_kinds(db, ctx.tenant_id)
     reminder = int(await get_setting(db, ctx.tenant_id, "registrations.reminderDays") or 0)
     registrations = []
@@ -245,6 +245,7 @@ async def establishment_record(licence_no: str, ctx: TrlContext = Depends(trl_co
         "registrations": registrations,
         # the business's GST number, for the departments that read the register (TRL-T18) and for Finance's GST invoices
         "gstin": next((g["number"] for g in registrations if g["kind"] == "GST"), None),
+        "business": await business_view(db, ctx.tenant_id, establishment_id=est.id),
         "application": {"applicationNo": issuing.application_no, "kind": issuing.kind, "channel": issuing.channel, "receivedOn": issuing.received_on,
                         "decidedBy": issuing.decided_by, "conditions": loads(issuing.conditions_json, [])} if issuing else None,
         "events": events,

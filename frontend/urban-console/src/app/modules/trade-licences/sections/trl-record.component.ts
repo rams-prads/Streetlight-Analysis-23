@@ -104,6 +104,7 @@ export class TrlRecordComponent implements OnInit {
     else rows.push({ label: 'Area of the premises', value: `${r.areaSqft.toLocaleString('en-IN')} sq ft` });
     if (basis === 'AREA_ROAD') rows.push({ label: 'Road in front', value: `${r.roadWidthFt} ft wide` });
     rows.push({ label: 'Small or micro unit (MSME)', value: r.isMsme ? 'Yes' : 'No' });
+    if (r.business) rows.push({ label: 'Kind of business', value: r.business.name + (r.business.pan ? `, PAN ${r.business.pan}` : '') });
     if (r.nextInspection) rows.push({ label: 'Next inspection', value: `${dateText(r.nextInspection.dueOn)}, ${r.nextInspection.inspector}` });
     if (r.closedOn) rows.push({ label: 'Closed on', value: dateText(r.closedOn) });
     return rows;

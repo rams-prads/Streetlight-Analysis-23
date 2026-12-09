@@ -297,6 +297,23 @@ class TrlRegistration(Base):
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
 
+class TrlBusinessProfile(Base):
+    """
+    What kind of business holds the licence and its PAN: given with the application (TRL-T01) and carried to the trade when
+    the licence is issued. The kind decides which papers are asked for (a firm's deed, a company's certificate) and which PAN
+    letters can be right.
+    """
+    __tablename__ = "trl_business_profiles"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    application_id = Column(String(36), ForeignKey("trl_applications.id"), nullable=True, index=True)
+    establishment_id = Column(String(36), ForeignKey("trl_establishments.id"), nullable=True, index=True)
+    constitution = Column(String(20), nullable=False)
+    pan = Column(String(10), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
 class TrlCitizenLink(Base):
     """A licence listed under a trader's sign-in: issued from their application, or claimed with the licence number and mobile."""
     __tablename__ = "trl_citizen_links"

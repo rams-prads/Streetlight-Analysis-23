@@ -22,8 +22,7 @@ from app.core.trl_calc import (
 from app.db.models import Tenant, Ward
 from app.db.trl_models import (
     TrlApplication, TrlApplicationNote, TrlCategoryNeed, TrlChangeRequest, TrlCitizenLink, TrlEstablishment, TrlFeeSchedule, TrlLedger,
-    TrlLicenceYear, TrlReceipt, TrlRegistration, TrlTradeCategory, TrlTradeClass,
-)
+    TrlLicenceYear, TrlReceipt, TrlRegistration, TrlTradeCategory, TrlTradeClass, TrlBusinessProfile)
 
 from .common import account_head, get_setting, new_receipt_no, new_temporary_no, next_number, person_label
 from .fees import schedule_on
@@ -165,11 +164,16 @@ async def property_facts(db: AsyncSession, prop, *, masked: bool = False) -> Dic
                                                                       PtxParty.is_current.is_(True)))).scalars().all())
     ward = await db.get(Ward, prop.ward_id)
     dues = dues_summary(await balances(db, prop.tenant_id, prop.id))
+    storeys = max((f.floor_no for f in floors if f.floor_no is not None and f.floor_no >= 0), default=-1) + 1
     return {
         "id": prop.id, "upin": prop.upin, "oldAssessmentNo": prop.old_assessment_no, "doorNo": prop.door_no, "address": prop.address,
         "ward": {"id": ward.id, "number": ward.ward_number, "name": ward.ward_name} if ward else None,
         "builtSqft": built, "usage": [names.get(u, u.capitalize()) for u in usages], "residentialOnly": usages == ["RESIDENTIAL"],
         "owners": [_mask_name(o) for o in owners] if masked else owners, "totalDue": float(dues["totalDue"]),
+        # what the rules in "requirements" look at: the uses and storeys built, past dues (arrears, interest and fees, not the
+        # year's demand), and whether a building permission or occupancy certificate is recorded
+        "usageCodes": usages, "storeys": storeys, "status": prop.status, "overdue": round(dues["arrears"] + dues["interest"] + dues["fees"], 2),
+        "buildingApproved": bool(prop.building_permission_no or prop.occupancy_certificate_no),
     }
 
 
@@ -239,9 +243,16 @@ async def checks_for(db: AsyncSession, app: TrlApplication, cat: Optional[TrlTra
 
     if app.kind == "SURRENDER":
         return out
-    # registrations from other authorities (TRL-T16, T17)
+    # registrations from other authorities (TRL-T16, T17), and everything else the city's rules ask of this application
     kinds = await registration_kinds(db, app.tenant_id)
-    needs = needed_kinds((await needs_of(db, app.tenant_id, [cat.id] if cat else [])).get(cat.id if cat else "", []), app.area_sqft, app.units)
+    from .requirements import evaluate
+    from app.db.ptx_models import PtxProperty as _Prop
+    rule_prop = await db.get(_Prop, app.ptx_property_id) if app.ptx_property_id else None
+    profile = await db.scalar(select(TrlBusinessProfile).where(TrlBusinessProfile.application_id == app.id).limit(1))
+    req = await evaluate(db, app.tenant_id, kind=app.kind, cat=cat, cls=cls, area=app.area_sqft, units=app.units, tenure=app.tenure,
+                         constitution=profile.constitution if profile else None, prop=rule_prop)
+    needs = [r["kind"] for r in req["registrations"]]
+    why_of = {r["kind"]: "; ".join(r["why"]) for r in req["registrations"]}
     given = {r.kind: r for r in (await db.execute(select(TrlRegistration).where(TrlRegistration.application_id == app.id))).scalars().all()}
     now, ends = today(), year_end(licence_year_of(today()))
     for kind in needs + [k for k in given if k not in needs]:
@@ -251,7 +262,8 @@ async def checks_for(db: AsyncSession, app: TrlApplication, cat: Optional[TrlTra
             out.append(await _gst_check(db, app, reg.number, meta["name"]))
             continue
         if reg is None:
-            out.append(_check("bad", meta["name"], "Needed for this trade at this size, and not given."))
+            reason = why_of.get(kind, "")
+            out.append(_check("bad", meta["name"], f"Needed ({reason[:1].lower() + reason[1:]}), and not given." if reason else "Needed for this trade at this size, and not given."))
             continue
         valid = f", valid to {_day(reg.valid_to)}" if reg.valid_to else ""
         if reg.valid_to and reg.valid_to < now:
@@ -265,6 +277,8 @@ async def checks_for(db: AsyncSession, app: TrlApplication, cat: Optional[TrlTra
     if not needs and app.kind != "TEMPORARY":
         out.append(_check("na", "Fire NOC", "Not needed for this trade at this size."))
 
+    out.extend(await _rule_checks(db, app, req, profile))
+
     if app.is_msme:
         problem = udyam_problem(app.udyam_no)
         out.append(_check("bad" if problem else "ok", "Udyam registration",
@@ -277,6 +291,42 @@ async def checks_for(db: AsyncSession, app: TrlApplication, cat: Optional[TrlTra
             out.append(_check("ok", "Inspection", f"Inspected: see the note of {_day(visit.created_at.date())} by {visit.author_label}."))
         else:
             out.append(_check("wait", "Inspection", "No inspection note yet."))
+    return out
+
+
+async def business_view(db: AsyncSession, tenant_id: str, *, application_id: Optional[str] = None, establishment_id: Optional[str] = None) -> Optional[Dict]:
+    """The kind of business and PAN of an application or a trade, when they were given."""
+    stmt = select(TrlBusinessProfile).where(TrlBusinessProfile.tenant_id == tenant_id)
+    stmt = stmt.where(TrlBusinessProfile.establishment_id == establishment_id) if establishment_id else stmt.where(TrlBusinessProfile.application_id == application_id)
+    row = await db.scalar(stmt.order_by(TrlBusinessProfile.created_at.desc()).limit(1))
+    if row is None:
+        return None
+    names = {k["code"]: k["name"] for k in (await get_setting(db, tenant_id, "requirements")).get("constitutions") or []}
+    return {"constitution": row.constitution, "name": names.get(row.constitution, row.constitution), "pan": row.pan}
+
+
+async def _rule_checks(db: AsyncSession, app: TrlApplication, req: Dict, profile) -> List[Dict]:
+    """What the city's rules ask of the application, as the desk sees it: conditions, why it is with the desk, the papers, the business."""
+    out: List[Dict] = []
+    for text in req["blocks"]:
+        out.append(_check("bad", "Condition", text))
+    for text in req["desk"]:
+        out.append(_check("wait", "Why the desk decides", text))
+    out.extend(req["checks"])
+    attached = loads(app.documents_json, [])
+    # an application made before the rules asked for coded papers is not marked down for lacking them
+    if req["documents"] and any(d.get("code") for d in attached):
+        for r in req["documents"]:
+            have = [d["name"] for d in attached if d.get("code") == r["code"]]
+            if have:
+                out.append(_check("ok", r["name"], "Attached. Read it against the application."))
+            else:
+                out.append(_check("bad", r["name"], f"Not attached. {'; '.join(r['why'])}."))
+    if profile is not None:
+        from .common import get_setting as _gs
+        names = {k["code"]: k["name"] for k in (await _gs(db, app.tenant_id, "requirements")).get("constitutions") or []}
+        text = f"{names.get(profile.constitution, profile.constitution)}" + (f", PAN {profile.pan}" if profile.pan else ", no PAN given")
+        out.append(_check("ok" if profile.pan else "info", "Business", text + ". Match the name with the papers; the tax department's records are not linked yet."))
     return out
 
 
@@ -350,6 +400,9 @@ async def limit_days_of(db: AsyncSession, app: TrlApplication, cat: Optional[Trl
     own = int(cat.decide_days or 0) if cat else 0
     if app.kind == "PART_AREA":
         return max(own, int((await get_setting(db, app.tenant_id, "partArea")).get("decideDays") or 0))
+    if own == 0:
+        # a general trade is issued at once; when the city's rules send it to the desk (a shop in a home, say), it has this time
+        return int((await get_setting(db, app.tenant_id, "requirements")).get("deskDecideDays") or 0)
     return own
 
 
@@ -396,6 +449,7 @@ async def application_detail(db: AsyncSession, app: TrlApplication, *, for_trade
         "isMsme": app.is_msme, "udyamNo": app.udyam_no, "tempFrom": app.temp_from, "tempTo": app.temp_to,
         "working": loads(app.working_json, None), "schedule": {"reference": schedule.reference, "source": schedule.source} if schedule else None,
         "registrations": [{"kind": r.kind, "name": kinds.get(r.kind, {}).get("name", r.kind), "number": r.number, "validTo": r.valid_to} for r in regs],
+        "business": await business_view(db, app.tenant_id, application_id=app.id),
         "documents": loads(app.documents_json, []), "declarations": loads(app.declarations_json, []), "conditions": loads(app.conditions_json, []),
         # stored in UTC; marked so, so the browser shows the local time
         "notes": [{"id": n.id, "kind": n.kind, "by": n.author_label, "at": n.created_at.replace(tzinfo=datetime.timezone.utc), "text": n.text}
@@ -537,6 +591,8 @@ async def issue_on_payment(db: AsyncSession, app: TrlApplication, *, actor: str,
                               paid=licence_fee, paid_on=now, receipt_no=receipt_no, pay_mode=mode, schedule_id=app.schedule_id, working_json=app.working_json))
         for reg in (await db.execute(select(TrlRegistration).where(TrlRegistration.application_id == app.id))).scalars().all():
             reg.establishment_id = est.id
+        for profile in (await db.execute(select(TrlBusinessProfile).where(TrlBusinessProfile.application_id == app.id))).scalars().all():
+            profile.establishment_id = est.id
         receipt.establishment_id = est.id
         if channel == "PORTAL" and await db.scalar(select(TrlCitizenLink.id).where(
                 TrlCitizenLink.tenant_id == app.tenant_id, TrlCitizenLink.username == app.submitted_by, TrlCitizenLink.establishment_id == est.id)) is None:

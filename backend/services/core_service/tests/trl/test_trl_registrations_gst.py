@@ -79,7 +79,13 @@ async def scenario():
             # ---- applying with a GST number --------------------------------------------------------------------------
             home = (await api.get("/portal/properties", CITIZEN))["items"][0]
             trades = {t["code"]: t for t in (await api.get("/portal/trades", CITIZEN, limit=100))["items"]}
-            body = {"kind": "NEW", "mobile": "9100000702", "declarations": ["1", "2", "3"], "registrations": [], "documents": [],
+            r = await client.post(f"{T}/portal/uploads", headers={"X-Tenant-ID": "GWMC", "Authorization": f"Bearer {api.tokens[CITIZEN]}"},
+                                  files={"file": ("paper.pdf", b"%PDF-1.4 paper", "application/pdf")})
+            ref = r.json()["ref"]
+            papers = [{"name": n, "ref": ref, "code": c} for c, n in (("PHOTO_ID", "Photo ID"), ("SITE_PHOTO", "Photograph of the premises"),
+                                                                      ("SITE_PLAN", "Site plan"))]
+            body = {"kind": "NEW", "mobile": "9100000702", "declarations": ["1", "2", "3", "4"], "registrations": [], "documents": papers,
+                    "constitution": "INDIVIDUAL",
                     "categoryId": trades["meat"]["id"], "tradeName": "Venkateswara Mutton Shop", "propertyNumber": home["upin"], "tenure": "OWN",
                     "areaSqft": 160, "roadWidthFt": 24}
             mine = gstin(state, "ABCPV4321K")
@@ -98,7 +104,10 @@ async def scenario():
             assert check["state"] == "ok" and "ABCPV4321K" in check["text"]
 
             # the same number as a licence already in force: the desk sees both, as one business may trade in several places
-            again = (await api.post("/portal/applications", CITIZEN, {**body, "tradeName": "Venkateswara Meat Mart", "gstin": number}))["application"]
+            kind_of = {"P": "INDIVIDUAL", "F": "PARTNERSHIP", "C": "COMPANY"}[number[5]]  # the fourth letter of the PAN inside the number
+            deed = [{"name": "Deed", "ref": ref, "code": "CONSTITUTION_PROOF"}]
+            again = (await api.post("/portal/applications", CITIZEN, {**body, "tradeName": "Venkateswara Meat Mart", "gstin": number,
+                                                                    "constitution": kind_of, "documents": papers + (deed if kind_of != "INDIVIDUAL" else [])}))["application"]
             check = {c["what"]: c for c in (await api.get(f"/applications/{again['applicationNo']}", OFFICER))["checks"]}["GST registration"]
             assert check["state"] == "info" and any(wholesale["licenceNo"] in i for i in check["items"])
 
@@ -121,6 +130,11 @@ async def scenario():
             assert "already" in same["message"]
             changed = await api.post(f"/portal/licences/{kirana['licenceNo']}/gst", CITIZEN, {"gstin": spaced})
             assert changed["gstin"] == mine and kirana["gstin"] != mine
+            assert (await api.get(f"/establishments/{kirana['licenceNo']}", OFFICER))["business"]["pan"] == mine[2:12], "the PAN moves with the GST number"
+            firm_number = gstin(state, "ABCFV4321K")
+            r = await client.post(f"{T}/portal/licences/{kirana['licenceNo']}/gst", headers={"X-Tenant-ID": "GWMC", "Authorization": f"Bearer {api.tokens[CITIZEN]}"},
+                                  json={"gstin": firm_number})
+            assert r.status_code == 400 and "another kind of business" in r.json()["detail"], "a firm's number does not fit a sole proprietor"
             assert (await api.get(f"/establishments/{kirana['licenceNo']}", OFFICER))["gstin"] == mine, "the licensing section sees it at once"
             assert {x["licenceNo"]: x["gstin"] for x in (await api.get("/portal/licences", CITIZEN))["items"]}[kirana["licenceNo"]] == mine
             cleared = await api.post(f"/portal/licences/{kirana['licenceNo']}/gst", CITIZEN, {"gstin": None})

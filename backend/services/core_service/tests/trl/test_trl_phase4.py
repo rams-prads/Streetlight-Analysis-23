@@ -10,6 +10,7 @@ and the Finance posting of that penalty are driven through the HTTP API. When th
 process, all share that database, so nothing here depends on what they changed.
 """
 import asyncio
+import json
 import datetime
 import os
 import tempfile
@@ -206,11 +207,23 @@ async def scenario():
             assert (await api.get(f"/unlicensed/{fresh[1]['ref']}", OFFICER))["status"] == "CLOSED"
 
             # ---- the trade at Plot 45 applies: its first fee carries the 25% penalty, and the case closes when it pays -----
+            # the property has property tax unpaid, which the city's rules would stop; this test is about the penalty, so the rule is off for it
+            from app.api.v1.trl.common import DEFAULT_SETTINGS
+            from app.db.session import AsyncSessionLocal
+            from app.db.trl_models import TrlSetting
+            import copy
+            off = copy.deepcopy(DEFAULT_SETTINGS["requirements"])
+            off["propertyTax"] = "OFF"
+            async with AsyncSessionLocal() as db:
+                db.add(TrlSetting(tenant_id="GWMC", key="requirements", value_json=json.dumps(off), effective_from=today(), created_by="test"))
+                await db.commit()
             r = await client.post(f"{T}/portal/uploads", headers=api.headers(CITIZEN), files={"file": ("consent.pdf", b"%PDF-1.4 consent", "application/pdf")})
             ref = r.json()["ref"]
-            body = {"kind": "NEW", "mobile": "9100000702", "declarations": ["1", "2", "3"], "registrations": [], "categoryId": kirana["id"],
+            body = {"kind": "NEW", "mobile": "9100000702", "declarations": ["1", "2", "3", "4"], "registrations": [], "categoryId": kirana["id"],
                     "tradeName": "Kakatiya Stores", "propertyNumber": "GWMC-P-00000002", "tenure": "RENT", "areaSqft": 200, "roadWidthFt": 30,
-                    "documents": [{"name": "Owner's consent", "ref": ref}]}
+                    "constitution": "INDIVIDUAL",
+                    "documents": [{"name": n, "ref": ref, "code": c} for c, n in (("PHOTO_ID", "Photo ID"), ("SITE_PHOTO", "Photograph of the premises"),
+                                                                                  ("RENT_AGREEMENT", "Rent agreement"), ("OWNER_NOC", "Owner's consent"))]}
             q = await api.get("/portal/quote", CITIZEN, categoryId=kirana["id"], area=200, width=30)
             made = await api.post("/portal/applications", CITIZEN, body)
             a = made["application"]

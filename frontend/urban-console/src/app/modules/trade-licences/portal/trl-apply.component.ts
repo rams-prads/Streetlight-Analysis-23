@@ -11,7 +11,7 @@ import { TrlSumComponent } from '../shared/trl-sum.component';
 import { cleanGstin, errorText, gstinProblem, quantityText, rateText } from '../trl-utils';
 import { TrlPayBoxComponent } from './trl-pay-box.component';
 
-interface Doc { name: string; ref: string; fileName: string }
+interface Doc { name: string; ref: string; fileName: string; code: string }
 
 const KINDS: { kind: TrlKind; title: string; text: string }[] = [
   { kind: 'NEW', title: 'A licence for my shop or business', text: 'A shop, an office, a restaurant, a workshop, a hostel or an industry' },
@@ -56,7 +56,7 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
   // step 2: the trade
   readonly trades = new PjRegister<TrlPortalTrade>((q) => this.trl.get<PjPage<TrlPortalTrade>>('/portal/trades', q), {});
   readonly trade = signal<TrlPortalTrade | null>(null);
-  form = { tradeName: '', area: null as number | null, width: null as number | null, units: null as number | null, msme: false, udyam: '', gstin: '' };
+  form = { tradeName: '', area: null as number | null, width: null as number | null, units: null as number | null, msme: false, udyam: '', gstin: '', constitution: '', pan: '' };
   regs: Record<string, { number: string; validTo: string }> = {};
 
   // the fee, as the form fills in
@@ -145,14 +145,19 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
     });
   }
 
-  attach(event: Event, name: string): void {
+  /** The files attached for one paper the city asks for. */
+  docsFor(code: string): Doc[] {
+    return this.docs().filter((d) => d.code === code);
+  }
+
+  attach(event: Event, name: string, code: string): void {
     const files = Array.from((event.target as HTMLInputElement).files ?? []);
     for (const file of files) {
       this.busy.set(true);
       this.trl.upload(file).subscribe({
         next: (r) => {
           this.busy.set(false);
-          this.docs.update((d) => [...d, { name, ref: r.ref, fileName: r.fileName }]);
+          this.docs.update((d) => [...d, { name, code, ref: r.ref, fileName: r.fileName }]);
         },
         error: (e) => {
           this.busy.set(false);
@@ -192,7 +197,8 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
       if (!t) return this.quote.set(null);
       const area = t.basis !== 'PER_UNIT' ? f.area : 0;
       if ((t.basis !== 'PER_UNIT' && !area) || (t.basis === 'AREA_ROAD' && !f.width) || (t.basis === 'PER_UNIT' && !f.units)) return this.quote.set(null);
-      query = { kind: this.kind(), categoryId: t.id, area, width: t.basis === 'AREA_ROAD' ? f.width : 0, units: t.basis === 'PER_UNIT' ? f.units : 0, msme: f.msme };
+      query = { kind: this.kind(), categoryId: t.id, area, width: t.basis === 'AREA_ROAD' ? f.width : 0, units: t.basis === 'PER_UNIT' ? f.units : 0, msme: f.msme,
+        propertyNumber: this.place()?.upin, tenure: this.tenure(), constitution: f.constitution || undefined };
     }
     const id = ++this.quoteRequest;
     this.trl.get<TrlQuote>('/portal/quote', query).subscribe({
@@ -227,7 +233,6 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
     }
     if (s === 1) {
       if (!this.place()) return this.problem.set('Choose the property the trade is in.');
-      if (this.tenure() === 'RENT' && !this.docs().length) return this.problem.set('Attach the rent agreement and the owner\'s consent.');
       this.step.set(2);
     } else if (s === 2) {
       const t = this.trade();
@@ -237,6 +242,17 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
       if (this.form.msme && !/^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/i.test(this.form.udyam.trim())) return this.problem.set('An Udyam number looks like UDYAM-TS-09-0031872.');
       const gst = cleanGstin(this.form.gstin);
       if (gst && gstinProblem(gst)) return this.problem.set(gstinProblem(gst));
+      const q = this.quote()!;
+      if (q.blocks.length) return this.problem.set(q.blocks.join(' '));
+      if (!this.form.constitution) return this.problem.set('Choose what kind of business holds the licence.');
+      const pan = this.form.pan.replace(/\s+/g, '').toUpperCase();
+      if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) return this.problem.set('A PAN has 10 characters: five letters, four digits and a letter, such as ABCPK1234F.');
+      for (const n of q.needs) {
+        const given = this.regs[n.kind]?.number.trim();
+        if (given && n.pattern && !new RegExp(n.pattern).test(given)) return this.problem.set(n.patternHint || `The ${n.name.toLowerCase()} number is not in the right form.`);
+      }
+      const absent = q.documents.filter((d) => !this.docsFor(d.code).length).map((d) => d.name);
+      if (absent.length) return this.problem.set(`Attach ${absent.length > 1 ? absent.slice(0, -1).join(', ') + ' and ' + absent[absent.length - 1] : absent[0]}.`);
       const missing = this.quote()!.needs.filter((n) => !this.regs[n.kind]?.number.trim());
       if (missing.length && this.quote()!.instant) return this.problem.set(`Give the ${missing.map((n) => n.name).join(' and the ')} number: the licence is issued at once, so it is needed now.`);
       this.step.set(3);
@@ -252,6 +268,10 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
   send(): void {
     this.problem.set('');
     if (this.declared.some((d) => !d)) return this.problem.set('Confirm each statement to send the application.');
+    if (this.temporary()) {
+      const absent = (this.quote()?.documents ?? []).filter((d) => !this.docsFor(d.code).length).map((d) => d.name);
+      if (absent.length) return this.problem.set(`Attach ${absent.join(' and ')}.`);
+    }
     if (!/^[6-9]\d{9}$/.test(this.mobile.replace(/\D/g, ''))) return this.problem.set('Give a 10-digit mobile number for messages about the licence.');
     const t = this.trade();
     const body = this.temporary()
@@ -261,11 +281,12 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
           areaSqft: t!.basis !== 'PER_UNIT' ? Number(this.form.area) : 0, roadWidthFt: t!.basis === 'AREA_ROAD' ? Number(this.form.width) : 0,
           units: t!.basis === 'PER_UNIT' ? Number(this.form.units) : 0, isMsme: this.form.msme, udyamNo: this.form.msme ? this.form.udyam.trim().toUpperCase() : null,
           gstin: cleanGstin(this.form.gstin) || null,
+          constitution: this.form.constitution, pan: this.form.pan.replace(/\s+/g, '').toUpperCase() || null,
           registrations: Object.entries(this.regs).filter(([, r]) => r.number.trim()).map(([kind, r]) => ({ kind, number: r.number.trim(), validTo: r.validTo || null })) };
     this.busy.set(true);
     this.trl.post<{ application: TrlApplication; message: string }>('/portal/applications', {
       ...body, mobile: this.mobile.replace(/\D/g, ''), declarations: this.statements(), note: this.note.trim() || null,
-      documents: this.docs().map((d) => ({ name: d.name, ref: d.ref })),
+      documents: this.docs().map((d) => ({ name: d.name, ref: d.ref, code: d.code })),
     }).subscribe({
       next: (r) => {
         this.busy.set(false);
@@ -288,7 +309,7 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
     this.place.set(null);
     this.found.set(null);
     this.docs.set([]);
-    this.form = { tradeName: '', area: null, width: null, units: null, msme: false, udyam: '', gstin: '' };
+    this.form = { tradeName: '', area: null, width: null, units: null, msme: false, udyam: '', gstin: '', constitution: '', pan: '' };
     this.temp = { tradeName: '', activity: '', wardId: '', placeNote: '', from: '', to: '' };
     this.regs = {};
     this.note = '';

@@ -152,11 +152,17 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     # registrations from other authorities a trade may need before its licence (TRL-T16, T17)
     "registrationKinds": [
         {"code": "FIRE_NOC", "name": "Fire NOC", "issuedBy": "Fire department", "example": "FN-2026-0291"},
-        {"code": "FOOD_SAFETY", "name": "Food safety registration", "issuedBy": "Food safety authority", "example": "23626012000123"},
+        {"code": "FOOD_SAFETY", "name": "Food safety registration", "issuedBy": "Food safety authority", "example": "23626012000123",
+         "pattern": "^[0-9]{14}$", "patternHint": "A food safety (FSSAI) number has 14 digits."},
         {"code": "DRUG_LICENCE", "name": "Retail drug licence", "issuedBy": "Drugs control administration", "example": "RLF20B-1234"},
         {"code": "POLLUTION", "name": "Pollution control consent", "issuedBy": "State pollution control board", "example": "CTO-2026-0418"},
         {"code": "PETROLEUM", "name": "Petroleum storage licence", "issuedBy": "Petroleum and explosives safety organisation", "example": "P/SC/TS/14/1234"},
         {"code": "POLICE", "name": "Police registration", "issuedBy": "Local police station", "example": "PS-HNK-2026-118"},
+        # paid receipts the city asks for when a residential property is put to trade use
+        {"code": "CONVERSION", "name": "Conversion charges receipt", "issuedBy": "Municipal corporation", "example": "CN-2026-004512", "hasEnd": False},
+        {"code": "PARKING", "name": "Parking charges receipt", "issuedBy": "Municipal corporation", "example": "PK-2026-001204", "hasEnd": False},
+        # a pollution-board undertaking, in place of consent, for the least polluting trades
+        {"code": "POLL_UNDERTAKING", "name": "Pollution control undertaking", "issuedBy": "State pollution control board", "example": "WH-2026-0099"},
         # the business's GST number: optional, as many small traders are below the GST threshold; it has no end date
         {"code": "GST", "name": "GST registration", "issuedBy": "GST department", "example": "36ABCPK1234F1Z6"},
     ],
@@ -170,6 +176,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "I own this place, or have the owner's consent to trade there",
         "The trade follows the safety and cleanliness rules for {trade}",
         "What I have given is true. I understand a false statement can cancel the licence",
+        "Fire safety, pollution control and any other clearance this trade needs are my own responsibility, and this licence does not replace them",
     ],
     "certificate": {"signerTitle": "Commissioner", "display": "Display this licence where customers can see it. Scan the code to check it is genuine."},
     # renewals open on this day (month-day) before the licence year starts; a renewal notice asks for payment within these days
@@ -252,6 +259,85 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     },
     # the Town Vending Committee's calendar
     "vending.committee": {"nextMeeting": "2026-12-18", "lastAudit": "2026-03-14", "auditEveryMonths": 12},
+    # what an application must satisfy before a licence is issued (TRL-T01), as data the city sets. The shipped rules follow
+    # the Municipal Corporation of Delhi's checklist, as reported: property tax up to date, a photo ID and a photograph of the
+    # premises, occupancy and the owner's consent for a rented place, a business's deed or certificate, fire safety by the size
+    # of the building, pollution-board categories, and conversion and parking charges for trade in a residential property.
+    "requirements": {
+        # what unpaid property tax on the premises does: BLOCK the application, send it to the DESK, or OFF
+        "propertyTax": "BLOCK",
+        # days the licensing section has for a general trade that its rules send to the desk instead of issuing at once
+        "deskDecideDays": 7,
+        "constitutions": [
+            {"code": "INDIVIDUAL", "name": "Individual or sole proprietor", "pan": ["P"]},
+            {"code": "PARTNERSHIP", "name": "Partnership firm", "pan": ["F"]},
+            {"code": "LLP", "name": "Limited liability partnership", "pan": ["F"]},
+            {"code": "COMPANY", "name": "Company", "pan": ["C"]},
+            {"code": "TRUST", "name": "Trust or society", "pan": ["T", "A"]},
+            {"code": "HUF", "name": "Hindu undivided family", "pan": ["H"]},
+            {"code": "OTHER", "name": "Another kind of body", "pan": []},
+        ],
+        # trades that may be run from a home without converting it, while they use no more than this share of what is built
+        "homeBased": {"categories": ["tiffin", "tailor", "coaching", "office"], "maxSharePercent": 50},
+        # the pollution board's colour for a trade: RED (not permitted), ORANGE or GREEN (consent), WHITE (an undertaking).
+        # The city loads the board's list here; until it does, only the registrations set for each trade are asked for.
+        "pollution": {"byClass": {}, "byCategory": {}},
+        "rules": [
+            {"id": "PHOTO_ID", "when": {"kinds": ["NEW", "PART_AREA", "TEMPORARY"]},
+             "then": {"document": {"code": "PHOTO_ID", "name": "Photo ID of the applicant"}},
+             "why": "To know who is applying: Aadhaar, voter ID, PAN, passport, driving licence or a bank passbook with a photo",
+             "source": "Municipal Corporation of Delhi, general trade licence documents"},
+            {"id": "SITE_PHOTO", "when": {"kinds": ["NEW", "PART_AREA"]},
+             "then": {"document": {"code": "SITE_PHOTO", "name": "Photograph of the premises"}},
+             "why": "A photograph of the frontage that shows the trade being carried on",
+             "source": "Municipal Corporation of Delhi, general trade licence documents"},
+            {"id": "RENT_AGREEMENT", "when": {"kinds": ["NEW", "PART_AREA"], "tenure": "RENT"},
+             "then": {"document": {"code": "RENT_AGREEMENT", "name": "Rent agreement or lease deed"}},
+             "why": "Proof that you may use a place you rent", "source": "Municipal Corporation of Delhi, proof of legal occupancy"},
+            {"id": "OWNER_NOC", "when": {"kinds": ["NEW", "PART_AREA"], "tenure": "RENT"},
+             "then": {"document": {"code": "OWNER_NOC", "name": "Owner's consent"}},
+             "why": "The owner of the place must agree to the trade", "source": "Municipal Corporation of Delhi, proof of legal occupancy"},
+            {"id": "SITE_PLAN", "when": {"kinds": ["NEW", "PART_AREA"], "general": False},
+             "then": {"document": {"code": "SITE_PLAN", "name": "Site plan and key plan"}},
+             "why": "A trade that needs an inspection is checked against the plan of the premises",
+             "source": "Municipal Corporation of Delhi, general trade licence documents"},
+            {"id": "CONSTITUTION_PROOF", "when": {"kinds": ["NEW", "PART_AREA"], "constitutionsNot": ["INDIVIDUAL"]},
+             "then": {"document": {"code": "CONSTITUTION_PROOF", "name": "Deed, certificate or registration of the business"}},
+             "why": "A firm, company or trust shows its partnership deed, certificate of incorporation or trust deed",
+             "source": "Municipal Corporation of Delhi, proof of constitution"},
+            {"id": "FIRE_STOREYS", "when": {"kinds": ["NEW", "PART_AREA"], "classes": ["A", "B", "C", "D", "E"], "minStoreys": 3},
+             "then": {"registration": "FIRE_NOC"},
+             "why": "The building has 3 or more storeys; shops, assembly places and industrial buildings of 9 metres or 3 storeys need a Fire NOC",
+             "source": "Delhi Fire Service Rules 2010"},
+            {"id": "FIRE_RESTAURANT", "when": {"kinds": ["NEW", "PART_AREA"], "categories": ["tiffin"], "minAreaSqft": 970},
+             "then": {"registration": "FIRE_NOC"},
+             "why": "A restaurant of 90 sq m (970 sq ft) or more needs a Fire NOC",
+             "source": "Delhi Fire Service circular of 2019, as cited by the Delhi High Court"},
+            {"id": "INDUSTRY_IN_HOME", "when": {"kinds": ["NEW", "PART_AREA"], "classes": ["E"], "residentialOnly": True},
+             "then": {"block": "An industrial trade cannot be licensed in a residential property. It has to be on land the master plan allows for industry."},
+             "why": "Industry is not allowed in a residential area", "source": "Delhi Master Plan"},
+            {"id": "CONVERSION", "when": {"kinds": ["NEW", "PART_AREA"], "classes": ["A", "B", "C", "D"], "residentialOnly": True, "homeBased": False},
+             "then": {"registration": ["CONVERSION", "PARKING"],
+                      "desk": "A shop or workshop in a residential property needs its use converted first; the licensing section checks the conversion and parking charges."},
+             "why": "The property is residential and this trade is more than a home-based use, so conversion and parking charges must be paid",
+             "source": "Municipal Corporation of Delhi, conversion and parking charges; Delhi Master Plan"},
+            {"id": "POLLUTION_RED", "when": {"kinds": ["NEW", "PART_AREA"], "pollution": ["RED"]},
+             "then": {"block": "This trade is in the pollution control board's red category, which is not permitted in the city."},
+             "why": "Red-category trades are not permitted", "source": "Delhi Pollution Control Committee"},
+            {"id": "POLLUTION_CONSENT", "when": {"kinds": ["NEW", "PART_AREA"], "pollution": ["ORANGE", "GREEN"]},
+             "then": {"registration": "POLLUTION"},
+             "why": "The pollution control board puts this trade in a category that needs its consent",
+             "source": "Delhi Pollution Control Committee"},
+            {"id": "POLLUTION_WHITE", "when": {"kinds": ["NEW", "PART_AREA"], "pollution": ["WHITE"]},
+             "then": {"registration": "POLL_UNDERTAKING"},
+             "why": "A white-category trade gives the pollution control board an online undertaking instead of seeking consent",
+             "source": "Delhi Pollution Control Committee"},
+            {"id": "NO_BUILDING_APPROVAL", "when": {"kinds": ["NEW", "PART_AREA"], "risk": ["HIGH"], "noBuildingApproval": True},
+             "then": {"check": {"state": "wait", "what": "Building approval",
+                                "text": "Property Tax records no building permission or occupancy certificate for this property. Ask for them at the inspection."}},
+             "why": "A high-risk trade should be in a building with an approved plan", "source": "Municipal Corporation of Delhi"},
+        ],
+    },
     # oversight (TRL-T20): the licensed share the city counts as good, how many records must agree before a place found counts
     # as likely unlicensed, and how many of the lowest wards the Commissioner's home shows
     "reports": {"goodSharePercent": 85, "likelyAt": 2, "homeWards": 12},

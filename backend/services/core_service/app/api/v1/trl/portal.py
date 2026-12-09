@@ -4,6 +4,7 @@ licence. A general trade's licence is issued the moment it is paid, on the trade
 the licensing desk and are paid for once approved. A trader sees only their own applications and licences.
 """
 import datetime
+import re
 import uuid
 from typing import List, Optional
 
@@ -17,12 +18,14 @@ from app.core.trl_calc import band_labels, due_date, licence_year_of, temporary_
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
 from app.db.trl_models import (
+    TrlBusinessProfile,
     TrlApplication, TrlCase, TrlCitizenLink, TrlEstablishment, TrlLicenceYear, TrlRegistration, TrlTradeCategory, TrlTradeClass,
 )
 from app.schemas.trl import ApplicationIn, GstIn, LicenceClaim, PayIn, RegistrationIn, ResendIn
 
 from .common import TrlContext, audit, get_setting, new_application_no, person_name, trl_context
 from .fees import schedule_on
+from .requirements import business_problem, documents_missing, evaluate
 from .licensing import (
     GST, add_note, application_detail, application_row, certificate_of, clean_gstin, find_property, gstin_problem_here, issue_on_payment,
     limit_days_of, needed_kinds, needs_of, property_facts, quote_fee, registration_kinds, road_from_address, working_of,
@@ -72,6 +75,7 @@ async def portal_setup(ctx: TrlContext = Depends(trl_context), db: AsyncSession 
         "msmeYears": rules.get("msmeYears", 0), "registrationKinds": await get_setting(db, ctx.tenant_id, "registrationKinds"),
         "declarations": await get_setting(db, ctx.tenant_id, "declarations"), "temporary": await get_setting(db, ctx.tenant_id, "temporary"),
         "partArea": await get_setting(db, ctx.tenant_id, "partArea"),
+        "constitutions": [{"code": k["code"], "name": k["name"]} for k in (await get_setting(db, ctx.tenant_id, "requirements")).get("constitutions") or []],
         "wards": [{"id": w.id, "number": w.ward_number, "name": w.ward_name} for w in wards],
     }
 
@@ -135,8 +139,14 @@ async def portal_trades(search: Optional[str] = Query(None), skip: int = Query(0
 async def quote(kind: str = Query("NEW"), category_id: Optional[str] = Query(None, alias="categoryId"), area: int = Query(0, ge=0, le=10000000),
                 width: float = Query(0, ge=0, le=1000), units: int = Query(0, ge=0, le=10000), msme: bool = Query(False),
                 temp_from: Optional[datetime.date] = Query(None, alias="tempFrom"), temp_to: Optional[datetime.date] = Query(None, alias="tempTo"),
+                property_number: Optional[str] = Query(None, alias="propertyNumber", max_length=60), tenure: Optional[str] = Query(None),
+                constitution: Optional[str] = Query(None, max_length=20),
                 ctx: TrlContext = Depends(trl_context), db: AsyncSession = Depends(get_read_db)):
-    """The fee as the trader fills in the form, shown as the sum, with what the trade needs at this size and when it is issued."""
+    """
+    The fee as the trader fills in the form, shown as the sum, with what the application must satisfy at this size, on this
+    property and for this kind of business (registrations, papers, reasons it cannot be sent, reasons the desk must decide it),
+    and when it is issued.
+    """
     ctx.require("portal.use")
     kind = kind.upper()
     cat = cls = None
@@ -147,15 +157,17 @@ async def quote(kind: str = Query("NEW"), category_id: Optional[str] = Query(Non
         cls = await db.scalar(select(TrlTradeClass).where(TrlTradeClass.tenant_id == ctx.tenant_id, TrlTradeClass.code == cat.class_code))
     w, schedule = await quote_fee(db, ctx.tenant_id, kind=kind, cls=cls, area=area, width=width, units=units, msme=msme,
                                   temp_from=temp_from, temp_to=temp_to)
-    kinds = await registration_kinds(db, ctx.tenant_id)
-    needs = needed_kinds((await needs_of(db, ctx.tenant_id, [cat.id])).get(cat.id, []), area, units) if cat else []
+    prop = await find_property(db, ctx.tenant_id, property_number or "") if property_number and kind != "TEMPORARY" else None
+    req = await evaluate(db, ctx.tenant_id, kind=kind, cat=cat, cls=cls, area=area, units=units, tenure=tenure if tenure in ("OWN", "RENT") else None,
+                         constitution=constitution if kind != "TEMPORARY" else None, prop=prop)
     probe = TrlApplication(tenant_id=ctx.tenant_id, kind=kind)
     days = await limit_days_of(db, probe, cat)
-    instant = kind == "NEW" and bool(cat and cat.is_general)
+    instant = kind == "NEW" and bool(cat and cat.is_general) and not req["desk"]
     year = licence_year_of(today())
     return {"working": working_of(w), "fee": float(w["total"]), "instant": instant, "decideDays": days,
-            "needs": [{"kind": k, "name": kinds.get(k, {}).get("name", k)} for k in needs], "yearLabel": year_label(year),
-            "validTo": temp_to if kind == "TEMPORARY" else year_end(year), "schedule": {"reference": schedule.reference, "source": schedule.source}}
+            "needs": req["registrations"], "documents": req["documents"], "blocks": req["blocks"], "deskReasons": req["desk"],
+            "yearLabel": year_label(year), "validTo": temp_to if kind == "TEMPORARY" else year_end(year),
+            "schedule": {"reference": schedule.reference, "source": schedule.source}}
 
 
 @router.post("/uploads", status_code=201)
@@ -173,7 +185,7 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
     ctx.require("portal.use")
     now = today()
     kinds = await registration_kinds(db, ctx.tenant_id)
-    cat = cls = prop = None
+    cat = cls = prop = facts = None
     if payload.kind == "TEMPORARY":
         if not (payload.activity or "").strip():
             raise bad_request("Say what the stall will sell.")
@@ -207,8 +219,6 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
             raise bad_request("This property is not listed as yours in Property Tax. Choose 'I rent it', or add the property there first.")
         if payload.tenure not in ("OWN", "RENT"):
             raise bad_request("Say whether you own the place or rent it.")
-        if payload.tenure == "RENT" and not payload.documents:
-            raise bad_request("Attach the rent agreement and the owner's consent.")
         facts = await property_facts(db, prop)
         if cls.basis != "PER_UNIT":
             if payload.area_sqft < 1:
@@ -234,6 +244,9 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
             raise bad_request(f"Unknown registration {r.kind}.")
         if r.valid_to and r.valid_to < now:
             raise bad_request(f"The {kinds[r.kind]['name']} given ended on {r.valid_to:%d %b %Y}.")
+        pattern = kinds[r.kind].get("pattern")
+        if pattern and not re.match(pattern, r.number.strip()):
+            raise bad_request(kinds[r.kind].get("patternHint") or f"The {kinds[r.kind]['name']} number is not in the right form.")
         given[r.kind] = r
     gstin = clean_gstin(payload.gstin)
     if gstin:
@@ -247,9 +260,24 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
         if problem:
             raise bad_request(problem)
         given[GST] = RegistrationIn(kind=GST, number=gstin)
-    needs = needed_kinds((await needs_of(db, ctx.tenant_id, [cat.id])).get(cat.id, []), payload.area_sqft, payload.units) if cat else []
-    instant = payload.kind == "NEW" and bool(cat and cat.is_general)
-    missing = [kinds[k]["name"] for k in needs if k not in given and k in kinds]
+    # the kind of business and its PAN, which must agree with each other and with the GST number
+    requirements = await get_setting(db, ctx.tenant_id, "requirements")
+    pan = None
+    if payload.kind != "TEMPORARY":
+        problem, pan = business_problem(requirements, payload.constitution, payload.pan, gstin or None)
+        if problem:
+            raise bad_request(problem)
+    # what this application must satisfy: the same list the trader saw while filling in the form
+    req = await evaluate(db, ctx.tenant_id, kind=payload.kind, cat=cat, cls=cls, area=payload.area_sqft, units=payload.units,
+                         tenure=payload.tenure if prop else None, constitution=payload.constitution if payload.kind != "TEMPORARY" else None,
+                         prop=prop, facts=facts)
+    if req["blocks"]:
+        raise bad_request(" ".join(req["blocks"]))
+    absent = documents_missing(req["documents"], [{"code": d.code} for d in payload.documents])
+    if absent:
+        raise bad_request("Attach " + (", ".join(absent[:-1]) + " and " + absent[-1] if len(absent) > 1 else absent[0]) + ".")
+    instant = payload.kind == "NEW" and bool(cat and cat.is_general) and not req["desk"]
+    missing = [r["name"] for r in req["registrations"] if r["kind"] not in given]
     if instant and missing:
         raise bad_request(f"This trade needs the {' and the '.join(missing)} before the licence can be issued. Give the number and end date.")
 
@@ -273,7 +301,7 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
         is_msme=payload.is_msme, udyam_no=(payload.udyam_no or "").strip().upper() or None if payload.is_msme else None,
         temp_from=payload.temp_from if payload.kind == "TEMPORARY" else None, temp_to=payload.temp_to if payload.kind == "TEMPORARY" else None,
         fee=w["total"] + (penalty["amount"] if penalty else 0), working_json=dumps(working_of(w)), schedule_id=schedule.id,
-        documents_json=dumps([{"name": d.name.strip(), "ref": d.ref} for d in payload.documents]), declarations_json=dumps(statements),
+        documents_json=dumps([{"name": d.name.strip(), "ref": d.ref, **({"code": d.code} if d.code else {})} for d in payload.documents]), declarations_json=dumps(statements),
         received_on=now, submitted_by=ctx.username)
     db.add(app)
     await db.flush()
@@ -284,6 +312,8 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
         app.due_on = due_date(now, await limit_days_of(db, app, cat))
     for r in given.values():
         db.add(TrlRegistration(tenant_id=ctx.tenant_id, application_id=app.id, kind=r.kind, number=r.number.strip(), valid_to=r.valid_to))
+    if payload.kind != "TEMPORARY":
+        db.add(TrlBusinessProfile(tenant_id=ctx.tenant_id, application_id=app.id, constitution=payload.constitution, pan=pan))
     if (payload.note or "").strip():
         await add_note(db, app, kind="APPLICANT", username=ctx.username, text=payload.note, role="applicant")
     if not instant:
@@ -437,6 +467,13 @@ async def set_gst(licence_no: str, payload: GstIn, ctx: TrlContext = Depends(trl
         problem = await gstin_problem_here(db, ctx.tenant_id, number)
         if problem:
             raise bad_request(problem)
+    # a GST number carries the PAN, so the kind of business it fits and the PAN kept with the licence move with it
+    profile = await db.scalar(select(TrlBusinessProfile).where(TrlBusinessProfile.establishment_id == est.id).limit(1))
+    pan = None
+    if number and profile is not None:
+        problem, pan = business_problem(await get_setting(db, ctx.tenant_id, "requirements"), profile.constitution, None, number)
+        if problem:
+            raise bad_request(problem)
     reg = await db.scalar(select(TrlRegistration).where(TrlRegistration.establishment_id == est.id, TrlRegistration.kind == GST))
     before = reg.number if reg else None
     if number == (before or ""):
@@ -447,6 +484,8 @@ async def set_gst(licence_no: str, payload: GstIn, ctx: TrlContext = Depends(trl
         db.add(TrlRegistration(tenant_id=ctx.tenant_id, establishment_id=est.id, kind=GST, number=number))
     else:
         await db.delete(reg)
+    if pan and profile is not None:
+        profile.pan = pan
     audit(db, ctx, "GST", "establishment", est.id, {"gstin": before}, {"gstin": number or None})
     await db.commit()
     message = (f"{number} is now the GST number on {est.name}." if number else f"The GST number is taken off {est.name}.")

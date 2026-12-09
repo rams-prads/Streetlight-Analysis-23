@@ -189,6 +189,8 @@ export interface TrlRecord {
   water: { consumerNo: string; category: string; status: string }[];
   /** Fire NOC, food safety and other registrations, with when each ends */
   registrations: TrlRegistrationHeld[];
+  /** what kind of business holds the licence, and its PAN, when given */
+  business: TrlBusiness | null;
   /** the application the licence was issued from, when it came through PUROJAS */
   application: { applicationNo: string; kind: TrlKind; channel: string; receivedOn: string; decidedBy: string | null; conditions: string[] } | null;
   /** notices, hearings and changes, newest first */
@@ -290,7 +292,8 @@ export interface TrlApplication extends TrlApplicationRow {
   working: TrlWorking | null;
   schedule: { reference: string; source: string } | null;
   registrations: { kind: string; name: string; number: string; validTo: string | null }[];
-  documents: { name: string; ref: string }[];
+  business: TrlBusiness | null;
+  documents: { name: string; ref: string; code?: string }[];
   declarations: string[];
   conditions: string[];
   notes: TrlNote[];
@@ -389,6 +392,38 @@ export interface TrlRegistrationKind {
   name: string;
   issuedBy: string;
   example: string;
+  /** the form of its number, when the city checks one (a regular expression) */
+  pattern?: string;
+  patternHint?: string;
+  hasEnd?: boolean;
+}
+
+/** A registration from another authority that an application must have, with the reason, from the city's rules. */
+export interface TrlRequirement {
+  kind: string;
+  name: string;
+  why: string[];
+  sources: string[];
+  example?: string | null;
+  pattern?: string | null;
+  patternHint?: string | null;
+  /** false for a receipt, which has no end date to give */
+  hasEnd?: boolean;
+}
+
+/** A paper to attach to an application, with the reason it is asked for. */
+export interface TrlPaperNeed {
+  code: string;
+  name: string;
+  why: string[];
+  sources: string[];
+}
+
+/** What kind of business holds a licence, and its PAN. */
+export interface TrlBusiness {
+  constitution: string;
+  name: string;
+  pan: string | null;
 }
 
 export interface TrlPortalSetup {
@@ -406,6 +441,8 @@ export interface TrlPortalSetup {
   declarations: string[];
   temporary: { decideDays: number; maxDays: number };
   partArea: { decideDays: number };
+  /** the kinds of business a licence can be held by */
+  constitutions: { code: string; name: string }[];
   wards: TrlWard[];
 }
 
@@ -445,7 +482,14 @@ export interface TrlQuote {
   fee: number;
   instant: boolean;
   decideDays: number;
-  needs: { kind: string; name: string }[];
+  /** registrations this application must have, each with why */
+  needs: TrlRequirement[];
+  /** papers to attach, each with why */
+  documents: TrlPaperNeed[];
+  /** reasons the application cannot be sent at all */
+  blocks: string[];
+  /** reasons the licensing section must decide it, so it is not issued at once */
+  deskReasons: string[];
   yearLabel: string;
   validTo: string;
   schedule: { reference: string; source: string };

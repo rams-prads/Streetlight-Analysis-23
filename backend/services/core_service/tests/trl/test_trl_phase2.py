@@ -87,8 +87,19 @@ class Api:
         return await self.call("POST", path, user, expect, body=body or {}, base=base)
 
 
+PAPER = []  # the one uploaded file the tests attach as every paper the city asks for
+PAPER_CODES = {"PHOTO_ID": "Photo ID", "SITE_PHOTO": "Photograph of the premises", "SITE_PLAN": "Site plan", "RENT_AGREEMENT": "Rent agreement",
+               "OWNER_NOC": "Owner's consent", "CONSTITUTION_PROOF": "Deed or certificate"}
+
+
+def papers(*codes):
+    """The file attached as each paper asked for; every paper when none is named."""
+    return [{"name": PAPER_CODES[c], "ref": PAPER[0], "code": c} for c in (codes or PAPER_CODES)]
+
+
 def _apply_body(**over):
-    body = {"kind": "NEW", "mobile": "9100000701", "declarations": ["1", "2", "3"], "registrations": [], "documents": []}
+    body = {"kind": "NEW", "mobile": "9100000701", "declarations": ["1", "2", "3", "4"], "registrations": [], "constitution": "INDIVIDUAL",
+            "documents": papers()}
     body.update(over)
     return body
 
@@ -101,6 +112,9 @@ async def scenario():
                 await api.login(user)
             now = today()
             year = licence_year_of(now)
+            r = await client.post(f"{T}/portal/uploads", headers=api.headers(CITIZEN), files={"file": ("paper.pdf", b"%PDF-1.4 paper", "application/pdf")})
+            assert r.status_code == 201, r.text
+            PAPER.append(r.json()["ref"])
 
             # ---- who may do what ----------------------------------------------------------------------------
             assert (await api.get("/access", CITIZEN))["permissions"] == ["portal.use"]
@@ -177,7 +191,7 @@ async def scenario():
 
             # ---- the trader's side -------------------------------------------------------------------------------
             setup = await api.get("/portal/setup", CITIZEN)
-            assert setup["name"] == "K. Venkateshwarlu" and len(setup["declarations"]) == 3 and len(setup["roadBands"]) == 3 and setup["wards"]
+            assert setup["name"] == "K. Venkateshwarlu" and len(setup["declarations"]) == 4 and len(setup["roadBands"]) == 3 and setup["wards"]
             mine = (await api.get("/portal/properties", CITIZEN))["items"]
             assert mine and all(p["yours"] for p in mine)
             home = mine[0]
@@ -217,7 +231,7 @@ async def scenario():
             tiffin["registrations"] = [{"kind": "FOOD_SAFETY", "number": "23626012000999", "validTo": f"{year + 4}-05-31"}]
             await api.post("/portal/applications", CITIZEN, {**tiffin, "declarations": ["1"]}, expect=400)
             await api.post("/portal/applications", CITIZEN, {**tiffin, "propertyNumber": rented_upin}, expect=400)
-            await api.post("/portal/applications", CITIZEN, {**tiffin, "propertyNumber": rented_upin, "tenure": "RENT"}, expect=400)
+            await api.post("/portal/applications", CITIZEN, {**tiffin, "propertyNumber": rented_upin, "tenure": "RENT", "documents": papers("PHOTO_ID", "SITE_PHOTO")}, expect=400)
             await api.post("/portal/applications", CITIZEN, {**tiffin, "areaSqft": 10_000_00}, expect=400)
             await api.post("/portal/applications", OFFICER, tiffin, expect=403)
             made = await api.post("/portal/applications", CITIZEN, tiffin)
@@ -233,8 +247,8 @@ async def scenario():
             r = await client.post(f"{T}/portal/uploads", headers=api.headers(CITIZEN), files={"file": ("x.exe", b"MZ", "application/octet-stream")})
             assert r.status_code == 400
             meat = await api.post("/portal/applications", CITIZEN, _apply_body(
-                categoryId=trades["meat"]["id"], tradeName="Venkateswara Chicken Centre", propertyNumber=rented_upin, tenure="RENT",
-                areaSqft=150, roadWidthFt=30, documents=[{"name": "Owner's consent", "ref": ref}], note="Small shop, cold room inside."))
+                categoryId=trades["meat"]["id"], tradeName="Venkateswara Chicken Centre", propertyNumber="GWMC-P-00000003", tenure="RENT",
+                areaSqft=150, roadWidthFt=30, note="Small shop, cold room inside."))
             m_app = meat["application"]
             assert m_app["status"] == "WITH_DESK" and m_app["clock"]["daysLeft"] == 15 and m_app["fee"] == 600
             desk_view = await api.get(f"/applications/{m_app['applicationNo']}", OFFICER)

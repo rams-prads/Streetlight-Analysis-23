@@ -500,6 +500,21 @@ async def seed_gst(db: AsyncSession) -> None:
             continue
         db.add(TrlRegistration(tenant_id=TENANT, application_id=a.id, kind=GST, number=number(random.Random(f"gst:{a.application_no}"), "C")))
         added += 1
+    await db.flush()
+    # a business that has a GST number has a PAN in it, and the fourth letter of a PAN says what kind of body holds it
+    from app.db.trl_models import TrlBusinessProfile
+    holders = {"P": "INDIVIDUAL", "F": "PARTNERSHIP", "C": "COMPANY", "H": "HUF", "T": "TRUST", "A": "TRUST"}
+    have = {(r[0], r[1]) for r in (await db.execute(select(TrlBusinessProfile.establishment_id, TrlBusinessProfile.application_id)
+                                                     .where(TrlBusinessProfile.tenant_id == TENANT))).all()}
+    have_est = {e for e, _ in have if e}
+    have_app = {a for _, a in have if a}
+    for reg in (await db.execute(select(TrlRegistration).where(TrlRegistration.tenant_id == TENANT, TrlRegistration.kind == GST))).scalars().all():
+        if (reg.establishment_id and reg.establishment_id in have_est) or (reg.application_id and reg.application_id in have_app):
+            continue
+        pan = reg.number[2:12]
+        db.add(TrlBusinessProfile(tenant_id=TENANT, establishment_id=reg.establishment_id, application_id=reg.application_id,
+                                  constitution=holders.get(pan[3], "OTHER"), pan=pan))
+        added += 1
     await db.commit()
     if added:
-        logging.getLogger(__name__).info("Trade licences: %s demo GST numbers added", added)
+        logging.getLogger(__name__).info("Trade licences: %s demo GST numbers and business details added", added)

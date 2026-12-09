@@ -64,6 +64,8 @@ class RegistrationIn(CamelModel):
 class DocumentIn(CamelModel):
     name: str = Field(..., min_length=2, max_length=120)
     ref: str = Field(..., pattern=r"^[0-9a-f]{32}\.(jpg|png|webp|pdf)$")
+    # which of the papers the city asks for this is, from the application's requirements
+    code: Optional[str] = Field(None, pattern=r"^[A-Z_]{2,30}$")
 
 
 class ApplicationIn(CamelModel):
@@ -80,6 +82,9 @@ class ApplicationIn(CamelModel):
     udyam_no: Optional[str] = Field(None, max_length=40)
     # the business's GST number (GSTIN), when it is registered for GST
     gstin: Optional[str] = Field(None, max_length=20)
+    # what kind of business holds the licence, and its PAN
+    constitution: Optional[str] = Field(None, pattern=r"^[A-Z_]{2,20}$")
+    pan: Optional[str] = Field(None, max_length=12)
     ward_id: Optional[str] = Field(None, max_length=36)
     place_note: Optional[str] = Field(None, max_length=200)
     temp_from: Optional[datetime.date] = None
