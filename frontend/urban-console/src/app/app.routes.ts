@@ -54,6 +54,14 @@ export function grvPage(segments: UrlSegment[]): UrlMatchResult | null {
   return { consumed: segments, posParams };
 }
 
+/** Fire NOC pages: modules/fnc/:section with an optional :view (a filter of the register, or an application number). */
+export function fncPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'fnc') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
 export const routes: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
   { path: 'login', component: AuthComponent },
@@ -84,6 +92,13 @@ export const routes: Routes = [
     matcher: grvPage,
     canActivate: [authGuard],
     loadComponent: () => import('./modules/grievance/grv-shell.component').then((m) => m.GrvShellComponent),
+  },
+  // Fire NOC (Phase 2, lazy loaded)
+  { path: 'modules/fnc', redirectTo: 'modules/fnc/overview', pathMatch: 'full' },
+  {
+    matcher: fncPage,
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/fire-noc/fnc-shell.component').then((m) => m.FncShellComponent),
   },
   // City Map: one map every module publishes its layers to (SRS v2 4.2), for staff and citizens (lazy loaded with the map library)
   {

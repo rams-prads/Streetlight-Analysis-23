@@ -23,6 +23,8 @@ from app.api.v1.gis import router as gis_router
 from app.db.gis_seed import seed_gis_data
 from app.api.v1.grv import router as grv_router
 from app.db.grv_seed import seed_grv_data
+from app.api.v1.fnc import router as fnc_router
+from app.db.fnc_seed import seed_fnc_data
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("urban-core")
@@ -97,6 +99,13 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Grievance module seed failed; the rest of the service continues.")
 
+    # Fire NOC rules (and demo applications in development)
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_fnc_data(session)
+    except Exception:
+        logger.exception("Fire NOC seed failed; the rest of the service continues.")
+
     # Late complaints move up their department's chain without anyone pressing a button (GRV-G15)
     grv_jobs = asyncio.create_task(_grievance_jobs()) if os.getenv("GRV_AUTO_JOBS", "1") != "0" else None
 
@@ -161,6 +170,7 @@ app.include_router(water_router, prefix=settings.API_V1_STR)
 app.include_router(ptx_router, prefix=settings.API_V1_STR)
 app.include_router(gis_router, prefix=settings.API_V1_STR)
 app.include_router(grv_router, prefix=settings.API_V1_STR)
+app.include_router(fnc_router, prefix=settings.API_V1_STR)
 
 @app.get("/health", tags=["Health"])
 async def health_check():
