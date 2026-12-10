@@ -1034,3 +1034,26 @@ export interface TrlRoadReport extends TrlShareRow {
   /** Fees this year for each licence in force. */
   averageFee: number;
 }
+
+/** Where a record stands on the map (GIS phase G1), and how that was decided: GET /trl/map/place. */
+export interface TrlPlace {
+  lat: number;
+  lng: number;
+  /** INSPECTOR_GPS, OFFICER_PIN, APPLICANT_PIN, PARCEL, SAMPLE or WARD_CENTRE */
+  source: string;
+  sourceText: string;
+  approximate: boolean;
+  accuracyM: number | null;
+  setBy: string | null;
+  setAt: string | null;
+}
+
+export interface TrlPlaceAnswer {
+  kind: string;
+  ref: string;
+  place: TrlPlace | null;
+  upin: string | null;
+  ward: { wardId: string; wardNumber: number; wardName: string; bbox: number[] | null } | null;
+  canMove: boolean;
+  canForget: boolean;
+}

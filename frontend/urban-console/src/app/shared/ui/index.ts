@@ -24,6 +24,8 @@ import { ToggleComponent } from './toggle.component';
 export * from './confirm-dialog.component';
 export * from './field.component';
 export * from './figure.component';
+// the small map is imported on its own (it brings the map library), so it is not in PJ_UI
+export * from './mini-map.component';
 export * from './filter-bar.component';
 export * from './pagination.component';
 export * from './progress.component';

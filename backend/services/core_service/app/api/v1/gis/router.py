@@ -4,8 +4,9 @@ City Map API (/api/v1/gis): one map for every module (SRS v2 4.2, PLT-FR-036).
 - GET  /config             base maps, the city's extent and (for a citizen) where their own places are
 - GET  /layers             the layers this user may see, grouped, with how to draw them and how many features each has
 - GET  /layers/{id}        one layer as GeoJSON, optionally cut to a map view (bbox) or a ward
-- GET  /search             properties, connections and wards by number, name or address (search, skip, limit)
-- GET  /identify           what is at a point, across modules: the parcel, its tax, the water connection on it and open complaints
+- GET  /search             properties, connections, licences and wards by number, name or address (search, skip, limit)
+- GET  /identify           what is at a point, across modules: the parcel, its tax, the water connection on it, open complaints and
+                           the licensed trades there
 - GET  /citizen/places     a citizen's own properties with tax due, the connections on them, water dues and complaints
 - POST /import             surveyed shapes from the city's GIS (GeoJSON), replacing approximate outlines (administrators)
 
@@ -19,6 +20,8 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.common import balances as ptx_balances, dues_summary as ptx_dues_summary, get_setting as ptx_setting
+from app.api.v1.trl import places as trl_places
+from app.api.v1.trl.common import get_setting as trl_setting
 from app.api.v1.water.common import balances as water_balances, dues_summary as water_dues_summary
 from app.api.v1.water.property_link import _on_property
 from app.core import geo
@@ -30,6 +33,7 @@ from app.db.gis_models import KINDS, GisGeometry
 from app.db.models import Locality, Tenant, TenantAuditLog, Ward, Zone
 from app.db.ptx_models import PtxFootprint, PtxParty, PtxProperty
 from app.db.session import get_read_db, get_write_db
+from app.db.trl_models import TrlEstablishment, TrlRegistration
 from app.db.water_models import WaterComplaint, WaterConnection, utcnow
 from app.schemas.gis import GisImportRequest
 
@@ -241,6 +245,19 @@ async def search(search: Optional[str] = Query(None), skip: int = Query(0, ge=0)
                                      "due": water_dues_summary(wbal[r.id])["netPayable"], "status": water_status(wbal[r.id])}
                                     for r in rows]))
 
+        if gctx.can("TRL", "map.view"):
+            E = TrlEstablishment
+            gst = select(TrlRegistration.establishment_id).where(TrlRegistration.tenant_id == gctx.tenant_id, TrlRegistration.kind == "GST",
+                                                                 func.lower(TrlRegistration.number).like(like), TrlRegistration.establishment_id.isnot(None))
+            stmt = select(E).where(E.tenant_id == gctx.tenant_id, E.status.in_(p.TRL_SHOWN),
+                                   or_(func.lower(E.licence_no).like(like), func.lower(E.name).like(like), E.id.in_(gst)))
+            total = await db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+            rows = (await db.execute(stmt.order_by(E.name).limit(want))).scalars().all()
+            spots = await trl_places.resolve(db, gctx.tenant_id, "ESTABLISHMENT", [trl_places.est_ref(e) for e in rows])
+            sources.append((total, [{**_item("licence", e.licence_no, e.name, f"{e.licence_no} · {e.road_name}",
+                                             spots[e.id].lng if e.id in spots else None, spots[e.id].lat if e.id in spots else None),
+                                     "status": e.status} for e in rows]))
+
     merged = [item for _, items in sources for item in items]
     return {"items": merged[skip:skip + limit], "total": sum(t for t, _ in sources), "skip": skip, "limit": limit}
 
@@ -288,7 +305,10 @@ async def identify(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..
     if gctx.ptx is not None:
         radius = float((await ptx_setting(db, gctx.tenant_id, "gis")).get("matchRadiusM", radius))
     result: Dict[str, Any] = {"lat": lat, "lng": lng, "ward": _ward_at(await p.wards(db, gctx), lng, lat), "property": None,
-                              "connections": [], "complaints": [], "own": False}
+                              "connections": [], "complaints": [], "trades": [], "tradesMore": 0, "own": False}
+    near = DEFAULT_MATCH_RADIUS_M
+    if gctx.trl is not None:
+        near = float((await trl_setting(db, gctx.tenant_id, "map")).get("nearM") or near)
 
     if gctx.is_citizen:
         # a citizen is told about their own places only; anywhere else, just which ward it is
@@ -303,6 +323,16 @@ async def identify(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..
         if best:
             result.update(own=True, connections=best["connections"], complaints=best["complaints"],
                           property={k: v for k, v in best.items() if k not in ("connections", "complaints", "geometry")})
+        if gctx.trl is not None:
+            # the trader's own licences here
+            mine = []
+            for f in await p.my_licences(db, gctx):
+                x, y = f["geometry"]["coordinates"]
+                d = geo.distance_m((lng, lat), (x, y))
+                if d <= near:
+                    mine.append((d, {k: v for k, v in f["properties"].items() if k not in ("id", "label")}))
+            if mine:
+                result.update(own=True, trades=[t for _, t in sorted(mine, key=lambda m: m[0])])
         return result
 
     # the plot at this point: its parcel outline, else the nearest property within the match radius. It is used to find the
@@ -325,6 +355,18 @@ async def identify(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..
         parcel = inside.get(prop.id) or await db.scalar(select(GisGeometry).where(
             GisGeometry.tenant_id == gctx.tenant_id, GisGeometry.kind == "PARCEL", GisGeometry.ref_id == prop.id))
         result["property"] = await _property_card(db, gctx, prop, bool(parcel and parcel.is_approximate))
+
+    if gctx.can("TRL", "map.view"):
+        # the licensed trades on this plot, else those standing within a few metres of the point
+        here = []
+        for t in await p._trl_trades(db, gctx):
+            d = geo.distance_m((lng, lat), (t["lng"], t["lat"]))
+            if (prop is not None and t["propertyId"] == prop.id) or d <= near:
+                here.append((d, t))
+        here.sort(key=lambda h: h[0])
+        keep = ("licenceNo", "name", "owner", "trade", "status", "state", "validTo", "road", "approximate", "source")
+        result["trades"] = [{k: t[k] for k in keep} for _, t in here[:6]]
+        result["tradesMore"] = max(0, len(here) - 6)
 
     if gctx.can("WTR", "connection.view"):
         wf = gctx.water.ward_filter(WaterConnection.ward_id)
@@ -367,7 +409,7 @@ async def ward_summary(ward_id: str, gctx: GisContext = Depends(gis_context), db
     out: Dict[str, Any] = {"wardId": ward.id, "wardNumber": ward.ward_number, "wardName": ward.ward_name,
                            "zoneName": (wards.get(ward.id) or {}).get("zoneName"), "councillor": ward.councilor_name,
                            "bbox": _box(geo.bbox(shape["geometry"])) if shape else None,
-                           "approximate": bool(shape and shape["properties"].get("approximate")), "tax": None, "water": None}
+                           "approximate": bool(shape and shape["properties"].get("approximate")), "tax": None, "water": None, "trade": None}
     if gctx.is_citizen:
         return out
     if gctx.can("PTX", "gis.view") and gctx.ptx.in_scope(ward.id):
@@ -384,6 +426,14 @@ async def ward_summary(ward_id: str, gctx: GisContext = Depends(gis_context), db
         out["water"] = {"connections": len(conns), "withDues": sum(1 for x in conns if x["paymentStatus"] != "PAID"),
                         "totalDue": round(sum(x["totalDue"] for x in conns), 2), "openComplaints": len(rows),
                         "overdueComplaints": sum(1 for _, due in rows if due and now > due)}
+    if gctx.can("TRL", "map.view"):
+        # the ward's row of the licensed-share report, so the map and the Reports page always agree
+        rows, s = await gctx.once("trl-wards", lambda: p.trl_ward_rows(db, gctx.tenant_id))
+        r = next((x for x in rows if x["wardId"] == ward.id), None)
+        good = int(s.get("goodSharePercent") or 85)
+        out["trade"] = {"inForce": r["inForce"] if r else 0, "notRenewed": r["notRenewed"] if r else 0, "suspended": r["suspended"] if r else 0,
+                        "likely": r["likely"] if r else 0, "known": r["known"] if r else 0, "share": r["share"] if r else None,
+                        "owed": r["owed"] if r else 0, "goodShare": good, "band": p.share_band(r["share"] if r else None, good)}
     return out
 
 

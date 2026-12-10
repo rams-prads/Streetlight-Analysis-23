@@ -16,7 +16,7 @@ import { GisBasemap, GisBBox, GisLayer } from '../../core/models/gis.model';
  * The one file that talks to MapLibre: the components only ask for layers, base maps, 2D/3D and where to look.
  *
  * Points are drawn as small pins with a symbol of what they are (a house for a property, a drop for a water connection, an
- * alert for a complaint), coloured by their state. The pins are drawn here on a canvas, so no icon files or font server are
+ * alert for a complaint, a shop front for a licensed trade, a form for an application), coloured by their state. The pins are drawn here on a canvas, so no icon files or font server are
  * needed. Points that crowd together when zoomed out gather into a numbered bubble; a click on it zooms in.
  */
 
@@ -28,13 +28,14 @@ let cssLoaded = false;
 
 /** The map's stylesheet and worker are built as separate files (angular.json) and fetched only when a map opens. */
 function prepareLibrary(): void {
-  if (!cssLoaded) {
+  if (!cssLoaded && !document.querySelector('link[data-maplibre]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = new URL('maplibre.css', document.baseURI).href;
+    link.setAttribute('data-maplibre', ''); // the small maps (shared/ui/mini-map) look for it too
     document.head.appendChild(link);
-    cssLoaded = true;
   }
+  cssLoaded = true;
   setWorkerUrl(new URL('vendor/maplibre/maplibre-gl-worker.mjs', document.baseURI).href);
 }
 
@@ -555,6 +556,29 @@ function drawPin(shape: string, colour: string): ImageData {
     g.lineTo(cx - 6, y + 1);
     g.closePath();
     g.fill();
+  } else if (shape === 'shop') {
+    // a shop front: an awning over a counter
+    g.moveTo(cx - 12, y - 4);
+    g.lineTo(cx - 9, y - 11);
+    g.lineTo(cx + 9, y - 11);
+    g.lineTo(cx + 12, y - 4);
+    g.closePath();
+    g.fill();
+    g.fillRect(cx - 9, y - 2, 18, 12);
+    g.fillStyle = colour;
+    g.fillRect(cx - 3, y + 2, 6, 8);
+  } else if (shape === 'file') {
+    // an application form with a folded corner
+    g.moveTo(cx - 8, y - 12);
+    g.lineTo(cx + 3, y - 12);
+    g.lineTo(cx + 9, y - 6);
+    g.lineTo(cx + 9, y + 11);
+    g.lineTo(cx - 8, y + 11);
+    g.closePath();
+    g.fill();
+    g.fillStyle = colour;
+    g.fillRect(cx - 4, y - 1, 9, 2.5);
+    g.fillRect(cx - 4, y + 4, 9, 2.5);
   } else if (shape === 'square') {
     g.strokeRect(cx - 9, y - 9, 18, 18);
     g.fillRect(cx - 4, y - 4, 8, 8);

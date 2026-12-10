@@ -1,9 +1,9 @@
 import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { GisIdentify, GisWardSummary } from '../../core/models/gis.model';
+import { GisIdentify, GisTrade, GisWardSummary } from '../../core/models/gis.model';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { GisI18nService } from './gis-i18n';
-import { citizenLinks } from './gis-links';
+import { citizenLinks, openLicence } from './gis-links';
 
 interface Tile {
   key: string;
@@ -18,9 +18,11 @@ interface Tile {
 
 /**
  * What is at the place clicked, as one card.
- * - A property (or a connection): its "passport". The address large, owner and number as chips, then one tile per service
- *   (property tax, each water bill, complaints) with its state as a coloured band and the amount large, and one main action.
- * - Open ground inside a ward: the ward at a glance (properties and how many have paid, water dues, open complaints).
+ * - A property (or a connection, or a licensed trade): its "passport". The address large, owner and number as chips, then one
+ *   tile per service (property tax, each water bill, complaints, each trade licence) with its state as a coloured band and the
+ *   amount large, and one main action.
+ * - Open ground inside a ward: the ward at a glance (properties and how many have paid, water dues, open complaints, and the
+ *   share of its trades that hold a licence).
  * Parts the user's role does not cover are absent: the server leaves them out.
  */
 @Component({
@@ -39,13 +41,14 @@ interface Tile {
         <header class="gis-pp-head">
           <p class="gis-eyebrow" [class.home]="data!.own">
             @if (data!.own) { <app-icon name="ri-home-4-fill" [size]="14"></app-icon> }
-            {{ data!.own ? i18n.t('yours') : data!.property ? i18n.t('passport') : i18n.t('connectionOnly') }}
+            {{ eyebrow() }}
           </p>
           <h2>{{ heading() }}</h2>
           <p class="gis-pp-address">{{ subheading() }}</p>
           <div class="gis-pp-chips">
             @if (p()?.ownerNames) { <span class="gis-chip-soft"><app-icon name="ri-user-3-line" [size]="13"></app-icon>{{ p().ownerNames }}</span> }
             @if (p()?.upin) { <span class="gis-chip-soft mono">{{ p().upin }}</span> }
+            @if (tradeOnly() && trades()[0].owner) { <span class="gis-chip-soft"><app-icon name="ri-user-3-line" [size]="13"></app-icon>{{ trades()[0].owner }}</span> }
             @if (data!.ward) { <span class="gis-chip-soft">{{ i18n.t('ward') }} {{ data!.ward!.wardNumber }} · {{ data!.ward!.wardName }}</span> }
           </div>
         </header>
@@ -63,8 +66,13 @@ interface Tile {
         @if (!data!.property && data!.connections.length && !data!.own) {
           <p class="gis-note-inline"><app-icon name="ri-information-line" [size]="14"></app-icon>{{ i18n.t('noAccessProperty') }}</p>
         }
+        @if (data!.tradesMore) {
+          <p class="gis-note-inline"><app-icon name="ri-store-2-line" [size]="14"></app-icon>{{ i18n.t('moreTrades', { n: data!.tradesMore }) }}</p>
+        }
         @if (p()?.approximate) {
           <p class="gis-note-inline"><app-icon name="ri-shape-line" [size]="14"></app-icon>{{ i18n.t('approximateShort') }}</p>
+        } @else if (tradeOnly() && trades()[0].approximate) {
+          <p class="gis-note-inline"><app-icon name="ri-map-pin-line" [size]="14"></app-icon>{{ i18n.t('approxPlace') }}</p>
         }
 
         <footer class="gis-pp-foot">
@@ -81,7 +89,7 @@ interface Tile {
           <h2>{{ i18n.t('ward') }} {{ ward.wardNumber }} · {{ ward.wardName }}</h2>
           <p class="gis-pp-address">{{ ward.zoneName }}{{ ward.councillor ? ' · ' + i18n.t('councillor') + ' ' + ward.councillor : '' }}</p>
         </header>
-        @if (ward.tax || ward.water) {
+        @if (ward.tax || ward.water || ward.trade) {
           <div class="gis-pp-tiles">
             @if (ward.tax; as t) {
               <div class="gis-tile quiet wide">
@@ -103,6 +111,21 @@ interface Tile {
                 <span class="gis-tile-label"><app-icon name="ri-alarm-warning-line" [size]="15"></app-icon>{{ i18n.t('complaints') }}</span>
                 <b class="gis-tile-value">{{ w.openComplaints }}</b>
                 <span class="gis-tile-sub">{{ w.overdueComplaints ? i18n.t('overdueCount', { n: w.overdueComplaints }) : i18n.t('openCount', { n: w.openComplaints }) }}</span>
+              </div>
+            }
+            @if (ward.trade; as tr) {
+              <div [class]="'gis-tile wide ' + (tr.band === 'GOOD' ? 'ok' : tr.band === 'FAIR' ? 'warn' : tr.band === 'LOW' ? 'bad' : 'quiet')">
+                <span class="gis-tile-label"><app-icon name="ri-store-2-line" [size]="15"></app-icon>{{ i18n.t('licensedShare') }}</span>
+                <b class="gis-tile-value">{{ tr.share == null ? i18n.t('noTrades') : tr.share + '%' }}</b>
+                <span class="gis-tile-sub">
+                  @if (tr.share != null) { {{ i18n.t('shareOf', { p: tr.share, n: tr.known }) }} · {{ i18n.t('target', { g: tr.goodShare }) }} }
+                </span>
+                @if (tr.known) {
+                  <span class="gis-tile-sub">{{ i18n.t('notRenewedCount', { n: tr.notRenewed }) }} · {{ i18n.t('likelyUnlicensed', { n: tr.likely }) }}</span>
+                  <div class="gis-stack" role="img" [attr.aria-label]="tr.inForce + ' in force, ' + tr.notRenewed + ' not renewed, ' + tr.likely + ' may be unlicensed'">
+                    <span class="ok" [style.flex-grow]="tr.inForce"></span><span class="warn" [style.flex-grow]="tr.notRenewed + tr.suspended"></span><span class="bad" [style.flex-grow]="tr.likely"></span>
+                  </div>
+                }
               </div>
             }
           </div>
@@ -137,7 +160,22 @@ export class GisPassportComponent {
   @Output() showWard = new EventEmitter<string>();
 
   hasPlace(): boolean {
-    return !!(this.data?.property || this.data?.connections?.length);
+    return !!(this.data?.property || this.data?.connections?.length || this.data?.trades?.length);
+  }
+
+  trades(): GisTrade[] {
+    return this.data?.trades || [];
+  }
+
+  /** Only licensed trades here: no property the user may see and no water connection. */
+  tradeOnly(): boolean {
+    return !this.p() && !this.data?.connections?.length && this.trades().length > 0;
+  }
+
+  eyebrow(): string {
+    const d = this.data!;
+    if (this.tradeOnly()) return this.i18n.t(d.own ? 'yourTrade' : 'tradeLicence');
+    return d.own ? this.i18n.t('yours') : d.property ? this.i18n.t('passport') : this.i18n.t('connectionOnly');
   }
 
   p(): any {
@@ -148,7 +186,8 @@ export class GisPassportComponent {
     const p = this.p();
     if (p) return p.doorNo ? String(p.doorNo).split(',')[0] : p.upin;
     const c = this.data?.connections[0];
-    return c ? c.consumerName : '';
+    if (c) return c.consumerName;
+    return this.trades()[0]?.name || '';
   }
 
   subheading(): string {
@@ -158,7 +197,9 @@ export class GisPassportComponent {
       return rest + p.address;
     }
     const c = this.data?.connections[0];
-    return c ? `${c.consumerNo} · ${c.address || ''}` : '';
+    if (c) return `${c.consumerNo} · ${c.address || ''}`;
+    const t = this.trades()[0];
+    return t ? [t.trade, t.road].filter(Boolean).join(' · ') : '';
   }
 
   private openComplaints(): any[] {
@@ -186,6 +227,17 @@ export class GisPassportComponent {
       out.push({ key: c.consumerNo, icon: 'ri-drop-line', label: `${this.i18n.t('waterBill')} · ${c.consumerNo}`, tone: this.toneOf(c.paymentStatus, amount),
         value: amount > 0 ? this.i18n.money(amount) : this.i18n.t('paid'), sub: amount > 0 ? this.i18n.status(c.paymentStatus) : this.i18n.t('nothingDue') });
     }
+    for (const t of this.trades()) {
+      out.push({ key: `trade:${t.licenceNo}`, icon: 'ri-store-2-line', label: t.licenceNo,
+        tone: t.state === 'IN_FORCE' ? 'ok' : t.state === 'RENEW_DUE' ? 'warn' : 'bad', value: this.i18n.tradeState(t.state),
+        sub: [this.tradeOnly() && this.trades().length === 1 ? '' : t.name, t.validTo ? this.i18n.t('validTo', { d: this.i18n.date(t.validTo) }) : '']
+          .filter(Boolean).join(' · '),
+        // one trade alone here: its record is the card's main action instead
+        ...(this.tradeOnly() && this.trades().length === 1 ? {} : {
+          act: () => (d.own ? this.links.myLicences(this.router) : openLicence(this.router, t.licenceNo)),
+          actLabel: d.own ? this.i18n.t('myLicences') : this.i18n.t('openLicence') }) });
+    }
+    if (!p && !d.connections.length) return out;
     const open = this.openComplaints();
     const overdue = open.filter((c) => c.state === 'OVERDUE').length;
     out.push({ key: 'complaints', icon: 'ri-alarm-warning-line', label: this.i18n.t('complaints'), tone: overdue ? 'bad' : open.length ? 'warn' : 'ok',
@@ -205,11 +257,14 @@ export class GisPassportComponent {
       if (water) return { label: `${this.i18n.t('payWater')} · ${this.i18n.money(water.dues.netPayable)}`, run: () => this.links.payWater(this.router, water.consumerNo) };
       if (p && taxDue > 0) return { label: `${this.i18n.t('payTax')} · ${this.i18n.money(taxDue)}`, run: () => this.links.payTax(this.router, p.upin) };
       if (p) return { label: this.i18n.t('view'), run: () => this.links.payTax(this.router, p.upin) };
+      if (this.trades().length) return { label: this.i18n.t('myLicences'), run: () => this.links.myLicences(this.router) };
       return null;
     }
     if (p) return { label: this.i18n.t('openPtx'), run: () => this.router.navigate(['/modules/ptx', 'properties'], { queryParams: { upin: p.upin } }) };
     const c = d.connections[0];
-    return c ? { label: this.i18n.t('openWater'), run: () => this.router.navigate(['/modules/wtr', 'connections'], { queryParams: { consumerNo: c.consumerNo } }) } : null;
+    if (c) return { label: this.i18n.t('openWater'), run: () => this.router.navigate(['/modules/wtr', 'connections'], { queryParams: { consumerNo: c.consumerNo } }) };
+    const t = this.trades()[0];
+    return t ? { label: this.i18n.t('openLicence'), run: () => openLicence(this.router, t.licenceNo) } : null;
   }
 
   secondary(): { label: string; run: () => void }[] {

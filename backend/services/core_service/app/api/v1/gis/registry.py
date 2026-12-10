@@ -15,6 +15,14 @@ PAID, DUE, ARREARS = "#3D8D51", "#D98A2B", "#B23A2E"
 PAYMENT_COLOURS = {"PAID": PAID, "DUE": DUE, "ARREARS": ARREARS}
 PAYMENT_LEGEND = [("Paid", PAID), ("Due this period", DUE), ("Arrears", ARREARS)]
 COMPLAINT_COLOURS = {"OPEN": DUE, "OVERDUE": ARREARS, "CLOSED": "#80A0AF"}
+# Trade Licences: a licence's state, an application's step, how sure the city is that a place trades unlicensed, and a ward's
+# licensed share against the share the city counts as good (trl/oversight.py)
+SUSPENDED, NONE = "#5C4A8F", "#94A3B8"
+TRADE_COLOURS = {"IN_FORCE": PAID, "RENEW_DUE": DUE, "NOT_RENEWED": ARREARS, "SUSPENDED": SUSPENDED}
+TRADE_LEGEND = [("Licence in force", PAID), ("Renewal due", DUE), ("Not renewed", ARREARS), ("Suspended", SUSPENDED)]
+SUSPECT_COLOURS = {"LIKELY": ARREARS, "POSSIBLE": DUE}
+APPLICATION_COLOURS = {"WITH_DESK": "#1565C0", "PAYMENT_DUE": DUE, "RETURNED": "#80A0AF"}
+SHARE_COLOURS = {"GOOD": PAID, "FAIR": DUE, "LOW": ARREARS, "NONE": NONE}
 
 # who may see a layer
 EVERYONE, STAFF, CITIZEN = "everyone", "staff", "citizen"
@@ -40,7 +48,9 @@ class LayerDef:
         if self.audience == EVERYONE:
             return True
         if self.audience == CITIZEN:
-            return gctx.is_citizen and (gctx.ptx is not None or gctx.water is not None)
+            if self.module in ("PTX", "WTR"):  # a citizen's own properties come through either of the two
+                return gctx.is_citizen and (gctx.ptx is not None or gctx.water is not None)
+            return gctx.is_citizen and gctx.module_ctx(self.module) is not None
         return not gctx.is_citizen and self.module in gctx.modules and gctx.can(self.module, self.permission)
 
     def describe(self) -> Dict[str, Any]:
@@ -102,6 +112,25 @@ LAYERS: List[LayerDef] = [
              {"type": "circle", "icon": "flag", "color": "#7A2E8E", "radius": 6, "outline": "#ffffff", "ring": True},
              _legend([("Reported case", "#7A2E8E")], "circle"), "Reported illegal connections and their status", default_on=False),
 
+    # ---- Trade Licences (Module 5) ----
+    LayerDef("trl-ward-share", "Licensed share by ward", "Trade Licences", "TRL", "polygon", STAFF, "map.view", p.trl_ward_share,
+             {"type": "fill", "by": "band", "colors": SHARE_COLOURS, "opacity": 0.3, "outline": "#ffffff", "width": 1.2},
+             _legend([("At or above the city's target", PAID), ("Close to it", DUE), ("Well below it", ARREARS), ("No trades known", NONE)],
+                     "fill"),
+             "Each ward shaded by the share of its known trades that hold a licence in force, as on the Reports page", default_on=False),
+    LayerDef("trl-trades", "Licensed trades", "Trade Licences", "TRL", "point", STAFF, "map.view", p.trl_trades,
+             {"type": "circle", "icon": "shop", "by": "state", "colors": TRADE_COLOURS, "radius": 6, "outline": "#ffffff", "cluster": "#3D8D51"},
+             _legend(TRADE_LEGEND, "circle"), "Every licensed trade, coloured by its licence: in force, due for renewal, not renewed or suspended"),
+    LayerDef("trl-suspects", "May be trading without a licence", "Trade Licences", "TRL", "point", STAFF, "map.view", p.trl_suspects,
+             {"type": "circle", "icon": "flag", "by": "level", "colors": SUSPECT_COLOURS, "radius": 6, "outline": "#ffffff", "ring": True,
+              "cluster": "#B23A2E"},
+             _legend([("Several records agree", ARREARS), ("One record so far", DUE)], "circle"),
+             "Places other records say are trading without a licence, still being followed up", default_on=False),
+    LayerDef("trl-applications", "Applications in progress", "Trade Licences", "TRL", "point", STAFF, "map.view", p.trl_applications,
+             {"type": "circle", "icon": "file", "by": "status", "colors": APPLICATION_COLOURS, "radius": 6, "outline": "#ffffff"},
+             _legend([("With the licensing desk", "#1565C0"), ("Waiting for payment", DUE), ("Returned to the trader", "#80A0AF")], "circle"),
+             "Applications for a licence, a change or a move that are not decided yet", default_on=False),
+
     # ---- The citizen's own places ----
     LayerDef("my-properties", "My properties", "My places", "PTX", "polygon", CITIZEN, None, p.my_properties,
              {"type": "fill", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "opacity": 0.5, "outline": "#0B2A5B", "width": 2.5,
@@ -117,6 +146,9 @@ LAYERS: List[LayerDef] = [
               "ring": True},
              _legend([("Being worked on", DUE), ("Past its deadline", ARREARS), ("Closed", "#80A0AF")], "circle"),
              "Complaints you raised about your connections"),
+    LayerDef("my-licences", "My trade licences", "My places", "TRL", "point", CITIZEN, None, p.my_licences,
+             {"type": "circle", "icon": "shop", "by": "state", "colors": TRADE_COLOURS, "radius": 7, "outline": "#0B2A5B", "width": 2.5},
+             _legend(TRADE_LEGEND, "circle"), "Trades under your trade licence account"),
 ]
 
 BY_ID: Dict[str, LayerDef] = {layer.id: layer for layer in LAYERS}
@@ -133,6 +165,7 @@ VIEWS = [
     ("water", "Water network", "ri-drop-line", ["wards", "wtr-connections", "wtr-complaints"]),
     ("issues", "Complaints", "ri-alarm-warning-line", ["wards", "wtr-complaints", "wtr-illegal", "ptx-unassessed", "ptx-mismatch"]),
     ("buildings", "Buildings", "ri-building-2-line", ["wards", "ptx-footprints", "ptx-unassessed", "ptx-mismatch"]),
+    ("licences", "Trade licences", "ri-store-2-line", ["wards", "trl-ward-share", "trl-trades", "trl-suspects"]),
 ]
 
 

@@ -115,6 +115,10 @@
         <pj-summary-list [rows]="details()" />
       </section>
 
+      @if (access().permissions.includes('map.view')) {
+        <app-trl-place-card kind="ESTABLISHMENT" [ref]="r.licenceNo" [name]="r.name" />
+      }
+
       <section class="trl-card" aria-labelledby="trl-regs-h">
         <h2 id="trl-regs-h" class="trl-h">Registrations</h2>
         @for (g of r.registrations; track g.kind) {

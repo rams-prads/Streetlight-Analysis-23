@@ -14,7 +14,7 @@ const DICT: { [lang: string]: { [key: string]: string } } = {
     title: 'City Map',
     layers: 'Layers',
     search: 'Search',
-    searchPlaceholder: 'Search a property, water connection, street or ward',
+    searchPlaceholder: 'Search a property, water connection, licence, street or ward',
     searchLayers: 'Find a layer',
     quickViews: 'Quick views',
     showAll: 'Show all',
@@ -23,7 +23,7 @@ const DICT: { [lang: string]: { [key: string]: string } } = {
     zoomIn: 'Zoom in to see',
     zoomTo: 'Zoom to',
     noLayers: 'No layer matches that.',
-    noResults: 'Nothing found. Try a property number, consumer number, street or ward.',
+    noResults: 'Nothing found. Try a property number, consumer number, licence number, street or ward.',
     light: 'Light',
     dark: 'Dark',
     streets: 'Streets',
@@ -97,6 +97,32 @@ const DICT: { [lang: string]: { [key: string]: string } } = {
     data: 'Data',
     pointsHere: '{n} here',
     clickZoom: 'Click to zoom in',
+    licences: 'Trade licences',
+    tradeLicence: 'Trade licence',
+    tradesHere: 'Trades here',
+    inForce: 'In force',
+    renewDue: 'Renewal due',
+    notRenewed: 'Not renewed',
+    suspended: 'Suspended',
+    validTo: 'Valid to {d}',
+    openLicence: 'Open licence record',
+    myLicences: 'My licences',
+    moreTrades: '{n} more trades here',
+    licensedShare: 'Licensed share',
+    shareOf: '{p}% of {n} known trades',
+    target: 'Target {g}%',
+    noTrades: 'No trades known yet',
+    notRenewedCount: '{n} not renewed',
+    likelyUnlicensed: '{n} may be unlicensed',
+    maybeUnlicensed: 'May be trading without a licence',
+    recordsAgree: '{n} records agree',
+    oneRecord: 'One record so far',
+    application: 'Application',
+    withDesk: 'With the licensing desk',
+    paymentDue: 'Waiting for payment',
+    returned: 'Returned to the trader',
+    approxPlace: 'Position is approximate',
+    yourTrade: 'Your trade',
   },
   te: {
     legend: 'సూచిక',
@@ -106,7 +132,7 @@ const DICT: { [lang: string]: { [key: string]: string } } = {
     title: 'నగర పటం',
     layers: 'పొరలు',
     search: 'వెతకండి',
-    searchPlaceholder: 'ఆస్తి, నీటి కనెక్షన్, వీధి లేదా వార్డు వెతకండి',
+    searchPlaceholder: 'ఆస్తి, నీటి కనెక్షన్, లైసెన్స్, వీధి లేదా వార్డు వెతకండి',
     searchLayers: 'పొర వెతకండి',
     quickViews: 'త్వరిత దృశ్యాలు',
     showAll: 'అన్నీ చూపు',
@@ -115,7 +141,7 @@ const DICT: { [lang: string]: { [key: string]: string } } = {
     zoomIn: 'చూడటానికి దగ్గరగా జూమ్ చేయండి',
     zoomTo: 'అక్కడికి వెళ్ళండి',
     noLayers: 'సరిపోయే పొర లేదు.',
-    noResults: 'ఏమీ దొరకలేదు. ఆస్తి సంఖ్య, వినియోగదారు సంఖ్య, వీధి లేదా వార్డు ప్రయత్నించండి.',
+    noResults: 'ఏమీ దొరకలేదు. ఆస్తి సంఖ్య, వినియోగదారు సంఖ్య, లైసెన్స్ సంఖ్య, వీధి లేదా వార్డు ప్రయత్నించండి.',
     light: 'తేలిక',
     dark: 'చీకటి',
     streets: 'వీధులు',
@@ -189,6 +215,32 @@ const DICT: { [lang: string]: { [key: string]: string } } = {
     data: 'డేటా',
     pointsHere: 'ఇక్కడ {n}',
     clickZoom: 'దగ్గరగా చూడటానికి నొక్కండి',
+    licences: 'వ్యాపార లైసెన్సులు',
+    tradeLicence: 'వ్యాపార లైసెన్స్',
+    tradesHere: 'ఇక్కడి వ్యాపారాలు',
+    inForce: 'అమలులో ఉంది',
+    renewDue: 'పునరుద్ధరణ గడువు',
+    notRenewed: 'పునరుద్ధరించలేదు',
+    suspended: 'నిలిపివేయబడింది',
+    validTo: '{d} వరకు చెల్లుతుంది',
+    openLicence: 'లైసెన్స్ రికార్డు తెరవండి',
+    myLicences: 'నా లైసెన్సులు',
+    moreTrades: 'ఇక్కడ మరో {n} వ్యాపారాలు',
+    licensedShare: 'లైసెన్స్ ఉన్న వాటా',
+    shareOf: 'తెలిసిన {n} వ్యాపారాల్లో {p}%',
+    target: 'లక్ష్యం {g}%',
+    noTrades: 'ఇంకా తెలిసిన వ్యాపారాలు లేవు',
+    notRenewedCount: '{n} పునరుద్ధరించలేదు',
+    likelyUnlicensed: '{n} లైసెన్స్ లేకుండా ఉండవచ్చు',
+    maybeUnlicensed: 'లైసెన్స్ లేకుండా వ్యాపారం చేస్తుండవచ్చు',
+    recordsAgree: '{n} రికార్డులు అంగీకరిస్తున్నాయి',
+    oneRecord: 'ఇప్పటివరకు ఒక రికార్డు',
+    application: 'దరఖాస్తు',
+    withDesk: 'లైసెన్సింగ్ డెస్క్ వద్ద',
+    paymentDue: 'చెల్లింపు కోసం వేచి ఉంది',
+    returned: 'వ్యాపారికి తిరిగి పంపబడింది',
+    approxPlace: 'స్థానం సుమారుగా ఉంది',
+    yourTrade: 'మీ వ్యాపారం',
   },
 };
 
@@ -210,6 +262,17 @@ export class GisI18nService {
   status(s: string | null | undefined): string {
     return s === 'PAID' ? this.t('paid') : s === 'ARREARS' ? this.t('arrears') : s === 'OVERDUE' ? this.t('overdue') : s === 'OPEN' ? this.t('open')
       : s === 'CLOSED' ? this.t('closed') : this.t('due');
+  }
+
+  /** A licence's state in words: IN_FORCE, RENEW_DUE, NOT_RENEWED or SUSPENDED. */
+  tradeState(s: string | null | undefined): string {
+    return s === 'RENEW_DUE' ? this.t('renewDue') : s === 'NOT_RENEWED' ? this.t('notRenewed') : s === 'SUSPENDED' ? this.t('suspended')
+      : this.t('inForce');
+  }
+
+  /** "12 Mar 2027" */
+  date(iso: string | null | undefined): string {
+    return iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   }
 
   /** ₹ with paise, Indian grouping. */

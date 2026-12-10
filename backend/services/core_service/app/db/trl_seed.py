@@ -14,6 +14,7 @@ import logging
 import random
 import re
 import uuid
+import zlib
 from decimal import Decimal
 from typing import Dict, List, Optional
 
@@ -21,7 +22,7 @@ from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.module_kit import dumps, today
+from app.core.module_kit import dumps, today, utcnow
 from app.core.security import hash_password
 from app.core.trl_calc import (
     concession_applies, late_percent, licence_year_of, rupees, validate_rules, work_out, working_json, year_end, year_label, year_start,
@@ -410,3 +411,90 @@ async def seed_trl_data(db: AsyncSession) -> None:
     from app.db.trl_seed_desk import seed_gst
     await seed_gst(db)
     await seed_module_posting(db, "TRL")
+
+
+# ------------------------------------------------------------------------------------------------
+# Trades on the map (GIS phase G1): sample positions for the demonstration city
+# ------------------------------------------------------------------------------------------------
+
+def _spread(key: str) -> float:
+    """A fixed number between 0 and 1 for a text, the same on every run (Python's own hash changes between runs)."""
+    return (zlib.crc32(key.encode("utf-8")) % 10007) / 10007
+
+
+async def seed_trl_places(db: AsyncSession) -> None:
+    """
+    The demonstration city has only a few Property Tax properties, so most sample trades have no plot to stand on. Each one is
+    given a sample position on its own road: every road a trade names is laid as a straight line across the trade's ward, and
+    the trade stands beside it, on either side, by its door number. These positions are marked SAMPLE and drawn as approximate.
+    Runs after the City Map outlines are drawn (main.py), in development only, and once.
+    """
+    if settings.ENVIRONMENT != "development":
+        return
+    from app.core import geo
+    from app.db.gis_models import GisGeometry
+    from app.db.trl_models import TrlApplication, TrlPlace, TrlSuspect
+
+    if await db.scalar(select(TrlPlace.id).where(TrlPlace.tenant_id == TENANT, TrlPlace.source == "SAMPLE").limit(1)):
+        return
+    shapes = dict((await db.execute(select(GisGeometry.ref_id, GisGeometry.geometry).where(
+        GisGeometry.tenant_id == TENANT, GisGeometry.kind == "WARD"))).all())
+    if not shapes:
+        return
+    lines: Dict[tuple, tuple] = {}
+
+    def road_line(ward_id: str, road: str):
+        """The road as a line across the ward: the longest of a few chords between points inside the ward's outline."""
+        key = (ward_id, road)
+        if key not in lines:
+            shape = shapes[ward_id]
+            box = geo.bbox(shape)
+            rnd = random.Random(f"{ward_id}:{road}")
+            inside = []
+            for _ in range(400):
+                pt = (rnd.uniform(box[0], box[2]), rnd.uniform(box[1], box[3]))
+                if geo.contains(shape, *pt):
+                    inside.append(pt)
+                if len(inside) >= 8:
+                    break
+            if len(inside) < 2:
+                c = geo.centroid(shape)
+                inside = [c, c]
+            pairs = [(a, b) for i, a in enumerate(inside) for b in inside[i + 1:]]
+            lines[key] = max(pairs, key=lambda ab: geo.distance_m(*ab))
+        return lines[key]
+
+    def beside(ward_id: str, road: Optional[str], width_ft: float, door: str) -> Optional[tuple]:
+        if ward_id not in shapes:
+            return None
+        (x1, y1), (x2, y2) = road_line(ward_id, road or "-")
+        t = 0.06 + 0.88 * _spread(f"{road}:{door}")
+        x, y = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+        length = geo.distance_m((x1, y1), (x2, y2)) or 1.0
+        # across the road: half its width plus a shop's frontage, to the left or right
+        off = ((width_ft or 20) * 0.3048) / 2 + 6 + 6 * _spread(f"depth:{door}")
+        side = 1 if _spread(f"side:{door}") < 0.5 else -1
+        ux, uy = (x2 - x1) / length * geo.m_per_deg_lng(y), (y2 - y1) / length * geo.M_PER_DEG_LAT  # metres per metre along the road
+        nx, ny = -uy, ux
+        norm = (nx ** 2 + ny ** 2) ** 0.5 or 1.0
+        return (x + side * off * nx / norm / geo.m_per_deg_lng(y), y + side * off * ny / norm / geo.M_PER_DEG_LAT)
+
+    rows: List[Dict] = []
+
+    def add(kind: str, rid: str, spot: Optional[tuple]) -> None:
+        if spot:
+            rows.append({"id": str(uuid.uuid4()), "tenant_id": TENANT, "ref_kind": kind, "ref_id": rid, "latitude": round(spot[1], 7),
+                         "longitude": round(spot[0], 7), "source": "SAMPLE", "accuracy_m": None, "set_by": SEED_ACTOR, "set_at": utcnow()})
+
+    for e in (await db.execute(select(TrlEstablishment).where(TrlEstablishment.tenant_id == TENANT,
+                                                              TrlEstablishment.ptx_property_id.is_(None)))).scalars().all():
+        add("ESTABLISHMENT", e.id, beside(e.ward_id, e.road_name, e.road_width_ft, e.door_no or e.id))
+    for s in (await db.execute(select(TrlSuspect).where(TrlSuspect.tenant_id == TENANT))).scalars().all():
+        add("SUSPECT", s.id, beside(s.ward_id, s.road_name, 30, s.door_no or s.id))
+    for a in (await db.execute(select(TrlApplication).where(TrlApplication.tenant_id == TENANT, TrlApplication.establishment_id.is_(None),
+                                                            TrlApplication.ptx_property_id.is_(None)))).scalars().all():
+        add("APPLICATION", a.id, beside(a.ward_id, a.road_name, a.road_width_ft, a.door_no or a.id))
+    for i in range(0, len(rows), 500):
+        await db.execute(insert(TrlPlace), rows[i:i + 500])
+    await db.commit()
+    logger.info("Trade licences: %d sample positions on the map.", len(rows))

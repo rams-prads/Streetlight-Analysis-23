@@ -845,3 +845,33 @@ class TrlVendDispute(Base):
     case_ref = Column(String(30), nullable=True)
     outcome = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+# ------------------------------------------------------------------------------------------------
+# Trades on the map (GIS phase G1): where a trade, an application or a place that may be trading stands
+# ------------------------------------------------------------------------------------------------
+
+class TrlPlace(Base):
+    """
+    Where one record stands on the map, when it is known better than its property plot: an inspector's phone at the visit
+    (INSPECTOR_GPS), a pin an officer or the trader dropped (OFFICER_PIN, APPLICANT_PIN), or, in the demonstration city only,
+    a sample position along the trade's road (SAMPLE). Records with no row here stand on their Property Tax plot, else at their
+    ward's centre (see app/api/v1/trl/places.py). Every move is kept in the audit log.
+    `ref_kind`: ESTABLISHMENT, APPLICATION or SUSPECT.
+    """
+    __tablename__ = "trl_places"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "ref_kind", "ref_id", name="uq_trl_place_ref"),
+        Index("ix_trl_place_kind", "tenant_id", "ref_kind"),
+    )
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    ref_kind = Column(String(15), nullable=False)
+    ref_id = Column(String(36), nullable=False)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    source = Column(String(15), nullable=False)
+    accuracy_m = Column(Integer, nullable=True)
+    set_by = Column(String(150), nullable=False)
+    set_at = Column(DateTime, default=utcnow, nullable=False)

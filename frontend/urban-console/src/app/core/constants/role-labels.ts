@@ -18,6 +18,12 @@ const ROLE_LABELS: { [role: string]: string } = {
   accounts_officer: 'Accounts officer',
   internal_auditor: 'Internal auditor',
   department_officer: 'Department officer',
+  grievance_officer: 'Grievance cell officer',
+  additional_commissioner: 'Additional Commissioner',
+  call_centre_agent: 'Call centre agent',
+  health_officer: 'Health officer',
+  sanitary_inspector: 'Sanitary inspector',
+  assistant_engineer: 'Assistant engineer',
   citizen: 'Citizen',
 };
 

@@ -49,6 +49,35 @@ export interface GisWardSummary {
   approximate: boolean;
   tax: { properties: number; paid: number; due: number; arrears: number; totalDue: number } | null;
   water: { connections: number; withDues: number; totalDue: number; openComplaints: number; overdueComplaints: number } | null;
+  /** The ward's row of the Trade Licences report: the share of its known trades holding a licence in force. */
+  trade?: GisWardTrade | null;
+}
+
+export interface GisWardTrade {
+  inForce: number;
+  notRenewed: number;
+  suspended: number;
+  likely: number;
+  known: number;
+  share: number | null;
+  owed: number;
+  goodShare: number;
+  band: 'GOOD' | 'FAIR' | 'LOW' | 'NONE';
+}
+
+/** A licensed trade standing at the place clicked. */
+export interface GisTrade {
+  licenceNo: string;
+  name: string;
+  owner?: string;
+  trade: string;
+  status: string;
+  /** IN_FORCE, RENEW_DUE, NOT_RENEWED or SUSPENDED */
+  state: string;
+  validTo: string | null;
+  road?: string;
+  approximate: boolean;
+  source?: string;
 }
 
 export type GisShapeKindCode = 'WARD' | 'ZONE' | 'LOCALITY' | 'PARCEL' | 'FOOTPRINT';
@@ -129,7 +158,7 @@ export interface GisFeatureCollection {
 }
 
 export interface GisSearchItem {
-  kind: 'ward' | 'property' | 'connection';
+  kind: 'ward' | 'property' | 'connection' | 'licence';
   ref: string;
   label: string;
   subLabel: string;
@@ -156,6 +185,9 @@ export interface GisIdentify {
   property: any | null;
   connections: any[];
   complaints: any[];
+  /** Licensed trades on the plot or within a few metres (Trade Licences staff), or the trader's own. */
+  trades?: GisTrade[];
+  tradesMore?: number;
   own: boolean;
 }
 

@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { KeycloakAuthService } from '../../core/services/keycloak.service';
 import { PtxI18nService } from '../../core/services/ptx-i18n.service';
 import { WaterI18nService } from '../../core/services/water-i18n.service';
+import { GrvI18nService } from '../../core/services/grv-i18n.service';
 import { roleLabel } from '../../core/constants/role-labels';
 
 export type PjTextSize = 'small' | 'normal' | 'large';
@@ -18,6 +19,7 @@ export class FrameContextService {
   private auth = inject(KeycloakAuthService);
   private ptxI18n = inject(PtxI18nService);
   private waterI18n = inject(WaterI18nService);
+  private grvI18n = inject(GrvI18nService);
 
   readonly isSuperAdmin = this.auth.isSuperAdmin;
   readonly isCitizen = computed(() => {
@@ -73,7 +75,10 @@ export class FrameContextService {
   readonly roleText = computed(() => (this.isSuperAdmin() ? 'Platform administrator' : roleLabel(this.auth.userProfile()?.role)));
 
   /** The language of the service on screen; the strip's switch changes every service to match. */
-  readonly language = computed<'en' | 'te'>(() => (this.auth.activeModule().code === 'WTR' ? this.waterI18n.lang() : this.ptxI18n.lang()));
+  readonly language = computed<'en' | 'te'>(() => {
+    const code = this.auth.activeModule().code;
+    return code === 'WTR' ? this.waterI18n.lang() : code === 'GRV' ? this.grvI18n.lang() : this.ptxI18n.lang();
+  });
 
   readonly textSize = signal<PjTextSize>(FrameContextService.storedSize());
 
@@ -93,6 +98,7 @@ export class FrameContextService {
     const next = this.language() === 'te' ? 'en' : 'te';
     if (this.ptxI18n.lang() !== next) this.ptxI18n.toggle();
     if (this.waterI18n.lang() !== next) this.waterI18n.toggle();
+    if (this.grvI18n.lang() !== next) this.grvI18n.toggle();
   }
 
   setTextSize(size: PjTextSize): void {
