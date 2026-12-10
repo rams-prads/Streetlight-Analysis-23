@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { TrlAccess, TrlVendingSummary } from '../../../../core/models/trl.model';
 import { TrlService } from '../../../../core/services/trl.service';
 import { ErrorStateComponent, SkeletonComponent } from '../../../../shared/ui';
@@ -39,7 +40,7 @@ const TABS: { key: Tab; label: string }[] = [
         @switch (tab()) {
           @case ('zones') { <app-trl-vend-zones [access]="access()" [summary]="k" (changed)="load()" /> }
           @case ('people') { <app-trl-vend-people [access]="access()" [summary]="k" (changed)="load()" /> }
-          @case ('enforce') { <app-trl-vend-enforce [access]="access()" [summary]="k" (changed)="load()" /> }
+          @case ('enforce') { <app-trl-vend-enforce [access]="access()" [summary]="k" [start]="start" (changed)="load()" /> }
         }
       </div>
     } @else {
@@ -52,6 +53,9 @@ export class TrlVendingComponent implements OnInit {
   private trl = inject(TrlService);
   readonly tabs = TABS;
   readonly tab = signal<Tab>('zones');
+  private route = inject(ActivatedRoute);
+  /** The place the City Map hands over to record an action: ?record=1&lat=…&lng=…&vendor=… */
+  start: { lat: number; lng: number; vendor: string } | null = null;
   readonly s = signal<TrlVendingSummary | null>(null);
   readonly failed = signal('');
   readonly n = (v: number) => (v ?? 0).toLocaleString('en-IN');
@@ -63,6 +67,12 @@ export class TrlVendingComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    const q = this.route.snapshot.queryParamMap;
+    const lat = Number(q.get('lat')), lng = Number(q.get('lng'));
+    if (q.get('record') && q.get('lat') && q.get('lng') && Number.isFinite(lat) && Number.isFinite(lng)) {
+      this.start = { lat, lng, vendor: q.get('vendor') ?? '' };
+      this.tab.set('enforce');
+    }
     this.load();
   }
 

@@ -23,6 +23,11 @@ TRADE_LEGEND = [("Licence in force", PAID), ("Renewal due", DUE), ("Not renewed"
 SUSPECT_COLOURS = {"LIKELY": ARREARS, "POSSIBLE": DUE}
 APPLICATION_COLOURS = {"WITH_DESK": "#1565C0", "PAYMENT_DUE": DUE, "RETURNED": "#80A0AF"}
 SHARE_COLOURS = {"GOOD": PAID, "FAIR": DUE, "LOW": ARREARS, "NONE": NONE}
+ZONE_COLOURS = {"FREE": PAID, "RESTRICTED": DUE, "NONE": ARREARS}
+SPOT_COLOURS = {"HELD": "#1565C0", "VACANT": NONE}
+ACTION_COLOURS = {"WARNING": DUE, "FINE": ARREARS, "SEIZURE": SUSPENDED}
+ROAD_COLOURS = {"NARROW": ARREARS, "MEDIUM": DUE, "WIDE": PAID, "UNKNOWN": NONE}
+USE_COLOURS = {"RESIDENTIAL": "#E9C46A", "COMMERCIAL": "#1565C0", "MIXED": "#80A0AF", "INDUSTRIAL": SUSPENDED, "PUBLIC": "#2A9D8F", "GREEN": PAID}
 OWED_COLOURS = {"HIGH": ARREARS, "MID": DUE, "LOW": "#E9C46A", "NONE": NONE}
 
 # who may see a layer
@@ -134,6 +139,34 @@ LAYERS: List[LayerDef] = [
              {"type": "fill", "by": "band", "colors": OWED_COLOURS, "opacity": 0.3, "outline": "#ffffff", "width": 1.2},
              _legend([("Most unpaid", ARREARS), ("A middle share", DUE), ("Least unpaid", "#E9C46A"), ("Nothing unpaid", NONE)], "fill"),
              "Each ward shaded by the licence fees not renewed, with late fees, against the ward that owes most", default_on=False),
+    LayerDef("city-landuse", "Land use (master plan)", "City layers", "TRL", "polygon", STAFF, "map.view", p.city_landuse,
+             {"type": "fill", "by": "use", "colors": USE_COLOURS, "opacity": 0.28, "width": 1, "dashApproximate": True},
+             _legend([("Residential", "#E9C46A"), ("Commercial", "#1565C0"), ("Mixed use", "#80A0AF"), ("Industrial", SUSPENDED),
+                      ("Public", "#2A9D8F"), ("Green", PAID)], "fill"),
+             "What the master plan keeps each area for; a dashed outline is only approximate", default_on=False),
+    LayerDef("city-roads", "Roads and widths", "City layers", "TRL", "polygon", STAFF, "map.view", p.city_roads,
+             {"type": "line", "by": "band", "colors": ROAD_COLOURS, "width": 4, "dashApproximate": True},
+             _legend([("Up to 20 ft", ARREARS), ("Up to 30 ft", DUE), ("Over 30 ft", PAID), ("Width not known", NONE)], "line"),
+             "Each road by the width band its trades are charged on; a dashed road is only approximate", default_on=False),
+    LayerDef("city-places", "Schools, hospitals and places of worship", "City layers", "TRL", "point", STAFF, "map.view", p.city_places,
+             {"type": "circle", "dot": True, "color": "#5C4A8F", "radius": 6, "outline": "#ffffff"},
+             _legend([("A place trades may have to keep away from", "#5C4A8F")], "circle"), "Used by the city's distance rules, if it sets any",
+             default_on=False),
+    LayerDef("trl-vend-zones", "Vending zones", "Street vending", "TRL", "polygon", STAFF, "vending.view", p.trl_vend_zones,
+             {"type": "fill", "by": "kind", "colors": ZONE_COLOURS, "opacity": 0.22, "width": 2, "dashApproximate": True},
+             _legend([("Free to vend", PAID), ("Restricted", DUE), ("No vending", ARREARS)], "fill"),
+             "The zones the Town Vending Committee set; a dashed outline is only approximate", default_on=False),
+    LayerDef("trl-vend-spots", "Vending spots", "Street vending", "TRL", "point", STAFF, "vending.view", p.trl_vend_spots,
+             {"type": "circle", "dot": True, "by": "state", "colors": SPOT_COLOURS, "radius": 5, "outline": "#ffffff"},
+             _legend([("Held by a certified vendor", "#1565C0"), ("Vacant", NONE)], "circle"),
+             "Each numbered spot and whether a vendor holds it", default_on=False, min_zoom=15),
+    LayerDef("trl-vend-units", "Food trucks and night markets", "Street vending", "TRL", "point", STAFF, "vending.view", p.trl_vend_units,
+             {"type": "circle", "icon": "shop", "color": "#1565C0", "radius": 6, "outline": "#ffffff"},
+             _legend([("Licensed place", "#1565C0")], "circle"), "Where each is licensed to stand, with its hours", default_on=False),
+    LayerDef("trl-vend-actions", "Warnings, fines and seizures", "Street vending", "TRL", "point", STAFF, "vending.view", p.trl_vend_actions,
+             {"type": "circle", "icon": "alert", "by": "kind", "colors": ACTION_COLOURS, "radius": 6, "outline": "#ffffff"},
+             _legend([("Warning", DUE), ("Fine", ARREARS), ("Goods seized", SUSPENDED)], "circle"),
+             "What was recorded in the street over the last ninety days", default_on=False),
     LayerDef("trl-applications", "Applications in progress", "Trade Licences", "TRL", "point", STAFF, "map.view", p.trl_applications,
              {"type": "circle", "icon": "file", "by": "status", "colors": APPLICATION_COLOURS, "radius": 6, "outline": "#ffffff"},
              _legend([("With the licensing desk", "#1565C0"), ("Waiting for payment", DUE), ("Returned to the trader", "#80A0AF")], "circle"),
@@ -174,6 +207,8 @@ VIEWS = [
     ("issues", "Complaints", "ri-alarm-warning-line", ["wards", "wtr-complaints", "wtr-illegal", "ptx-unassessed", "ptx-mismatch"]),
     ("buildings", "Buildings", "ri-building-2-line", ["wards", "ptx-footprints", "ptx-unassessed", "ptx-mismatch"]),
     ("licences", "Trade licences", "ri-store-2-line", ["wards", "trl-ward-share", "trl-trades", "trl-suspects"]),
+    ("siting", "Roads and land use", "ri-road-map-line", ["wards", "city-landuse", "city-roads", "city-places"]),
+    ("vending", "Street vending", "ri-store-3-line", ["wards", "trl-vend-zones", "trl-vend-spots", "trl-vend-units"]),
     ("gaps", "Unlicensed and expired", "ri-alarm-warning-line", ["wards", "trl-lost-fees", "trl-lapsed", "trl-suspects"]),
 ]
 

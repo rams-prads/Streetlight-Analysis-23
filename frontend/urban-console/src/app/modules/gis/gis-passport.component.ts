@@ -49,6 +49,12 @@ interface Tile {
             @if (p()?.ownerNames) { <span class="gis-chip-soft"><app-icon name="ri-user-3-line" [size]="13"></app-icon>{{ p().ownerNames }}</span> }
             @if (p()?.upin) { <span class="gis-chip-soft mono">{{ p().upin }}</span> }
             @if (tradeOnly() && trades()[0].owner) { <span class="gis-chip-soft"><app-icon name="ri-user-3-line" [size]="13"></app-icon>{{ trades()[0].owner }}</span> }
+            @if (data!.site?.landUse; as use) {
+              <span class="gis-chip-soft"><app-icon name="ri-landscape-line" [size]="13"></app-icon>{{ use.name }}{{ use.approximate ? ' · ' + i18n.t('approxShortWord') : '' }}</span>
+            }
+            @if (data!.site?.road; as road) {
+              @if (road.widthFt) { <span class="gis-chip-soft"><app-icon name="ri-road-map-line" [size]="13"></app-icon>{{ road.name }} · {{ road.widthFt }} ft</span> }
+            }
             @if (data!.ward) { <span class="gis-chip-soft">{{ i18n.t('ward') }} {{ data!.ward!.wardNumber }} · {{ data!.ward!.wardName }}</span> }
           </div>
         </header>
@@ -71,7 +77,7 @@ interface Tile {
         }
         @if (p()?.approximate) {
           <p class="gis-note-inline"><app-icon name="ri-shape-line" [size]="14"></app-icon>{{ i18n.t('approximateShort') }}</p>
-        } @else if ((tradeOnly() && trades()[0].approximate) || (suspectOnly() && suspects()[0].approximate)) {
+        } @else if ((tradeOnly() && trades()[0].approximate) || (suspectOnly() && suspects()[0].approximate) || (vendingOnly() && data!.vending!.approximate)) {
           <p class="gis-note-inline"><app-icon name="ri-map-pin-line" [size]="14"></app-icon>{{ i18n.t('approxPlace') }}</p>
         }
 
@@ -160,7 +166,16 @@ export class GisPassportComponent {
   @Output() showWard = new EventEmitter<string>();
 
   hasPlace(): boolean {
-    return !!(this.data?.property || this.data?.connections?.length || this.data?.trades?.length || this.data?.suspects?.length);
+    return !!(this.data?.property || this.data?.connections?.length || this.data?.trades?.length || this.data?.suspects?.length || this.data?.vending);
+  }
+
+  /** Only a vending zone here. */
+  vendingOnly(): boolean {
+    return !!this.data?.vending && !this.p() && !this.data?.connections?.length && !this.trades().length && !this.suspects().length;
+  }
+
+  private openZone(code: string): void {
+    this.router.navigate(['/modules/trl', 'vending'], { queryParams: { zone: code } });
   }
 
   suspects(): GisSuspect[] {
@@ -193,6 +208,7 @@ export class GisPassportComponent {
     const d = this.data!;
     if (this.tradeOnly()) return this.i18n.t(d.own ? 'yourTrade' : 'tradeLicence');
     if (this.suspectOnly()) return this.i18n.t('maybeUnlicensed');
+    if (this.vendingOnly()) return this.i18n.t('vendingZone');
     return d.own ? this.i18n.t('yours') : d.property ? this.i18n.t('passport') : this.i18n.t('connectionOnly');
   }
 
@@ -206,7 +222,8 @@ export class GisPassportComponent {
     const c = this.data?.connections[0];
     if (c) return c.consumerName;
     if (this.trades().length) return this.trades()[0].name;
-    return this.suspects().length ? this.suspectName(this.suspects()[0]) : '';
+    if (this.suspects().length) return this.suspectName(this.suspects()[0]);
+    return this.data?.vending?.name || '';
   }
 
   subheading(): string {
@@ -220,7 +237,9 @@ export class GisPassportComponent {
     const t = this.trades()[0];
     if (t) return [t.trade, t.road].filter(Boolean).join(' · ');
     const s = this.suspects()[0];
-    return s ? [s.trade, s.road].filter(Boolean).join(' · ') : '';
+    if (s) return [s.trade, s.road].filter(Boolean).join(' · ');
+    const z = this.data?.vending;
+    return z ? `${z.kindText} · ${z.hours}` : '';
   }
 
   private openComplaints(): any[] {
@@ -258,6 +277,14 @@ export class GisPassportComponent {
           act: () => (d.own ? this.links.myLicences(this.router) : openLicence(this.router, t.licenceNo)),
           actLabel: d.own ? this.i18n.t('myLicences') : this.i18n.t('openLicence') }) });
     }
+    const z = d.vending;
+    if (z) {
+      const spot = z.spot;
+      out.push({ key: `vend:${z.code}`, icon: 'ri-store-3-line', label: `${z.code} · ${z.kindText}`, tone: z.kind === 'NONE' ? 'bad' : spot && !spot.holder ? 'warn' : 'ok',
+        value: spot ? `${this.i18n.t('spotWord')} ${spot.spot}` : z.name,
+        sub: spot ? (spot.holder ? `${spot.holder} · ${spot.goods}` : this.i18n.t('vacant'))
+          : z.kind === 'NONE' ? z.hours : this.i18n.t('spotsHeld', { h: z.held, n: z.spots }) });
+    }
     for (const s of this.suspects()) {
       out.push({ key: `suspect:${s.refNo}`, icon: 'ri-flag-line', label: s.refNo, tone: s.level === 'LIKELY' ? 'bad' : 'warn',
         value: this.i18n.t('mayBeUnlicensedShort'),
@@ -294,7 +321,9 @@ export class GisPassportComponent {
     const t = this.trades()[0];
     if (t) return { label: this.i18n.t('openLicence'), run: () => openLicence(this.router, t.licenceNo) };
     const s = this.suspects()[0];
-    return s ? { label: this.i18n.t('openCase'), run: () => this.openCase(s.refNo) } : null;
+    if (s) return { label: this.i18n.t('openCase'), run: () => this.openCase(s.refNo) };
+    const z = d.vending;
+    return z ? { label: this.i18n.t('openZone'), run: () => this.openZone(z.code) } : null;
   }
 
   secondary(): { label: string; run: () => void }[] {

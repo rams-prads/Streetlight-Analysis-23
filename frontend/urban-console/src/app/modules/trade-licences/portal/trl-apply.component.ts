@@ -1,9 +1,7 @@
 import { Component, OnDestroy, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import {
-  TrlAccess, TrlApplication, TrlKind, TrlPaid, TrlPlace, TrlPortalSetup, TrlPortalTrade, TrlQuote,
-} from '../../../core/models/trl.model';
+import { TrlAccess, TrlApplication, TrlKind, TrlPaid, TrlPlace, TrlPortalSetup, TrlPortalTrade, TrlQuote, TrlSite } from '../../../core/models/trl.model';
 import { TrlService } from '../../../core/services/trl.service';
 import { dateText, moneyWhole } from '../../../shared/format/pj-format';
 import { ConfirmationComponent, FieldComponent, PaginationComponent, PjPage, PjRegister, TagComponent } from '../../../shared/ui';
@@ -116,7 +114,30 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
     if (k === 'TEMPORARY') this.requote();
   }
 
+  /** The road in front and the land use at the property chosen, from the city's layers. */
+  readonly site = signal<TrlSite | null>(null);
+
+  private lookUpSite(p: TrlPlace): void {
+    this.site.set(p.site ?? null);
+    const use = (s: TrlSite | null) => {
+      const width = s?.road?.widthFt;
+      if (width && !this.form.width) {
+        this.form.width = width;
+        this.requote();
+      }
+    };
+    if (p.site !== undefined) return use(p.site);
+    this.trl.get<TrlPlace>('/portal/property', { number: p.upin }).subscribe({
+      next: (found) => {
+        if (this.place()?.id !== p.id) return;
+        this.site.set(found.site ?? null);
+        use(found.site ?? null);
+      },
+    });
+  }
+
   choose(p: TrlPlace): void {
+    this.lookUpSite(p);
     this.place.set(p);
     this.tenure.set(p.yours ? 'OWN' : 'RENT');
     if (p.mobile && !this.mobile) this.mobile = p.mobile;

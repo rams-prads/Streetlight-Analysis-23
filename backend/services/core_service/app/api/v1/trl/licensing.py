@@ -249,8 +249,11 @@ async def checks_for(db: AsyncSession, app: TrlApplication, cat: Optional[TrlTra
     from app.db.ptx_models import PtxProperty as _Prop
     rule_prop = await db.get(_Prop, app.ptx_property_id) if app.ptx_property_id else None
     profile = await db.scalar(select(TrlBusinessProfile).where(TrlBusinessProfile.application_id == app.id).limit(1))
+    from . import siting
+    site = await siting.site_of_property(db, app.tenant_id, rule_prop, app.road_name) if rule_prop is not None else None
     req = await evaluate(db, app.tenant_id, kind=app.kind, cat=cat, cls=cls, area=app.area_sqft, units=app.units, tenure=app.tenure,
-                         constitution=profile.constitution if profile else None, prop=rule_prop)
+                         constitution=profile.constitution if profile else None, prop=rule_prop, site=site)
+    out.extend(await siting.desk_checks(db, app, cls, site))
     needs = [r["kind"] for r in req["registrations"]]
     why_of = {r["kind"]: "; ".join(r["why"]) for r in req["registrations"]}
     given = {r.kind: r for r in (await db.execute(select(TrlRegistration).where(TrlRegistration.application_id == app.id))).scalars().all()}

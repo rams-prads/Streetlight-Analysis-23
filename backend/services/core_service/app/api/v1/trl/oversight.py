@@ -17,7 +17,8 @@ from app.core.module_kit import bad_request, loads, not_found, page, today
 from app.core.trl_calc import band_labels, licence_year_of, rupees, year_label, year_start
 from app.db.models import Ward
 from app.db.session import get_read_db
-from app.db.trl_models import TrlApplication, TrlEstablishment, TrlInspection, TrlLicenceYear, TrlSuspect, TrlTradeCategory, TrlTradeClass
+from app.db.trl_models import (TrlApplication, TrlEstablishment, TrlInspection, TrlLicenceYear, TrlRoadCheck, TrlSuspect, TrlTradeCategory,
+                               TrlTradeClass)
 
 from .common import TrlContext, get_setting, person_name, trl_context
 from .fees import schedule_on
@@ -283,3 +284,51 @@ async def export(by: str = Query("ward"), ctx: TrlContext = Depends(trl_context)
     notes.append("Places found without a licence are not counted by road, as their road width is not yet measured.")
     return csv_response(f"trade-licences-by-road-{now:%Y%m%d}.csv", ["Road width", *tail, "Average fee (Rs)"],
                         [[r["name"], *nums(r), r["averageFee"]] for r in rows], notes)
+
+
+# ------------------------------------------------------------------------------------------------
+# Road widths for Town Planning (GIS phase G3)
+# ------------------------------------------------------------------------------------------------
+
+async def _road_gaps(db: AsyncSession, tenant_id: str, search: Optional[str]) -> List[Dict[str, Any]]:
+    """Roads measured at a trade where the width differs from what was given or what the map shows, newest first."""
+    R = TrlRoadCheck
+    rows = (await db.execute(select(R, Ward.ward_number, Ward.ward_name).outerjoin(Ward, Ward.id == R.ward_id)
+                             .where(R.tenant_id == tenant_id, R.measured_ft.is_not(None)).order_by(R.measured_on.desc(), R.ref_no))).all()
+    out = []
+    for r, number, name in rows:
+        differs_given = r.typed_ft is not None and abs(r.measured_ft - r.typed_ft) >= 1
+        differs_map = r.map_ft is not None and abs(r.measured_ft - r.map_ft) >= 1
+        if differs_given or differs_map:
+            out.append({"ref": r.ref_no, "kind": r.ref_kind, "road": r.road_name, "wardNumber": number, "wardName": name,
+                        "givenFt": r.typed_ft, "mapFt": r.map_ft, "mapApproximate": r.map_approximate, "measuredFt": r.measured_ft,
+                        "measuredOn": r.measured_on, "measuredBy": await person_name(db, r.measured_by),
+                        "differsFrom": "both" if differs_given and differs_map else "map" if differs_map else "given"})
+    if search and search.strip():
+        q = search.strip().lower()
+        out = [x for x in out if q in f"{x['road'] or ''} {x['ref']} {x['wardName'] or ''}".lower()]
+    return out
+
+
+@router.get("/reports/road-widths")
+async def road_widths(search: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100),
+                      ctx: TrlContext = Depends(trl_context), db: AsyncSession = Depends(get_read_db)):
+    """The differences found between the road widths measured, given and mapped. Search a road, ward or number."""
+    ctx.require("reports.view")
+    rows = await _road_gaps(db, ctx.tenant_id, search)
+    return page(rows[skip:skip + limit], len(rows), skip, limit)
+
+
+@router.get("/reports/road-widths/export")
+async def road_widths_export(ctx: TrlContext = Depends(trl_context), db: AsyncSession = Depends(get_read_db)):
+    """The same list as CSV, to send to Town Planning."""
+    ctx.require("reports.view")
+    from app.api.v1.fin.common import csv_response
+    now = today()
+    rows = await _road_gaps(db, ctx.tenant_id, None)
+    return csv_response(f"road-widths-{now:%Y%m%d}.csv",
+                        ["Road", "Ward", "Given (ft)", "On the map (ft)", "Map is approximate", "Measured (ft)", "Measured on", "Measured by", "Number"],
+                        [[r["road"] or "", r["wardNumber"], r["givenFt"] or "", r["mapFt"] or "", "Yes" if r["mapApproximate"] else "No",
+                          r["measuredFt"], r["measuredOn"], r["measuredBy"], r["ref"]] for r in rows],
+                        [f"Road widths measured at trade premises that differ, as on {now:%d %b %Y}"])
+

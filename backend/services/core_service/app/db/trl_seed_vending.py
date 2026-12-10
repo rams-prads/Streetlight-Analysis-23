@@ -4,6 +4,7 @@ vendors with their certificates of vending and waiting lists, the Town Vending C
 night market, a move of vendors out of a new no-vending zone, and a month of warnings, fines and seizures.
 """
 import datetime
+import json
 import logging
 import random
 from typing import Dict, List
@@ -184,3 +185,69 @@ async def seed_phase5(db: AsyncSession) -> None:
                           filed_on=survey_on + datetime.timedelta(days=95), status="IN_COURT", case_ref="Writ petition 18421 of 2026 (sample)"))
     await db.commit()
     logger.info("Trade licence phase 5 sample data seeded: %s zones, %s vendors (development only).", len(zones), len(vendors))
+
+
+async def seed_vending_map(db: AsyncSession) -> None:
+    """
+    Sample outlines and spot positions for the demonstration city's zones, along each zone's own road, marked SAMPLE and
+    approximate; and a sample place for each food truck and night market. Runs after the City Map outlines are drawn, in
+    development only, and once.
+    """
+    from app.core import geo
+    from app.core.config import settings
+    from app.db.gis_models import GisGeometry
+    from app.db.trl_seed import SEED_ACTOR, sample_road_line
+    from app.db.trl_models import TrlMobileUnit, TrlPlace, TrlSpotPlace, TrlZoneShape
+
+    if settings.ENVIRONMENT != "development":
+        return
+    if await db.scalar(select(TrlZoneShape.id).where(TrlZoneShape.tenant_id == TENANT).limit(1)):
+        return
+    wards = dict((await db.execute(select(GisGeometry.ref_id, GisGeometry.geometry).where(
+        GisGeometry.tenant_id == TENANT, GisGeometry.kind == "WARD"))).all())
+    if not wards:
+        return
+    now = utcnow()
+
+    def offset(point, along_m: float, across_m: float, direction) -> tuple:
+        """A point moved along and across a road running in `direction` (a unit vector in metres)."""
+        ux, uy = direction
+        east, north = ux * along_m - uy * across_m, uy * along_m + ux * across_m
+        return (point[0] + east / geo.m_per_deg_lng(point[1]), point[1] + north / geo.M_PER_DEG_LAT)
+
+    zones = (await db.execute(select(TrlVendZone).where(TrlVendZone.tenant_id == TENANT).order_by(TrlVendZone.code))).scalars().all()
+    for z in zones:
+        if z.ward_id not in wards:
+            continue
+        a, b = sample_road_line(wards[z.ward_id], z.ward_id, z.name)
+        dx, dy = (b[0] - a[0]) * geo.m_per_deg_lng(a[1]), (b[1] - a[1]) * geo.M_PER_DEG_LAT
+        length = (dx * dx + dy * dy) ** 0.5 or 1.0
+        direction = (dx / length, dy / length)
+        # a stretch long enough for the spots on both sides of the road; a no-vending area is a short block
+        stretch = min(length, max(60.0, z.spots * 1.4 + 20)) if z.spots else 90.0
+        half, width = stretch / 2, 14.0 if z.spots else 45.0
+        middle = geo.along([a, b], 0.5)
+        corners = [offset(middle, x, y, direction) for x, y in ((-half, -width), (half, -width), (half, width), (-half, width))]
+        ring = [[round(x, 7), round(y, 7)] for x, y in corners]
+        shape = {"type": "Polygon", "coordinates": [ring + [ring[0]]]}
+        box = geo.bbox(shape)
+        db.add(TrlZoneShape(tenant_id=TENANT, zone_id=z.id, geometry_json=json.dumps(shape), min_lng=box[0], min_lat=box[1], max_lng=box[2],
+                            max_lat=box[3], source="SAMPLE", approximate=True, set_by=SEED_ACTOR, set_at=now))
+        per_side = (z.spots + 1) // 2
+        for n in range(1, z.spots + 1):
+            row, side = (n - 1) // 2, 1 if n % 2 else -1
+            x = -half + (stretch - 12) * (row + 0.5) / max(per_side, 1) + 6
+            lng, lat = offset(middle, x, side * 7.0, direction)
+            db.add(TrlSpotPlace(tenant_id=TENANT, zone_id=z.id, spot_no=n, latitude=round(lat, 7), longitude=round(lng, 7), source="SAMPLE",
+                                set_by=SEED_ACTOR, set_at=now))
+
+    units = (await db.execute(select(TrlMobileUnit).where(TrlMobileUnit.tenant_id == TENANT).order_by(TrlMobileUnit.licence_no))).scalars().all()
+    outlines = sorted(wards.items())
+    for i, u in enumerate(units):
+        ward_id, outline = outlines[i % len(outlines)]
+        a, b = sample_road_line(outline, ward_id, u.place)
+        lng, lat = geo.along([a, b], 0.3 + 0.4 * ((i % 5) / 4))
+        db.add(TrlPlace(tenant_id=TENANT, ref_kind="VEND_UNIT", ref_id=u.id, latitude=round(lat, 7), longitude=round(lng, 7), source="SAMPLE",
+                        set_by=SEED_ACTOR, set_at=now))
+    await db.commit()
+    logger.info("Street vending: sample outlines for %d zones on the map.", len(zones))

@@ -13,14 +13,14 @@ City Map API (/api/v1/gis): one map for every module (SRS v2 4.2, PLT-FR-036).
 Privacy: a citizen only ever receives their own places, plus public ward and zone boundaries.
 """
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.common import balances as ptx_balances, dues_summary as ptx_dues_summary, get_setting as ptx_setting
-from app.api.v1.trl import places as trl_places
+from app.api.v1.trl import places as trl_places, siting as trl_siting, vend_geo
 from app.api.v1.trl.common import get_setting as trl_setting
 from app.api.v1.water.common import balances as water_balances, dues_summary as water_dues_summary
 from app.api.v1.water.property_link import _on_property
@@ -29,7 +29,7 @@ from app.core.config import settings
 from app.core.ptx_calc import payment_status as ptx_status
 from app.core.redis import redis_client
 from app.core.water_calc import payment_status as water_status
-from app.db.gis_models import KINDS, GisGeometry
+from app.db.gis_models import FEATURE_LAYERS, KINDS, GisFeature, GisGeometry
 from app.db.models import Locality, Tenant, TenantAuditLog, Ward, Zone
 from app.db.ptx_models import PtxFootprint, PtxParty, PtxProperty
 from app.db.session import get_read_db, get_write_db
@@ -100,7 +100,11 @@ async def gis_config(gctx: GisContext = Depends(gis_context), db: AsyncSession =
         "modules": sorted({layer.module for layer in layers} - {"PLT"}), "hasApproximateOutlines": bool(approximate),
         "canManageShapes": gctx.is_admin,
         "canPlanDrive": not gctx.is_citizen and gctx.can("TRL", "unlicensed.manage"),
-        "canNearMe": not gctx.is_citizen and gctx.can("TRL", "map.view") and gctx.can("TRL", "unlicensed.view"), "cityName": await db.scalar(select(Tenant.name).where(Tenant.tenant_id == gctx.tenant_id)),
+        "canNearMe": not gctx.is_citizen and gctx.can("TRL", "map.view") and gctx.can("TRL", "unlicensed.view"),
+        "canDayPlan": not gctx.is_citizen and gctx.can("TRL", "inspections.report"),
+        "canWatchVisits": not gctx.is_citizen and gctx.can("TRL", "visits.supervise"),
+        "canMapVending": not gctx.is_citizen and gctx.can("TRL", "vending.manage"),
+        "canVendingHere": not gctx.is_citizen and gctx.can("TRL", "vending.enforce"), "cityName": await db.scalar(select(Tenant.name).where(Tenant.tenant_id == gctx.tenant_id)),
         "views": [v for v in visible_views(gctx)],
     }
 
@@ -149,6 +153,13 @@ async def shapes_status(gctx: GisContext = Depends(gis_context), db: AsyncSessio
         out.append({"kind": kind, "title": title, "layerId": layer_id, "matchBy": key, "records": total, "surveyed": surveyed,
                     "approximate": approximate, "missing": max(total - surveyed - approximate, 0),
                     "lastLoadedBy": by, "lastLoadedAt": at.isoformat() if at else None})
+    layered = {(layer, rough): n for layer, rough, n in (await db.execute(
+        select(GisFeature.layer, GisFeature.is_approximate, func.count(GisFeature.id)).where(GisFeature.tenant_id == gctx.tenant_id)
+        .group_by(GisFeature.layer, GisFeature.is_approximate))).all()}
+    for kind, (title, _) in FEATURE_LAYERS.items():
+        surveyed, approximate = layered.get((kind, False), 0), layered.get((kind, True), 0)
+        out.append({"kind": kind, "title": title, "layerId": LAYER_IDS[kind], "matchBy": "name", "records": surveyed + approximate,
+                    "surveyed": surveyed, "approximate": approximate, "missing": 0, "lastLoadedAt": None, "lastLoadedBy": None, "open": True})
     return {"kinds": out}
 
 
@@ -260,6 +271,15 @@ async def search(search: Optional[str] = Query(None), skip: int = Query(0, ge=0)
                                              spots[e.id].lng if e.id in spots else None, spots[e.id].lat if e.id in spots else None),
                                      "status": e.status} for e in rows]))
 
+        if gctx.can("TRL", "vending.view"):
+            zones = [z for z in (await vend_geo.zones(db, gctx.tenant_id)).values() if text.lower() in z.name.lower() or text.lower() in z.code.lower()]
+            outlines = await vend_geo.shapes(db, gctx.tenant_id)
+            found = []
+            for z in sorted(zones, key=lambda z: z.code):
+                at = geo.centroid(outlines[z.id][1]) if z.id in outlines else None
+                found.append(_item("vendzone", z.code, z.name, f"{z.code} · {vend_geo.KIND_TEXT[z.kind]}", at[0] if at else None, at[1] if at else None))
+            sources.append((len(found), found[:want]))
+
     merged = [item for _, items in sources for item in items]
     return {"items": merged[skip:skip + limit], "total": sum(t for t, _ in sources), "skip": skip, "limit": limit}
 
@@ -307,7 +327,7 @@ async def identify(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..
     if gctx.ptx is not None:
         radius = float((await ptx_setting(db, gctx.tenant_id, "gis")).get("matchRadiusM", radius))
     result: Dict[str, Any] = {"lat": lat, "lng": lng, "ward": _ward_at(await p.wards(db, gctx), lng, lat), "property": None,
-                              "connections": [], "complaints": [], "trades": [], "tradesMore": 0, "suspects": [], "own": False}
+                              "connections": [], "complaints": [], "trades": [], "tradesMore": 0, "suspects": [], "vending": None, "own": False}
     near = DEFAULT_MATCH_RADIUS_M
     if gctx.trl is not None:
         near = float((await trl_setting(db, gctx.tenant_id, "map")).get("nearM") or near)
@@ -369,6 +389,25 @@ async def identify(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..
         keep = ("licenceNo", "name", "owner", "trade", "status", "state", "validTo", "road", "approximate", "source")
         result["trades"] = [{k: t[k] for k in keep} for _, t in here[:6]]
         result["tradesMore"] = max(0, len(here) - 6)
+
+    if gctx.can("TRL", "map.view") and prop is not None:
+        # the road in front of the plot and the land use there (GIS phase G3)
+        site = await trl_siting.site_of_property(db, gctx.tenant_id, prop)
+        if site and (site["road"] or site["landUse"]):
+            result["site"] = {"road": site["road"], "landUse": site["landUse"]}
+
+    if gctx.can("TRL", "vending.view"):
+        # the vending zone here, and the spot within a few metres with who holds it
+        zone = await vend_geo.zone_at(db, gctx.tenant_id, lng, lat)
+        if zone and zone["inside"]:
+            spot = None
+            for f in await p.trl_vend_spots(db, gctx):
+                x, y = f["geometry"]["coordinates"]
+                d = geo.distance_m((lng, lat), (x, y))
+                if f["properties"]["zone"] == zone["code"] and d <= 6 and (spot is None or d < spot[0]):
+                    spot = (d, f["properties"])
+            result["vending"] = {**{k: v for k, v in zone.items() if k != "id"},
+                                 "spot": {k: spot[1][k] for k in ("spot", "state", "holder", "goods")} if spot else None}
 
     if gctx.can("TRL", "map.view") and gctx.can("TRL", "unlicensed.view"):
         # places that may be trading without a licence on this plot, or within the same few metres
@@ -499,6 +538,121 @@ async def _matcher(db: AsyncSession, tenant_id: str, kind: str):
     return (lambda pr: _prop(pr, "footprintRef", "ref")), lambda key: lookup.get((key or "").upper())
 
 
+LAYER_IDS = {"ROAD": "city-roads", "LANDUSE": "city-landuse", "PLACE": "city-places"}
+#: words other maps use for the city's land uses and places
+USE_WORDS = {"RETAIL": "COMMERCIAL", "COMMERCIAL_RESIDENTIAL": "MIXED", "MIXED_USE": "MIXED", "RECREATION_GROUND": "GREEN", "PARK": "GREEN",
+             "FOREST": "GREEN", "INSTITUTIONAL": "PUBLIC"}
+PLACE_WORDS = {"SCHOOL": "SCHOOL", "COLLEGE": "SCHOOL", "KINDERGARTEN": "SCHOOL", "HOSPITAL": "HOSPITAL", "CLINIC": "HOSPITAL",
+               "PLACE_OF_WORSHIP": "WORSHIP", "WORSHIP": "WORSHIP", "TEMPLE": "WORSHIP", "MOSQUE": "WORSHIP", "CHURCH": "WORSHIP"}
+
+
+def _number(value: Any) -> Optional[float]:
+    try:
+        n = float(str(value).split()[0].replace(",", ""))
+    except (ValueError, IndexError):
+        return None
+    return n if 0 < n < 2000 else None
+
+
+def _road_width(props: Dict[str, Any], by_class: Dict[str, float]) -> Tuple[Optional[float], str]:
+    """
+    A road's width in feet and where it came from. The city's file gives `width_ft`, `width_m` or `row_m` (right of way).
+    An OpenStreetMap road gives `highway` and, rarely, `width` in metres; else the width usual for its class is taken.
+    """
+    osm = "highway" in props
+    if _number(props.get("width_ft")):
+        return _number(props["width_ft"]), "OSM" if osm else "IMPORT"
+    for key in ("width_m", "row_m", "right_of_way_m", "width"):
+        if _number(props.get(key)):
+            return round(_number(props[key]) * 3.28084, 1), "OSM" if osm else "IMPORT"
+    if osm:
+        usual = by_class.get(str(props.get("highway")))
+        return (float(usual) if usual else None), "OSM"
+    return None, "IMPORT"
+
+
+async def _import_layer(db: AsyncSession, gctx: GisContext, body: GisImportRequest) -> Dict:
+    """
+    Loads roads, land use or places. A feature replaces the one loaded before under the same id or name. OpenStreetMap
+    features are kept as approximate: their widths are estimates, and they never decide anything on their own.
+    """
+    fc = body.feature_collection
+    feats = fc.get("features") if isinstance(fc, dict) and fc.get("type") == "FeatureCollection" else None
+    if not isinstance(feats, list):
+        raise HTTPException(status_code=400, detail="Send a GeoJSON FeatureCollection.")
+    if len(feats) > MAX_IMPORT_FEATURES:
+        raise HTTPException(status_code=400, detail=f"Send at most {MAX_IMPORT_FEATURES} shapes at a time.")
+    settings = await trl_setting(db, gctx.tenant_id, "siting")
+    by_class, uses = settings.get("roadWidthByClass") or {}, {u["code"] for u in settings.get("landUses") or []}
+    title, shapes = FEATURE_LAYERS[body.kind]
+    existing = {f.feature_key: f for f in (await db.execute(select(GisFeature).where(GisFeature.tenant_id == gctx.tenant_id,
+                                                                                    GisFeature.layer == body.kind))).scalars().all()}
+    created = replaced = 0
+    unmatched: List[str] = []
+    invalid: List[str] = []
+    for i, f in enumerate(feats):
+        props = (f or {}).get("properties") or {}
+        geom = (f or {}).get("geometry") or {}
+        name = str(props.get("name") or props.get("road_name") or "").strip()[:150] or None
+        label = name or f"feature #{i + 1}"
+        try:
+            kind = geom.get("type")
+            if kind not in shapes:
+                raise ValueError(kind)
+            if kind in ("Polygon", "MultiPolygon"):
+                box = geo.bbox(geom) if geo.valid_polygon(geom) else None
+            elif kind == "Point":
+                x, y = float(geom["coordinates"][0]), float(geom["coordinates"][1])
+                box = (x, y, x, y) if -180 <= x <= 180 and -90 <= y <= 90 else None
+            else:
+                box = geo.line_bbox(geom)
+                box = box if box and -180 <= box[0] and box[2] <= 180 and -90 <= box[1] and box[3] <= 90 else None
+        except (TypeError, ValueError, KeyError, IndexError):
+            box = None
+        if box is None:
+            invalid.append(label)
+            continue
+        source = "OSM" if any(k in props for k in ("@id", "osm_id", "highway")) else "IMPORT"
+        width, value, notified = None, None, str(props.get("notified") or "").lower() in ("true", "yes", "1")
+        if body.kind == "ROAD":
+            width, source = _road_width(props, by_class)
+        elif body.kind == "LANDUSE":
+            word = str(props.get("landuse") or props.get("land_use") or props.get("use") or "").strip().upper().replace(" ", "_")
+            value = USE_WORDS.get(word, word)
+            if value not in uses:
+                unmatched.append(f"{label}: {word or 'no land use'}")
+                continue
+        else:
+            word = str(props.get("kind") or props.get("amenity") or "").strip().upper()
+            value = PLACE_WORDS.get(word)
+            if value is None:
+                unmatched.append(f"{label}: {word or 'no kind'}")
+                continue
+        first = geom["coordinates"]
+        while isinstance(first, list) and first and isinstance(first[0], list):
+            first = first[0]
+        key = str(props.get("id") or props.get("@id") or props.get("osm_id") or f"{name or value or 'feature'}@{first[0]:.5f},{first[1]:.5f}")[:120]
+        row = existing.get(key)
+        if row is None:
+            row = GisFeature(tenant_id=gctx.tenant_id, layer=body.kind, feature_key=key)
+            db.add(row)
+            existing[key] = row
+            created += 1
+        else:
+            replaced += 1
+        row.name, row.kind, row.width_ft, row.notified = name, value, width, notified
+        row.geometry = {"type": geom["type"], "coordinates": geom["coordinates"]}
+        row.min_lng, row.min_lat, row.max_lng, row.max_lat = box
+        row.source, row.is_approximate, row.updated_by = source, source == "OSM", gctx.username
+    db.add(TenantAuditLog(tenant_id=gctx.tenant_id, action="GIS_IMPORT", performed_by=gctx.username, details=json.dumps({
+        "kind": body.kind, "received": len(feats), "created": created, "replaced": replaced, "unmatched": len(unmatched),
+        "invalid": len(invalid), "reason": body.reason})))
+    await db.commit()
+    return {"kind": body.kind, "received": len(feats), "created": created, "replaced": replaced,
+            "unmatched": unmatched[:50], "unmatchedCount": len(unmatched), "invalid": invalid[:50], "invalidCount": len(invalid),
+            "recordType": title}
+
+
 @router.post("/import")
 async def import_shapes(body: GisImportRequest, gctx: GisContext = Depends(gis_context), db: AsyncSession = Depends(get_write_db)):
     """
@@ -508,6 +662,8 @@ async def import_shapes(body: GisImportRequest, gctx: GisContext = Depends(gis_c
     """
     if not gctx.is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only a platform administrator can load map shapes.")
+    if body.kind in FEATURE_LAYERS:
+        return await _import_layer(db, gctx, body)
     fc = body.feature_collection
     feats = fc.get("features") if isinstance(fc, dict) and fc.get("type") == "FeatureCollection" else None
     if not isinstance(feats, list):

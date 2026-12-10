@@ -1,6 +1,6 @@
 # Trade Licences on the map: GIS plan
 
-Status: **G1 and G2 are built** (10 Dec 2026); G3 to G5 are not started.
+Status: **all five phases, G1 to G5, are built** (10 Dec 2026).
 
 Where G1 differs from the plan below:
 - Position order: inspector GPS, officer pin, applicant pin, Property Tax plot, then a sample position or the ward centre.
@@ -11,6 +11,26 @@ Where G2 differs from the plan below:
 - Property Tax shops with no licence show as part of the suspects layer, which already reads Property Tax.
 - A drawn drive joins this month's drive; once that is sent, the extra visits go straight to the inspectors.
 - The nearest-next route is left to G5's day plan.
+
+Where G5 differs from the plan below:
+- The proof of each visit is kept in its own table (`trl_visit_proofs`), because no columns are added to existing tables.
+- A shop with only a rough position cannot prove a visit: a phone inside its ward gives it its first position.
+- A report with no position is kept and shows to the supervisor as such; no reason is asked.
+- The day plan takes overdue visits first, then those nearest to them, up to `inspection.visitsPerDay` (12).
+
+Where G4 differs from the plan below:
+- Zone outlines and spot positions have their own tables (`trl_zone_shapes`, `trl_spot_places`), not `gis_features`.
+- The licensing officer, as the committee's secretary, draws and imports (`vending.manage`).
+- The demo zones have sample outlines along their roads, marked approximate; they never suggest a fine.
+- A vendor away from their zone is noted on the warning, fine or seizure; no separate case is opened.
+- Food trucks and night markets have their licensed place on the map; moving routes are not built.
+
+Where G3 differs from the plan below:
+- Imports take GeoJSON and KML. Zipped shapefiles are not read: save them as GeoJSON in QGIS first.
+- OpenStreetMap is not fetched by the app; load an extract as a file, and it is kept as approximate.
+- The typed width is never replaced by the map's on its own: a different fee band sends the application to the desk, and the
+  measured width decides.
+- Distance rules are supported (`nearPlace`) but none is set.
 
 ## 1. What we decided
 

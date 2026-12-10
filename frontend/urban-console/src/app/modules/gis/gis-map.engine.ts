@@ -10,7 +10,7 @@ import {
   StyleSpecification,
   setWorkerUrl,
 } from 'maplibre-gl';
-import { GisBasemap, GisBBox, GisLayer } from '../../core/models/gis.model';
+import { GisBasemap, GisBBox, GisDrawShape, GisLayer, GisTone, GisTrail } from '../../core/models/gis.model';
 
 /**
  * The one file that talks to MapLibre: the components only ask for layers, base maps, 2D/3D and where to look.
@@ -22,6 +22,9 @@ import { GisBasemap, GisBBox, GisLayer } from '../../core/models/gis.model';
 
 const SELECT_SRC = 'gis-selection';
 const DRAW_SRC = 'gis-draw';
+const TRAIL_SRC = 'gis-trail';
+/** The colours of a route and of visit lines, as the layer legends use them (api/v1/gis/registry.py). */
+const TONES: Record<GisTone, string> = { ok: '#3d8d51', warn: '#d98a2b', bad: '#b23a2e', quiet: '#64748b', route: '#0e3a52' };
 /** PUROJAS navy (--pj-navy): the chosen place and clusters. MapLibre paints cannot read CSS tokens. */
 const SELECTED = '#0e3a52';
 const PIN = 30; // css px
@@ -64,7 +67,7 @@ export class GisMapEngine {
   private pulseFrame = 0;
   private ready = false;
   /** An area being drawn corner by corner; while it is, a click adds a corner instead of asking what is there. */
-  private drawing: { points: [number, number][]; changed: (points: [number, number][]) => void } | null = null;
+  private drawing: { shape: GisDrawShape; points: [number, number][]; changed: (points: [number, number][]) => void } | null = null;
   private insets = { left: 0, right: 0 };
   /** Lines and fills drawn in a dark colour, which a dark map would swallow: their colour for each look. */
   private darkable = new globalThis.Map<string, { prop: 'line-color' | 'fill-color'; light: string }>();
@@ -113,7 +116,8 @@ export class GisMapEngine {
     this.map.on('render', () => this.renderClusterCounts());
     this.map.on('click', (e) => {
       if (this.drawing) {
-        this.drawing.points = [...this.drawing.points, [e.lngLat.lng, e.lngLat.lat]];
+        const at: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+        this.drawing.points = this.drawing.shape === 'point' ? [at] : [...this.drawing.points, at];
         this.drawArea(this.drawing.points);
         this.drawing.changed(this.drawing.points);
         return;
@@ -240,9 +244,9 @@ export class GisMapEngine {
 
   // ---- drawing an area ----------------------------------------------------------------------------------------------
 
-  /** Starts an area: each click is a corner, and `changed` hears the corners so far. */
-  startDraw(changed: (points: [number, number][]) => void): void {
-    this.drawing = { points: [], changed };
+  /** Starts an area, a line or a single point: each click is a corner (or the point), and `changed` hears them so far. */
+  startDraw(changed: (points: [number, number][]) => void, shape: GisDrawShape = 'area'): void {
+    this.drawing = { shape, points: [], changed };
     this.tip.remove();
     this.map.doubleClickZoom.disable();
     this.map.getCanvas().style.cursor = 'crosshair';
@@ -274,9 +278,9 @@ export class GisMapEngine {
   private drawArea(points: [number, number][]): void {
     if (!this.ready) return;
     const features: any[] = points.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
-    if (points.length >= 3) {
+    if (points.length >= 3 && this.drawing?.shape !== 'line') {
       features.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...points, points[0]]] } });
-    } else if (points.length === 2) {
+    } else if (points.length >= 2) {
       features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points } });
     }
     const data: any = { type: 'FeatureCollection', features };
@@ -295,7 +299,53 @@ export class GisMapEngine {
       paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': SELECTED, 'circle-stroke-width': 3 } });
   }
 
+  // ---- a panel's own drawing: an inspector's route, or visits against their shops --------------------------------------
+
+  private trailMarkers: Marker[] = [];
+
+  /** Draws a panel's lines and points over the layers, replacing what it drew before; null clears them. */
+  showTrail(trail: GisTrail | null): void {
+    this.trailMarkers.forEach((m) => m.remove());
+    this.trailMarkers = [];
+    if (!this.ready) return;
+    const features: any[] = [];
+    for (const l of trail?.lines ?? []) {
+      features.push({ type: 'Feature', properties: { colour: TONES[l.tone] }, geometry: { type: 'LineString', coordinates: l.path } });
+    }
+    for (const p of trail?.points ?? []) {
+      if (p.label) {
+        const el = document.createElement('div');
+        el.className = `gis-trail-stop ${p.tone}`;
+        el.textContent = p.label;
+        this.trailMarkers.push(new Marker({ element: el }).setLngLat(p.at).addTo(this.map));
+      } else {
+        features.push({ type: 'Feature', properties: { colour: TONES[p.tone] }, geometry: { type: 'Point', coordinates: p.at } });
+      }
+    }
+    const data: any = { type: 'FeatureCollection', features };
+    const src = this.map.getSource(TRAIL_SRC) as GeoJSONSource | undefined;
+    if (src) {
+      src.setData(data);
+      ['trail-line', 'trail-point'].forEach((id) => this.map.moveLayer(id));
+      return;
+    }
+    if (!trail) return;
+    this.map.addSource(TRAIL_SRC, { type: 'geojson', data });
+    this.map.addLayer({ id: 'trail-line', type: 'line', source: TRAIL_SRC, filter: ['==', ['geometry-type'], 'LineString'],
+      paint: { 'line-color': ['get', 'colour'], 'line-width': 3, 'line-opacity': 0.85 } });
+    this.map.addLayer({ id: 'trail-point', type: 'circle', source: TRAIL_SRC, filter: ['==', ['geometry-type'], 'Point'],
+      paint: { 'circle-radius': 7, 'circle-color': ['get', 'colour'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } });
+  }
+
+  /** Brings a set of points into view. */
+  fitPoints(points: [number, number][], maxZoom = 17): void {
+    if (!points.length) return;
+    this.fit([Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[0])),
+      Math.max(...points.map((p) => p[1]))], maxZoom);
+  }
+
   destroy(): void {
+    this.trailMarkers.forEach((m) => m.remove());
     cancelAnimationFrame(this.pulseFrame);
     this.tip.remove();
     this.labelMarkers.forEach((list) => list.forEach((m) => m.remove()));
@@ -383,9 +433,16 @@ export class GisMapEngine {
     if (s.type === 'fill') {
       this.map.addLayer({ id: `${layer.id}-fill`, type: 'fill', source: src, minzoom, filter: polygons,
         paint: { 'fill-color': colour, 'fill-opacity': hoverable(s.opacity ?? 0.35, Math.min(0.75, (s.opacity ?? 0.35) + 0.12)) } }, below);
-      this.map.addLayer({ id: `${layer.id}-line`, type: 'line', source: src, minzoom, filter: polygons,
+      // an outline that is only approximate is dashed, where the layer asks for it
+      const exact: any = s.dashApproximate ? ['all', polygons, ['!=', ['get', 'approximate'], true]] : polygons;
+      this.map.addLayer({ id: `${layer.id}-line`, type: 'line', source: src, minzoom, filter: exact,
         paint: { 'line-color': s.outline || colour, 'line-width': hoverable(s.width ?? 1, (s.width ?? 1) + 1.2) } }, below);
       ids.push(`${layer.id}-fill`, `${layer.id}-line`);
+      if (s.dashApproximate) {
+        this.map.addLayer({ id: `${layer.id}-dash`, type: 'line', source: src, minzoom, filter: ['all', polygons, ['==', ['get', 'approximate'], true]],
+          paint: { 'line-color': s.outline || colour, 'line-width': s.width ?? 1, 'line-dasharray': [2, 1.5] } }, below);
+        ids.push(`${layer.id}-dash`);
+      }
       if (s.radius) {
         // a citizen's property with no outline yet is a point
         this.map.addLayer({ id: `${layer.id}-icon`, type: 'symbol', source: src, minzoom, filter: points,
@@ -393,9 +450,15 @@ export class GisMapEngine {
         ids.push(`${layer.id}-icon`);
       }
     } else if (s.type === 'line') {
-      this.map.addLayer({ id: `${layer.id}-line`, type: 'line', source: src, minzoom,
+      const exact: any = s.dashApproximate ? ['!=', ['get', 'approximate'], true] : null;
+      this.map.addLayer({ id: `${layer.id}-line`, type: 'line', source: src, minzoom, ...(exact ? { filter: exact } : {}),
         paint: { 'line-color': colour, 'line-width': s.width ?? 1.5, ...(s.dash ? { 'line-dasharray': s.dash } : {}) } }, below);
       ids.push(`${layer.id}-line`);
+      if (s.dashApproximate) {
+        this.map.addLayer({ id: `${layer.id}-dash`, type: 'line', source: src, minzoom, filter: ['==', ['get', 'approximate'], true],
+          paint: { 'line-color': colour, 'line-width': s.width ?? 1.5, 'line-dasharray': [1.5, 1] } }, below);
+        ids.push(`${layer.id}-dash`);
+      }
     } else if (s.type === 'extrusion') {
       this.map.addLayer({ id: `${layer.id}-extrusion`, type: 'fill-extrusion', source: src, minzoom, filter: polygons,
         paint: { 'fill-extrusion-color': colour, 'fill-extrusion-height': ['coalesce', ['get', s.height || 'heightM'], 3],
@@ -418,6 +481,14 @@ export class GisMapEngine {
           paint: { 'circle-radius': 14, 'circle-color': s.colors?.[s.pulse] || '#b23a2e', 'circle-opacity': 0.25, 'circle-translate': [0, -13] } });
         ids.push(`${layer.id}-pulse`);
         this.pulsing.add(`${layer.id}-pulse`);
+      }
+      if (s.dot) {
+        this.map.addLayer({ id: `${layer.id}-circle`, type: 'circle', source: src, minzoom, filter: single,
+          paint: { 'circle-color': colour, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 2.5, 18, 6, 20, 9],
+            'circle-stroke-color': s.outline || '#ffffff', 'circle-stroke-width': 1.5 } });
+        ids.push(`${layer.id}-circle`);
+        this.track(layer, ids);
+        return;
       }
       this.map.addLayer({ id: `${layer.id}-icon`, type: 'symbol', source: src, minzoom, filter: single,
         layout: {

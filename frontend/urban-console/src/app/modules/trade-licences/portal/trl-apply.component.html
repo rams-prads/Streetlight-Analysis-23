@@ -115,7 +115,15 @@
                       <input class="pj-input short" type="number" min="1" name="area" [(ngModel)]="form.area" (ngModelChange)="requote()" /></pj-field>
                   }
                   @if (t.basis === 'AREA_ROAD') {
+                    <div>
                     <pj-field label="Width of the road in front, in feet" hint="An inspector may measure it"><input class="pj-input short" type="number" min="1" name="width" [(ngModel)]="form.width" (ngModelChange)="requote()" /></pj-field>
+                    @if (site()?.road; as road) {
+                      @if (road.widthFt) {
+                        <p class="trl-note">The city's map shows {{ road.name || 'the road here' }} as {{ road.approximate ? 'about ' : '' }}{{ road.widthFt }} ft.
+                          @if (form.width !== road.widthFt) { <button type="button" class="pj-link" (click)="form.width = road.widthFt; requote()">Use that width</button> }</p>
+                      }
+                    }
+                    </div>
                   }
                 </div>
                 @if (setup()?.msmePercent) {

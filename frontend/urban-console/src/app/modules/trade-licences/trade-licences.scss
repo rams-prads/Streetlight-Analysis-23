@@ -694,3 +694,8 @@ app-trl-my { display: flex; flex-direction: column; gap: var(--pj-space-6); min-
 @media (min-width: 768px) {
   .trl-papers li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 }
+
+// the width measured at the place, on the application sheet
+.trl-measure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2); margin-top: var(--pj-space-3);
+  input { max-width: 8rem; } }
+

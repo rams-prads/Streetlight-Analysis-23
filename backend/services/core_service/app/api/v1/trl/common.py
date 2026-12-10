@@ -72,6 +72,8 @@ PERMISSIONS: Dict[str, Set[str]] = {
     # trades on the City Map (GIS phase G1): see the trade layers, and move a trade's pin to where it really stands
     "map.view": STAFF,
     "map.edit": OFFICER | INSPECTOR,
+    # the supervisor's view of the visits made: where each report was sent from, against where the shop stands (GIS phase G5)
+    "visits.supervise": OFFICER | COMMISSIONER,
 }
 
 
@@ -221,7 +223,11 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
             "PETROLEUM": "Petroleum storage licence in date",
             "DRUG_LICENCE": "Drug licence on display; a pharmacist present",
         },
-        "atPlaceMetres": 100,
+        # a visit reported within this distance of the shop counts as at the place; a phone position no worse than
+        # goodAccuracyM may set the shop's position; a day plan holds this many stops
+        "atPlaceMetres": 75,
+        "goodAccuracyM": 25,
+        "visitsPerDay": 12,
         "weekDays": 7,
     },
     # which inspector covers which ward: {ward id: username}. A ward with no one named is shared among the inspectors in turn.
@@ -259,6 +265,18 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
             {"code": "WASTE", "reason": "Leaving waste at the spot", "amount": 200},
         ],
         "prefixes": {"certificate": "CV", "action": "VA", "decision": "TVC", "survey": "SV"},
+    },
+    # where a trade is (GIS phase G3): how far from the plot its road may be, whether a mismatch with an approximate road
+    # sends an application to the desk, the width taken for an OpenStreetMap road of each class (feet), and the master plan's
+    # land uses
+    "siting": {
+        "frontageM": 40,
+        "approximateRoadToDesk": True,
+        "roadWidthByClass": {"motorway": 150, "trunk": 100, "primary": 80, "secondary": 60, "tertiary": 40, "residential": 30,
+                             "unclassified": 30, "living_street": 20, "service": 15},
+        "landUses": [{"code": "RESIDENTIAL", "name": "Residential"}, {"code": "COMMERCIAL", "name": "Commercial"},
+                     {"code": "MIXED", "name": "Mixed use"}, {"code": "INDUSTRIAL", "name": "Industrial"},
+                     {"code": "PUBLIC", "name": "Public and semi-public"}, {"code": "GREEN", "name": "Parks and open space"}],
     },
     # the Town Vending Committee's calendar
     "vending.committee": {"nextMeeting": "2026-12-18", "lastAudit": "2026-03-14", "auditEveryMonths": 12},
@@ -316,6 +334,16 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
              "then": {"registration": "FIRE_NOC"},
              "why": "A restaurant of 90 sq m (970 sq ft) or more needs a Fire NOC",
              "source": "Delhi Fire Service circular of 2019, as cited by the Delhi High Court"},
+            # land use from the master plan layer (GIS phase G3): an approximate layer only sends these to the desk
+            {"id": "INDUSTRY_ON_RESIDENTIAL_LAND", "when": {"kinds": ["NEW", "PART_AREA"], "classes": ["E"], "landUse": ["RESIDENTIAL"]},
+             "then": {"block": "The master plan keeps this land residential, where an industrial trade cannot be licensed."},
+             "why": "Industry is not allowed on residential land", "source": "City's master plan"},
+            {"id": "TRADE_ON_RESIDENTIAL_LAND",
+             "when": {"kinds": ["NEW", "PART_AREA"], "classes": ["A", "B", "C", "D"], "landUse": ["RESIDENTIAL"], "onNotifiedStreet": False,
+                      "homeBased": False},
+             "then": {"check": {"state": "wait", "what": "Land use",
+                                "text": "The master plan shows this place as residential and its road is not notified for trade."}},
+             "why": "A shop on residential land away from a notified street", "source": "City's master plan"},
             {"id": "INDUSTRY_IN_HOME", "when": {"kinds": ["NEW", "PART_AREA"], "classes": ["E"], "residentialOnly": True},
              "then": {"block": "An industrial trade cannot be licensed in a residential property. It has to be on land the master plan allows for industry."},
              "why": "Industry is not allowed in a residential area", "source": "Delhi Master Plan"},
@@ -346,7 +374,11 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "reports": {"goodSharePercent": 85, "likelyAt": 2, "homeWards": 12},
     # the City Map: a pin may be dropped at most this far outside the city's ward outlines; a click finds trades this close;
     # "near me" lists what is within this distance of the officer
-    "map": {"outsideCityM": 1000, "nearM": 12, "nearMeM": 500},
+    "map": {"outsideCityM": 1000, "nearM": 12, "nearMeM": 500,
+            # a vending zone this near is named to an officer; a spot or vendor this far outside a zone still counts as in it
+            "nearZoneM": 200, "spotSlackM": 15,
+            # opens directions to a stop in the phone's map app; {lat} and {lng} are filled in
+            "directionsUrl": "https://www.google.com/maps/dir/?api=1&destination={lat},{lng}"},
 }
 
 

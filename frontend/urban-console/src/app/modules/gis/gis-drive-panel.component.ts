@@ -114,7 +114,6 @@ export class GisDrivePanelComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.request?.unsubscribe();
-    this.draw.emit(false);
   }
 
   choose(mode: 'draw' | 'wards'): void {

@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { TrlAccess, TrlVendingSummary, TrlZone } from '../../../../core/models/trl.model';
 import { TrlService } from '../../../../core/services/trl.service';
 import {
@@ -96,7 +97,11 @@ export class TrlVendZonesComponent implements OnInit {
     return kept.length ? 'Each draw keeps spots first: ' + kept.map((k) => `${k.percent}% for ${inSentence(k.label)}`).join(', ') + '.' : '';
   });
 
+  private route = inject(ActivatedRoute);
+
   ngOnInit(): void {
+    // the City Map opens one zone: ?zone=VZ-01
+    this.openCode.set(this.route.snapshot.queryParamMap.get('zone') ?? '');
     this.refresh();
   }
 

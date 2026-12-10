@@ -422,6 +422,28 @@ def _spread(key: str) -> float:
     return (zlib.crc32(key.encode("utf-8")) % 10007) / 10007
 
 
+def sample_road_line(shape: dict, ward_id: str, road: str) -> tuple:
+    """
+    A road as a line across its ward, for the demonstration city only: the longest of a few chords between points inside the
+    ward's outline, the same on every run.
+    """
+    from app.core import geo
+    box = geo.bbox(shape)
+    rnd = random.Random(f"{ward_id}:{road}")
+    inside = []
+    for _ in range(400):
+        pt = (rnd.uniform(box[0], box[2]), rnd.uniform(box[1], box[3]))
+        if geo.contains(shape, *pt):
+            inside.append(pt)
+        if len(inside) >= 8:
+            break
+    if len(inside) < 2:
+        c = geo.centroid(shape)
+        inside = [c, c]
+    pairs = [(a, b) for i, a in enumerate(inside) for b in inside[i + 1:]]
+    return max(pairs, key=lambda ab: geo.distance_m(*ab))
+
+
 async def seed_trl_places(db: AsyncSession) -> None:
     """
     The demonstration city has only a few Property Tax properties, so most sample trades have no plot to stand on. Each one is
@@ -444,25 +466,9 @@ async def seed_trl_places(db: AsyncSession) -> None:
     lines: Dict[tuple, tuple] = {}
 
     def road_line(ward_id: str, road: str):
-        """The road as a line across the ward: the longest of a few chords between points inside the ward's outline."""
-        key = (ward_id, road)
-        if key not in lines:
-            shape = shapes[ward_id]
-            box = geo.bbox(shape)
-            rnd = random.Random(f"{ward_id}:{road}")
-            inside = []
-            for _ in range(400):
-                pt = (rnd.uniform(box[0], box[2]), rnd.uniform(box[1], box[3]))
-                if geo.contains(shape, *pt):
-                    inside.append(pt)
-                if len(inside) >= 8:
-                    break
-            if len(inside) < 2:
-                c = geo.centroid(shape)
-                inside = [c, c]
-            pairs = [(a, b) for i, a in enumerate(inside) for b in inside[i + 1:]]
-            lines[key] = max(pairs, key=lambda ab: geo.distance_m(*ab))
-        return lines[key]
+        if (ward_id, road) not in lines:
+            lines[(ward_id, road)] = sample_road_line(shapes[ward_id], ward_id, road)
+        return lines[(ward_id, road)]
 
     def beside(ward_id: str, road: Optional[str], width_ft: float, door: str) -> Optional[tuple]:
         if ward_id not in shapes:
@@ -498,3 +504,87 @@ async def seed_trl_places(db: AsyncSession) -> None:
         await db.execute(insert(TrlPlace), rows[i:i + 500])
     await db.commit()
     logger.info("Trade licences: %d sample positions on the map.", len(rows))
+
+
+async def seed_city_layers(db: AsyncSession) -> None:
+    """
+    Sample city layers for the demonstration city (GIS phase G3): a road line for every road a trade or a property names, with
+    the width its trades record; residential land with commercial strips along the trading roads and one industrial block; and
+    a school in each ward. All marked approximate, until the city's own files are loaded. Development only, and once.
+    """
+    if settings.ENVIRONMENT != "development":
+        return
+    from app.api.v1.trl.licensing import road_from_address
+    from app.core import geo
+    from app.db.gis_models import GisFeature, GisGeometry
+    from app.db.ptx_models import PtxProperty
+
+    if await db.scalar(select(GisFeature.id).where(GisFeature.tenant_id == TENANT).limit(1)):
+        return
+    shapes = dict((await db.execute(select(GisGeometry.ref_id, GisGeometry.geometry).where(
+        GisGeometry.tenant_id == TENANT, GisGeometry.kind == "WARD"))).all())
+    if not shapes:
+        return
+    keys = set()
+
+    def add(layer: str, key: str, geometry: dict, **values) -> None:
+        if key in keys:
+            return
+        keys.add(key)
+        box = geo.line_bbox(geometry) or geo.bbox(geometry)
+        if box is None:
+            x, y = geometry["coordinates"]
+            box = (x, y, x, y)
+        db.add(GisFeature(tenant_id=TENANT, layer=layer, feature_key=key[:120], geometry=geometry, min_lng=box[0], min_lat=box[1],
+                          max_lng=box[2], max_lat=box[3], source="DEMO_APPROX", is_approximate=True, updated_by=SEED_ACTOR, **values))
+
+    def strip(a, b, half: float) -> dict:
+        """A rectangle reaching `half` metres each side of a road segment."""
+        kx, ky = geo.m_per_deg_lng(a[1]), geo.M_PER_DEG_LAT
+        dx, dy = (b[0] - a[0]) * kx, (b[1] - a[1]) * ky
+        length = (dx * dx + dy * dy) ** 0.5 or 1.0
+        nx, ny = -dy / length * half / kx, dx / length * half / ky
+        ring = [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]]
+        return {"type": "Polygon", "coordinates": [ring + [ring[0]]]}
+
+    widths: Dict[tuple, Dict[float, int]] = {}
+    for ward_id, road, width in (await db.execute(select(TrlEstablishment.ward_id, TrlEstablishment.road_name, TrlEstablishment.road_width_ft)
+                                                   .where(TrlEstablishment.tenant_id == TENANT, TrlEstablishment.road_width_ft > 0))).all():
+        if road:
+            tally = widths.setdefault((ward_id, road), {})
+            tally[width] = tally.get(width, 0) + 1
+    usual = {key: max(tally, key=lambda w: (tally[w], w)) for key, tally in widths.items()}
+
+    for (ward_id, road), width in sorted(usual.items()):
+        if ward_id not in shapes:
+            continue
+        a, b = sample_road_line(shapes[ward_id], ward_id, road)
+        add("ROAD", f"{road}@{ward_id[:8]}", {"type": "LineString", "coordinates": [list(a), list(b)]}, name=road, width_ft=width,
+            notified="Main" in road)
+        add("LANDUSE", f"shops {road}@{ward_id[:8]}", strip(a, b, 35.0), name=f"Along {road}", kind="COMMERCIAL")
+
+    # the road in front of each property in Property Tax, so an application there has a road to be matched with
+    props = (await db.execute(select(PtxProperty).where(PtxProperty.tenant_id == TENANT, PtxProperty.latitude.isnot(None))
+                              .order_by(PtxProperty.upin))).scalars().all()
+    for p in props:
+        road = road_from_address(p) or "Colony Road"
+        width = usual.get((p.ward_id, road), 30.0)
+        dx, dy = 45.0 / geo.m_per_deg_lng(p.latitude), 9.0 / geo.M_PER_DEG_LAT
+        add("ROAD", f"front {p.upin}", {"type": "LineString", "coordinates": [[p.longitude - dx, p.latitude - dy], [p.longitude + dx, p.latitude - dy]]},
+            name=road, width_ft=width, notified="Main" in road)
+
+    wards = (await db.execute(select(Ward).where(Ward.tenant_id == TENANT).order_by(Ward.ward_number))).scalars().all()
+    for i, w in enumerate(wards):
+        if w.id not in shapes:
+            continue
+        add("LANDUSE", f"homes {w.ward_number}", shapes[w.id], name=f"Ward {w.ward_number}", kind="RESIDENTIAL")
+        cx, cy = geo.centroid(shapes[w.id])
+        school = (cx + 120.0 / geo.m_per_deg_lng(cy), cy + 90.0 / geo.M_PER_DEG_LAT)
+        add("PLACE", f"school {w.ward_number}", {"type": "Point", "coordinates": list(school)}, name=f"Government School, {w.ward_name}", kind="SCHOOL")
+        if i == len(wards) - 1:
+            x, y = cx - 200.0 / geo.m_per_deg_lng(cy), cy - 160.0 / geo.M_PER_DEG_LAT
+            add("LANDUSE", "industry", strip((x - 90.0 / geo.m_per_deg_lng(y), y), (x + 90.0 / geo.m_per_deg_lng(y), y), 70.0),
+                name=f"Industrial block, {w.ward_name}", kind="INDUSTRIAL")
+    await db.commit()
+    logger.info("Trade licences: %d sample city features on the map.", len(keys))
+

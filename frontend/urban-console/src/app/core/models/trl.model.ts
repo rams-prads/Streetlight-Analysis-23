@@ -461,6 +461,8 @@ export interface TrlPlace {
   yours: boolean;
   mobile: string | null;
   roadName: string;
+  /** what the city's layers say about this plot (GIS phase G3) */
+  site?: TrlSite | null;
 }
 
 export interface TrlPortalTrade {
@@ -719,6 +721,9 @@ export interface TrlInspectionsSummary {
 export interface TrlInspectionRow {
   id: string;
   kind: 'ROUTINE' | 'DRIVE_SAMPLE' | 'DRIVE_PLACE' | 'DRIVE_LAPSED';
+  /** where a reported visit was sent from, and how far from the shop (GIS phase G5) */
+  proofStatus?: TrlProofStatus | null;
+  awayM?: number | null;
   kindText: string;
   dueOn: string;
   status: 'DUE' | 'DONE' | 'CANCELLED';
@@ -738,6 +743,11 @@ export interface TrlInspectionRow {
 }
 
 export interface TrlInspection extends TrlInspectionRow {
+  proof?: TrlVisitProof | null;
+  /** a trade charged by its road: the width on record, which the visit may correct */
+  asksRoadWidth?: boolean;
+  roadWidthFt?: number;
+  shop?: { lat: number; lng: number; approximate: boolean; directions: string } | null;
   owner?: string;
   licenceStatus?: string;
   areaSqft?: number;
@@ -751,7 +761,7 @@ export interface TrlInspection extends TrlInspectionRow {
   questions: string[];
   answers: { question: string; ok: boolean }[];
   note: string | null;
-  photos: { name: string; ref: string }[];
+  photos: { name: string; ref: string; takenAt?: string | null; lat?: number | null; lng?: number | null }[];
   distanceM: number | null;
   doneAt: string | null;
   drive: string | null;
@@ -1039,7 +1049,7 @@ export interface TrlRoadReport extends TrlShareRow {
 }
 
 /** Where a record stands on the map (GIS phase G1), and how that was decided: GET /trl/map/place. */
-export interface TrlPlace {
+export interface TrlMapPlace {
   lat: number;
   lng: number;
   /** INSPECTOR_GPS, OFFICER_PIN, APPLICANT_PIN, PARCEL, SAMPLE or WARD_CENTRE */
@@ -1054,9 +1064,70 @@ export interface TrlPlace {
 export interface TrlPlaceAnswer {
   kind: string;
   ref: string;
-  place: TrlPlace | null;
+  place: TrlMapPlace | null;
   upin: string | null;
   ward: { wardId: string; wardNumber: number; wardName: string; bbox: number[] | null } | null;
   canMove: boolean;
   canForget: boolean;
+}
+
+export type TrlProofStatus = 'ON_SITE' | 'AWAY' | 'FIRST_FIX' | 'NO_POSITION';
+
+export interface TrlVisitProof {
+  status: TrlProofStatus;
+  statusText: string;
+  distanceM: number | null;
+  accuracyM: number | null;
+  reason: string | null;
+  /** the shop's position on the map was set from this visit */
+  placed: boolean;
+}
+
+/** What the phone's position means for a visit (POST /trl/inspections/{id}/where). */
+export interface TrlWhere {
+  status: TrlProofStatus;
+  statusText: string;
+  distanceM: number | null;
+  radiusM: number;
+  goodAccuracyM: number;
+  accuracyOk: boolean;
+  needsReason: boolean;
+  canMove: boolean;
+  willLearn: boolean;
+  shopApproximate: boolean;
+}
+
+/** What applies where an officer stands (GET /trl/vending/here, GIS phase G4). */
+export interface TrlVendHere {
+  zone: {
+    id: string; code: string; name: string; kind: 'FREE' | 'RESTRICTED' | 'NONE'; kindText: string; hours: string;
+    spots: number; held: number; free: number; inside: boolean; distanceM: number; approximate: boolean;
+  } | null;
+  vendor: {
+    surveyNo: string; covNo: string | null; name: string; status: string; zone: { code: string; name: string } | null;
+    spotNo: string | null; inOwnZone: boolean | null; fromZoneM: number | null; fromSpotM: number | null;
+  } | null;
+  notes: string[];
+  /** The fine the place itself points to, when the zone's outline is exact. */
+  fineCode: string | null;
+}
+
+/** The road in front of a plot and the master plan's land use there (GIS phase G3). */
+export interface TrlSite {
+  road: { name: string | null; widthFt: number | null; notified: boolean; approximate: boolean; distanceM: number } | null;
+  landUse: { code: string; name: string; approximate: boolean } | null;
+}
+
+/** A road width measured that differs from what was given or mapped, for Town Planning (GET /trl/reports/road-widths). */
+export interface TrlRoadGap {
+  ref: string;
+  road: string | null;
+  wardNumber: number | null;
+  wardName: string | null;
+  givenFt: number | null;
+  mapFt: number | null;
+  mapApproximate: boolean;
+  measuredFt: number;
+  measuredOn: string;
+  measuredBy: string;
 }

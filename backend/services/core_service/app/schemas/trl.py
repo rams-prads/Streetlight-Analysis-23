@@ -195,6 +195,10 @@ class ChecklistAnswer(CamelModel):
 class PhotoIn(CamelModel):
     name: str = Field("Photo", min_length=1, max_length=120)
     ref: str = Field(..., min_length=10, max_length=80)
+    # when and where the photo was taken, when the phone knew
+    taken_at: Optional[datetime.datetime] = None
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
 
 
 class InspectionReportIn(CamelModel):
@@ -207,6 +211,25 @@ class InspectionReportIn(CamelModel):
     photos: List[PhotoIn] = Field(default_factory=list, max_length=10)
     latitude: Optional[float] = Field(None, ge=-90, le=90)
     longitude: Optional[float] = Field(None, ge=-180, le=180)
+    # proof of the visit (GIS phase G5): how precise the position is, why the report is sent from away, and whether the shop
+    # on the map should move to this position
+    accuracy_m: Optional[int] = Field(None, ge=0, le=100000)
+    away_reason: Optional[str] = Field(None, max_length=500)
+    move_shop: bool = False
+    # the road's width measured at a trade charged by its road (GIS phase G3)
+    road_width_ft: Optional[float] = Field(None, gt=0, le=1000)
+
+
+class RoadWidthIn(CamelModel):
+    """The width of the road in front, as measured at the place."""
+    width_ft: float = Field(..., gt=0, le=1000)
+
+
+class VisitWhereIn(CamelModel):
+    """A phone position to check against a visit's shop, before the report is sent."""
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+    accuracy_m: Optional[int] = Field(None, ge=0, le=100000)
 
 
 class InspectionAssignIn(CamelModel):
@@ -246,6 +269,10 @@ class VendActionIn(CamelModel):
     items: List[str] = Field(default_factory=list, max_length=20)
     perishable: bool = False
     note: Optional[str] = Field(None, max_length=1000)
+    # where the officer stood, when the phone knew (GIS phase G4)
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
+    accuracy_m: Optional[int] = Field(None, ge=0, le=100000)
 
 
 class FinePayIn(CamelModel):
@@ -279,3 +306,23 @@ class DriveAreaIn(CamelModel):
     ring: Optional[List[List[float]]] = Field(None, min_length=3, max_length=200)
     ward_ids: List[str] = Field(default_factory=list, max_length=100)
     dry_run: bool = True
+
+
+class VendPointIn(CamelModel):
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+
+
+class ZoneShapeIn(CamelModel):
+    """A vending zone's outline: its corners as [lng, lat]."""
+    ring: List[List[float]] = Field(..., min_length=3, max_length=200)
+
+
+class SpotLineIn(CamelModel):
+    """The line a zone's spots are laid out along, as [lng, lat] corners."""
+    line: List[List[float]] = Field(..., min_length=2, max_length=100)
+
+
+class ZoneImportIn(CamelModel):
+    """GeoJSON features of zone outlines and spots from the city's survey."""
+    features: List[Dict[str, Any]] = Field(..., min_length=1, max_length=2000)

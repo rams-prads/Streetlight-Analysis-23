@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
-import { TrlAccess, TrlCityReport, TrlRoadReport, TrlTradeReport, TrlWardReport } from '../../../core/models/trl.model';
+import { TrlAccess, TrlCityReport, TrlRoadGap, TrlRoadReport, TrlTradeReport, TrlWardReport } from '../../../core/models/trl.model';
 import { TrlService } from '../../../core/services/trl.service';
 import { dateText, moneyShort, moneyWhole } from '../../../shared/format/pj-format';
 import {
@@ -186,6 +186,49 @@ const TABS: { key: Tab; label: string }[] = [
                 <pj-skeleton shape="block" height="160px" />
               }
             </section>
+            @let g = gaps;
+            <section class="ptx-register" aria-labelledby="trl-rg-h">
+              <div class="trl-card-head">
+                <h2 id="trl-rg-h" class="trl-h">Widths measured that differ, for Town Planning</h2>
+                <button type="button" class="pj-btn pj-btn-secondary" [disabled]="downloading() || !g.total()" (click)="downloadGaps()">Download for Town Planning</button>
+              </div>
+              <div class="ptx-register-bar">
+                <pj-filter-bar searchLabel="Search roads" placeholder="Road, ward or number" [(query)]="g.search" (search)="g.reload()" [showFilters]="false"
+                  [updatedAt]="g.loadedAt()" (refresh)="g.load()" />
+              </div>
+              @if (g.failed()) {
+                <pj-error-state heading="We could not load the differences" (retry)="g.load()" />
+              } @else {
+                <div class="pj-table-wrap">
+                  <table class="pj-table" [attr.aria-busy]="g.loading()">
+                    <caption class="pj-sr-only">Road widths that differ, {{ g.total() }}</caption>
+                    <thead><tr><th scope="col">Road</th><th scope="col" class="pj-num">Given</th><th scope="col" class="pj-num">On the map</th>
+                      <th scope="col" class="pj-num">Measured</th><th scope="col" class="pj-col-md">Measured by</th></tr></thead>
+                    @if (g.loading()) {
+                      <tbody pjSkeletonRows [rows]="3" [columns]="5" [hideFrom]="{ md: [4], lg: [] }"></tbody>
+                    } @else {
+                      <tbody>
+                        @for (x of g.rows(); track x.ref) {
+                          <tr>
+                            <td><b>{{ x.road || 'Road not named' }}</b><span class="trl-sub">Ward {{ x.wardNumber }} · <span class="pj-mono">{{ x.ref }}</span></span></td>
+                            <td class="pj-num">{{ x.givenFt ? x.givenFt + ' ft' : '' }}</td>
+                            <td class="pj-num">{{ x.mapFt ? x.mapFt + ' ft' : 'Not mapped' }}@if (x.mapApproximate) { <span class="trl-sub">approximate</span> }</td>
+                            <td class="pj-num"><b>{{ x.measuredFt }} ft</b></td>
+                            <td class="pj-col-md">{{ x.measuredBy }}<span class="trl-sub">{{ date(x.measuredOn) }}</span></td>
+                          </tr>
+                        }
+                      </tbody>
+                    }
+                  </table>
+                  @if (!g.loading() && !g.rows().length) {
+                    <pj-empty-state icon="ri-road-map-line" [heading]="g.narrowed() ? 'No road matches' : 'No difference found yet'"
+                      [text]="g.narrowed() ? 'Try a shorter word.' : 'Widths measured at applications and visits show here when they differ.'" />
+                  }
+                  <pj-pagination [loading]="g.loading()" [total]="g.total()" [skip]="g.skip()" [limit]="g.limit()" one="road" many="roads"
+                    (skipChange)="g.setSkip($event)" (limitChange)="g.setLimit($event)" />
+                </div>
+              }
+            </section>
           }
         }
       </div>
@@ -218,6 +261,23 @@ export class TrlReportsComponent implements OnInit {
   readonly wards = new PjRegister<TrlWardReport>((q) => this.trl.get<PjPage<TrlWardReport>>('/reports/wards', q), {});
   readonly trades = new PjRegister<TrlTradeReport>((q) => this.trl.get<PjPage<TrlTradeReport>>('/reports/trades', { ...q, by: this.by() }), {});
 
+  readonly gaps = new PjRegister<TrlRoadGap>((q) => this.trl.get<PjPage<TrlRoadGap>>('/reports/road-widths', q), {});
+
+  downloadGaps(): void {
+    this.downloading.set(true);
+    this.downloadProblem.set('');
+    this.trl.blob('/reports/road-widths/export').subscribe({
+      next: (b) => {
+        this.downloading.set(false);
+        saveBlob(b, 'road-widths.csv');
+      },
+      error: (e) => {
+        this.downloading.set(false);
+        this.downloadProblem.set(errorText(e));
+      },
+    });
+  }
+
   readonly answer = computed(() => {
     const k = this.c()!;
     const t = k.total;
@@ -240,7 +300,10 @@ export class TrlReportsComponent implements OnInit {
   setTab(t: Tab): void {
     this.tab.set(t);
     if (t === 'trades' && !this.trades.loadedAt()) this.trades.load();
-    if (t === 'roads' && !this.roads()) this.loadRoads();
+    if (t === 'roads' && !this.roads()) {
+      this.loadRoads();
+      this.gaps.load();
+    }
   }
 
   setBy(by: 'class' | 'trade'): void {

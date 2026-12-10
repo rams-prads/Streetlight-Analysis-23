@@ -891,3 +891,96 @@ class TrlDriveLapsed(Base):
     establishment_id = Column(String(36), ForeignKey("trl_establishments.id"), nullable=False)
     added_by = Column(String(150), nullable=False)
     added_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class TrlVisitProof(Base):
+    """
+    Where the inspector's phone was when a visit was reported (GIS phase G5), and where the shop stood then. `status`:
+    ON_SITE, AWAY (with `away_reason`), FIRST_FIX (the shop's position was only approximate) or NO_POSITION. `placed` says the
+    shop's position was set from this visit. The shop's position is copied here, so a later move does not rewrite history.
+    """
+    __tablename__ = "trl_visit_proofs"
+    __table_args__ = (
+        UniqueConstraint("inspection_id", name="uq_trl_visit_proof"),
+        Index("ix_trl_visit_proof_day", "tenant_id", "recorded_on"),
+    )
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    inspection_id = Column(String(36), ForeignKey("trl_inspections.id"), nullable=False)
+    status = Column(String(12), nullable=False)
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    accuracy_m = Column(Integer, nullable=True)
+    shop_latitude = Column(Float, nullable=True)
+    shop_longitude = Column(Float, nullable=True)
+    shop_source = Column(String(15), nullable=True)
+    distance_m = Column(Integer, nullable=True)
+    away_reason = Column(Text, nullable=True)
+    placed = Column(Boolean, nullable=False, default=False)
+    recorded_by = Column(String(150), nullable=False)
+    recorded_on = Column(Date, nullable=False)
+    recorded_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class TrlZoneShape(Base):
+    """
+    Where a vending zone lies (GIS phase G4): its outline as GeoJSON, with the box around it. `source`: DRAWN on the City Map,
+    IMPORTED from the city's survey, or SAMPLE in the demonstration city, which is approximate and decides nothing.
+    """
+    __tablename__ = "trl_zone_shapes"
+    __table_args__ = (UniqueConstraint("tenant_id", "zone_id", name="uq_trl_zone_shape"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    zone_id = Column(String(36), ForeignKey("trl_vend_zones.id"), nullable=False)
+    geometry_json = Column(Text, nullable=False)
+    min_lng = Column(Float, nullable=False)
+    min_lat = Column(Float, nullable=False)
+    max_lng = Column(Float, nullable=False)
+    max_lat = Column(Float, nullable=False)
+    source = Column(String(10), nullable=False)
+    approximate = Column(Boolean, nullable=False, default=False)
+    set_by = Column(String(150), nullable=False)
+    set_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class TrlSpotPlace(Base):
+    """Where one numbered spot of a vending zone is (GIS phase G4). Who holds it comes from the vendors, by zone and number."""
+    __tablename__ = "trl_spot_places"
+    __table_args__ = (UniqueConstraint("zone_id", "spot_no", name="uq_trl_spot_place"), Index("ix_trl_spot_zone", "tenant_id", "zone_id"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    zone_id = Column(String(36), ForeignKey("trl_vend_zones.id"), nullable=False)
+    spot_no = Column(Integer, nullable=False)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    source = Column(String(10), nullable=False)
+    set_by = Column(String(150), nullable=False)
+    set_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class TrlRoadCheck(Base):
+    """
+    The road in front of a trade, three ways (GIS phase G3): what the applicant typed, what the city's road layer says, and
+    what an officer measured at the place. The measured width is the one the fee follows; a difference goes to Town Planning.
+    `ref_kind`: APPLICATION or ESTABLISHMENT.
+    """
+    __tablename__ = "trl_road_checks"
+    __table_args__ = (UniqueConstraint("tenant_id", "ref_kind", "ref_id", name="uq_trl_road_check"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    ref_kind = Column(String(15), nullable=False)
+    ref_id = Column(String(36), nullable=False)
+    ref_no = Column(String(30), nullable=False)
+    ward_id = Column(String(36), ForeignKey("wards.id"), nullable=False)
+    road_name = Column(String(150), nullable=True)
+    typed_ft = Column(Float, nullable=True)
+    map_ft = Column(Float, nullable=True)
+    map_approximate = Column(Boolean, nullable=False, default=False)
+    measured_ft = Column(Float, nullable=True)
+    measured_by = Column(String(150), nullable=True)
+    measured_on = Column(Date, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)

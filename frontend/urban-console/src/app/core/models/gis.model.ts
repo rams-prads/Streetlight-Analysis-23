@@ -30,6 +30,14 @@ export interface GisConfig {
   canPlanDrive?: boolean;
   /** May ask what is near them: visits due, licences not renewed and places that may be unlicensed. */
   canNearMe?: boolean;
+  /** An inspector: their visits as a route for the day. */
+  canDayPlan?: boolean;
+  /** A supervisor: where each visit was reported from. */
+  canWatchVisits?: boolean;
+  /** The vending committee's secretary: draws zones and spots. */
+  canMapVending?: boolean;
+  /** An officer in the street: asks what applies where they stand. */
+  canVendingHere?: boolean;
   /** The city's name, the first step of the map's breadcrumb. */
   cityName: string | null;
   /** Quick views: one tap sets the layers for a job. */
@@ -84,7 +92,7 @@ export interface GisTrade {
   source?: string;
 }
 
-export type GisShapeKindCode = 'WARD' | 'ZONE' | 'LOCALITY' | 'PARCEL' | 'FOOTPRINT';
+export type GisShapeKindCode = 'WARD' | 'ZONE' | 'LOCALITY' | 'PARCEL' | 'FOOTPRINT' | 'ROAD' | 'LANDUSE' | 'PLACE';
 
 export interface GisShapeKind {
   kind: GisShapeKindCode;
@@ -98,6 +106,8 @@ export interface GisShapeKind {
   missing: number;
   lastLoadedBy: string | null;
   lastLoadedAt: string | null;
+  /** A city layer, loaded on its own rather than matched to records on file. */
+  open?: boolean;
 }
 
 export interface GisImportResult {
@@ -128,6 +138,10 @@ export interface GisLayerStyle {
   width?: number;
   radius?: number;
   dash?: number[];
+  /** Dash the outline of features marked approximate. */
+  dashApproximate?: boolean;
+  /** Small dots in place of pins, for things that stand a few metres apart. */
+  dot?: boolean;
   ring?: boolean;
   labels?: boolean;
   /** Feature property holding a height in metres (3D buildings). */
@@ -162,7 +176,7 @@ export interface GisFeatureCollection {
 }
 
 export interface GisSearchItem {
-  kind: 'ward' | 'property' | 'connection' | 'licence';
+  kind: 'ward' | 'property' | 'connection' | 'licence' | 'vendzone';
   ref: string;
   label: string;
   subLabel: string;
@@ -192,6 +206,12 @@ export interface GisIdentify {
   /** Licensed trades on the plot or within a few metres (Trade Licences staff), or the trader's own. */
   trades?: GisTrade[];
   suspects?: GisSuspect[];
+  /** The road in front of the plot and the master plan's land use there. */
+  site?: {
+    road: { name: string | null; widthFt: number | null; approximate: boolean } | null;
+    landUse: { code: string; name: string; approximate: boolean } | null;
+  } | null;
+  vending?: GisVending | null;
   tradesMore?: number;
   own: boolean;
 }
@@ -254,3 +274,99 @@ export interface GisNearItem {
   mine: boolean;
   overdue: boolean;
 }
+
+/** One stop of an inspector's day (GET /trl/inspections/day-plan). */
+export interface GisStop {
+  order: number;
+  visitId: string;
+  name: string;
+  ref: string;
+  kindText: string;
+  dueOn: string;
+  overdue: boolean;
+  road: string | null;
+  wardNumber: number | null;
+  lat: number;
+  lng: number;
+  approximate: boolean;
+  legM: number;
+  directions: string;
+}
+
+export interface GisDayPlan {
+  stops: GisStop[];
+  totalM: number;
+  waiting: number;
+  doneToday: number;
+  fromMe: boolean;
+}
+
+/** One visit made, on the supervisor's map (GET /trl/inspections/visits-map). */
+export interface GisVisit {
+  visitId: string;
+  name: string;
+  ref: string;
+  inspectorName: string;
+  resultText: string;
+  doneAt: string | null;
+  status: 'ON_SITE' | 'AWAY' | 'FIRST_FIX' | 'NO_POSITION';
+  statusText: string;
+  distanceM: number | null;
+  reason: string | null;
+  placed: boolean;
+  lat: number | null;
+  lng: number | null;
+  shopLat: number | null;
+  shopLng: number | null;
+}
+
+export interface GisVisitDay {
+  items: GisVisit[];
+  total: number;
+  skip: number;
+  limit: number;
+  date: string;
+  made: number;
+  onSite: number;
+  away: number;
+  firstFix: number;
+  noPosition: number;
+  team: { username: string; name: string }[];
+}
+
+/** What a panel asks the map to draw over its layers: a route or visit lines, and the points on them. */
+export interface GisTrail {
+  lines: { path: [number, number][]; tone: GisTone }[];
+  points: { at: [number, number]; tone: GisTone; label?: string }[];
+}
+
+export type GisTone = 'ok' | 'warn' | 'bad' | 'quiet' | 'route';
+
+/** The vending zone at a clicked point, and the spot there. */
+export interface GisVending {
+  code: string;
+  name: string;
+  kind: 'FREE' | 'RESTRICTED' | 'NONE';
+  kindText: string;
+  hours: string;
+  spots: number;
+  held: number;
+  free: number;
+  approximate: boolean;
+  spot: { spot: number; state: 'HELD' | 'VACANT'; holder: string | null; goods: string | null } | null;
+}
+
+/** A zone as the drawing panel lists it (GET /trl/vending/map/zones). */
+export interface GisMapZone {
+  code: string;
+  name: string;
+  kind: 'FREE' | 'RESTRICTED' | 'NONE';
+  kindText: string;
+  spots: number;
+  held: number;
+  placed: number;
+  shape: { source: string; approximate: boolean; bbox: [number, number, number, number] } | null;
+}
+
+/** What a click on the map is collecting: an area's corners, a line's corners, or one point. */
+export type GisDrawShape = 'area' | 'line' | 'point';

@@ -3,6 +3,7 @@ What each City Map layer draws, as GeoJSON features. Module data comes from the 
 their own map screens: ptx.reports.gis_layer_data, water.reports.gis_layer_data), so the City Map and the module maps can never
 disagree. Shapes come from the platform geometry store (GisGeometry).
 """
+import datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
@@ -11,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.common import bulk_balances as ptx_bulk_balances, locality_map, ward_maps
 from app.api.v1.ptx.reports import gis_layer_data as ptx_layer_data
-from app.api.v1.trl import places as trl_places
+from app.api.v1.trl import places as trl_places, vend_geo
 from app.api.v1.trl.common import get_setting as trl_setting
 from app.api.v1.trl.oversight import OPEN_SUSPECTS, ward_rows as trl_ward_rows
 from app.api.v1.water.common import dues_summary as water_dues_summary
@@ -24,9 +25,10 @@ from app.core.ptx_calc import DUES_BUCKETS as PTX_BUCKETS, money, payment_status
 from app.core.redis import redis_client
 from app.core.trl_calc import renewal_year
 from app.core.water_calc import payment_status as water_status
-from app.db.gis_models import GisGeometry
+from app.db.gis_models import GisFeature, GisGeometry
 from app.db.ptx_models import PtxFootprint, PtxProperty
-from app.db.trl_models import TrlApplication, TrlCitizenLink, TrlEstablishment, TrlSuspect, TrlTradeCategory
+from app.db.trl_models import (TrlApplication, TrlCitizenLink, TrlEstablishment, TrlMobileUnit, TrlPlace, TrlSuspect,
+                               TrlTradeCategory, TrlVendAction, TrlVendor)
 from app.db.water_models import WaterComplaint, WaterConnection, utcnow
 
 from .context import GisContext
@@ -360,6 +362,89 @@ async def trl_ward_share(db, gctx) -> List[Feature]:
             "likely": r["likely"] if r else 0, "known": r["known"] if r else 0, "owed": r["owed"] if r else 0,
             "label": f"Ward {props['wardNumber']} · {share}% licensed" if share is not None else f"Ward {props['wardNumber']}"}})
     return out
+
+
+# ---- city layers (GIS phase G3): roads and their widths, the master plan's land use, and places ---------------------------
+
+def width_band(width: Optional[float]) -> str:
+    """The width bands trade fees are set by: up to 20 ft, up to 30 ft, over 30 ft."""
+    return "UNKNOWN" if not width else "NARROW" if width <= 20 else "MEDIUM" if width <= 30 else "WIDE"
+
+
+async def _city_features(db, tenant_id: str, layer: str) -> List[GisFeature]:
+    return list((await db.execute(select(GisFeature).where(GisFeature.tenant_id == tenant_id, GisFeature.layer == layer))).scalars().all())
+
+
+async def city_roads(db, gctx) -> List[Feature]:
+    return [f for f in (feature(f"road:{r.id}", r.geometry, {
+        "name": r.name, "widthFt": r.width_ft, "band": width_band(r.width_ft), "notified": r.notified, "approximate": r.is_approximate,
+        "source": r.source, "label": r.name}) for r in await _city_features(db, gctx.tenant_id, "ROAD")) if f]
+
+
+async def city_landuse(db, gctx) -> List[Feature]:
+    uses = {u["code"]: u["name"] for u in (await trl_setting(db, gctx.tenant_id, "siting")).get("landUses") or []}
+    return [f for f in (feature(f"landuse:{a.id}", a.geometry, {
+        "name": a.name, "use": a.kind, "useName": uses.get(a.kind, a.kind), "approximate": a.is_approximate, "source": a.source,
+        "label": a.name or uses.get(a.kind, a.kind)}) for a in await _city_features(db, gctx.tenant_id, "LANDUSE")) if f]
+
+
+async def city_places(db, gctx) -> List[Feature]:
+    return [f for f in (feature(f"place:{x.id}", x.geometry, {
+        "name": x.name, "kind": x.kind, "approximate": x.is_approximate, "label": x.name}) for x in await _city_features(db, gctx.tenant_id, "PLACE")) if f]
+
+
+# ---- street vending (GIS phase G4): zones, their spots, food trucks, and what happened in the street ----------------------
+
+async def trl_vend_zones(db, gctx) -> List[Feature]:
+    zones = await vend_geo.zones(db, gctx.tenant_id)
+    taken = await vend_geo.held(db, gctx.tenant_id)
+    out = []
+    for zone_id, (row, shape) in (await vend_geo.shapes(db, gctx.tenant_id)).items():
+        z = zones.get(zone_id)
+        if z is None:
+            continue
+        out.append(feature(f"vend-zone:{z.code}", shape, {**vend_geo.zone_card(z, taken.get(z.id, 0), row), "label": z.name}))
+    return [f for f in out if f]
+
+
+async def trl_vend_spots(db, gctx) -> List[Feature]:
+    """Each numbered spot of a zone where vending is allowed: who holds it, or that it is vacant."""
+    zones = await vend_geo.zones(db, gctx.tenant_id)
+    holders = {(v.zone_id, v.spot_no): v for v in (await db.execute(select(TrlVendor).where(
+        TrlVendor.tenant_id == gctx.tenant_id, TrlVendor.status == "CERTIFIED"))).scalars().all()}
+    out = []
+    for s in await vend_geo.spot_places(db, gctx.tenant_id):
+        z = zones.get(s.zone_id)
+        if z is None or z.kind == "NONE" or s.spot_no > z.spots:
+            continue
+        v = holders.get((z.id, str(s.spot_no)))
+        out.append(feature(f"vend-spot:{z.code}:{s.spot_no}", point(s.longitude, s.latitude), {
+            "zone": z.code, "zoneName": z.name, "spot": s.spot_no, "state": "HELD" if v else "VACANT", "holder": v.name if v else None,
+            "goods": v.goods if v else None, "approximate": s.source == "SAMPLE", "label": f"Spot {s.spot_no}"}))
+    return [f for f in out if f]
+
+
+async def _placed(db, tenant_id: str, kind: str) -> Dict[str, TrlPlace]:
+    return {p.ref_id: p for p in (await db.execute(select(TrlPlace).where(TrlPlace.tenant_id == tenant_id, TrlPlace.ref_kind == kind))).scalars().all()}
+
+
+async def trl_vend_units(db, gctx) -> List[Feature]:
+    at = await _placed(db, gctx.tenant_id, "VEND_UNIT")
+    units = (await db.execute(select(TrlMobileUnit).where(TrlMobileUnit.tenant_id == gctx.tenant_id))).scalars().all()
+    return [f for f in (feature(f"vend-unit:{u.licence_no}", point(at[u.id].longitude, at[u.id].latitude), {
+        "licenceNo": u.licence_no, "name": u.name, "kind": u.kind, "hours": u.hours, "place": u.place,
+        "approximate": at[u.id].source == "SAMPLE", "label": u.name}) for u in units if u.id in at) if f]
+
+
+async def trl_vend_actions(db, gctx) -> List[Feature]:
+    """Warnings, fines and seizures recorded with a position, newest first, over the last ninety days."""
+    at = await _placed(db, gctx.tenant_id, "VEND_ACTION")
+    since = today() - datetime.timedelta(days=90)
+    rows = (await db.execute(select(TrlVendAction).where(TrlVendAction.tenant_id == gctx.tenant_id, TrlVendAction.on_date >= since,
+                                                         TrlVendAction.id.in_(list(at) or [""])))).scalars().all()
+    return [f for f in (feature(f"vend-action:{a.ref_no}", point(at[a.id].longitude, at[a.id].latitude), {
+        "refNo": a.ref_no, "kind": a.kind, "vendor": a.vendor_name, "reason": a.reason, "status": a.status, "on": a.on_date.isoformat(),
+        "label": a.ref_no}) for a in rows) if f]
 
 
 async def my_licences(db, gctx) -> List[Feature]:

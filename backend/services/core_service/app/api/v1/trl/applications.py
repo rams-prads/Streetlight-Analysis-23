@@ -14,11 +14,12 @@ from app.core.module_kit import bad_request, conflict, dumps, not_found, page, p
 from app.core.trl_calc import STATUSES, licence_year_of, year_start
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
-from app.db.trl_models import TrlApplication, TrlTradeCategory, TrlTradeClass
-from app.schemas.trl import DecisionIn, NoteIn
+from app.db.trl_models import TrlApplication, TrlSuspect, TrlTradeCategory, TrlTradeClass
+from app.schemas.trl import DecisionIn, NoteIn, RoadWidthIn
 
+from . import siting
 from .common import INSPECTOR, TrlContext, audit, trl_context
-from .licensing import CHANGE_KINDS, add_note, apply_change, application_detail, application_row
+from .licensing import CHANGE_KINDS, add_note, apply_change, application_detail, application_row, quote_fee, working_of
 from .uploads import document_path
 
 router = APIRouter()
@@ -108,6 +109,43 @@ async def add_staff_note(application_no: str, payload: NoteIn, ctx: TrlContext =
     audit(db, ctx, "NOTE", "application", app.id, None, {"kind": note.kind})
     await db.commit()
     return await application_detail(db, app)
+
+
+@router.post("/applications/{application_no}/road-width")
+async def measure_road(application_no: str, payload: RoadWidthIn, ctx: TrlContext = Depends(trl_context), db: AsyncSession = Depends(get_write_db)):
+    """
+    The width measured at the place (GIS phase G3). It replaces the one the applicant typed, the fee is worked out again on it,
+    and a difference from what was typed or what the map says is listed for Town Planning.
+    """
+    ctx.require("applications.note")
+    app = await find_application(db, ctx.tenant_id, application_no, lock=True)
+    if app.status not in ("WITH_DESK", "RETURNED") or app.kind not in ("NEW", "PART_AREA"):
+        raise conflict("A width is measured while a new application is with the desk.")
+    cat = await db.get(TrlTradeCategory, app.category_id) if app.category_id else None
+    cls = await db.scalar(select(TrlTradeClass).where(TrlTradeClass.tenant_id == app.tenant_id, TrlTradeClass.code == cat.class_code)) if cat else None
+    if cls is None or cls.basis != "AREA_ROAD":
+        raise bad_request("This trade's fee does not depend on the road's width.")
+    prop = None
+    if app.ptx_property_id:
+        from app.db.ptx_models import PtxProperty
+        prop = await db.get(PtxProperty, app.ptx_property_id)
+    site = await siting.site_of_property(db, ctx.tenant_id, prop, app.road_name) if prop else None
+    row = await siting.keep_road(db, ctx.tenant_id, "APPLICATION", app.id, app.application_no, app.ward_id, app.road_name, app.road_width_ft, site)
+    siting.measure(row, payload.width_ft, ctx.username)
+    before, old_fee = app.road_width_ft, app.fee
+    w, schedule = await quote_fee(db, ctx.tenant_id, kind=app.kind, cls=cls, area=app.area_sqft, width=payload.width_ft, units=app.units,
+                                  msme=app.is_msme, on=app.received_on)
+    penalty = await db.scalar(select(TrlSuspect.penalty).where(TrlSuspect.tenant_id == ctx.tenant_id, TrlSuspect.application_id == app.id))
+    app.road_width_ft, app.fee, app.schedule_id, app.working_json = payload.width_ft, w["total"] + (penalty or 0), schedule.id, dumps(working_of(w))
+    changed = f" The fee is now ₹{int(app.fee):,}, not ₹{int(old_fee):,}." if app.fee != old_fee else " The fee is unchanged."
+    text = f"Road measured at the place: {siting.ft(payload.width_ft)} (the application gave {siting.ft(before)}).{changed}"
+    inspector = bool(ctx.roles & INSPECTOR)
+    await add_note(db, app, kind="INSPECTION" if inspector else "STAFF", username=ctx.username, text=text,
+                   role="Licensing inspector" if inspector else "Licensing officer")
+    audit(db, ctx, "ROAD_MEASURED", "application", app.id, {"roadWidthFt": before, "fee": float(old_fee)},
+          {"roadWidthFt": payload.width_ft, "fee": float(app.fee)})
+    await db.commit()
+    return {"message": text, "application": await application_detail(db, app)}
 
 
 @router.post("/applications/{application_no}/decide")

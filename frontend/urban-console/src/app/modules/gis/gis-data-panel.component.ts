@@ -15,14 +15,14 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
   template: `
     <div class="gis-panel-head">
       <h2>Map data</h2>
-      <p class="gis-muted">Load the city's surveyed shapes. Each one replaces the approximate outline for its record.</p>
+      <p class="gis-muted">Load the city's surveyed shapes, which replace the approximate outlines, and its roads, land use and places.</p>
     </div>
     <div class="gis-panel-body">
       @for (k of kinds(); track k.kind) {
         <article class="gis-place">
           <div class="gis-data-head">
             <b>{{ k.title }}</b>
-            <span class="gis-muted">{{ k.records }} on record</span>
+            <span class="gis-muted">{{ k.records }} {{ k.open ? 'loaded' : 'on record' }}</span>
           </div>
           <div class="gis-data-bar" role="img" [attr.aria-label]="k.surveyed + ' surveyed, ' + k.approximate + ' approximate, ' + k.missing + ' with no shape'">
             <span class="surveyed" [style.flex-grow]="k.surveyed"></span>
@@ -40,7 +40,7 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
           <div class="gis-data-actions">
             <button type="button" class="gis-mini-btn" (click)="download(k)" [disabled]="!(k.surveyed + k.approximate)">
               <app-icon name="ri-download-2-line" [size]="16"></app-icon> Current shapes</button>
-            <button type="button" class="gis-mini-btn solid" (click)="importKind.emit(k)" [disabled]="!k.records">
+            <button type="button" class="gis-mini-btn solid" (click)="importKind.emit(k)" [disabled]="!k.records && !k.open">
               <app-icon name="ri-upload-2-line" [size]="16"></app-icon> Load shapes</button>
           </div>
         </article>

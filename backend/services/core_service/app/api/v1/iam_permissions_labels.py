@@ -170,5 +170,6 @@ PERMISSION_LABELS: Dict[str, Dict[str, str]] = {
         "home.city": "Open on the city view: how much of the city holds a licence, ward by ward",
         "map.view": "See trades, applications and places that may be unlicensed on the City Map",
         "map.edit": "Move a trade's pin on the map to where it really stands",
+        "visits.supervise": "See where each inspection was reported from, on the City Map",
     },
 }
