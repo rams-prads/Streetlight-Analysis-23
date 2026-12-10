@@ -27,6 +27,10 @@
       <button type="button" class="gis-rail-btn" [class.active]="panel() === 'drive'" (click)="togglePanel('drive')" [attr.aria-pressed]="panel() === 'drive'"
         [title]="i18n.t('planDrive')"><app-icon name="ri-route-line" [size]="22"></app-icon><span>{{ i18n.t('driveShort') }}</span></button>
     }
+    @if (config()?.canMapVending || config()?.canVendingHere) {
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'vending'" (click)="togglePanel('vending')" [attr.aria-pressed]="panel() === 'vending'"
+        [title]="i18n.t('vending')"><app-icon name="ri-store-3-line" [size]="22"></app-icon><span>{{ i18n.t('vendingShort') }}</span></button>
+    }
     @if (config()?.canManageShapes) {
       <button type="button" class="gis-rail-btn" [class.active]="panel() === 'data'" (click)="togglePanel('data')" [attr.aria-pressed]="panel() === 'data'"
         [title]="i18n.t('data')"><app-icon name="ri-database-2-line" [size]="22"></app-icon><span>{{ i18n.t('data') }}</span></button>
@@ -92,6 +96,10 @@
           <app-gis-places-panel [places]="places()" [name]="firstName()" (focus)="focusPlace($event)"></app-gis-places-panel>
         } @else if (panel() === 'legend') {
           <app-gis-legend-panel [layers]="layers()" [visibleMap]="visible()"></app-gis-legend-panel>
+        } @else if (panel() === 'vending') {
+          <app-gis-vending-panel [canAsk]="!!config()?.canVendingHere" [canMark]="!!config()?.canMapVending" [initial]="vendZone()" [points]="drawPoints()"
+            [centre]="mapCentre" (draw)="setDrawing($event)" (undo)="undoDraw()" (located)="located($event)" (show)="showZone($event)"
+            (changed)="reloadVending()" (showUnits)="showUnitLayer()"></app-gis-vending-panel>
         } @else if (panel() === 'day') {
           <app-gis-day-panel (trail)="showTrail($event)" (pick)="openStop($event)"></app-gis-day-panel>
         } @else if (panel() === 'visits') {

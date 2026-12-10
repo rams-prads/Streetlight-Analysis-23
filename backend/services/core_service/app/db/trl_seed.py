@@ -422,6 +422,28 @@ def _spread(key: str) -> float:
     return (zlib.crc32(key.encode("utf-8")) % 10007) / 10007
 
 
+def sample_road_line(shape: dict, ward_id: str, road: str) -> tuple:
+    """
+    A road as a line across its ward, for the demonstration city only: the longest of a few chords between points inside the
+    ward's outline, the same on every run.
+    """
+    from app.core import geo
+    box = geo.bbox(shape)
+    rnd = random.Random(f"{ward_id}:{road}")
+    inside = []
+    for _ in range(400):
+        pt = (rnd.uniform(box[0], box[2]), rnd.uniform(box[1], box[3]))
+        if geo.contains(shape, *pt):
+            inside.append(pt)
+        if len(inside) >= 8:
+            break
+    if len(inside) < 2:
+        c = geo.centroid(shape)
+        inside = [c, c]
+    pairs = [(a, b) for i, a in enumerate(inside) for b in inside[i + 1:]]
+    return max(pairs, key=lambda ab: geo.distance_m(*ab))
+
+
 async def seed_trl_places(db: AsyncSession) -> None:
     """
     The demonstration city has only a few Property Tax properties, so most sample trades have no plot to stand on. Each one is
@@ -444,25 +466,9 @@ async def seed_trl_places(db: AsyncSession) -> None:
     lines: Dict[tuple, tuple] = {}
 
     def road_line(ward_id: str, road: str):
-        """The road as a line across the ward: the longest of a few chords between points inside the ward's outline."""
-        key = (ward_id, road)
-        if key not in lines:
-            shape = shapes[ward_id]
-            box = geo.bbox(shape)
-            rnd = random.Random(f"{ward_id}:{road}")
-            inside = []
-            for _ in range(400):
-                pt = (rnd.uniform(box[0], box[2]), rnd.uniform(box[1], box[3]))
-                if geo.contains(shape, *pt):
-                    inside.append(pt)
-                if len(inside) >= 8:
-                    break
-            if len(inside) < 2:
-                c = geo.centroid(shape)
-                inside = [c, c]
-            pairs = [(a, b) for i, a in enumerate(inside) for b in inside[i + 1:]]
-            lines[key] = max(pairs, key=lambda ab: geo.distance_m(*ab))
-        return lines[key]
+        if (ward_id, road) not in lines:
+            lines[(ward_id, road)] = sample_road_line(shapes[ward_id], ward_id, road)
+        return lines[(ward_id, road)]
 
     def beside(ward_id: str, road: Optional[str], width_ft: float, door: str) -> Optional[tuple]:
         if ward_id not in shapes:

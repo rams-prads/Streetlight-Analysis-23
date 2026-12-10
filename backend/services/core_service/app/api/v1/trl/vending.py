@@ -23,15 +23,16 @@ from app.core.ptx_calc import document_code
 from app.core.trl_calc import add_months, add_working_days, draw_spots, kept_spots, licence_year_of, vending_cap
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
-from app.db.trl_models import (TrlLedger, TrlMobileUnit, TrlReceipt, TrlRelocation, TrlTvcDecision, TrlTvcMember, TrlVendAction,
+from app.db.trl_models import (TrlLedger, TrlMobileUnit, TrlPlace, TrlReceipt, TrlRelocation, TrlTvcDecision, TrlTvcMember, TrlVendAction,
                                TrlVendDispute, TrlVendLottery, TrlVendor, TrlVendZone)
 from app.schemas.trl import FinePayIn, GasCheckIn, MovedIn, VendActionIn, ZoneChangeIn
 
+from . import places, vend_geo
 from .common import TrlContext, account_head, audit, get_setting, new_receipt_no, next_number, person_name, trl_context
+from .vend_geo import KIND_TEXT
 
 router = APIRouter()
 
-KIND_TEXT = {"FREE": "Free to vend", "RESTRICTED": "Restricted", "NONE": "No vending"}
 VENDOR_KIND = {"STATIONARY": "At a fixed spot", "MOBILE": "Moving, with a cart or basket", "TIME_SHARED": "Sharing a spot by the hour"}
 STATUS_TEXT = {"CERTIFIED": "Certified", "WAITING": "Waiting for a spot", "NOT_ELIGIBLE": "Not eligible", "CANCELLED": "Cancelled"}
 UNIT_KIND = {"FOOD_TRUCK": "Food truck", "ROUTE_TRUCK": "Food truck on a route", "GAS_CART": "Mobile cart with gas", "NIGHT_MARKET": "Night market"}
@@ -437,7 +438,9 @@ async def gas_check(licence_no: str, payload: GasCheckIn, ctx: TrlContext = Depe
 
 async def _action_row(db: AsyncSession, a: TrlVendAction) -> Dict:
     v = await db.get(TrlVendor, a.vendor_id) if a.vendor_id else None
-    return {"refNo": a.ref_no, "on": a.on_date, "kind": a.kind, "kindText": ACTION_TEXT[a.kind], "vendorName": a.vendor_name,
+    at = await db.scalar(select(TrlPlace).where(TrlPlace.tenant_id == a.tenant_id, TrlPlace.ref_kind == "VEND_ACTION",
+                                             TrlPlace.ref_id == a.id)) if a.id else None
+    return {"lat": at.latitude if at else None, "lng": at.longitude if at else None, "refNo": a.ref_no, "on": a.on_date, "kind": a.kind, "kindText": ACTION_TEXT[a.kind], "vendorName": a.vendor_name,
             "vendorNo": (v.cov_no or v.survey_no) if v else None, "vendorStatus": STATUS_TEXT.get(v.status) if v else "Not counted in the survey",
             "place": a.place, "reason": a.reason, "amount": float(a.amount) if a.amount is not None else None, "items": loads(a.items_json, []),
             "perishable": a.perishable, "returnBy": a.return_by, "status": a.status, "closedOn": a.closed_on, "receiptNo": a.receipt_no, "note": a.note}
@@ -505,6 +508,21 @@ async def record_action(payload: VendActionIn, ctx: TrlContext = Depends(trl_con
                       status=status, note=(payload.note or "").strip() or None, created_by=ctx.username)
     db.add(a)
     audit(db, ctx, payload.kind, "vend_action", a.ref_no, None, {"vendor": name, "amount": float(amount) if amount else None})
+    where = ""
+    if payload.latitude is not None and payload.longitude is not None:
+        # where it happened: the zone is read from the point when none was chosen, and a vendor away from theirs is said so
+        if not await places._inside_city(db, ctx.tenant_id, payload.longitude, payload.latitude):
+            raise bad_request("Your position is outside the city. Record without it, or try again at the place.")
+        found = await vend_geo.here(db, ctx.tenant_id, payload.longitude, payload.latitude, v)
+        at, who = found["zone"], found["vendor"]
+        if at and at["inside"] and a.zone_id is None:
+            a.zone_id = at["id"]
+        await db.flush()
+        await places.save_place(db, ctx, "VEND_ACTION", a.id, a.ref_no, payload.latitude, payload.longitude, "INSPECTOR_GPS", payload.accuracy_m)
+        if who and who["inOwnZone"] is False:
+            where = f" Recorded {who['fromZoneM']} m outside their zone, {who['zone']['name']}."
+        elif at and at["inside"]:
+            where = f" Recorded in {at['name']}."
     await db.commit()
     appeal = int(s.get("appealDays") or 30)
     if payload.kind == "FINE":
@@ -513,7 +531,7 @@ async def record_action(payload: VendActionIn, ctx: TrlContext = Depends(trl_con
         message = f"Goods list {a.ref_no} given to {name}. The goods go back {'today' if payload.perishable else 'by ' + _day(return_by)}."
     else:
         message = f"Warning {a.ref_no} recorded for {name}."
-    return {"action": await _action_row(db, a), "message": message}
+    return {"action": await _action_row(db, a), "message": message + where}
 
 
 async def _action(db: AsyncSession, tenant_id: str, ref: str) -> TrlVendAction:

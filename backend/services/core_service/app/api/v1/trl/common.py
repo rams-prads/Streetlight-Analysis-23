@@ -353,6 +353,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     # the City Map: a pin may be dropped at most this far outside the city's ward outlines; a click finds trades this close;
     # "near me" lists what is within this distance of the officer
     "map": {"outsideCityM": 1000, "nearM": 12, "nearMeM": 500,
+            # a vending zone this near is named to an officer; a spot or vendor this far outside a zone still counts as in it
+            "nearZoneM": 200, "spotSlackM": 15,
             # opens directions to a stop in the phone's map app; {lat} and {lng} are filled in
             "directionsUrl": "https://www.google.com/maps/dir/?api=1&destination={lat},{lng}"},
 }

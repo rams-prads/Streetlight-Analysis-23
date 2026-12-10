@@ -1,6 +1,6 @@
 # Trade Licences on the map: GIS plan
 
-Status: **G1, G2 and G5 are built** (10 Dec 2026); G3 and G4 are not started.
+Status: **G1, G2, G4 and G5 are built** (10 Dec 2026); G3 is not started.
 
 Where G1 differs from the plan below:
 - Position order: inspector GPS, officer pin, applicant pin, Property Tax plot, then a sample position or the ward centre.
@@ -17,6 +17,13 @@ Where G5 differs from the plan below:
 - A shop with only a rough position cannot prove a visit: a phone inside its ward gives it its first position.
 - A report with no position is kept and shows to the supervisor as such; no reason is asked.
 - The day plan takes overdue visits first, then those nearest to them, up to `inspection.visitsPerDay` (12).
+
+Where G4 differs from the plan below:
+- Zone outlines and spot positions have their own tables (`trl_zone_shapes`, `trl_spot_places`), not `gis_features`.
+- The licensing officer, as the committee's secretary, draws and imports (`vending.manage`).
+- The demo zones have sample outlines along their roads, marked approximate; they never suggest a fine.
+- A vendor away from their zone is noted on the warning, fine or seizure; no separate case is opened.
+- Food trucks and night markets have their licensed place on the map; moving routes are not built.
 
 ## 1. What we decided
 

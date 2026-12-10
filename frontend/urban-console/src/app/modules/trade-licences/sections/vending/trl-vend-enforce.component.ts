@@ -111,7 +111,7 @@ const VIEWS = [
       </aside>
     </div>
 
-    <app-trl-vend-action [open]="recording()" [zones]="zones()" (closed)="recording.set(false)" (saved)="refresh(); changed.emit()" />
+    <app-trl-vend-action [open]="recording()" [zones]="zones()" [start]="start()" (closed)="recording.set(false)" (saved)="refresh(); changed.emit()" />
     <app-trl-vend-pay [open]="!!paying()" [action]="paying()" (closed)="paying.set(null)" (paid)="refresh(); changed.emit()" />
     <app-trl-relocation [open]="!!move()" [relocation]="move()" [permissions]="access().permissions" (closed)="move.set(null); loadMoves()" (changed)="changed.emit()" />
   `,
@@ -119,6 +119,8 @@ const VIEWS = [
 export class TrlVendEnforceComponent implements OnInit {
   readonly access = input.required<TrlAccess>();
   readonly summary = input.required<TrlVendingSummary>();
+  /** Set when the City Map asks to record an action where the officer stands. */
+  readonly start = input<{ lat: number; lng: number; vendor: string } | null>(null);
   readonly changed = output<void>();
   private trl = inject(TrlService);
   readonly views = VIEWS;
@@ -143,6 +145,7 @@ export class TrlVendEnforceComponent implements OnInit {
   readonly emptyHeading = computed(() => ({ recent: 'Nothing in the last 30 days', fines: 'Every fine is paid', goods: 'No goods held', all: 'No records yet' })[this.view()] ?? 'No records');
 
   ngOnInit(): void {
+    if (this.start() && this.canEnforce()) this.recording.set(true);
     this.refresh();
     this.loadMoves();
     this.trl.get<PjPage<TrlVendDispute>>('/vending/disputes', { limit: 10 }).subscribe({ next: (p) => this.disputes.set(p.items) });

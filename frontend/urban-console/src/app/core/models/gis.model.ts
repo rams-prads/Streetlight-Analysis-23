@@ -34,6 +34,10 @@ export interface GisConfig {
   canDayPlan?: boolean;
   /** A supervisor: where each visit was reported from. */
   canWatchVisits?: boolean;
+  /** The vending committee's secretary: draws zones and spots. */
+  canMapVending?: boolean;
+  /** An officer in the street: asks what applies where they stand. */
+  canVendingHere?: boolean;
   /** The city's name, the first step of the map's breadcrumb. */
   cityName: string | null;
   /** Quick views: one tap sets the layers for a job. */
@@ -132,6 +136,10 @@ export interface GisLayerStyle {
   width?: number;
   radius?: number;
   dash?: number[];
+  /** Dash the outline of features marked approximate. */
+  dashApproximate?: boolean;
+  /** Small dots in place of pins, for things that stand a few metres apart. */
+  dot?: boolean;
   ring?: boolean;
   labels?: boolean;
   /** Feature property holding a height in metres (3D buildings). */
@@ -166,7 +174,7 @@ export interface GisFeatureCollection {
 }
 
 export interface GisSearchItem {
-  kind: 'ward' | 'property' | 'connection' | 'licence';
+  kind: 'ward' | 'property' | 'connection' | 'licence' | 'vendzone';
   ref: string;
   label: string;
   subLabel: string;
@@ -196,6 +204,7 @@ export interface GisIdentify {
   /** Licensed trades on the plot or within a few metres (Trade Licences staff), or the trader's own. */
   trades?: GisTrade[];
   suspects?: GisSuspect[];
+  vending?: GisVending | null;
   tradesMore?: number;
   own: boolean;
 }
@@ -325,3 +334,32 @@ export interface GisTrail {
 }
 
 export type GisTone = 'ok' | 'warn' | 'bad' | 'quiet' | 'route';
+
+/** The vending zone at a clicked point, and the spot there. */
+export interface GisVending {
+  code: string;
+  name: string;
+  kind: 'FREE' | 'RESTRICTED' | 'NONE';
+  kindText: string;
+  hours: string;
+  spots: number;
+  held: number;
+  free: number;
+  approximate: boolean;
+  spot: { spot: number; state: 'HELD' | 'VACANT'; holder: string | null; goods: string | null } | null;
+}
+
+/** A zone as the drawing panel lists it (GET /trl/vending/map/zones). */
+export interface GisMapZone {
+  code: string;
+  name: string;
+  kind: 'FREE' | 'RESTRICTED' | 'NONE';
+  kindText: string;
+  spots: number;
+  held: number;
+  placed: number;
+  shape: { source: string; approximate: boolean; bbox: [number, number, number, number] } | null;
+}
+
+/** What a click on the map is collecting: an area's corners, a line's corners, or one point. */
+export type GisDrawShape = 'area' | 'line' | 'point';

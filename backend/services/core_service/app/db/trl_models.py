@@ -921,3 +921,41 @@ class TrlVisitProof(Base):
     recorded_by = Column(String(150), nullable=False)
     recorded_on = Column(Date, nullable=False)
     recorded_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class TrlZoneShape(Base):
+    """
+    Where a vending zone lies (GIS phase G4): its outline as GeoJSON, with the box around it. `source`: DRAWN on the City Map,
+    IMPORTED from the city's survey, or SAMPLE in the demonstration city, which is approximate and decides nothing.
+    """
+    __tablename__ = "trl_zone_shapes"
+    __table_args__ = (UniqueConstraint("tenant_id", "zone_id", name="uq_trl_zone_shape"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    zone_id = Column(String(36), ForeignKey("trl_vend_zones.id"), nullable=False)
+    geometry_json = Column(Text, nullable=False)
+    min_lng = Column(Float, nullable=False)
+    min_lat = Column(Float, nullable=False)
+    max_lng = Column(Float, nullable=False)
+    max_lat = Column(Float, nullable=False)
+    source = Column(String(10), nullable=False)
+    approximate = Column(Boolean, nullable=False, default=False)
+    set_by = Column(String(150), nullable=False)
+    set_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class TrlSpotPlace(Base):
+    """Where one numbered spot of a vending zone is (GIS phase G4). Who holds it comes from the vendors, by zone and number."""
+    __tablename__ = "trl_spot_places"
+    __table_args__ = (UniqueConstraint("zone_id", "spot_no", name="uq_trl_spot_place"), Index("ix_trl_spot_zone", "tenant_id", "zone_id"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    zone_id = Column(String(36), ForeignKey("trl_vend_zones.id"), nullable=False)
+    spot_no = Column(Integer, nullable=False)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    source = Column(String(10), nullable=False)
+    set_by = Column(String(150), nullable=False)
+    set_at = Column(DateTime, default=utcnow, nullable=False)

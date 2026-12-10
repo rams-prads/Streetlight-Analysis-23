@@ -5,8 +5,8 @@ import { ActivatedRoute } from '@angular/router';
 import { Subject, Subscription, of } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import {
-  GisBBox, GisBasemap, GisConfig, GisIdentify, GisLayer, GisNearItem, GisPlaces, GisSearchItem, GisShapeKind, GisStop, GisTrail, GisView, GisVisit,
-  GisWardSummary,
+  GisBBox, GisBasemap, GisConfig, GisDrawShape, GisIdentify, GisLayer, GisMapZone, GisNearItem, GisPlaces, GisSearchItem, GisShapeKind, GisStop,
+  GisTrail, GisView, GisVisit, GisWardSummary,
 } from '../../core/models/gis.model';
 import { GisService } from '../../core/services/gis.service';
 import { KeycloakAuthService } from '../../core/services/keycloak.service';
@@ -14,6 +14,7 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
 import { GisDataPanelComponent } from './gis-data-panel.component';
 import { GisDayPanelComponent } from './gis-day-panel.component';
 import { GisVisitsPanelComponent } from './gis-visits-panel.component';
+import { GisVendingPanelComponent } from './gis-vending-panel.component';
 import { GisDrivePanelComponent, GisWardChoice } from './gis-drive-panel.component';
 import { GisNearPanelComponent } from './gis-near-panel.component';
 import { GisI18nService } from './gis-i18n';
@@ -24,7 +25,7 @@ import { GisPassportComponent } from './gis-passport.component';
 import { GisPlacesPanelComponent } from './gis-places-panel.component';
 import { GisImportDialogComponent } from './dialogs/gis-import-dialog.component';
 
-type Panel = 'places' | 'layers' | 'legend' | 'data' | 'near' | 'drive' | 'day' | 'visits' | null;
+type Panel = 'places' | 'layers' | 'legend' | 'data' | 'near' | 'drive' | 'day' | 'visits' | 'vending' | null;
 type Snap = 'peek' | 'half' | 'full';
 
 const NOTICE_KEY = 'urban_gis_notice_dismissed';
@@ -44,7 +45,7 @@ const BASEMAP_KEY = 'urban_gis_basemap';
   standalone: true,
   encapsulation: ViewEncapsulation.None,
   imports: [IconComponent, GisLegendPanelComponent, GisLayersPanelComponent, GisPassportComponent, GisPlacesPanelComponent, GisDataPanelComponent, GisImportDialogComponent,
-    GisDrivePanelComponent, GisNearPanelComponent, GisDayPanelComponent, GisVisitsPanelComponent],
+    GisDrivePanelComponent, GisNearPanelComponent, GisDayPanelComponent, GisVisitsPanelComponent, GisVendingPanelComponent],
   templateUrl: './gis-workspace.component.html',
   styleUrls: ['./gis-workspace.component.scss', './gis-compact.scss'],
 })
@@ -75,6 +76,8 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   wardList = signal<GisWardChoice[]>([]);
   /** The corners of the area being drawn for a drive. */
   drawPoints = signal<[number, number][]>([]);
+  /** The vending zone the map was opened on (?focus=vendzone:CODE). */
+  vendZone = signal('');
   /** Where the map is looking, for "near me" on a computer with no position of its own. */
   mapCentre = () => this.engine?.centre() ?? null;
   isCitizen = computed(() => this.config()?.audience === 'citizen');
@@ -109,7 +112,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     if (w) out.push({ label: `${this.i18n.t('ward')} ${w.wardNumber}`, run: () => this.openWard(w.wardId) });
     const s = this.selection();
     const place = s?.property ? String(s.property.doorNo || s.property.upin).split(',')[0]
-      : s?.connections?.[0]?.consumerNo || s?.trades?.[0]?.name || s?.suspects?.[0]?.refNo;
+      : s?.connections?.[0]?.consumerNo || s?.trades?.[0]?.name || s?.suspects?.[0]?.refNo || s?.vending?.name;
     if (place) out.push({ label: place, run: () => s && this.engine?.flyTo(s.lng, s.lat, 18) });
     out[out.length - 1].current = true;
     return out;
@@ -152,7 +155,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
       untracked(() => {
         this.applyInsets();
         // what a panel drew on the map goes with it, whatever closed it
-        if (panel !== 'drive') this.setDrawing(false);
+        if (panel !== 'drive' && panel !== 'vending') this.setDrawing(false);
         if (panel !== 'day' && panel !== 'visits') this.engine?.showTrail(null);
         // pins step aside while a route or visit lines are being read, and come back after
         this.layers().forEach((l) => this.engine?.setVisible(l.id, this.shown(l)));
@@ -228,6 +231,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
         if (panel === 'near' && this.config()?.canNearMe) this.panel.set('near');
         if (panel === 'day' && this.config()?.canDayPlan) this.panel.set('day');
         if (panel === 'visits' && this.config()?.canWatchVisits) this.panel.set('visits');
+        if (panel === 'vending' && (this.config()?.canMapVending || this.config()?.canVendingHere)) this.panel.set('vending');
         if (this.focusRef) this.focus(this.focusRef);
       },
       error: () => this.error.set(true),
@@ -303,7 +307,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   panelName(): string {
     const p = this.panel();
     return this.i18n.t(p === 'places' ? 'myPlaces' : p === 'legend' ? 'legend' : p === 'data' ? 'data' : p === 'near' ? 'nearMe'
-      : p === 'drive' ? 'planDrive' : p === 'day' ? 'myDay' : p === 'visits' ? 'visitsMade' : 'layers');
+      : p === 'drive' ? 'planDrive' : p === 'day' ? 'myDay' : p === 'visits' ? 'visitsMade' : p === 'vending' ? 'vending' : 'layers');
   }
 
   /** The rail's Search: puts the cursor in the search bar and shows what was found last. */
@@ -323,14 +327,12 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
 
   // ---- a drive picked on the map, and what is near ----------------------------------------------------------------
 
-  setDrawing(on: boolean): void {
+  setDrawing(on: boolean | GisDrawShape | null): void {
     this.drawPoints.set([]);
-    if (!on) {
-      this.engine?.stopDraw();
-      return;
-    }
+    this.engine?.stopDraw();
+    if (!on) return;
     this.closeCard();
-    this.engine?.startDraw((points) => this.drawPoints.set(points));
+    this.engine?.startDraw((points) => this.drawPoints.set(points), on === true ? 'area' : on);
   }
 
   undoDraw(): void {
@@ -347,6 +349,34 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.identify(item.lng, item.lat, []);
     this.applyInsets();
     this.engine?.flyTo(item.lng, item.lat, 18);
+  }
+
+  // ---- vending zones ----------------------------------------------------------------------------------------------
+
+  /** Turns the vending layers on and goes to the zone chosen in the panel. */
+  showZone(z: GisMapZone): void {
+    this.showVendingLayers();
+    if (z.shape) this.engine?.fit(z.shape.bbox, 18);
+  }
+
+  /** A zone's outline or spots changed: draw them again. */
+  reloadVending(): void {
+    for (const id of ['trl-vend-zones', 'trl-vend-spots', 'trl-vend-units']) {
+      this.loaded.delete(id);
+      const layer = this.layers().find((l) => l.id === id);
+      if (layer) this.fetch(layer);
+    }
+    this.showVendingLayers();
+  }
+
+  showUnitLayer(): void {
+    if (this.layers().some((l) => l.id === 'trl-vend-units') && !this.visible()['trl-vend-units']) this.setLayer('trl-vend-units', true);
+  }
+
+  private showVendingLayers(): void {
+    for (const id of ['trl-vend-zones', 'trl-vend-spots']) {
+      if (this.layers().some((l) => l.id === id) && !this.visible()[id]) this.setLayer(id, true);
+    }
   }
 
   // ---- an inspector's day, and the visits made --------------------------------------------------------------------
@@ -474,12 +504,12 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.engine?.select(hit && rank(hit) < 2 ? hit.geometry : { type: 'Point', coordinates: at });
     this.ward.set(null);
     this.identifying.set(true);
-    this.selection.set({ lat: at[1], lng: at[0], ward: null, property: null, connections: [], complaints: [], trades: [], suspects: [], own: false });
+    this.selection.set({ lat: at[1], lng: at[0], ward: null, property: null, connections: [], complaints: [], trades: [], suspects: [], vending: null, own: false });
     if (!this.wideScreen()) this.snapTo('card', 'half');
     this.gis.identify(at[1], at[0]).subscribe({
       next: (r) => {
         this.identifying.set(false);
-        if (!r.property && !r.connections.length && !r.trades?.length && !r.suspects?.length && r.ward) {
+        if (!r.property && !r.connections.length && !r.trades?.length && !r.suspects?.length && !r.vending && r.ward) {
           // open ground: the ward at a glance
           this.engine?.select(null);
           this.openWard(r.ward.wardId, false);
@@ -567,6 +597,15 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
       case 'trl-applications':
         return { title: p.name, detail: `${this.i18n.t('application')} ${p.applicationNo} · ${this.i18n.t(p.status === 'PAYMENT_DUE' ? 'paymentDue' : p.status === 'RETURNED' ? 'returned' : 'withDesk')}`,
           tone: p.status === 'RETURNED' ? undefined : 'warn' };
+      case 'trl-vend-zones':
+        return { title: p.name, detail: `${p.kindText} · ${p.hours}`, tone: p.kind === 'NONE' ? 'bad' : p.kind === 'RESTRICTED' ? 'warn' : 'ok' };
+      case 'trl-vend-spots':
+        return { title: `${this.i18n.t('spotWord')} ${p.spot} · ${p.zoneName}`, detail: p.holder ? `${p.holder} · ${p.goods}` : this.i18n.t('vacant'),
+          tone: p.holder ? undefined : 'warn' };
+      case 'trl-vend-units':
+        return { title: p.name, detail: `${p.place} · ${p.hours}` };
+      case 'trl-vend-actions':
+        return { title: `${p.vendor} · ${p.refNo}`, detail: p.reason, tone: p.kind === 'WARNING' ? 'warn' : 'bad' };
       case 'trl-lost-fees':
         return { title: `${this.i18n.t('ward')} ${p.wardNumber} · ${p.wardName}`,
           detail: `${this.i18n.t('unpaidFees', { a: this.i18n.money(p.owed) })} · ${this.i18n.t('notRenewedCount', { n: p.notRenewed })}`,
@@ -596,6 +635,13 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
       return;
     }
     if (item.lng == null || item.lat == null) return;
+    if (item.kind === 'vendzone') {
+      // a zone is looked at, not clicked: its layers go on and the map moves to it
+      this.closeCard();
+      this.showVendingLayers();
+      this.engine?.flyTo(item.lng, item.lat, 17.5);
+      return;
+    }
     this.identify(item.lng, item.lat, []);
     this.applyInsets(); // the card is now open: centre the place in the part of the map it leaves visible
     this.engine?.flyTo(item.lng, item.lat, 18);
@@ -614,6 +660,11 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     if (kind === 'ward') {
       this.openWard(value);
       return;
+    }
+    if (kind === 'vendzone') {
+      this.vendZone.set(value);
+      if (this.config()?.canMapVending) this.panel.set('vending');
+      this.showVendingLayers();
     }
     this.gis.search(value, 0, 5).subscribe((r) => {
       const item = r.items.find((i) => i.kind === kind && i.ref === value) || r.items[0];

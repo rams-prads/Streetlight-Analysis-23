@@ -12,12 +12,12 @@ without a licence matched from other records, and the monthly verification drive
 Phase 5 (street vending): the survey and the Town Vending Committee, zones and the lottery, certificates of vending with ID
 cards, food trucks and night markets, and enforcement with fines, seized goods, moves and disputes (TRL-T22 to T26).
 Phase 6 (oversight): the Commissioner's home and reports of the licensed share by ward, trade and road width (TRL-T20).
-On the map (GIS phases G1, G2 and G5): where each trade stands, drives picked on the map and what is near an officer, an
+On the map (GIS phases G1, G2, G4 and G5): where each trade stands, drives picked on the map and what is near an officer, an
 inspector's route for the day and proof that a visit was made at the place; the layers live on the City Map (app/api/v1/gis).
 """
 from fastapi import APIRouter
 
-from . import applications, cases, changes, fees, field, gaps, oversight, places, portal, public, register, renewals, unlicensed, vending, visits
+from . import applications, cases, changes, fees, field, gaps, oversight, places, portal, public, register, renewals, unlicensed, vending, vending_map, visits
 
 router = APIRouter(prefix="/trl")
 router.include_router(register.router, tags=["Trade Licences - Register"])
@@ -33,6 +33,7 @@ router.include_router(visits.router, tags=["Trade Licences - Planned and proven 
 router.include_router(field.router, tags=["Trade Licences - Inspections"])
 router.include_router(unlicensed.router, tags=["Trade Licences - Unlicensed trades"])
 router.include_router(vending.router, tags=["Trade Licences - Street vending"])
+router.include_router(vending_map.router, tags=["Trade Licences - Vending zones on the map"])
 router.include_router(oversight.router, tags=["Trade Licences - Reports"])
 router.include_router(places.router, tags=["Trade Licences - On the map"])
 router.include_router(gaps.router, tags=["Trade Licences - Unlicensed and expired"])

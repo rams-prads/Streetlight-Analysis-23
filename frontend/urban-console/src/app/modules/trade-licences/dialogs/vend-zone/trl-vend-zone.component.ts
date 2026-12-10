@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TrlDraw, TrlZoneDetail, TrlZoneKind } from '../../../../core/models/trl.model';
 import { TrlService } from '../../../../core/services/trl.service';
@@ -14,13 +15,14 @@ import { errorText, inSentence } from '../../trl-utils';
 @Component({
   selector: 'app-trl-vend-zone',
   standalone: true,
-  imports: [FormsModule, ConfirmationComponent, FieldComponent, SidePanelComponent, SkeletonComponent, TagComponent],
+  imports: [RouterLink, FormsModule, ConfirmationComponent, FieldComponent, SidePanelComponent, SkeletonComponent, TagComponent],
   template: `
     <pj-side-panel class="trl-wide-panel" [open]="open()" [heading]="z()?.name || 'Zone'" (closed)="closed.emit()">
       @if (z()) { <pj-tag pjPanelTag [tone]="tone()">{{ z()!.kindText }}</pj-tag> }
       @if (z(); as k) {
         <div class="trl-panel">
           <p class="trl-note"><span class="pj-mono">{{ k.code }}</span>, ward {{ k.ward?.number }}, {{ k.ward?.name }}. {{ k.hours }}.</p>
+          <p class="trl-note"><a class="pj-link" routerLink="/gis" [queryParams]="{ view: 'vending', focus: 'vendzone:' + k.code }">See the zone and its spots on the City Map</a></p>
           @if (k.kind === 'NONE') {
             <p class="trl-now-line">No vending here.{{ k.held ? ' ' + k.held + ' certified vendors still have to move.' : '' }}</p>
           } @else {

@@ -1091,3 +1091,18 @@ export interface TrlWhere {
   willLearn: boolean;
   shopApproximate: boolean;
 }
+
+/** What applies where an officer stands (GET /trl/vending/here, GIS phase G4). */
+export interface TrlVendHere {
+  zone: {
+    id: string; code: string; name: string; kind: 'FREE' | 'RESTRICTED' | 'NONE'; kindText: string; hours: string;
+    spots: number; held: number; free: number; inside: boolean; distanceM: number; approximate: boolean;
+  } | null;
+  vendor: {
+    surveyNo: string; covNo: string | null; name: string; status: string; zone: { code: string; name: string } | null;
+    spotNo: string | null; inOwnZone: boolean | null; fromZoneM: number | null; fromSpotM: number | null;
+  } | null;
+  notes: string[];
+  /** The fine the place itself points to, when the zone's outline is exact. */
+  fineCode: string | null;
+}

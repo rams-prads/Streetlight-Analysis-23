@@ -476,3 +476,11 @@ app-gis-import-dialog { display: contents; }
   background: var(--pj-navy); color: var(--pj-on-dark); border: 2px solid var(--pj-surface); box-shadow: 0 1px 4px var(--pj-scrim);
   font-size: 0.8rem; font-weight: 700; font-variant-numeric: tabular-nums;
   &.bad { background: var(--pj-problem-ink); } }
+
+// street vending (GIS phase G4)
+.gis-notes { margin: 0.625rem 0; padding-left: 1.1rem; font-size: 0.85rem; color: var(--g-ink); li { margin-bottom: 0.3rem; } }
+.gis-tasks { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.625rem 0; }
+.gis-spot-no { flex: 0 0 5.5rem; }
+.gis-input input[type='text'], .gis-input input[type='number'] { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; font: inherit; color: var(--g-ink); background: none; }
+.gis-import { position: relative; width: 100%; margin-top: 0.75rem; cursor: pointer;
+  input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } }

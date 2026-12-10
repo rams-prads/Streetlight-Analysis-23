@@ -130,6 +130,34 @@ def contains(geom: dict, lng: float, lat: float) -> bool:
     return False
 
 
+def distance_to_m(geom: dict, lng: float, lat: float) -> float:
+    """Metres from a point to the polygon: 0 inside it, else to its nearest edge (flat-earth, fine at city scale)."""
+    if contains(geom, lng, lat):
+        return 0.0
+    kx, ky = m_per_deg_lng(lat), M_PER_DEG_LAT
+    best = float("inf")
+    for poly in polygons(geom):
+        for ring in poly:
+            for a, b in zip(ring, ring[1:]):
+                ax, ay, bx, by = (a[0] - lng) * kx, (a[1] - lat) * ky, (b[0] - lng) * kx, (b[1] - lat) * ky
+                dx, dy = bx - ax, by - ay
+                t = max(0.0, min(1.0, -(ax * dx + ay * dy) / ((dx * dx + dy * dy) or 1e-12)))
+                best = min(best, ((ax + t * dx) ** 2 + (ay + t * dy) ** 2) ** 0.5)
+    return best
+
+
+def along(line: Sequence[Sequence[float]], fraction: float) -> Point:
+    """The point a fraction of the way along a line of [lng, lat] corners."""
+    lengths = [distance_m((a[0], a[1]), (b[0], b[1])) for a, b in zip(line, line[1:])]
+    want = max(0.0, min(1.0, fraction)) * sum(lengths)
+    for (a, b), length in zip(zip(line, line[1:]), lengths):
+        if want <= length and length:
+            t = want / length
+            return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        want -= length
+    return (line[-1][0], line[-1][1])
+
+
 def centroid(geom: dict) -> Optional[Point]:
     """The average of the outer ring's corners: enough to place a label or a pin."""
     for poly in polygons(geom):

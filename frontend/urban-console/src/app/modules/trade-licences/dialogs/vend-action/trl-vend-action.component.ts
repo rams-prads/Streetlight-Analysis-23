@@ -1,6 +1,6 @@
 import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TrlVendAction, TrlZone } from '../../../../core/models/trl.model';
+import { TrlVendAction, TrlVendHere, TrlZone } from '../../../../core/models/trl.model';
 import { TrlService } from '../../../../core/services/trl.service';
 import { moneyWhole } from '../../../../shared/format/pj-format';
 import { ConfirmationComponent, FieldComponent, SidePanelComponent } from '../../../../shared/ui';
@@ -28,6 +28,13 @@ type Kind = 'WARNING' | 'FINE' | 'SEIZURE';
             <label class="pj-choice"><input type="radio" name="kind" value="FINE" [(ngModel)]="kind" /><span>A fine</span></label>
             <label class="pj-choice"><input type="radio" name="kind" value="SEIZURE" [(ngModel)]="kind" /><span>Goods seized</span></label>
           </fieldset>
+          <div class="trl-attach">
+            <button type="button" class="pj-btn pj-btn-tertiary" [disabled]="locating()" (click)="locate()">
+              {{ locating() ? 'Finding you…' : at() ? 'Place recorded' : 'Record where I am' }}</button>
+            @if (here(); as h) {
+              @for (n of h.notes; track n) { <p class="trl-note" role="status">{{ n }}</p> }
+            }
+          </div>
           <div class="trl-grid2">
             <pj-field label="Certificate or survey number" hint="Leave empty for a vendor not counted in the survey">
               <input class="pj-input" name="vendor" maxlength="30" autocomplete="off" [(ngModel)]="vendor" /></pj-field>
@@ -72,6 +79,8 @@ type Kind = 'WARNING' | 'FINE' | 'SEIZURE';
 export class TrlVendActionComponent {
   readonly open = input(false);
   readonly zones = input<TrlZone[]>([]);
+  /** A position and vendor handed over by the City Map ("What applies here"). */
+  readonly start = input<{ lat: number; lng: number; vendor: string } | null>(null);
   readonly closed = output<void>();
   readonly saved = output<void>();
   private trl = inject(TrlService);
@@ -80,6 +89,9 @@ export class TrlVendActionComponent {
   readonly problem = signal('');
   readonly done = signal<{ action: TrlVendAction; message: string } | null>(null);
   readonly money = moneyWhole;
+  readonly at = signal<{ latitude: number; longitude: number; accuracyM: number | null } | null>(null);
+  readonly here = signal<TrlVendHere | null>(null);
+  readonly locating = signal(false);
   kind: Kind = 'WARNING';
   vendor = '';
   vendorName = '';
@@ -101,8 +113,48 @@ export class TrlVendActionComponent {
         this.kind = 'WARNING';
         this.vendor = this.vendorName = this.zoneId = this.place = this.fineCode = this.reason = this.items = this.note = '';
         this.perishable = false;
+        this.at.set(null);
+        this.here.set(null);
+        const from = this.start();
+        if (from) {
+          this.vendor = from.vendor;
+          this.at.set({ latitude: from.lat, longitude: from.lng, accuracyM: null });
+          this.ask();
+        }
         if (!this.fines().length) this.trl.get<{ fines: { code: string; reason: string; amount: number }[] }>('/vending/fines').subscribe((f) => this.fines.set(f.fines));
       });
+    });
+  }
+
+  locate(): void {
+    if (!('geolocation' in navigator)) return this.problem.set('This device cannot give its position.');
+    this.locating.set(true);
+    this.problem.set('');
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        this.locating.set(false);
+        this.at.set({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracyM: Math.round(p.coords.accuracy) });
+        this.ask();
+      },
+      () => {
+        this.locating.set(false);
+        this.problem.set('Your position was not given. The action can be recorded without it.');
+      },
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  }
+
+  /** What applies at the recorded place: the zone and, for a vendor, whether it is theirs. */
+  private ask(): void {
+    const at = this.at();
+    if (!at) return;
+    this.trl.get<TrlVendHere>('/vending/here', { lat: at.latitude, lng: at.longitude, vendor: this.vendor.trim() }).subscribe({
+      next: (h) => {
+        this.here.set(h);
+        if (h.zone?.inside && !this.zoneId) this.zoneId = h.zone.id;
+        if (h.fineCode && !this.fineCode) this.fineCode = h.fineCode;
+      },
+      error: (e) => this.problem.set(errorText(e)),
     });
   }
 
@@ -118,6 +170,7 @@ export class TrlVendActionComponent {
     this.trl.post<{ action: TrlVendAction; message: string }>('/vending/actions', {
       kind: this.kind, vendor: this.vendor.trim() || null, vendorName: this.vendorName.trim() || null, zoneId: this.zoneId || null, place: this.place.trim(),
       fineCode: this.kind === 'FINE' ? this.fineCode : null, reason: this.reason.trim() || null, items, perishable: this.perishable, note: this.note.trim() || null,
+      ...(this.at() ?? {}),
     }).subscribe({
       next: (r) => {
         this.busy.set(false);

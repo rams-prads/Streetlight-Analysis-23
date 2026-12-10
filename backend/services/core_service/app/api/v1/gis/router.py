@@ -20,7 +20,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.common import balances as ptx_balances, dues_summary as ptx_dues_summary, get_setting as ptx_setting
-from app.api.v1.trl import places as trl_places
+from app.api.v1.trl import places as trl_places, vend_geo
 from app.api.v1.trl.common import get_setting as trl_setting
 from app.api.v1.water.common import balances as water_balances, dues_summary as water_dues_summary
 from app.api.v1.water.property_link import _on_property
@@ -102,7 +102,9 @@ async def gis_config(gctx: GisContext = Depends(gis_context), db: AsyncSession =
         "canPlanDrive": not gctx.is_citizen and gctx.can("TRL", "unlicensed.manage"),
         "canNearMe": not gctx.is_citizen and gctx.can("TRL", "map.view") and gctx.can("TRL", "unlicensed.view"),
         "canDayPlan": not gctx.is_citizen and gctx.can("TRL", "inspections.report"),
-        "canWatchVisits": not gctx.is_citizen and gctx.can("TRL", "visits.supervise"), "cityName": await db.scalar(select(Tenant.name).where(Tenant.tenant_id == gctx.tenant_id)),
+        "canWatchVisits": not gctx.is_citizen and gctx.can("TRL", "visits.supervise"),
+        "canMapVending": not gctx.is_citizen and gctx.can("TRL", "vending.manage"),
+        "canVendingHere": not gctx.is_citizen and gctx.can("TRL", "vending.enforce"), "cityName": await db.scalar(select(Tenant.name).where(Tenant.tenant_id == gctx.tenant_id)),
         "views": [v for v in visible_views(gctx)],
     }
 
@@ -262,6 +264,15 @@ async def search(search: Optional[str] = Query(None), skip: int = Query(0, ge=0)
                                              spots[e.id].lng if e.id in spots else None, spots[e.id].lat if e.id in spots else None),
                                      "status": e.status} for e in rows]))
 
+        if gctx.can("TRL", "vending.view"):
+            zones = [z for z in (await vend_geo.zones(db, gctx.tenant_id)).values() if text.lower() in z.name.lower() or text.lower() in z.code.lower()]
+            outlines = await vend_geo.shapes(db, gctx.tenant_id)
+            found = []
+            for z in sorted(zones, key=lambda z: z.code):
+                at = geo.centroid(outlines[z.id][1]) if z.id in outlines else None
+                found.append(_item("vendzone", z.code, z.name, f"{z.code} · {vend_geo.KIND_TEXT[z.kind]}", at[0] if at else None, at[1] if at else None))
+            sources.append((len(found), found[:want]))
+
     merged = [item for _, items in sources for item in items]
     return {"items": merged[skip:skip + limit], "total": sum(t for t, _ in sources), "skip": skip, "limit": limit}
 
@@ -309,7 +320,7 @@ async def identify(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..
     if gctx.ptx is not None:
         radius = float((await ptx_setting(db, gctx.tenant_id, "gis")).get("matchRadiusM", radius))
     result: Dict[str, Any] = {"lat": lat, "lng": lng, "ward": _ward_at(await p.wards(db, gctx), lng, lat), "property": None,
-                              "connections": [], "complaints": [], "trades": [], "tradesMore": 0, "suspects": [], "own": False}
+                              "connections": [], "complaints": [], "trades": [], "tradesMore": 0, "suspects": [], "vending": None, "own": False}
     near = DEFAULT_MATCH_RADIUS_M
     if gctx.trl is not None:
         near = float((await trl_setting(db, gctx.tenant_id, "map")).get("nearM") or near)
@@ -371,6 +382,19 @@ async def identify(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..
         keep = ("licenceNo", "name", "owner", "trade", "status", "state", "validTo", "road", "approximate", "source")
         result["trades"] = [{k: t[k] for k in keep} for _, t in here[:6]]
         result["tradesMore"] = max(0, len(here) - 6)
+
+    if gctx.can("TRL", "vending.view"):
+        # the vending zone here, and the spot within a few metres with who holds it
+        zone = await vend_geo.zone_at(db, gctx.tenant_id, lng, lat)
+        if zone and zone["inside"]:
+            spot = None
+            for f in await p.trl_vend_spots(db, gctx):
+                x, y = f["geometry"]["coordinates"]
+                d = geo.distance_m((lng, lat), (x, y))
+                if f["properties"]["zone"] == zone["code"] and d <= 6 and (spot is None or d < spot[0]):
+                    spot = (d, f["properties"])
+            result["vending"] = {**{k: v for k, v in zone.items() if k != "id"},
+                                 "spot": {k: spot[1][k] for k in ("spot", "state", "holder", "goods")} if spot else None}
 
     if gctx.can("TRL", "map.view") and gctx.can("TRL", "unlicensed.view"):
         # places that may be trading without a licence on this plot, or within the same few metres

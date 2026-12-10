@@ -262,6 +262,10 @@ class VendActionIn(CamelModel):
     items: List[str] = Field(default_factory=list, max_length=20)
     perishable: bool = False
     note: Optional[str] = Field(None, max_length=1000)
+    # where the officer stood, when the phone knew (GIS phase G4)
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
+    accuracy_m: Optional[int] = Field(None, ge=0, le=100000)
 
 
 class FinePayIn(CamelModel):
@@ -295,3 +299,23 @@ class DriveAreaIn(CamelModel):
     ring: Optional[List[List[float]]] = Field(None, min_length=3, max_length=200)
     ward_ids: List[str] = Field(default_factory=list, max_length=100)
     dry_run: bool = True
+
+
+class VendPointIn(CamelModel):
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+
+
+class ZoneShapeIn(CamelModel):
+    """A vending zone's outline: its corners as [lng, lat]."""
+    ring: List[List[float]] = Field(..., min_length=3, max_length=200)
+
+
+class SpotLineIn(CamelModel):
+    """The line a zone's spots are laid out along, as [lng, lat] corners."""
+    line: List[List[float]] = Field(..., min_length=2, max_length=100)
+
+
+class ZoneImportIn(CamelModel):
+    """GeoJSON features of zone outlines and spots from the city's survey."""
+    features: List[Dict[str, Any]] = Field(..., min_length=1, max_length=2000)
