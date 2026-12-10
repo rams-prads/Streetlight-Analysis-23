@@ -1,8 +1,8 @@
 """The real (not decorative) Roles & Permission Matrix: introspects each module's own PERMISSIONS dict instead of
 hand-duplicating it, and lets a super admin grant or revoke a role's access to one permission key - backed by
 app/db/models.py::PermissionOverride (app/core/permission_overrides.py), with zero behaviour change until an
-override is actually written. Only PTX and Water have a real backend today; add one tuple to _MODULES once a
-third module does.
+override is actually written. Property Tax, Water, Finance and Trade Licences have a real backend today; add one tuple to _MODULES for
+each module that gains one.
 """
 import datetime
 from typing import Callable, Dict, List, Set, Tuple
@@ -10,7 +10,9 @@ from typing import Callable, Dict, List, Set, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.fin import common as fin_common
 from app.api.v1.ptx import common as ptx_common
+from app.api.v1.trl import common as trl_common
 from app.api.v1.water import common as water_common
 from app.core.auth import get_current_tenant, get_current_user
 from app.core.permission_overrides import invalidate_overrides, list_overrides
@@ -25,6 +27,8 @@ router = APIRouter(prefix="/iam/permissions", tags=["Identity & Access Managemen
 _MODULES: Dict[str, Tuple[Callable[[], Dict[str, Set[str]]], Callable[[], Set[str]], Set[str]]] = {
     "PTX": (ptx_common.permission_catalog, ptx_common.role_catalog, ptx_common.ADMIN),
     "WTR": (water_common.permission_catalog, water_common.role_catalog, water_common.ADMIN),
+    "FIN": (fin_common.permission_catalog, fin_common.role_catalog, fin_common.ADMIN),
+    "TRL": (trl_common.permission_catalog, trl_common.role_catalog, trl_common.ADMIN),
 }
 
 

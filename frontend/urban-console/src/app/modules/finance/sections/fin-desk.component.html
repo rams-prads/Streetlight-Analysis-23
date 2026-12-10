@@ -1,0 +1,138 @@
+@if (failed()) {
+  <pj-error-state heading="We could not load the files waiting for you" (retry)="load()" />
+} @else if (!files()) {
+  <section class="ptx-section" aria-busy="true"><pj-skeleton width="14rem" height="1.5rem" /><pj-skeleton shape="block" height="20rem" /></section>
+} @else if (!files()!.length) {
+  <pj-empty-state icon="ri-checkbox-circle-line" heading="Your desk is clear" text="Nothing is waiting for your decision. New files appear here." />
+} @else {
+  <div class="fd-desk">
+    <aside class="fd-tray" aria-label="Files waiting for you">
+      <header>
+        <h2>On your desk</h2>
+        <p>{{ waiting().length }} waiting · {{ money(total()) }}@if (late()) { · <b class="fd-late-text">{{ late() }} late</b> }</p>
+      </header>
+      <ul>
+        @for (f of files(); track key(f)) {
+          <li>
+            <button type="button" class="fd-file" [class.fd-on]="key(f) === at()" [class.fd-done]="!!f.decided" [attr.aria-current]="key(f) === at()"
+              (click)="open(f)">
+              <span class="fd-kind">{{ name[f.kind] }} {{ f.number }}</span>
+              <b>{{ f.title }}</b>
+              <span class="fd-row"><span>{{ money(f.amount) }}</span>
+                @if (f.decided) { <span class="fd-tag" [class.fd-tag-back]="f.decided.back">{{ f.decided.back ? 'Sent back' : 'Done' }}</span> }
+                @else if (f.days > 7) { <span class="fd-tag fd-tag-late">{{ f.days }} days</span> }
+                @else if (f.days) { <span class="fd-age">{{ f.days }} {{ f.days === 1 ? 'day' : 'days' }}</span> }
+              </span>
+            </button>
+          </li>
+        }
+      </ul>
+      <p class="fd-keys">Keys: J next, K previous</p>
+    </aside>
+
+    @if (current(); as f) {
+      <section class="fd-paper-col" aria-label="The file">
+        <article class="fd-paper">
+          @if (f.decided) { <p class="fd-stamp" [class.fd-stamp-back]="f.decided.back" role="status">{{ stamp(f) }}</p> }
+          <p class="fd-kind">{{ name[f.kind] }} {{ f.number }}</p>
+          <h1>{{ f.title }}</h1>
+          <p class="fd-sub">{{ f.sub }}</p>
+          <p class="fd-amount">{{ exact(f.amount) }}</p>
+
+          @if (paperFailed()) { <p class="fin-problem" role="alert">{{ paperFailed() }}</p> }
+          @if (paper(); as p) {
+            @switch (p.kind) {
+              @case ('VOUCHER') {
+                <dl class="fd-facts">
+                  <div><dt>Date</dt><dd>{{ date(p.v.voucherDate) }}</dd></div>
+                  <div><dt>Fund</dt><dd>{{ p.v.fundName }}</dd></div>
+                  @if (p.v.reference) { <div><dt>Reference</dt><dd>{{ p.v.reference }}</dd></div> }
+                </dl>
+                <table class="fd-lines">
+                  <thead><tr><th>Account</th><th class="fd-r">Debit</th><th class="fd-r">Credit</th></tr></thead>
+                  <tbody>
+                    @for (l of p.v.lines; track l.lineNo) {
+                      <tr><td>{{ l.accountName }}<small>{{ l.accountCode }} · {{ l.functionName }}</small></td>
+                        <td class="fd-r">{{ l.debit ? exact(l.debit) : '' }}</td><td class="fd-r">{{ l.credit ? exact(l.credit) : '' }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              }
+              @case ('BILL') {
+                <dl class="fd-facts">
+                  <div><dt>Invoice</dt><dd>{{ p.v.invoiceNo }}, {{ date(p.v.invoiceDate) }}</dd></div>
+                  <div><dt>Received</dt><dd>{{ date(p.v.receivedDate) }}</dd></div>
+                  <div><dt>Fund</dt><dd>{{ p.v.fundName }}</dd></div>
+                  @if (p.v.order) { <div><dt>Against</dt><dd>{{ p.v.order.number }}, {{ money(p.v.order.amount) }}</dd></div> }
+                </dl>
+                <table class="fd-lines">
+                  <tbody>
+                    <tr><td>Bill amount, with GST {{ exact(p.v.gstAmount) }}</td><td class="fd-r">{{ exact(p.v.gross) }}</td></tr>
+                    @for (d of p.v.deductions; track d.ruleId) { @if (d.amount) { <tr><td>Less {{ d.name }}</td><td class="fd-r">− {{ exact(d.amount) }}</td></tr> } }
+                    @for (r of p.v.recoveries; track r.advanceId) { <tr><td>Less advance {{ r.number }} recovered</td><td class="fd-r">− {{ exact(r.amount) }}</td></tr> }
+                    <tr class="fd-total"><td>To pay</td><td class="fd-r">{{ exact(p.v.net) }}</td></tr>
+                  </tbody>
+                </table>
+                @if (p.v.overBudget) { <p class="fin-problem">Over the budget: {{ p.v.overBudgetReason || 'no reason given' }}</p> }
+              }
+              @case ('PAYMENT') {
+                <dl class="fd-facts">
+                  <div><dt>From</dt><dd>{{ p.v.bankLabel }}</dd></div>
+                  <div><dt>How</dt><dd>{{ p.v.mode === 'E_PAYMENT' ? 'e-payment' : p.v.mode === 'CHEQUE' ? 'Cheque' : 'Treasury' }}</dd></div>
+                </dl>
+                <table class="fd-lines">
+                  <thead><tr><th>Paid to</th><th class="fd-r">Amount</th></tr></thead>
+                  <tbody>
+                    @for (i of p.v.items; track i.id) { <tr><td>{{ i.payeeName }}<small>{{ i.kindName }} {{ i.reference }}</small></td><td class="fd-r">{{ exact(i.amount) }}</td></tr> }
+                  </tbody>
+                </table>
+              }
+              @case ('ADVANCE') {
+                <dl class="fd-facts">
+                  <div><dt>Purpose</dt><dd>{{ p.v.purpose }}</dd></div>
+                  <div><dt>Charged to</dt><dd>{{ p.v.accountName }}, {{ p.v.functionName }}</dd></div>
+                  <div><dt>Recovered</dt><dd>{{ p.v.recoveryPercent }}% of each bill</dd></div>
+                  @if (p.v.dueDate) { <div><dt>To settle by</dt><dd>{{ date(p.v.dueDate) }}</dd></div> }
+                </dl>
+              }
+            }
+            @if (postedNumber(); as n) { <p class="fd-posted">In the books as {{ n }}</p> }
+          } @else if (!paperFailed()) { <pj-skeleton shape="block" height="10rem" /> }
+        </article>
+      </section>
+
+      <aside class="fd-notes" aria-label="Note sheet">
+        <h2>Note sheet</h2>
+        <ol>
+          @for (n of notes(); track $index) {
+            <li><b>{{ n.by }}</b><time>{{ date(n.at) }}</time><p>{{ n.text }}</p></li>
+          }
+        </ol>
+        @if (!f.decided) {
+          @if (blocker(); as b) { <p class="fin-problem" role="note">{{ b }}</p> }
+          @if (checklist().length) {
+            <fieldset class="fd-checks">
+              <legend>Pre-audit</legend>
+              @for (c of checklist(); track c) {
+                <label><input type="checkbox" [checked]="ticks().includes(c)" (change)="tick(c, $any($event.target).checked)" /> <span>{{ c }}</span></label>
+              }
+            </fieldset>
+          }
+          <label class="fd-note-label" for="fd-note">Your note</label>
+          <textarea id="fd-note" rows="3" [value]="note()" (input)="note.set($any($event.target).value)"
+            placeholder="Optional when approving; needed when sending back"></textarea>
+          @if (problem()) { <p class="fin-problem" role="alert">{{ problem() }}</p> }
+          <div class="fd-acts">
+            <button type="button" class="pj-btn pj-btn-main" [disabled]="busy() || !paper() || !!blocker()" (click)="decide(false)">{{ yes[f.kind] }}</button>
+            <button type="button" class="pj-btn pj-btn-secondary" [disabled]="busy() || !paper()" (click)="decide(true)">Send back</button>
+          </div>
+        } @else {
+          <div class="fd-acts">
+            @if (waiting().length) { <button type="button" class="pj-btn pj-btn-main" (click)="nextWaiting()">Next file</button> }
+            @else { <p class="fd-clear">That was the last one. Your desk is clear.</p> }
+          </div>
+        }
+      </aside>
+    }
+  </div>
+}

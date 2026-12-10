@@ -50,7 +50,7 @@ OFFICIAL_MODULES: List[Dict] = [
         "domain": "Finance & Administration",
         "phase": 1,
         "icon": "fin",
-        "description": "Municipal accounts, budgets and payment vouchers",
+        "description": "Vouchers, ledgers, cash and bank book and trial balance",
         "route": "/modules/fin"
     },
     {

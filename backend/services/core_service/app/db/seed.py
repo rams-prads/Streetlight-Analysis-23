@@ -6,6 +6,8 @@ from app.db.models import (
     StateTenant, TenantAuditLog, State, District, City, ModuleModel, ComponentModel
 )
 from app.core.security import hash_password
+from app.db.fin_seed import FIN_COMPONENTS
+from app.db.trl_seed import TRL_COMPONENTS
 from app.db.session import engine, Base
 
 logger = logging.getLogger(__name__)
@@ -695,26 +697,14 @@ async def seed_initial_data(db: AsyncSession):
                 "category": "Finance & Administration", "icon": "ri-bank-line",
                 "description": "Double-entry municipal accounting system (NMAM compliant), budget allocation, bill passing, and treasury bank reconciliation.",
                 "display_order": 4, "version": "1.8.0",
-                "components": [
-                    ("FIN-F01", "Chart of accounts & budget head configuration", "Workflow", "/finance/coa"),
-                    ("FIN-F02", "Annual municipal budget preparation & sanction", "Process", "/finance/budget"),
-                    ("FIN-F03", "General ledger & double-entry journal vouchers", "Process", "/finance/ledger"),
-                    ("FIN-F04", "Contractor & vendor bill processing", "Process", "/finance/bills"),
-                    ("FIN-F05", "Automated bank reconciliation statement (BRS)", "Service", "/finance/brs"),
-                    ("FIN-F06", "Financial statements & NMAM compliance reports", "Report", "/finance/reports")
-                ]
+                "components": [(code, name, kind, f"/modules/fin/{screen}") for code, name, kind, screen in FIN_COMPONENTS]
             },
             {
                 "code": "TRL", "name": "Trade Licence Management",
                 "category": "Revenue & Billing", "icon": "ri-store-2-line",
                 "description": "Trade classification, commercial establishment licensing, sanitary inspection NOC, and fee collection.",
                 "display_order": 5, "version": "2.0.0",
-                "components": [
-                    ("TRL-T01", "New trade licence application", "Process", "/licensing/trl/apply"),
-                    ("TRL-T02", "Sanitary inspection & scrutiny", "Process", "/licensing/trl/scrutiny"),
-                    ("TRL-T03", "Annual renewal & automated penalty", "Service", "/licensing/trl/renewal"),
-                    ("TRL-T04", "Trade suspension & seizure notices", "Process", "/licensing/trl/enforcement")
-                ]
+                "components": [(code, name, kind, f"/modules/trl/{screen}") for code, name, kind, screen in TRL_COMPONENTS]
             },
             {
                 "code": "UCH", "name": "User Charges Management",

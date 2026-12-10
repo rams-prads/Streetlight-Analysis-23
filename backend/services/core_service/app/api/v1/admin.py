@@ -1,11 +1,15 @@
 from typing import List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import and_, case, select, func
 
 from app.db.session import get_read_db, get_write_db
 from app.db.models import Tenant, Ward, PropertyParcel, PropertyUnit, User
 from app.core.auth import get_current_user, require_roles
+from app.core.ptx_calc import DUES_BUCKETS, financial_year_start
+from app.db.ptx_models import PtxLedger
+from app.api.v1.ptx.common import today
+from app.api.v1.ptx.reports import DEMAND_TYPES
 from app.schemas.property import CamelModel
 
 router = APIRouter(prefix="/admin", tags=["Super Admin Platform Management"])
@@ -37,8 +41,16 @@ async def get_global_overview(
     """Aggregate macro KPIs across all States and ULBs."""
     ulb_count = await db.scalar(select(func.count(Tenant.tenant_id))) or 0
     parcels_count = await db.scalar(select(func.count(PropertyParcel.id))) or 0
-    demand_val = float(await db.scalar(select(func.sum(PropertyUnit.current_demand_amount))) or 97000.0)
-    collected = demand_val * 0.764
+    demand_val = float(await db.scalar(select(func.sum(PropertyUnit.current_demand_amount))) or 0)
+    # collected and due this financial year across every city, from the property tax ledger (the same sums as its DCB register)
+    start = financial_year_start(today())
+    money_in = and_(PtxLedger.entry_date >= start, PtxLedger.entry_date <= today())
+    paid, opening, billed = (await db.execute(select(
+        func.coalesce(func.sum(case((and_(money_in, PtxLedger.txn_type == "PAYMENT"), -PtxLedger.amount), else_=0)), 0),
+        func.coalesce(func.sum(case((PtxLedger.entry_date < start, PtxLedger.amount), else_=0)), 0),
+        func.coalesce(func.sum(case((and_(money_in, PtxLedger.txn_type.in_(DEMAND_TYPES)), PtxLedger.amount), else_=0)), 0),
+    ).where(PtxLedger.bucket.in_(DUES_BUCKETS)))).one()
+    collected, due = float(paid), float(opening) + float(billed)
     user_count = await db.scalar(select(func.count(User.id))) or 0
 
     return GlobalKPIs(
@@ -47,7 +59,7 @@ async def get_global_overview(
         total_parcels=parcels_count,
         total_revenue_demand=demand_val,
         total_revenue_collected=float(collected),
-        collection_efficiency=76.4,
+        collection_efficiency=round(collected / due * 100, 2) if due > 0 else 0.0,
         total_active_users=max(user_count, 4),
         system_health_pct=99.98
     )

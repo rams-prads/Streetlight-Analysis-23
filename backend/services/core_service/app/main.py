@@ -25,6 +25,11 @@ from app.api.v1.grv import router as grv_router
 from app.db.grv_seed import seed_grv_data
 from app.api.v1.fnc import router as fnc_router
 from app.db.fnc_seed import seed_fnc_data
+from app.api.v1.fin import router as fin_router
+from app.db.fin_seed import seed_fin_data
+from app.api.v1.trl import router as trl_router
+from app.db.trl_seed import seed_trl_data
+from app.api.v1.fin.nightly import post_every_night
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("urban-core")
@@ -85,6 +90,20 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Property tax module seed failed; the rest of the service continues.")
 
+    # Module 4 (Finance): the 30 processes always; sample chart and demo books in development only
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_fin_data(session)
+    except Exception:
+        logger.exception("Finance module seed failed; the rest of the service continues.")
+
+    # Module 5 (Trade Licences): the 26 processes always; sample fee rules and register in development only
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_trl_data(session)
+    except Exception:
+        logger.exception("Trade licence module seed failed; the rest of the service continues.")
+
     # City Map: approximate outlines drawn from the records above, until the city imports surveyed shapes
     try:
         async with AsyncSessionLocal() as session:
@@ -109,12 +128,16 @@ async def lifespan(app: FastAPI):
     # Late complaints move up their department's chain without anyone pressing a button (GRV-G15)
     grv_jobs = asyncio.create_task(_grievance_jobs()) if os.getenv("GRV_AUTO_JOBS", "1") != "0" else None
 
+    # Finance books post on their own every night
+    nightly = asyncio.create_task(post_every_night())
+
     yield
 
     if grv_jobs:
         grv_jobs.cancel()
 
     # Cleanup
+    nightly.cancel()
     await redis_client.close()
     await engine.dispose()
     logger.info("Urban Core Service shutdown complete.")
@@ -171,6 +194,8 @@ app.include_router(ptx_router, prefix=settings.API_V1_STR)
 app.include_router(gis_router, prefix=settings.API_V1_STR)
 app.include_router(grv_router, prefix=settings.API_V1_STR)
 app.include_router(fnc_router, prefix=settings.API_V1_STR)
+app.include_router(fin_router, prefix=settings.API_V1_STR)
+app.include_router(trl_router, prefix=settings.API_V1_STR)
 
 @app.get("/health", tags=["Health"])
 async def health_check():

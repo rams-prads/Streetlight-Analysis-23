@@ -487,7 +487,36 @@ class WaterDayClose(Base):
     verified_by = Column(String(150), nullable=True)
     verified_at = Column(DateTime, nullable=True)
     remark = Column(Text, nullable=True)
+    remittance_id = Column(String(36), nullable=True, index=True)  # set when banked
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class WaterRemittance(Base):
+    """Cash and cheques from verified day-end closings, banked and then confirmed against the bank credit (FIN-F10)."""
+    __tablename__ = "wtr_remittances"
+    __table_args__ = (UniqueConstraint("tenant_id", "challan_no", name="uq_wtr_remit_challan"),
+                      UniqueConstraint("tenant_id", "remittance_no", name="uq_wtr_remit_no"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    remittance_no = Column(String(40), nullable=False)
+    deposit_date = Column(Date, nullable=False)
+    bank_name = Column(String(120), nullable=False)
+    challan_no = Column(String(60), nullable=False)
+    close_ids_json = Column(Text, nullable=False)
+    expected_cash = Column(MONEY, nullable=False)
+    expected_instruments = Column(MONEY, nullable=False)
+    deposited_cash = Column(MONEY, nullable=False)
+    deposited_instruments = Column(MONEY, nullable=False)
+    deposit_variance = Column(MONEY, nullable=False, default=0)
+    status = Column(String(15), nullable=False, default="SUBMITTED", index=True)  # SUBMITTED, CONFIRMED, MISMATCH
+    prepared_by = Column(String(150), nullable=False)
+    prepared_at = Column(DateTime, default=utcnow, nullable=False)
+    credit_date = Column(Date, nullable=True)
+    credited_amount = Column(MONEY, nullable=True)
+    confirmed_by = Column(String(150), nullable=True)
+    confirmed_at = Column(DateTime, nullable=True)
+    remark = Column(Text, nullable=True)
 
 
 class WaterReconciliation(Base):

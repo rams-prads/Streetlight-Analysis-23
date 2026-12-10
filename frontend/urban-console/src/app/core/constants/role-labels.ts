@@ -20,6 +20,10 @@ const ROLE_LABELS: { [role: string]: string } = {
   health_officer: 'Health officer',
   sanitary_inspector: 'Sanitary inspector',
   assistant_engineer: 'Assistant engineer',
+  accountant: 'Accountant',
+  accounts_officer: 'Accounts officer',
+  internal_auditor: 'Internal auditor',
+  department_officer: 'Department officer',
   citizen: 'Citizen',
 };
 

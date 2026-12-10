@@ -1,0 +1,164 @@
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+<div class="fin-switches">
+  <app-fin-tabs [tabs]="tabs" [(value)]="tab" label="Part of closing" />
+  @if (tab() === 'months' || tab() === 'year') {
+    <pj-field label="Financial year">
+      <select class="pj-input" (change)="pickYear($any($event.target).value)">
+        @for (y of years(); track y.id) { <option [value]="y.id" [selected]="y.id === yearId()">{{ y.code }}</option> }
+      </select>
+    </pj-field>
+  }
+  @if (tab() === 'accruals' && can('voucher.prepare')) {
+    <button type="button" class="pj-btn pj-btn-main" (click)="accrualOpen.set(true)"><app-icon name="ri-add-line" [size]="18"></app-icon> Record an accrual</button>
+  }
+</div>
+
+@if (failed()) {
+  <pj-error-state heading="We could not load the financial years" (retry)="loadYears()" />
+} @else if (tab() === 'months') {
+  @if (months(); as list) {
+    <div class="pj-table-wrap">
+      <table class="pj-table">
+        <caption class="pj-sr-only">Months of {{ year()?.code }}</caption>
+        <thead><tr><th scope="col">Month</th><th scope="col" class="pj-col-md">Closed by</th><th scope="col" class="pj-num">Waiting vouchers</th><th scope="col">Status</th></tr></thead>
+        <tbody>
+          @for (p of list; track p.id) {
+            <tr class="pj-row" [class.selected]="monthOpen() && periodId() === p.id">
+              <td><button type="button" class="pj-row-link" (click)="openMonth(p)">{{ monthName(p.month) }}</button></td>
+              <td class="pj-col-md">@if (p.status === 'CLOSED' && p.changedBy) { {{ who(p.changedBy) }}@if (p.changedAt) {<span class="fin-note">{{ p.changedAt | pjDate }}</span>} }</td>
+              <td class="pj-num">{{ p.waitingVouchers || '' }}</td>
+              <td><pj-tag [tone]="p.status === 'CLOSED' ? 'neutral' : 'done'">{{ p.status === 'CLOSED' ? 'Closed' : 'Open' }}</pj-tag></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <pj-skeleton shape="block" height="16rem" />
+  }
+} @else if (tab() === 'accruals') {
+  @let r = accruals;
+  <section class="ptx-register" aria-label="Accruals and provisions">
+    <pj-filter-bar searchLabel="Search accruals" placeholder="Words, voucher or bill number" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the accruals" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Accruals and provisions, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">What it is for</th><th scope="col" class="pj-col-md">Dated</th><th scope="col" class="pj-col-lg">Undone on</th><th scope="col" class="pj-num">Amount</th><th scope="col">Status</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="4" [columns]="5" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+          } @else {
+            <tbody>
+              @for (x of r.rows(); track x.id) {
+                <tr class="pj-row">
+                  <td><button type="button" class="pj-row-link" (click)="openVoucher(x.voucherId)">{{ x.narration }}</button><span class="pj-cell-sub">{{ x.number }}@if (x.billNo) { · {{ x.billNo }} }</span><span class="fin-note">{{ x.kind === 'PROVISION' ? 'Year-end provision' : 'Accrual' }}</span></td>
+                  <td class="pj-col-md fin-nowrap">{{ x.voucherDate | pjDate }}</td>
+                  <td class="pj-col-lg">{{ x.reverseOn | pjDate }}@if (x.reversal) { <span class="fin-note"><button type="button" class="pj-link" (click)="openVoucher(x.reversal.id)">{{ x.reversal.number }}</button></span> }</td>
+                  <td class="pj-num">{{ x.total | pjMoney: 'exact' }}</td>
+                  <td>@if (x.reversal) { <pj-tag tone="done">Posted and undone</pj-tag> } @else { <pj-tag [tone]="x.status === 'SUBMITTED' ? 'pending' : x.status === 'REJECTED' ? 'problem' : 'neutral'">{{ x.status === 'SUBMITTED' ? 'Waiting for approval' : x.status === 'REJECTED' ? 'Sent back' : 'Draft' }}</pj-tag> }</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-history-line" [heading]="r.narrowed() ? 'Nothing matches' : 'No accruals yet'" [text]="r.narrowed() ? 'Try different words.' : 'Expense of a month that is not yet billed, or paid early, is recorded here.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="accrual" many="accruals" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+} @else if (tab() === 'year') {
+  @if (view(); as v) {
+    <section class="ptx-home-panel fin-pad" aria-label="Year-end close">
+      <div class="fin-switches">
+        <div><h2 class="fin-subhead">{{ v.code }}: {{ v.startDate | pjDate }} to {{ v.endDate | pjDate }}</h2>
+          <pj-tag [tone]="closeTag(v.close?.status).tone">{{ closeTag(v.close?.status).text }}</pj-tag></div>
+        <div class="pj-btn-row">
+          @if (v.canPrepare) { <button type="button" class="pj-btn pj-btn-main" (click)="start('ask')">Ask for the year-end close</button> }
+          @if (v.close?.canApprove) { <button type="button" class="pj-btn pj-btn-main" (click)="start('approve')">Approve the close</button> }
+          @if (v.close?.canReject) { <button type="button" class="pj-btn pj-btn-secondary" (click)="start('reject')">Send back</button> }
+          @if (v.close?.canReopen) { <button type="button" class="pj-btn pj-btn-secondary" (click)="start('reopen')">Reopen the year</button> }
+        </div>
+      </div>
+      @if (v.close; as c) {
+        <p class="fin-note">Asked for by {{ who(c.preparedBy) }} on {{ date(c.preparedAt) }}@if (c.decidedBy) {. {{ c.status === 'CLOSED' ? 'Approved' : c.status === 'REOPENED' ? 'Reopened' : 'Sent back' }} by {{ who(c.decidedBy) }} }@if (c.remark) {: {{ c.remark }} }</p>
+        @if (c.blocker) { <p class="fin-note">{{ c.blocker }}</p> }
+      }
+      @if (v.closed) {
+        <p>The year’s result is in the municipal fund balance. {{ v.carriedOrders }} open {{ v.carriedOrders === 1 ? 'order was' : 'orders were' }} carried into the next year.</p>
+      } @else {
+        <app-fin-checks [checks]="v.checks" (go)="follow($event)" />
+      }
+    </section>
+
+    <div class="pj-table-wrap">
+      <table class="pj-table">
+        <caption class="fin-caption">Result of the year by fund</caption>
+        <thead><tr><th scope="col">Fund</th><th scope="col" class="pj-num pj-col-md">Income</th><th scope="col" class="pj-num pj-col-md">Expenditure</th><th scope="col" class="pj-num">Surplus or deficit (−)</th></tr></thead>
+        <tbody>
+          @for (f of v.figures; track f.fundId) {
+            <tr><td><b>{{ f.fundName }}</b><span class="pj-cell-sub">{{ f.fundCode }}</span></td><td class="pj-num pj-col-md">{{ f.income | pjMoney: 'exact' }}</td><td class="pj-num pj-col-md">{{ f.expense | pjMoney: 'exact' }}</td><td class="pj-num">{{ f.surplus | pjMoney: 'exact' }}</td></tr>
+          } @empty { <tr><td colspan="4">No income or expenditure in this year.</td></tr> }
+        </tbody>
+      </table>
+    </div>
+
+    @if (ended() && !v.closed) {
+      @let r = provisions;
+      <section class="ptx-register" aria-label="Bills that need a provision">
+        <h2 class="fin-subhead">Bills of {{ v.code }} that its books do not carry</h2>
+        <p class="fin-note">Dated in the year, received by {{ v.billCutoff | pjDate }}, and not passed before it ended. A provision counts the expense in {{ v.code }} and undoes itself on 1 April.</p>
+        <pj-filter-bar searchLabel="Search these bills" placeholder="Bill, invoice, payee or words" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+        @if (r.failed()) {
+          <pj-error-state heading="We could not load these bills" (retry)="r.load()" />
+        } @else {
+          <div class="pj-table-wrap">
+            <table class="pj-table" [attr.aria-busy]="r.loading()">
+              <caption class="pj-sr-only">Bills needing a provision, {{ r.total() }}</caption>
+              <thead><tr><th scope="col">Payee and bill</th><th scope="col" class="pj-col-md">Invoice date</th><th scope="col" class="pj-col-lg">Received</th><th scope="col" class="pj-num">Amount</th></tr></thead>
+              @if (r.loading()) {
+                <tbody pjSkeletonRows [rows]="3" [columns]="4" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+              } @else {
+                <tbody>
+                  @for (b of r.rows(); track b.id) {
+                    <tr>
+                      <td><div class="fin-pick">@if (can('voucher.prepare')) { <input type="checkbox" [checked]="chosen().includes(b.id)" (change)="pick(b.id, $any($event.target).checked)" [attr.aria-label]="'Provide for ' + b.billNo" /> }
+                        <div><b>{{ b.vendorName }}</b><span class="pj-cell-sub">{{ b.billNo }}</span><span class="fin-note">{{ b.narration }}</span></div></div></td>
+                      <td class="pj-col-md fin-nowrap">{{ b.invoiceDate | pjDate }}</td>
+                      <td class="pj-col-lg fin-nowrap">{{ b.receivedDate | pjDate }}</td>
+                      <td class="pj-num">{{ b.amount | pjMoney: 'exact' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              }
+            </table>
+            @if (!r.loading() && !r.rows().length) { <pj-empty-state icon="ri-check-double-line" [heading]="r.narrowed() ? 'No bills match' : 'No bill needs a provision'" /> }
+            <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="bill" many="bills" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+          </div>
+        }
+        @if (chosen().length) {
+          <div class="fin-chosen" role="status"><span><b>{{ chosen().length }}</b> {{ chosen().length === 1 ? 'bill' : 'bills' }} chosen</span>
+            <button type="button" class="pj-btn pj-btn-main" [disabled]="busy()" (click)="provide()">Make provisions</button></div>
+        }
+      </section>
+    }
+  } @else {
+    <pj-skeleton shape="block" height="16rem" />
+  }
+} @else {
+  <section class="ptx-home-panel fin-pad fin-narrow" aria-label="Closing rules">
+    @if (setup()) {
+      <pj-summary-list [rows]="ruleRows()" />
+      @if (can('period.close')) { <p><button type="button" class="pj-btn pj-btn-secondary" (click)="rulesOpen.set(true)">Change the rules</button></p> }
+    } @else { <pj-skeleton shape="block" height="8rem" /> }
+  </section>
+}
+
+<app-fin-month-panel [periodId]="periodId()" [open]="monthOpen()" (closed)="monthOpen.set(false)" (changed)="loadMonths()" (go)="follow($event)" />
+<app-fin-accrual-form [open]="accrualOpen()" (closed)="accrualOpen.set(false)" (saved)="accrued($event)" />
+<app-fin-close-rules [setup]="setup()" [open]="rulesOpen()" (closed)="rulesOpen.set(false)" (saved)="loadSetup()" />
+<app-fin-year-decision [year]="view()" [step]="step()" [open]="stepOpen()" (closed)="stepOpen.set(false)" (changed)="stepped()" />
+<app-fin-voucher-panel [voucherId]="voucherId()" [open]="voucherOpen()" (closed)="voucherOpen.set(false)" (changed)="accruals.load()" (show)="openVoucher($event)" (edit)="voucherOpen.set(false)" />

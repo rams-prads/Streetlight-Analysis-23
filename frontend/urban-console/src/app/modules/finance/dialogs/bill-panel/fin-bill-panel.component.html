@@ -1,0 +1,84 @@
+<pj-side-panel [open]="open()" [heading]="bill()?.billNo || 'Bill'" (closed)="closed.emit()">
+  @if (bill(); as b) { <pj-tag pjPanelTag [tone]="tag(b).tone">{{ tag(b).text }}</pj-tag> }
+  @if (!bill()) {
+    @if (problem()) { <p class="fin-problem" role="alert">{{ problem() }}</p> } @else { <div aria-busy="true"><pj-skeleton shape="block" height="12rem" /></div> }
+  } @else if (bill(); as b) {
+    <div class="fin-panel">
+      @if (justPassed() && b.voucher) {
+        <pj-confirmation heading="Bill passed" refLabel="Voucher number" [reference]="b.voucher.number">
+          <p>{{ money(b.net) }} is now owed to {{ b.vendorName }}.</p>
+        </pj-confirmation>
+      }
+      @if (problem()) { <p class="fin-problem" role="alert">{{ problem() }}</p> }
+      @if (b.status === 'RETURNED') { <p class="fin-problem">Sent back: {{ b.returnReason }}</p> }
+      @if (b.status === 'SUBMITTED' && b.blocker) { <p class="fin-note">{{ b.blocker }}</p> }
+      @if (paymentLine()) { <p class="fin-note">{{ paymentLine() }}</p> }
+      <pj-summary-list [rows]="rows()" />
+
+      <h3 class="fin-subhead">Claimed and deducted</h3>
+      <ul class="fin-panel-lines">
+        @for (l of b.lines; track $index) {
+          <li><div><b>{{ l.accountName }}</b><span class="fin-note">{{ l.accountCode }} · {{ l.functionName }}@if (l.wardLabel) { · {{ l.wardLabel }} }</span></div>
+            <div class="fin-panel-amount">{{ money(l.amount) }}</div></li>
+        }
+        @if (b.gstAmount) { <li><div><span class="fin-note">of which GST</span></div><div class="fin-panel-amount"><span class="fin-note">{{ money(b.gstAmount) }}</span></div></li> }
+        @for (d of b.deductions; track d.ruleId) {
+          <li><div><b>Less {{ d.name }}</b>@if (d.amount !== d.computed && d.category !== 'OTHER') { <span class="fin-note">The rule works out {{ money(d.computed) }}</span> }</div>
+            <div class="fin-panel-amount">{{ money(d.amount) }}</div></li>
+        }
+        @for (r of b.recoveries; track r.advanceId) { <li><div><b>Less advance {{ r.number }}</b></div><div class="fin-panel-amount">{{ money(r.amount) }}</div></li> }
+        <li><div><b>To pay</b></div><div class="fin-panel-amount">{{ money(b.net) }}</div></li>
+      </ul>
+
+      @for (x of b.budget; track x.accountCode + x.functionName) {
+        <p [class]="x.short > 0 ? 'fin-problem' : 'fin-note'">Budget, {{ x.accountName }}: {{ money(x.available) }} free@if (x.short > 0) {, short by {{ money(x.short) }} }</p>
+      }
+
+      @if (asking() === 'pass') {
+        <form class="fin-ask" id="fin-bill-pass" (submit)="$event.preventDefault(); pass()" novalidate>
+          <fieldset class="pj-choices">
+            <legend>Pre-audit: confirm each point</legend>
+            @for (c of b.checklist; track c) {
+              <label class="pj-choice"><input type="checkbox" [checked]="ticked()[c]" (change)="tick(c, $any($event.target).checked)" /><span>{{ c }}</span></label>
+            } @empty { <p class="fin-note">No pre-audit points are set up for this kind of bill.</p> }
+          </fieldset>
+          <pj-field label="Remark" [optional]="true"><input class="pj-input" name="remark" maxlength="500" [(ngModel)]="reason" /></pj-field>
+        </form>
+      }
+      @if (asking() === 'return') {
+        <form class="fin-ask" id="fin-bill-return" (submit)="$event.preventDefault(); sendBack()" novalidate>
+          <pj-field label="What needs correcting"><input class="pj-input" name="reason" maxlength="500" [(ngModel)]="reason" /></pj-field>
+        </form>
+      }
+      @if (asking() === 'discard') { <p class="fin-ask">The bill is set aside and its invoice number can be entered again.</p> }
+
+      @if (b.voucher) {
+        <p><button type="button" class="pj-link" (click)="voucher.emit(b.voucher.id)">Voucher {{ b.voucher.number }}</button>
+          @if (b.status === 'PASSED') { <span class="fin-note">To undo a passed bill, reverse this voucher.</span> }</p>
+      }
+      <h3 class="fin-subhead">History</h3>
+      <ul class="fin-history">
+        @for (h of b.history; track $index) { <li><b>{{ action(h.action) }}</b><span class="fin-note">{{ by(h.by) }} · {{ date(h.at) }}</span></li> }
+      </ul>
+    </div>
+  }
+  <div pjPanelFoot class="fin-foot">
+    @if (asking() === 'pass') {
+      <button type="submit" form="fin-bill-pass" class="pj-btn pj-btn-main" [disabled]="busy() || !allTicked()">Pass the bill</button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="asking.set('')">Go back</button>
+    } @else if (asking() === 'return') {
+      <button type="submit" form="fin-bill-return" class="pj-btn pj-btn-main" [disabled]="busy()">Send back</button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="asking.set('')">Go back</button>
+    } @else if (asking() === 'discard') {
+      <button type="button" class="pj-btn pj-btn-danger-fill" [disabled]="busy()" (click)="discard()">Discard the bill</button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="asking.set('')">Go back</button>
+    } @else {
+      @if (bill()?.can?.pass) { <button type="button" class="pj-btn pj-btn-main" (click)="startPass()">Pre-audit and pass</button> }
+      @if (bill()?.can?.return) { <button type="button" class="pj-btn pj-btn-secondary" (click)="reason = ''; asking.set('return')">Send back</button> }
+      @if (bill()?.can?.submit) { <button type="button" class="pj-btn pj-btn-main" [disabled]="busy()" (click)="submit()">Send for pre-audit</button> }
+      @if (bill()?.can?.edit) { <button type="button" class="pj-btn pj-btn-secondary" (click)="edit.emit(bill()!.id)">Correct it</button> }
+      @if (bill()?.can?.discard) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="asking.set('discard')">Discard</button> }
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="closed.emit()">Close</button>
+    }
+  </div>
+</pj-side-panel>

@@ -61,6 +61,20 @@
   // ---- official papers (bills, receipts, certificates) -------------------------------------------------------------------
   --pj-doc-sub: #5D7886;       // secondary text on printed papers
 
+  // ---- Finance home graph: what was held, what is expected, money in, and the safety line -------------------------------
+  --pj-chart-held: #17766A;                        // the solid line of what was held (5.3:1 on white)
+  --pj-chart-held-fill: rgba(23, 118, 106, 0.13);  // under it
+  --pj-chart-ahead: #C2610F;                       // the dashed line of what is expected, and money going out
+  --pj-chart-ahead-ink: #8F420C;                   // words on the expected line (7.1:1 on white)
+  --pj-chart-ahead-fill: rgba(194, 97, 15, 0.05);  // the hatched area under it
+  --pj-chart-ahead-hatch: rgba(194, 97, 15, 0.16);
+  --pj-chart-in: #0F8F6A;                          // money coming in
+  --pj-chart-grid: #E9E8E1;                        // scale lines (decorative)
+  --pj-chart-under: rgba(178, 58, 46, 0.06);       // the band below the safety line
+  --pj-chart-past-col: #F2F4EF;                    // the column of what has happened
+  --pj-chart-low-col: #FCEDEA;                     // a column that dips below the safety line
+  --pj-chart-picked: #FFF4D6;                      // the column whose panel is open
+
   // ---- each service's own colour in the service switcher ----------------------------------------------------------------
   --pj-svc-ptx-bg: #ECFDF5;  --pj-svc-ptx: #059669;
   --pj-svc-wtr-bg: #E0F2FE;  --pj-svc-wtr: #0284C7;

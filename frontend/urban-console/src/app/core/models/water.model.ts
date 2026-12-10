@@ -152,6 +152,8 @@ export interface WaterBill {
 }
 
 export interface WaterReceipt {
+  /** The day Finance saw this money reach the bank. */
+  moneyRealisedOn?: string | null;
   id: string;
   receiptNo: string;
   consumerNo?: string;

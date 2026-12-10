@@ -9,6 +9,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ptx_calc import allocate_payment, document_code, mask_mobile, money
+from app.db.fin_models import money_realised, FinRealisation
 from app.db.ptx_models import (
     PtxApproval, PtxDayClose, PtxGatewayStub, PtxLedger, PtxParty, PtxPaymentIntent, PtxProperty, PtxReceipt, PtxReconciliation, utcnow,
 )
@@ -300,7 +301,8 @@ async def list_receipts(search: Optional[str] = Query(None), date_from: Optional
         like = f"%{search.strip()}%"
         stmt = stmt.where(or_(PtxReceipt.receipt_no.ilike(like), PtxProperty.upin.ilike(like), PtxReceipt.gateway_txn_id.ilike(like)))
     rows, total = await paginate(db, stmt.order_by(PtxReceipt.created_at.desc()), skip, limit)
-    return page([receipt_dict(r, upin) for r, upin in rows], total, skip, limit)
+    realised = await money_realised(db, ctx.tenant_id, "PTX", [r.id for r, _ in rows])
+    return page([{**receipt_dict(r, upin), "moneyRealisedOn": realised.get(r.id)} for r, upin in rows], total, skip, limit)
 
 
 async def printable_receipt(db: AsyncSession, r: PtxReceipt) -> Dict:
@@ -309,7 +311,10 @@ async def printable_receipt(db: AsyncSession, r: PtxReceipt) -> Dict:
                                                                 PtxParty.is_current.is_(True)))).scalars().all()
     wards, _ = await ward_maps(db, r.tenant_id)
     return {**receipt_dict(r, prop.upin), "ownerNames": list(owners), "address": prop.address,
-            "wardNumber": wards.get(prop.ward_id, {}).get("wardNumber")}
+            "wardNumber": wards.get(prop.ward_id, {}).get("wardNumber"),
+            # the day Finance saw this money reach the bank (I-24)
+            "moneyRealisedOn": await db.scalar(select(FinRealisation.realised_on).where(
+                FinRealisation.tenant_id == r.tenant_id, FinRealisation.module == "PTX", FinRealisation.receipt_id == r.id))}
 
 
 @router.get("/receipts/{receipt_no}")

@@ -1,0 +1,288 @@
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+
+@if (account(); as a) {
+  <div class="fin-back">
+    <button type="button" class="pj-btn pj-btn-tertiary" (click)="back()"><app-icon name="ri-arrow-left-s-line" [size]="20"></app-icon> All bank accounts</button>
+    <h2>{{ a.accountName }}</h2>
+    <span class="fin-note">{{ a.bankName }} {{ a.accountNumber }} · {{ a.fundName }}</span>
+  </div>
+  <dl class="fin-summary">
+    <div><dt>Statements loaded up to</dt><dd>{{ a.statementsTo ? (a.statementsTo | pjDate) : 'None yet' }}</dd></div>
+    <div><dt>Balance on the last statement</dt><dd>{{ a.statementBalance === null ? '—' : (a.statementBalance | pjMoney: 'exact') }}</dd></div>
+    <div><dt>Balance in the books now</dt><dd>{{ a.bookBalance | pjMoney: 'exact' }}</dd></div>
+    <div class="strong"><dt>Reconciled up to</dt><dd>{{ a.reconciledTo ? (a.reconciledTo | pjDate) : 'Not yet' }}</dd></div>
+  </dl>
+  <div class="fin-switches">
+    <app-fin-tabs [tabs]="tabs()" [(value)]="tab" label="Part of the reconciliation" />
+    @if (can('reconcile.prepare')) {
+      <div class="pj-btn-row">
+        @if (a.statementsTo) { <button type="button" class="pj-btn pj-btn-secondary" [disabled]="busy()" (click)="matchAgain()">Match again</button> }
+        <button type="button" class="pj-btn pj-btn-main" (click)="loadOpen.set(true)"><app-icon name="ri-upload-2-line" [size]="18"></app-icon> Load a statement</button>
+      </div>
+    }
+  </div>
+
+  @if (tab() === 'match') {
+    <div class="fin-two">
+      <section class="ptx-register" aria-label="On the statement, not in the books">
+        <h3 class="fin-subhead">On the statement, not in the books</h3>
+        <pj-filter-bar searchLabel="Search statement lines" placeholder="Words or reference" [(query)]="lines.search" (search)="lines.reload()" [showFilters]="false" [updatedAt]="lines.loadedAt()" (refresh)="lines.load()" />
+        @if (lines.failed()) {
+          <pj-error-state heading="We could not load the statement lines" (retry)="lines.load()" />
+        } @else {
+          <div class="pj-table-wrap">
+            <table class="pj-table" [attr.aria-busy]="lines.loading()">
+              <caption class="pj-sr-only">Statement lines not in the books, {{ lines.total() }}</caption>
+              <thead><tr><th scope="col">Line</th><th scope="col" class="pj-num">In or out</th></tr></thead>
+              @if (lines.loading()) {
+                <tbody pjSkeletonRows [rows]="4" [columns]="2"></tbody>
+              } @else {
+                <tbody>
+                  @for (x of lines.rows(); track x.id) {
+                    <tr [class.selected]="hasLine(x.id)">
+                      <td>
+                        <div class="fin-pick">
+                          @if (can('reconcile.prepare')) { <input type="checkbox" [checked]="hasLine(x.id)" (change)="pickLine(x, $any($event.target).checked)" [attr.aria-label]="'Choose ' + x.description" /> }
+                          <div><b>{{ x.description }}</b><span class="pj-cell-sub">{{ x.date | pjDate }}@if (x.reference) { · {{ x.reference }} }</span>
+                            @if (x.voucher) { <button type="button" class="pj-row-link" (click)="openVoucher(x.voucher.id)">Voucher {{ x.voucher.number }} is being approved</button> }
+                            @else if (can('voucher.prepare')) { <button type="button" class="pj-link" (click)="enter(x)">Enter in the books</button> }
+                          </div>
+                        </div>
+                      </td>
+                      <td class="pj-num">{{ signed(x.amount) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              }
+            </table>
+            @if (!lines.loading() && !lines.rows().length) {
+              <pj-empty-state icon="ri-check-double-line" [heading]="lines.narrowed() ? 'No lines match' : 'Every statement line is matched'"
+                [text]="lines.narrowed() ? 'Try different words.' : 'Lines that nothing in the books answers to wait here.'" />
+            }
+            <pj-pagination [loading]="lines.loading()" [total]="lines.total()" [skip]="lines.skip()" [limit]="lines.limit()" one="line" many="lines"
+              (skipChange)="lines.setSkip($event)" (limitChange)="lines.setLimit($event)" />
+          </div>
+        }
+      </section>
+
+      <section class="ptx-register" aria-label="In the books, not on the statement">
+        <h3 class="fin-subhead">In the books, not on the statement</h3>
+        <pj-filter-bar searchLabel="Search book entries" placeholder="Voucher, words or reference" [(query)]="entries.search" (search)="entries.reload()" [showFilters]="false" [updatedAt]="entries.loadedAt()" (refresh)="entries.load()" />
+        @if (entries.failed()) {
+          <pj-error-state heading="We could not load the book entries" (retry)="entries.load()" />
+        } @else {
+          <div class="pj-table-wrap">
+            <table class="pj-table" [attr.aria-busy]="entries.loading()">
+              <caption class="pj-sr-only">Book entries not on the statement, {{ entries.total() }}</caption>
+              <thead><tr><th scope="col">Entry</th><th scope="col" class="pj-num">In or out</th></tr></thead>
+              @if (entries.loading()) {
+                <tbody pjSkeletonRows [rows]="4" [columns]="2"></tbody>
+              } @else {
+                <tbody>
+                  @for (x of entries.rows(); track x.id) {
+                    <tr [class.selected]="hasEntry(x.id)">
+                      <td>
+                        <div class="fin-pick">
+                          @if (can('reconcile.prepare')) { <input type="checkbox" [checked]="hasEntry(x.id)" (change)="pickEntry(x, $any($event.target).checked)" [attr.aria-label]="'Choose ' + x.voucherNo" /> }
+                          <div><b>{{ x.narration }}</b><span class="pj-cell-sub">{{ x.date | pjDate }} · {{ x.voucherNo }}@if (x.reference) { · {{ x.reference }} }</span></div>
+                        </div>
+                      </td>
+                      <td class="pj-num">{{ signed(x.amount) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              }
+            </table>
+            @if (!entries.loading() && !entries.rows().length) {
+              <pj-empty-state icon="ri-check-double-line" [heading]="entries.narrowed() ? 'No entries match' : 'Every entry is on a statement'"
+                [text]="entries.narrowed() ? 'Try different words.' : 'Cheques not presented and deposits not credited wait here.'" />
+            }
+            <pj-pagination [loading]="entries.loading()" [total]="entries.total()" [skip]="entries.skip()" [limit]="entries.limit()" one="entry" many="entries"
+              (skipChange)="entries.setSkip($event)" (limitChange)="entries.setLimit($event)" />
+          </div>
+        }
+      </section>
+    </div>
+    @if (pickedLines().length || pickedEntries().length) {
+      <div class="fin-chosen" role="status">
+        <span>Statement <b>{{ signed(lineTotal()) }}</b> ({{ pickedLines().length }}) · Books <b>{{ signed(entryTotal()) }}</b> ({{ pickedEntries().length }})
+          @if (matchHint()) { <span class="fin-note">{{ matchHint() }}</span> }</span>
+        <span class="pj-btn-row">
+          <button type="button" class="pj-btn pj-btn-secondary" (click)="clearPicks()">Clear</button>
+          <button type="button" class="pj-btn pj-btn-main" [disabled]="busy() || !!matchHint()" (click)="match()">Match</button>
+        </span>
+      </div>
+    }
+  } @else if (tab() === 'matched') {
+    @let r = matches;
+    <section class="ptx-register" aria-label="Matched lines">
+      <pj-filter-bar searchLabel="Search matches" placeholder="Words, voucher or reference" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (r.failed()) {
+        <pj-error-state heading="We could not load the matches" (retry)="r.load()" />
+      } @else {
+        <div class="pj-table-wrap">
+          <table class="pj-table" [attr.aria-busy]="r.loading()">
+            <caption class="pj-sr-only">Matches, {{ r.total() }}</caption>
+            <thead><tr><th scope="col">On the statement</th><th scope="col">In the books</th><th scope="col" class="pj-num">Amount</th><th scope="col" class="pj-col-lg">How</th><th scope="col">Undo</th></tr></thead>
+            @if (r.loading()) {
+              <tbody pjSkeletonRows [rows]="5" [columns]="5" [hideFrom]="{ md: [], lg: [3] }"></tbody>
+            } @else {
+              <tbody>
+                @for (g of r.rows(); track g.groupId) {
+                  <tr>
+                    <td>@for (x of g.lines; track x.id) { <b>{{ x.description }}</b><span class="pj-cell-sub">{{ x.date | pjDate }}@if (x.reference) { · {{ x.reference }} }</span> } @empty { <span class="fin-note">No statement line</span> }</td>
+                    <td>@for (x of g.entries; track x.id) { <button type="button" class="pj-row-link" (click)="openVoucher(x.voucherId)">{{ x.voucherNo }}</button><span class="fin-note">{{ x.narration }}</span> } @empty { <span class="fin-note">No book entry</span> }</td>
+                    <td class="pj-num">{{ signed(g.amount) }}</td>
+                    <td class="pj-col-lg">{{ rule[g.rule] }}<span class="fin-note">{{ who(g.matchedBy) }}</span></td>
+                    <td>@if (g.locked) { <pj-tag tone="done">Reconciled</pj-tag> } @else if (can('reconcile.prepare')) { <button type="button" class="pj-btn pj-btn-tertiary" [disabled]="busy()" (click)="undo(g)">Undo</button> }</td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (!r.loading() && !r.rows().length) {
+            <pj-empty-state icon="ri-arrow-left-right-line" [heading]="r.narrowed() ? 'No matches found' : 'Nothing matched yet'" [text]="r.narrowed() ? 'Try different words.' : 'Load a statement and its lines are matched here.'" />
+          }
+          <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="match" many="matches" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+        </div>
+      }
+    </section>
+  } @else if (tab() === 'position') {
+    @if (!a.statementsTo) {
+      <pj-empty-state icon="ri-file-list-3-line" heading="No statement yet" text="A reconciliation compares the books with a bank statement. Load one first." />
+    } @else {
+      <section class="ptx-home-panel fin-pad" aria-label="Reconciliation as at a date">
+        <div class="fin-switches">
+          <pj-field label="As at"><input class="pj-input" type="date" [min]="a.statementsFrom || ''" [max]="a.statementsTo" [value]="asOf()" (change)="setAsOf($any($event.target).value)" /></pj-field>
+          @if (position()?.canPrepare) { <button type="button" class="pj-btn pj-btn-main" [disabled]="busy()" (click)="prepare()">Send for approval</button> }
+        </div>
+        @if (positionProblem()) { <p class="fin-problem" role="alert">{{ positionProblem() }}</p> }
+        @if (position(); as p) {
+          <ul class="fin-panel-lines fin-narrow">
+            <li><div><b>Balance in the books</b></div><div class="fin-panel-amount">{{ money(p.bookBalance) }}</div></li>
+            <li><div>Less: deposits the bank has not credited yet</div><div class="fin-panel-amount">{{ money(p.depositsNotCredited) }}</div></li>
+            <li><div>Add: payments not yet presented to the bank</div><div class="fin-panel-amount">{{ money(p.paymentsNotPresented) }}</div></li>
+            <li><div>Add: credits on the statement not in the books</div><div class="fin-panel-amount">{{ money(p.bankCreditsNotBooked) }}</div></li>
+            <li><div>Less: debits on the statement not in the books</div><div class="fin-panel-amount">{{ money(p.bankDebitsNotBooked) }}</div></li>
+            <li><div><b>Balance on the statement</b></div><div class="fin-panel-amount">{{ money(p.statementBalance) }}</div></li>
+          </ul>
+          <p>@if (p.unexplained === 0) { <pj-tag tone="done">The books and the statement are explained</pj-tag> } @else { <pj-tag tone="problem">{{ money(p.unexplained) }} is not explained</pj-tag> }
+            <span class="fin-note">{{ p.outstandingEntries }} book {{ p.outstandingEntries === 1 ? 'entry' : 'entries' }} and {{ p.outstandingLines }} statement {{ p.outstandingLines === 1 ? 'line' : 'lines' }} outstanding on that day.</span></p>
+          @if (p.blocker) { <p class="fin-note">{{ p.blocker }}</p> }
+        }
+      </section>
+    }
+    @let r = reconciliations;
+    <section class="ptx-register" aria-label="Reconciliations">
+      <pj-filter-bar searchLabel="Search reconciliations" placeholder="Number or who prepared it" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (r.failed()) {
+        <pj-error-state heading="We could not load the reconciliations" (retry)="r.load()" />
+      } @else {
+        <div class="pj-table-wrap">
+          <table class="pj-table" [attr.aria-busy]="r.loading()">
+            <caption class="pj-sr-only">Reconciliations, {{ r.total() }}</caption>
+            <thead><tr><th scope="col">Reconciliation</th><th scope="col">As at</th><th scope="col" class="pj-num pj-col-md">Books</th><th scope="col" class="pj-num">Statement</th><th scope="col">Status</th></tr></thead>
+            @if (r.loading()) {
+              <tbody pjSkeletonRows [rows]="3" [columns]="5" [hideFrom]="{ md: [2], lg: [] }"></tbody>
+            } @else {
+              <tbody>
+                @for (x of r.rows(); track x.id) {
+                  <tr class="pj-row">
+                    <td><button type="button" class="pj-row-link" (click)="openReconciliation(x.id)">{{ x.number }}</button><span class="fin-note">{{ who(x.preparedBy) }}</span></td>
+                    <td class="fin-nowrap">{{ x.asOf | pjDate }}</td>
+                    <td class="pj-num pj-col-md">{{ x.bookBalance | pjMoney: 'exact' }}</td>
+                    <td class="pj-num">{{ x.statementBalance | pjMoney: 'exact' }}</td>
+                    <td><pj-tag [tone]="tagOf(x.status).tone">{{ tagOf(x.status).text }}</pj-tag></td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (!r.loading() && !r.rows().length) {
+            <pj-empty-state icon="ri-file-list-3-line" [heading]="r.narrowed() ? 'None match' : 'Not reconciled yet'" [text]="r.narrowed() ? 'Try different words.' : 'Send a reconciliation for approval once the difference is explained.'" />
+          }
+          <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="reconciliation" many="reconciliations" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+        </div>
+      }
+    </section>
+  } @else {
+    @let r = statements;
+    <section class="ptx-register" aria-label="Statements">
+      <pj-filter-bar searchLabel="Search statements" placeholder="File name or who loaded it" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      @if (r.failed()) {
+        <pj-error-state heading="We could not load the statements" (retry)="r.load()" />
+      } @else {
+        <div class="pj-table-wrap">
+          <table class="pj-table" [attr.aria-busy]="r.loading()">
+            <caption class="pj-sr-only">Statements, {{ r.total() }}</caption>
+            <thead><tr><th scope="col">Period</th><th scope="col" class="pj-num pj-col-md">Opening</th><th scope="col" class="pj-num">Closing</th><th scope="col" class="pj-num">Lines</th><th scope="col" class="pj-col-lg">Loaded by</th><th scope="col">Remove</th></tr></thead>
+            @if (r.loading()) {
+              <tbody pjSkeletonRows [rows]="3" [columns]="6" [hideFrom]="{ md: [1], lg: [4] }"></tbody>
+            } @else {
+              <tbody>
+                @for (s of r.rows(); track s.id) {
+                  <tr>
+                    <td><b>{{ s.from | pjDate }} to {{ s.to | pjDate }}</b>@if (s.fileName) { <span class="pj-cell-sub">{{ s.fileName }}</span> }</td>
+                    <td class="pj-num pj-col-md">{{ s.openingBalance | pjMoney: 'exact' }}</td>
+                    <td class="pj-num">{{ s.closingBalance | pjMoney: 'exact' }}</td>
+                    <td class="pj-num">{{ s.lines }}</td>
+                    <td class="pj-col-lg">{{ who(s.importedBy) }}<span class="fin-note">{{ s.importedAt | pjDate }}</span></td>
+                    <td>@if (s.isLatest && can('reconcile.prepare')) { <button type="button" class="pj-btn pj-btn-tertiary" [disabled]="busy()" (click)="removing.set(s)">Remove</button> }</td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (!r.loading() && !r.rows().length) {
+            <pj-empty-state icon="ri-upload-2-line" [heading]="r.narrowed() ? 'No statements match' : 'No statement loaded yet'" [text]="r.narrowed() ? 'Try different words.' : 'Load the file your bank gives you.'" />
+          }
+          <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="statement" many="statements" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+        </div>
+      }
+    </section>
+  }
+} @else {
+  @let r = accounts;
+  <section class="ptx-register" aria-label="Bank accounts to reconcile">
+    <pj-filter-bar searchLabel="Search bank accounts" placeholder="Bank, account or fund" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load the bank accounts" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Bank accounts, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">Bank account</th><th scope="col" class="pj-col-md">Statements up to</th><th scope="col" class="pj-num pj-col-lg">In the books</th><th scope="col" class="pj-num">Unmatched</th><th scope="col">Reconciled up to</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="3" [columns]="5" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+          } @else {
+            <tbody>
+              @for (x of r.rows(); track x.id) {
+                <tr class="pj-row">
+                  <td><button type="button" class="pj-row-link" (click)="choose(x)">{{ x.accountName }}</button><span class="pj-cell-sub">{{ x.bankName }} {{ x.accountNumber }}</span></td>
+                  <td class="pj-col-md fin-nowrap">{{ x.statementsTo ? (x.statementsTo | pjDate) : 'No statement' }}</td>
+                  <td class="pj-num pj-col-lg">{{ x.bookBalance | pjMoney: 'exact' }}</td>
+                  <td class="pj-num">@if (x.statementsTo) { {{ x.unmatchedLines }} {{ x.unmatchedLines === 1 ? 'line' : 'lines' }}<span class="fin-note">{{ x.unmatchedEntries }} {{ x.unmatchedEntries === 1 ? 'entry' : 'entries' }}</span> } @else { — }</td>
+                  <td>@if (x.waitingId) { <pj-tag tone="pending">Waiting for approval</pj-tag> } @else if (x.reconciledTo) { <pj-tag tone="done">{{ date(x.reconciledTo) }}</pj-tag> } @else { <pj-tag tone="neutral">Not yet</pj-tag> }</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-bank-line" [heading]="r.narrowed() ? 'No accounts match' : 'No bank account yet'" [text]="r.narrowed() ? 'Try different words.' : 'Add the city’s bank accounts under Setup, Bank accounts.'">
+            @if (!r.narrowed()) { <button type="button" class="pj-btn pj-btn-secondary" (click)="navigate.emit('banks')">Bank accounts</button> }
+          </pj-empty-state>
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="bank account" many="bank accounts" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}
+
+<app-fin-statement-load [account]="account()" [open]="loadOpen()" (closed)="loadOpen.set(false)" (saved)="loaded($event)" />
+<app-fin-bank-entry [line]="entryLine()" [open]="entryOpen()" (closed)="entryOpen.set(false)" (saved)="entered($event)" />
+<app-fin-recon-panel [recId]="recId()" [open]="recOpen()" (closed)="recOpen.set(false)" (changed)="refresh()" />
+<app-fin-voucher-panel [voucherId]="voucherId()" [open]="voucherOpen()" (closed)="voucherOpen.set(false)" (changed)="refresh()" (show)="openVoucher($event)" (edit)="voucherOpen.set(false)" />
+<pj-confirm-dialog [open]="!!removing()" heading="Remove this statement?" confirmLabel="Remove the statement" cancelLabel="Keep it" (confirm)="remove()" (cancel)="removing.set(null)">
+  The statement and the matches made against its lines are taken out. You can load the file again.
+</pj-confirm-dialog>

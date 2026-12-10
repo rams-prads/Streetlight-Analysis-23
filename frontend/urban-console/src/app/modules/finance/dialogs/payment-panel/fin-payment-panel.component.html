@@ -1,0 +1,78 @@
+<pj-side-panel [open]="open()" [heading]="payment()?.paymentNo || 'Payment order'" (closed)="closed.emit()">
+  @if (payment(); as p) { <pj-tag pjPanelTag [tone]="tag(p.status).tone">{{ tag(p.status).text }}</pj-tag> }
+  @if (!payment()) {
+    @if (problem()) { <p class="fin-problem" role="alert">{{ problem() }}</p> } @else { <div aria-busy="true"><pj-skeleton shape="block" height="12rem" /></div> }
+  } @else if (payment(); as p) {
+    <div class="fin-panel">
+      @if (posted()) {
+        <pj-confirmation heading="Payment recorded" refLabel="Voucher number" [reference]="posted()"><p>The money paid is now in the books.</p></pj-confirmation>
+      }
+      @if (problem()) { <p class="fin-problem" role="alert">{{ problem() }}</p> }
+      @if (p.blocker) { <p class="fin-note">{{ p.blocker }}</p> }
+      <pj-summary-list [rows]="rows()" />
+
+      <h3 class="fin-subhead">Payees</h3>
+      <ul class="fin-panel-lines">
+        @for (i of p.items; track i.id) {
+          <li>
+            <div class="fin-pick">
+              @if ((mode() === 'paid' || mode() === 'failed') && i.status === 'PENDING') {
+                <input type="checkbox" [checked]="chosen()[i.id]" (change)="pick(i.id, $any($event.target).checked)" [attr.aria-label]="'Include ' + i.payeeName" />
+              }
+              <div><b>{{ i.payeeName }}</b><span class="fin-note">{{ i.kindName }} · {{ i.reference }}</span>
+                @if (i.accountNumber) { <span class="pj-cell-sub">{{ i.accountNumber }} · {{ i.ifsc }}</span> }
+                @if (i.status === 'PAID') { <span class="fin-note">Paid {{ date(i.paidOn) }} · {{ i.utr }}</span> }
+                @if (i.failureReason) { <span class="fin-note">{{ i.failureReason }}</span> }
+                @if (i.voucherId) { <button type="button" class="pj-link" (click)="voucher.emit(i.voucherId)">{{ i.voucherNo }}</button> }</div>
+            </div>
+            <div class="fin-panel-amount">{{ money(i.amount) }}<span class="fin-side"><pj-tag [tone]="itemTag(i.status).tone">{{ itemTag(i.status).text }}</pj-tag></span></div>
+          </li>
+        }
+      </ul>
+
+      @if (mode() === 'paid') {
+        <form class="fin-ask" id="fin-paid" (submit)="$event.preventDefault(); record(true)" novalidate>
+          <p><b>{{ money(pickedTotal()) }}</b> paid to {{ picked().length }} of the payees ticked above.</p>
+          <pj-field label="Bank reference (UTR)" [optional]="p.mode === 'CHEQUE'"><input class="pj-input pj-mono" name="utr" maxlength="60" [(ngModel)]="utr" /></pj-field>
+          <pj-field label="Date the bank paid"><input class="pj-input" type="date" name="paidOn" [max]="today" [(ngModel)]="paidOn" /></pj-field>
+        </form>
+      }
+      @if (mode() === 'failed') {
+        <form class="fin-ask" id="fin-failed" (submit)="$event.preventDefault(); record(false)" novalidate>
+          <pj-field label="Why the bank did not pay"><input class="pj-input" name="reason" maxlength="300" [(ngModel)]="reason" /></pj-field>
+          <p class="fin-note">Nothing posts; what failed goes back to the waiting list.</p>
+        </form>
+      }
+      @if (mode() === 'reject' || mode() === 'cancel') {
+        <form class="fin-ask" id="fin-stop" (submit)="$event.preventDefault(); withReason()" novalidate>
+          <pj-field [label]="mode() === 'reject' ? 'Why it is refused' : 'Why it is cancelled'"><input class="pj-input" name="reason" maxlength="500" [(ngModel)]="reason" /></pj-field>
+        </form>
+      }
+      @if (p.can.file) {
+        <p><button type="button" class="pj-link" (click)="file()">Download the file for the bank</button>
+          <span class="fin-note">Digital signature and a direct bank connection are not built; send the file through the bank’s signed channel.</span></p>
+      }
+    </div>
+  }
+  <div pjPanelFoot class="fin-foot">
+    @if (mode() === 'paid') {
+      <button type="submit" form="fin-paid" class="pj-btn pj-btn-main" [disabled]="busy()">Record as paid</button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="mode.set('')">Go back</button>
+    } @else if (mode() === 'failed') {
+      <button type="submit" form="fin-failed" class="pj-btn pj-btn-main" [disabled]="busy()">Record as not paid</button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="mode.set('')">Go back</button>
+    } @else if (mode()) {
+      <button type="submit" form="fin-stop" class="pj-btn pj-btn-main" [disabled]="busy()">{{ mode() === 'reject' ? 'Refuse' : 'Cancel the order' }}</button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="mode.set('')">Go back</button>
+    } @else {
+      @if (payment()?.can?.approve) { <button type="button" class="pj-btn pj-btn-main" [disabled]="busy()" (click)="approve()">Approve the payment</button> }
+      @if (payment()?.can?.record) {
+        <button type="button" class="pj-btn pj-btn-main" (click)="start('paid')">Bank paid</button>
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="start('failed')">Bank did not pay</button>
+      }
+      @if (payment()?.can?.reject) { <button type="button" class="pj-btn pj-btn-secondary" (click)="start('reject')">Refuse</button> }
+      @if (payment()?.can?.cancel) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="start('cancel')">Cancel the order</button> }
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="closed.emit()">Close</button>
+    }
+  </div>
+</pj-side-panel>

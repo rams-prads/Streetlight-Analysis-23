@@ -1,0 +1,52 @@
+<app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
+
+@if (failed()) {
+  <pj-error-state heading="We could not load the bill rules" (retry)="load()" />
+} @else if (!setup()) {
+  <div aria-busy="true"><pj-skeleton shape="block" height="7rem" /></div>
+} @else {
+  <section class="ptx-home-panel fin-pad" aria-label="Bill rules">
+    <div class="fin-run"><b>Bill rules</b>@if (can('bills.setup')) { <button type="button" class="pj-btn pj-btn-secondary" (click)="settingsOpen.set(true)">Change</button> }</div>
+    <pj-summary-list [rows]="rows()" />
+  </section>
+}
+
+@let r = list;
+<section class="ptx-register" aria-label="Deductions made from bills">
+  <div class="ptx-register-bar">
+    <pj-filter-bar searchLabel="Search deductions" placeholder="Code, name or section" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" />
+    @if (can('bills.setup')) { <button type="button" class="pj-btn pj-btn-main" (click)="openRule(null)"><app-icon name="ri-add-line" [size]="18"></app-icon> Add a deduction</button> }
+  </div>
+  @if (r.failed()) {
+    <pj-error-state heading="We could not load the deductions" (retry)="r.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="r.loading()">
+        <caption class="pj-sr-only">Deductions, {{ r.total() }}</caption>
+        <thead><tr><th scope="col">Deduction</th><th scope="col" class="pj-num">Rate</th><th scope="col" class="pj-num pj-col-md">Applies above</th><th scope="col" class="pj-col-lg">Goes to</th><th scope="col">Status</th></tr></thead>
+        @if (r.loading()) {
+          <tbody pjSkeletonRows [rows]="6" [columns]="5" [hideFrom]="{ md: [3], lg: [] }"></tbody>
+        } @else {
+          <tbody>
+            @for (x of r.rows(); track x.id) {
+              <tr [class.pj-row]="can('bills.setup')">
+                <td>@if (can('bills.setup')) { <button type="button" class="pj-row-link" (click)="openRule(x)">{{ x.name }}</button> } @else { <b>{{ x.name }}</b> }
+                  <span class="pj-cell-sub">{{ x.code }}</span><span class="fin-note">{{ x.categoryName }}@if (x.section) { · {{ x.section }} }</span></td>
+                <td class="pj-num">{{ x.category === 'OTHER' ? 'By hand' : x.rate + '%' }}</td>
+                <td class="pj-num pj-col-md">{{ x.threshold ? (x.threshold | pjMoney: 'exact') : 'Any value' }}</td>
+                <td class="pj-col-lg">{{ x.accountName }}<span class="pj-cell-sub">{{ x.accountCode }}</span></td>
+                <td><pj-tag [tone]="x.isActive ? 'done' : 'neutral'">{{ x.isActive ? 'In use' : 'Not used' }}</pj-tag></td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      @if (!r.loading() && !r.rows().length) { <pj-empty-state icon="ri-percent-line" heading="No deductions set up" text="Add tax at source, cess, retention and other recoveries." /> }
+      <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="deduction" many="deductions"
+        (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+    </div>
+  }
+</section>
+
+<app-fin-bill-settings [open]="settingsOpen()" [setup]="setup()" (closed)="settingsOpen.set(false)" (saved)="saved('Bill rules saved.')" />
+<app-fin-rule-form [open]="ruleOpen()" [rule]="rule()" [billTypes]="setup()?.billTypes || []" (closed)="ruleOpen.set(false)" (saved)="saved('Deduction saved.')" />

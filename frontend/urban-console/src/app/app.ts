@@ -46,10 +46,16 @@ export class App {
   /** Citizen Desk & Grievance pages have their own sidebar too. */
   public isGrvRoute = signal<boolean>(false);
   public isFncRoute = signal<boolean>(false);
+  /** Finance & Accounting pages, with their own sidebar. */
+  public isFinRoute = signal<boolean>(false);
+  /** Trade Licences pages, with their own sidebar. */
+  public isTrlRoute = signal<boolean>(false);
   /** The City Map (/gis): a full-screen map with its own rail and panels. */
   public isGisRoute = signal<boolean>(false);
-  /** True on any workspace that brings its own sidebar and page area (Property Tax, Water, City Map). */
-  public hasOwnShell = computed(() => this.isPtxRoute() || this.isWtrRoute() || this.isGrvRoute() || this.isFncRoute() || this.isGisRoute());
+  /** True on any workspace that brings its own sidebar and page area (Property Tax, Water, Grievance, Fire NOC, Finance, Trade Licences, City Map). */
+  public hasOwnShell = computed(
+    () => this.isPtxRoute() || this.isWtrRoute() || this.isGrvRoute() || this.isFncRoute() || this.isFinRoute() || this.isTrlRoute() || this.isGisRoute(),
+  );
   public isAdminRoute = signal<boolean>(false);
   /** True (the default) while the menu rests as icons that open on hover; false when pinned open. */
   public rail = signal<boolean>(App.storedPin() !== '1');
@@ -70,6 +76,8 @@ export class App {
       this.isWtrRoute.set(url.startsWith('/modules/wtr'));
       this.isGrvRoute.set(url.startsWith('/modules/grv'));
       this.isFncRoute.set(url.startsWith('/modules/fnc'));
+      this.isFinRoute.set(url.startsWith('/modules/fin'));
+      this.isTrlRoute.set(url.startsWith('/modules/trl'));
       this.isGisRoute.set(url.startsWith('/gis'));
       this.isAdminRoute.set(url.startsWith('/admin'));
       this.isMobileSidebarOpen.set(false);
@@ -86,6 +94,16 @@ export class App {
         const onPtx = this.router.url.startsWith('/modules/ptx');
         const onGrv = this.router.url.startsWith('/modules/grv');
         const onFnc = this.router.url.startsWith('/modules/fnc');
+        const onFin = this.router.url.startsWith('/modules/fin');
+        const onTrl = this.router.url.startsWith('/modules/trl');
+        if (code === 'FIN') {
+          if (!onFin) this.router.navigate(['/modules/fin']);
+          return;
+        }
+        if (code === 'TRL') {
+          if (!onTrl) this.router.navigate(['/modules/trl']);
+          return;
+        }
         if (code === 'FNC' && !onFnc) this.router.navigate(['/modules/fnc']);
         else if (code !== 'FNC' && onFnc) this.router.navigate([MODULE_WORKSPACES[code] || '/dashboard']);
         else if (code === 'GRV' && !onGrv) this.router.navigate(['/modules/grv']);
@@ -94,12 +112,14 @@ export class App {
         else if (code === 'PTX' && !onPtx && !this.authService.isSuperAdmin()) this.router.navigate(['/modules/ptx']);
         else if (code !== 'WTR' && onWater) this.router.navigate(['/dashboard']);
         else if (code !== 'PTX' && onPtx) this.router.navigate(['/dashboard']);
+        else if (onFin || onTrl) this.router.navigate(['/dashboard']);
       });
     });
   }
 
   get isAuthPage(): boolean {
-    return this.router.url.includes('/login');
+    // pages without the staff frame: sign-in, and the pages anyone may open
+    return this.router.url.includes('/login') || this.router.url.startsWith('/public/');
   }
 
   toggleRail(): void {
@@ -122,8 +142,9 @@ export class App {
   /** The top bar's menu button opens the drawer of whichever workspace is on screen. */
   toggleSidebar(): void {
     if (this.hasOwnShell()) {
-      // the workspace's own sidebar listens: Property Tax on urban:ptx-nav, Water on urban:wtr-nav, the City Map on urban:gis-nav
-      const event = this.isGisRoute() ? 'urban:gis-nav' : this.isWtrRoute() ? 'urban:wtr-nav' : this.isGrvRoute() ? 'urban:grv-nav' : this.isFncRoute() ? 'urban:fnc-nav' : 'urban:ptx-nav';
+      // the workspace's own sidebar listens: Property Tax on urban:ptx-nav, Water on urban:wtr-nav, and so on
+      const event = this.isGisRoute() ? 'urban:gis-nav' : this.isWtrRoute() ? 'urban:wtr-nav' : this.isGrvRoute() ? 'urban:grv-nav'
+        : this.isFncRoute() ? 'urban:fnc-nav' : this.isFinRoute() ? 'urban:fin-nav' : this.isTrlRoute() ? 'urban:trl-nav' : 'urban:ptx-nav';
       window.dispatchEvent(new CustomEvent(event));
       return;
     }

@@ -27,6 +27,7 @@ export * from './figure.component';
 export * from './filter-bar.component';
 export * from './pagination.component';
 export * from './progress.component';
+export * from './register';
 export * from './side-panel.component';
 export * from './states.components';
 export * from './summary-list.component';
