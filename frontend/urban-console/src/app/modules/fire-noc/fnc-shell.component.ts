@@ -11,6 +11,7 @@ import { FncDashboardComponent } from './sections/fnc-dashboard.component';
 import { FncApplicationsComponent } from './sections/fnc-applications.component';
 import { FncApplyComponent } from './sections/fnc-apply.component';
 import { FncCertificateComponent } from './sections/fnc-certificate.component';
+import { FncMineComponent } from './sections/fnc-mine.component';
 
 const PIN_KEY = 'urban_nav_pinned';
 
@@ -19,13 +20,13 @@ interface NavGroup { key: string; en: string; items: NavItem[] }
 
 const NAV: NavGroup[] = [
   { key: 'overview', en: 'Fire NOC', items: [
+    { section: 'mine', en: 'My Fire NOCs', icon: 'ri-home-5-line', hint: 'Your applications, payments and certificates', citizen: true },
     { section: 'overview', en: 'Dashboard', icon: 'ri-dashboard-3-line', hint: 'Live NOCs, the pipeline, risk grades and the risk map', staff: true },
   ] },
   { key: 'work', en: 'Applications', items: [
     { section: 'applications', en: 'All applications', icon: 'ri-file-list-3-line', hint: 'Every Fire NOC application, from fee to certificate', staff: true },
     { section: 'applications', view: 'inspection', en: 'Inspections', icon: 'ri-shield-check-line', hint: 'Joint inspections booked or to record', staff: true },
     { section: 'applications', view: 'expiring', en: 'Expiring soon', icon: 'ri-alarm-warning-line', hint: 'NOCs that expire within 60 days', staff: true },
-    { section: 'applications', en: 'My applications', icon: 'ri-file-list-3-line', hint: 'Your Fire NOC applications and certificates', citizen: true },
     { section: 'apply', en: 'New application', icon: 'ri-add-circle-line', hint: 'Provisional, final, renewal or event NOC, with the grade and fee as you type', staff: true, citizen: true },
   ] },
 ];
@@ -38,7 +39,7 @@ const NAV: NavGroup[] = [
   selector: 'app-fnc-shell',
   standalone: true,
   encapsulation: ViewEncapsulation.None,
-  imports: [IconComponent, PageHeaderComponent, FncDashboardComponent, FncApplicationsComponent, FncApplyComponent, FncCertificateComponent],
+  imports: [IconComponent, PageHeaderComponent, FncDashboardComponent, FncApplicationsComponent, FncApplyComponent, FncCertificateComponent, FncMineComponent],
   styleUrls: ['../property-tax/ptx.scss', '../water/water.scss', './fnc.scss'],
   template: `
     <div class="ptx wtr fnc" [attr.aria-busy]="busy()">
@@ -76,7 +77,7 @@ const NAV: NavGroup[] = [
           </aside>
           <div class="ptx-main">
             @if (current(); as c) {
-              @if (section() !== 'overview' && section() !== 'certificate') {
+              @if (section() !== 'overview' && section() !== 'certificate' && section() !== 'mine') {
                 <pj-page-header [title]="c.en" [hint]="c.hint" tenancy="Level 2 — City / ULB municipal body"></pj-page-header>
               }
             }
@@ -84,9 +85,10 @@ const NAV: NavGroup[] = [
               @for (k of [section() + '/' + view()]; track k) {
                 @switch (section()) {
                   @case ('overview') { <app-fnc-dashboard (navigate)="go($event)" /> }
+                  @case ('mine') { <app-fnc-mine (navigate)="go($event)" /> }
                   @case ('applications') { <app-fnc-applications [view]="view()" (certificate)="go('certificate/' + $event)" /> }
                   @case ('apply') { <app-fnc-apply (navigate)="go($event)" /> }
-                  @case ('certificate') { <app-fnc-certificate [appNo]="view()" (back)="go('applications')" /> }
+                  @case ('certificate') { <app-fnc-certificate [appNo]="view()" (back)="go(setup()!.staff ? 'applications' : 'mine')" /> }
                 }
               }
             </main>
@@ -176,6 +178,8 @@ export class FncShellComponent implements OnInit, OnDestroy {
   }
 
   go(key: string): void {
+    // citizens follow their applications on their own page, not the fire cell's register
+    if (key === 'applications' && !this.setup()?.staff) key = 'mine';
     const [section, view] = key.split('/');
     this.router.navigate(['/modules/fnc', section, ...(view ? [view] : [])]);
   }
