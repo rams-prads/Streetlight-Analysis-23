@@ -12,6 +12,7 @@ import { FncApplicationsComponent } from './sections/fnc-applications.component'
 import { FncApplyComponent } from './sections/fnc-apply.component';
 import { FncCertificateComponent } from './sections/fnc-certificate.component';
 import { FncMineComponent } from './sections/fnc-mine.component';
+import { FncMapComponent } from './sections/fnc-map.component';
 
 const PIN_KEY = 'urban_nav_pinned';
 
@@ -21,7 +22,8 @@ interface NavGroup { key: string; en: string; items: NavItem[] }
 const NAV: NavGroup[] = [
   { key: 'overview', en: 'Fire NOC', items: [
     { section: 'mine', en: 'My Fire NOCs', icon: 'ri-home-5-line', hint: 'Your applications, payments and certificates', citizen: true },
-    { section: 'overview', en: 'Dashboard', icon: 'ri-dashboard-3-line', hint: 'Live NOCs, the pipeline, risk grades and the risk map', staff: true },
+    { section: 'overview', en: 'Dashboard', icon: 'ri-dashboard-3-line', hint: 'Live NOCs, the pipeline and risk grades', staff: true },
+    { section: 'map', en: 'Risk map', icon: 'ri-map-2-line', hint: 'Every building by fire risk, with hydrants, filters and a list to fly to each one', staff: true },
   ] },
   { key: 'work', en: 'Applications', items: [
     { section: 'applications', en: 'All applications', icon: 'ri-file-list-3-line', hint: 'Every Fire NOC application, from fee to certificate', staff: true },
@@ -39,7 +41,7 @@ const NAV: NavGroup[] = [
   selector: 'app-fnc-shell',
   standalone: true,
   encapsulation: ViewEncapsulation.None,
-  imports: [IconComponent, PageHeaderComponent, FncDashboardComponent, FncApplicationsComponent, FncApplyComponent, FncCertificateComponent, FncMineComponent],
+  imports: [IconComponent, PageHeaderComponent, FncDashboardComponent, FncApplicationsComponent, FncApplyComponent, FncCertificateComponent, FncMineComponent, FncMapComponent],
   styleUrls: ['../property-tax/ptx.scss', '../water/water.scss', './fnc.scss'],
   template: `
     <div class="ptx wtr fnc" [attr.aria-busy]="busy()">
@@ -86,6 +88,7 @@ const NAV: NavGroup[] = [
                 @switch (section()) {
                   @case ('overview') { <app-fnc-dashboard (navigate)="go($event)" /> }
                   @case ('mine') { <app-fnc-mine (navigate)="go($event)" /> }
+                  @case ('map') { <app-fnc-map /> }
                   @case ('applications') { <app-fnc-applications [view]="view()" (certificate)="go('certificate/' + $event)" /> }
                   @case ('apply') { <app-fnc-apply (navigate)="go($event)" /> }
                   @case ('certificate') { <app-fnc-certificate [appNo]="view()" (back)="go(setup()!.staff ? 'applications' : 'mine')" /> }
