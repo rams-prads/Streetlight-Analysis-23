@@ -14,7 +14,7 @@ import { FIN_HOME, FIN_NAV } from '../../modules/finance/finance-nav';
 import { FrameContextService } from './frame-context.service';
 
 interface Hit {
-  kind: 'property' | 'connection' | 'ward' | 'page' | 'voucher' | 'account' | 'bill' | 'action';
+  kind: 'property' | 'connection' | 'licence' | 'ward' | 'page' | 'voucher' | 'account' | 'bill' | 'action';
   label: string;
   sub: string;
   icon: string;
@@ -191,7 +191,7 @@ export class GlobalSearchComponent {
     )));
   }
 
-  private toHit(i: { kind: 'ward' | 'property' | 'connection'; ref: string; label: string; subLabel: string }): Hit {
+  private toHit(i: { kind: 'ward' | 'property' | 'connection' | 'licence'; ref: string; label: string; subLabel: string }): Hit {
     const citizen = this.ctx.isCitizen();
     if (i.kind === 'property') {
       return {
@@ -205,6 +205,12 @@ export class GlobalSearchComponent {
       return {
         kind: 'connection', label: i.label, sub: i.subLabel, icon: 'ri-drop-line', kindText: 'Water connection',
         go: () => this.router.navigate(['/modules/wtr', 'connections'], { queryParams: { consumerNo: i.ref } }),
+      };
+    }
+    if (i.kind === 'licence') {
+      return {
+        kind: 'licence', label: i.label, sub: i.subLabel, icon: 'ri-store-2-line', kindText: 'Trade licence',
+        go: () => this.router.navigate(['/modules/trl', 'trades', i.ref]),
       };
     }
     return {

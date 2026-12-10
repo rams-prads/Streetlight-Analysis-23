@@ -24,7 +24,7 @@ from app.db.gis_seed import seed_gis_data
 from app.api.v1.fin import router as fin_router
 from app.db.fin_seed import seed_fin_data
 from app.api.v1.trl import router as trl_router
-from app.db.trl_seed import seed_trl_data
+from app.db.trl_seed import seed_trl_data, seed_trl_places
 from app.api.v1.fin.nightly import post_every_night
 from app.api.v1.grv import router as grv_router
 from app.db.grv_seed import seed_grv_data
@@ -110,6 +110,13 @@ async def lifespan(app: FastAPI):
             await seed_gis_data(session)
     except Exception:
         logger.exception("City Map outline seed failed; the rest of the service continues.")
+
+    # Trade licences on the map: sample positions for demo trades with no property plot, once the ward outlines exist
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_trl_places(session)
+    except Exception:
+        logger.exception("Trade licence sample positions failed; the rest of the service continues.")
 
     nightly = asyncio.create_task(post_every_night())
     # Module 3 (Grievance) departments, complaint kinds and time limits, after the map so a demo complaint finds its ward

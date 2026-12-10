@@ -6,6 +6,7 @@ import { dateText, moneyWhole } from '../../../shared/format/pj-format';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { ErrorStateComponent, PjSummaryRow, SkeletonComponent, SummaryListComponent, TagComponent } from '../../../shared/ui';
 import { TrlSumComponent } from '../shared/trl-sum.component';
+import { TrlPlaceCardComponent } from '../shared/trl-place-card.component';
 import { TrlCertificatePanelComponent } from '../dialogs/certificate-panel/trl-certificate-panel.component';
 import { TrlCounterRenewComponent } from '../dialogs/counter-renew/trl-counter-renew.component';
 import { TrlShowCauseComponent } from '../dialogs/show-cause/trl-show-cause.component';
@@ -18,7 +19,7 @@ const WATER_STATUS: Record<string, string> = { ACTIVE: 'in use', TEMP_DISCONNECT
 @Component({
   selector: 'app-trl-record',
   standalone: true,
-  imports: [RouterLink, IconComponent, ErrorStateComponent, SkeletonComponent, SummaryListComponent, TagComponent, TrlSumComponent, TrlCertificatePanelComponent,
+  imports: [RouterLink, IconComponent, ErrorStateComponent, SkeletonComponent, SummaryListComponent, TagComponent, TrlSumComponent, TrlPlaceCardComponent, TrlCertificatePanelComponent,
     TrlCounterRenewComponent, TrlShowCauseComponent, TrlCasePanelComponent],
   templateUrl: './trl-record.component.html',
 })

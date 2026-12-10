@@ -96,7 +96,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     const w = this.ward() || (this.selection()?.ward as any);
     if (w) out.push({ label: `${this.i18n.t('ward')} ${w.wardNumber}`, run: () => this.openWard(w.wardId) });
     const s = this.selection();
-    const place = s?.property ? String(s.property.doorNo || s.property.upin).split(',')[0] : s?.connections?.[0]?.consumerNo;
+    const place = s?.property ? String(s.property.doorNo || s.property.upin).split(',')[0] : s?.connections?.[0]?.consumerNo || s?.trades?.[0]?.name;
     if (place) out.push({ label: place, run: () => s && this.engine?.flyTo(s.lng, s.lat, 18) });
     out[out.length - 1].current = true;
     return out;
@@ -388,12 +388,12 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.engine?.select(hit && rank(hit) < 2 ? hit.geometry : { type: 'Point', coordinates: at });
     this.ward.set(null);
     this.identifying.set(true);
-    this.selection.set({ lat: at[1], lng: at[0], ward: null, property: null, connections: [], complaints: [], own: false });
+    this.selection.set({ lat: at[1], lng: at[0], ward: null, property: null, connections: [], complaints: [], trades: [], own: false });
     if (!this.wideScreen()) this.snapTo('card', 'half');
     this.gis.identify(at[1], at[0]).subscribe({
       next: (r) => {
         this.identifying.set(false);
-        if (!r.property && !r.connections.length && r.ward) {
+        if (!r.property && !r.connections.length && !r.trades?.length && r.ward) {
           // open ground: the ward at a glance
           this.engine?.select(null);
           this.openWard(r.ward.wardId, false);
@@ -470,6 +470,20 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
         return { title: this.i18n.t('yours'), ...pay(p.paymentStatus, Number(p.taxDue || 0)) };
       case 'my-connections':
         return { title: p.consumerNo, ...pay(p.paymentStatus, Number(p.netPayable || 0)) };
+      case 'trl-trades':
+      case 'my-licences':
+        return { title: p.name, detail: `${p.trade} · ${this.i18n.tradeState(p.state)}`,
+          tone: p.state === 'IN_FORCE' ? 'ok' : p.state === 'RENEW_DUE' ? 'warn' : 'bad' };
+      case 'trl-suspects':
+        return { title: p.signText || p.refNo, detail: `${this.i18n.t('maybeUnlicensed')} · ${p.level === 'LIKELY' ? this.i18n.t('recordsAgree', { n: p.score }) : this.i18n.t('oneRecord')}`,
+          tone: p.level === 'LIKELY' ? 'bad' : 'warn' };
+      case 'trl-applications':
+        return { title: p.name, detail: `${this.i18n.t('application')} ${p.applicationNo} · ${this.i18n.t(p.status === 'PAYMENT_DUE' ? 'paymentDue' : p.status === 'RETURNED' ? 'returned' : 'withDesk')}`,
+          tone: p.status === 'RETURNED' ? undefined : 'warn' };
+      case 'trl-ward-share':
+        return { title: `${this.i18n.t('ward')} ${p.wardNumber} · ${p.wardName}`,
+          detail: p.share == null ? this.i18n.t('noTrades') : `${this.i18n.t('licensedShare')} ${p.share}% · ${this.i18n.t('target', { g: p.goodShare })}`,
+          tone: p.band === 'GOOD' ? 'ok' : p.band === 'FAIR' ? 'warn' : p.band === 'LOW' ? 'bad' : undefined };
       default:
         return p.label ? { title: p.label } : null;
     }
@@ -502,7 +516,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.searchOpen.set(false);
   }
 
-  /** ?focus=property:UPIN, connection:CONSUMER_NO or ward:WARD_ID (the "View on map" links and the top bar's search). */
+  /** ?focus=property:UPIN, connection:CONSUMER_NO, licence:LICENCE_NO or ward:WARD_ID (the "View on map" links and the top bar's search). */
   private focus(ref: string): void {
     const [kind, value] = ref.split(':');
     if (!value) return;

@@ -168,5 +168,7 @@ PERMISSION_LABELS: Dict[str, Dict[str, str]] = {
         "vending.enforce": "Warn, fine and seize goods from street vendors, return goods and check food trucks",
         "reports.view": "See reports of licences by ward, trade and road width, and download them",
         "home.city": "Open on the city view: how much of the city holds a licence, ward by ward",
+        "map.view": "See trades, applications and places that may be unlicensed on the City Map",
+        "map.edit": "Move a trade's pin on the map to where it really stands",
     },
 }

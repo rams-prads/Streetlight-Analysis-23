@@ -6,21 +6,27 @@ disagree. Shapes come from the platform geometry store (GisGeometry).
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.common import bulk_balances as ptx_bulk_balances, locality_map, ward_maps
 from app.api.v1.ptx.reports import gis_layer_data as ptx_layer_data
+from app.api.v1.trl import places as trl_places
+from app.api.v1.trl.common import get_setting as trl_setting
+from app.api.v1.trl.oversight import OPEN_SUSPECTS, ward_rows as trl_ward_rows
 from app.api.v1.water.common import dues_summary as water_dues_summary
 from app.api.v1.water.connections import bulk_balances as water_bulk_balances
 from app.api.v1.water.property_link import _my_properties, _on_property, link_enabled
 from app.api.v1.water.reports import gis_layer_data as water_layer_data
 from app.core import geo
+from app.core.module_kit import today
 from app.core.ptx_calc import DUES_BUCKETS as PTX_BUCKETS, money, payment_status as ptx_status
 from app.core.redis import redis_client
+from app.core.trl_calc import renewal_year
 from app.core.water_calc import payment_status as water_status
 from app.db.gis_models import GisGeometry
 from app.db.ptx_models import PtxFootprint, PtxProperty
+from app.db.trl_models import TrlApplication, TrlCitizenLink, TrlEstablishment, TrlSuspect, TrlTradeCategory
 from app.db.water_models import WaterComplaint, WaterConnection, utcnow
 
 from .context import GisContext
@@ -195,6 +201,143 @@ async def wtr_illegal(db, gctx) -> List[Feature]:
     data = await _wtr(db, gctx)
     return [f for f in (feature(f"illegal:{c['caseNo']}", point(c["lng"], c["lat"]), {
         "caseNo": c["caseNo"], "status": c["status"], "label": c["caseNo"]}) for c in data["illegalCases"]) if f]
+
+
+# ------------------------------------------------------------------------------------------------
+# Trade Licences (Module 5). Where each one stands comes from app/api/v1/trl/places.py, the one rule every trade screen uses.
+# ------------------------------------------------------------------------------------------------
+
+#: trades the city knows of and still follows: the same three the licensed share counts (trl/oversight.py)
+TRL_SHOWN = ("IN_FORCE", "NOT_RENEWED", "SUSPENDED")
+#: applications still in progress
+TRL_APPS_OPEN = ("WITH_DESK", "RETURNED", "PAYMENT_DUE")
+
+
+def trade_state(status: str, valid_to, on, opens_on: str) -> str:
+    """IN_FORCE, RENEW_DUE (in force, and next year's renewals are open and not yet paid), NOT_RENEWED or SUSPENDED."""
+    if status == "IN_FORCE" and renewal_year(status, valid_to, on, opens_on) is not None:
+        return "RENEW_DUE"
+    return status
+
+
+async def _trl_trades(db: AsyncSession, gctx: GisContext) -> List[Dict[str, Any]]:
+    return await gctx.once("trl-trades", lambda: _load_trl_trades(db, gctx))
+
+
+async def _load_trl_trades(db: AsyncSession, gctx: GisContext) -> List[Dict[str, Any]]:
+    E, C = TrlEstablishment, TrlTradeCategory
+    rows = (await db.execute(select(E, C.name).join(C, C.id == E.category_id)
+                             .where(E.tenant_id == gctx.tenant_id, E.status.in_(TRL_SHOWN)))).all()
+    spots = await trl_places.resolve(db, gctx.tenant_id, "ESTABLISHMENT", [trl_places.est_ref(e) for e, _ in rows])
+    opens_on = (await trl_setting(db, gctx.tenant_id, "renewal")).get("opensOn") or "01-01"
+    wards_, _ = await ward_maps(db, gctx.tenant_id)
+    now = today()
+    out = []
+    for e, trade in rows:
+        s = spots.get(e.id)
+        if s is None:
+            continue
+        out.append({"id": e.id, "licenceNo": e.licence_no, "name": e.name, "owner": e.owner_name, "trade": trade, "status": e.status,
+                    "state": trade_state(e.status, e.valid_to, now, opens_on), "validTo": e.valid_to.isoformat() if e.valid_to else None,
+                    "wardId": e.ward_id, "wardNumber": (wards_.get(e.ward_id) or {}).get("wardNumber"), "upin": e.property_upin,
+                    "propertyId": e.ptx_property_id, "road": e.road_name, "lat": s.lat, "lng": s.lng, "source": s.source,
+                    "approximate": s.approximate})
+    return out
+
+
+async def trl_trades(db, gctx) -> List[Feature]:
+    return [f for f in (feature(f"trade:{t['licenceNo']}", point(t["lng"], t["lat"]), {
+        "licenceNo": t["licenceNo"], "name": t["name"], "trade": t["trade"], "status": t["status"], "state": t["state"],
+        "validTo": t["validTo"], "wardId": t["wardId"], "wardNumber": t["wardNumber"], "approximate": t["approximate"],
+        "label": t["name"]}) for t in await _trl_trades(db, gctx)) if f]
+
+
+async def trl_suspects(db, gctx) -> List[Feature]:
+    S, C = TrlSuspect, TrlTradeCategory
+    rows = (await db.execute(select(S, C.name).outerjoin(C, C.id == S.category_id)
+                             .where(S.tenant_id == gctx.tenant_id, S.status.in_(OPEN_SUSPECTS)))).all()
+    likely_at = int((await trl_setting(db, gctx.tenant_id, "reports")).get("likelyAt") or 2)
+    spots = await trl_places.resolve(db, gctx.tenant_id, "SUSPECT", [trl_places.suspect_ref(s) for s, _ in rows])
+    out = []
+    for s, trade in rows:
+        sp = spots.get(s.id)
+        if sp is None:
+            continue
+        out.append(feature(f"suspect:{s.ref_no}", point(sp.lng, sp.lat), {
+            "refNo": s.ref_no, "signText": s.sign_text, "trade": trade, "score": s.score, "sources": s.sources, "status": s.status,
+            "level": "LIKELY" if s.score >= likely_at else "POSSIBLE", "wardId": s.ward_id, "approximate": sp.approximate,
+            "label": s.sign_text or s.ref_no}))
+    return [f for f in out if f]
+
+
+async def trl_applications(db, gctx) -> List[Feature]:
+    A, C = TrlApplication, TrlTradeCategory
+    rows = (await db.execute(select(A, C.name).outerjoin(C, C.id == A.category_id)
+                             .where(A.tenant_id == gctx.tenant_id, A.status.in_(TRL_APPS_OPEN)))).all()
+    own = [a for a, _ in rows if not a.establishment_id]
+    spots = await trl_places.resolve(db, gctx.tenant_id, "APPLICATION", [trl_places.app_ref(a) for a in own])
+    # a change to a licence already issued stands where its trade stands
+    est_ids = [a.establishment_id for a, _ in rows if a.establishment_id]
+    if est_ids:
+        ests = (await db.execute(select(TrlEstablishment).where(TrlEstablishment.id.in_(est_ids)))).scalars().all()
+        by_est = await trl_places.resolve(db, gctx.tenant_id, "ESTABLISHMENT", [trl_places.est_ref(e) for e in ests])
+        for a, _ in rows:
+            if a.establishment_id in by_est:
+                spots[a.id] = by_est[a.establishment_id]
+    out = []
+    for a, trade in rows:
+        sp = spots.get(a.id)
+        if sp is None:
+            continue
+        out.append(feature(f"application:{a.application_no}", point(sp.lng, sp.lat), {
+            "applicationNo": a.application_no, "name": a.trade_name, "trade": trade or a.activity, "kind": a.kind, "status": a.status,
+            "dueOn": a.due_on.isoformat() if a.due_on else None, "wardId": a.ward_id, "approximate": sp.approximate,
+            "label": a.trade_name}))
+    return [f for f in out if f]
+
+
+def share_band(share: Optional[int], good: int) -> str:
+    """GOOD at or above the city's good share, FAIR within 15 points of it, LOW below that, NONE with no trades known."""
+    if share is None:
+        return "NONE"
+    return "GOOD" if share >= good else "FAIR" if share >= good - 15 else "LOW"
+
+
+async def trl_ward_share(db, gctx) -> List[Feature]:
+    rows, s = await gctx.once("trl-wards", lambda: trl_ward_rows(db, gctx.tenant_id))
+    good = int(s.get("goodSharePercent") or 85)
+    by_ward = {r["wardId"]: r for r in rows}
+    out = []
+    for f in await wards(db, gctx):
+        props = f["properties"]
+        r = by_ward.get(props["wardId"])
+        share = r["share"] if r else None
+        out.append({**f, "id": f"trl-ward:{props['wardId']}", "properties": {
+            **props, "id": f"trl-ward:{props['wardId']}", "share": share, "band": share_band(share, good), "goodShare": good,
+            "inForce": r["inForce"] if r else 0, "notRenewed": r["notRenewed"] if r else 0, "suspended": r["suspended"] if r else 0,
+            "likely": r["likely"] if r else 0, "known": r["known"] if r else 0, "owed": r["owed"] if r else 0,
+            "label": f"Ward {props['wardNumber']} · {share}% licensed" if share is not None else f"Ward {props['wardNumber']}"}})
+    return out
+
+
+async def my_licences(db, gctx) -> List[Feature]:
+    E, C = TrlEstablishment, TrlTradeCategory
+    rows = (await db.execute(select(E, C.name).join(C, C.id == E.category_id).join(TrlCitizenLink, TrlCitizenLink.establishment_id == E.id)
+                             .where(TrlCitizenLink.tenant_id == gctx.tenant_id, func.lower(TrlCitizenLink.username) == gctx.username.lower(),
+                                    E.tenant_id == gctx.tenant_id))).all()
+    spots = await trl_places.resolve(db, gctx.tenant_id, "ESTABLISHMENT", [trl_places.est_ref(e) for e, _ in rows])
+    opens_on = (await trl_setting(db, gctx.tenant_id, "renewal")).get("opensOn") or "01-01"
+    now = today()
+    out = []
+    for e, trade in rows:
+        sp = spots.get(e.id)
+        if sp is None:
+            continue
+        out.append(feature(f"my-licence:{e.licence_no}", point(sp.lng, sp.lat), {
+            "licenceNo": e.licence_no, "name": e.name, "trade": trade, "status": e.status,
+            "state": trade_state(e.status, e.valid_to, now, opens_on), "validTo": e.valid_to.isoformat() if e.valid_to else None,
+            "approximate": sp.approximate, "label": e.name}))
+    return [f for f in out if f]
 
 
 # ------------------------------------------------------------------------------------------------

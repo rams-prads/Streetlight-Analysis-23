@@ -260,3 +260,15 @@ class GasCheckIn(CamelModel):
 
 class MovedIn(CamelModel):
     vendor_id: str = Field(..., min_length=10, max_length=36)
+
+
+# ---- trades on the map (GIS phase G1) ----
+
+class PlaceIn(CamelModel):
+    kind: str
+    ref: str = Field(..., min_length=1, max_length=40)
+    lat: float = Field(..., ge=-90, le=90)
+    lng: float = Field(..., ge=-180, le=180)
+    #: PIN when dropped on the map; GPS when it is the phone's position at the place
+    how: str = "PIN"
+    accuracy_m: Optional[int] = Field(None, ge=0, le=5000)

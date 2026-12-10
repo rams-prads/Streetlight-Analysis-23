@@ -69,6 +69,9 @@ PERMISSIONS: Dict[str, Set[str]] = {
     # oversight (TRL-T20): reports by ward, trade and road width, and the Commissioner's home, the city by licensed share
     "reports.view": OFFICER | COMMISSIONER,
     "home.city": COMMISSIONER,
+    # trades on the City Map (GIS phase G1): see the trade layers, and move a trade's pin to where it really stands
+    "map.view": STAFF,
+    "map.edit": OFFICER | INSPECTOR,
 }
 
 
@@ -341,6 +344,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     # oversight (TRL-T20): the licensed share the city counts as good, how many records must agree before a place found counts
     # as likely unlicensed, and how many of the lowest wards the Commissioner's home shows
     "reports": {"goodSharePercent": 85, "likelyAt": 2, "homeWards": 12},
+    # the City Map: a pin may be dropped at most this far outside the city's ward outlines; a click finds trades this close
+    "map": {"outsideCityM": 1000, "nearM": 12},
 }
 
 
