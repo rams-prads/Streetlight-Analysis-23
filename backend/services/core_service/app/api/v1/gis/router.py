@@ -100,7 +100,9 @@ async def gis_config(gctx: GisContext = Depends(gis_context), db: AsyncSession =
         "modules": sorted({layer.module for layer in layers} - {"PLT"}), "hasApproximateOutlines": bool(approximate),
         "canManageShapes": gctx.is_admin,
         "canPlanDrive": not gctx.is_citizen and gctx.can("TRL", "unlicensed.manage"),
-        "canNearMe": not gctx.is_citizen and gctx.can("TRL", "map.view") and gctx.can("TRL", "unlicensed.view"), "cityName": await db.scalar(select(Tenant.name).where(Tenant.tenant_id == gctx.tenant_id)),
+        "canNearMe": not gctx.is_citizen and gctx.can("TRL", "map.view") and gctx.can("TRL", "unlicensed.view"),
+        "canDayPlan": not gctx.is_citizen and gctx.can("TRL", "inspections.report"),
+        "canWatchVisits": not gctx.is_citizen and gctx.can("TRL", "visits.supervise"), "cityName": await db.scalar(select(Tenant.name).where(Tenant.tenant_id == gctx.tenant_id)),
         "views": [v for v in visible_views(gctx)],
     }
 

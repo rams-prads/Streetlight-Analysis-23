@@ -719,6 +719,9 @@ export interface TrlInspectionsSummary {
 export interface TrlInspectionRow {
   id: string;
   kind: 'ROUTINE' | 'DRIVE_SAMPLE' | 'DRIVE_PLACE' | 'DRIVE_LAPSED';
+  /** where a reported visit was sent from, and how far from the shop (GIS phase G5) */
+  proofStatus?: TrlProofStatus | null;
+  awayM?: number | null;
   kindText: string;
   dueOn: string;
   status: 'DUE' | 'DONE' | 'CANCELLED';
@@ -738,6 +741,8 @@ export interface TrlInspectionRow {
 }
 
 export interface TrlInspection extends TrlInspectionRow {
+  proof?: TrlVisitProof | null;
+  shop?: { lat: number; lng: number; approximate: boolean; directions: string } | null;
   owner?: string;
   licenceStatus?: string;
   areaSqft?: number;
@@ -751,7 +756,7 @@ export interface TrlInspection extends TrlInspectionRow {
   questions: string[];
   answers: { question: string; ok: boolean }[];
   note: string | null;
-  photos: { name: string; ref: string }[];
+  photos: { name: string; ref: string; takenAt?: string | null; lat?: number | null; lng?: number | null }[];
   distanceM: number | null;
   doneAt: string | null;
   drive: string | null;
@@ -1059,4 +1064,30 @@ export interface TrlPlaceAnswer {
   ward: { wardId: string; wardNumber: number; wardName: string; bbox: number[] | null } | null;
   canMove: boolean;
   canForget: boolean;
+}
+
+export type TrlProofStatus = 'ON_SITE' | 'AWAY' | 'FIRST_FIX' | 'NO_POSITION';
+
+export interface TrlVisitProof {
+  status: TrlProofStatus;
+  statusText: string;
+  distanceM: number | null;
+  accuracyM: number | null;
+  reason: string | null;
+  /** the shop's position on the map was set from this visit */
+  placed: boolean;
+}
+
+/** What the phone's position means for a visit (POST /trl/inspections/{id}/where). */
+export interface TrlWhere {
+  status: TrlProofStatus;
+  statusText: string;
+  distanceM: number | null;
+  radiusM: number;
+  goodAccuracyM: number;
+  accuracyOk: boolean;
+  needsReason: boolean;
+  canMove: boolean;
+  willLearn: boolean;
+  shopApproximate: boolean;
 }

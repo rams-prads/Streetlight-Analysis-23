@@ -30,6 +30,10 @@ export interface GisConfig {
   canPlanDrive?: boolean;
   /** May ask what is near them: visits due, licences not renewed and places that may be unlicensed. */
   canNearMe?: boolean;
+  /** An inspector: their visits as a route for the day. */
+  canDayPlan?: boolean;
+  /** A supervisor: where each visit was reported from. */
+  canWatchVisits?: boolean;
   /** The city's name, the first step of the map's breadcrumb. */
   cityName: string | null;
   /** Quick views: one tap sets the layers for a job. */
@@ -254,3 +258,70 @@ export interface GisNearItem {
   mine: boolean;
   overdue: boolean;
 }
+
+/** One stop of an inspector's day (GET /trl/inspections/day-plan). */
+export interface GisStop {
+  order: number;
+  visitId: string;
+  name: string;
+  ref: string;
+  kindText: string;
+  dueOn: string;
+  overdue: boolean;
+  road: string | null;
+  wardNumber: number | null;
+  lat: number;
+  lng: number;
+  approximate: boolean;
+  legM: number;
+  directions: string;
+}
+
+export interface GisDayPlan {
+  stops: GisStop[];
+  totalM: number;
+  waiting: number;
+  doneToday: number;
+  fromMe: boolean;
+}
+
+/** One visit made, on the supervisor's map (GET /trl/inspections/visits-map). */
+export interface GisVisit {
+  visitId: string;
+  name: string;
+  ref: string;
+  inspectorName: string;
+  resultText: string;
+  doneAt: string | null;
+  status: 'ON_SITE' | 'AWAY' | 'FIRST_FIX' | 'NO_POSITION';
+  statusText: string;
+  distanceM: number | null;
+  reason: string | null;
+  placed: boolean;
+  lat: number | null;
+  lng: number | null;
+  shopLat: number | null;
+  shopLng: number | null;
+}
+
+export interface GisVisitDay {
+  items: GisVisit[];
+  total: number;
+  skip: number;
+  limit: number;
+  date: string;
+  made: number;
+  onSite: number;
+  away: number;
+  firstFix: number;
+  noPosition: number;
+  team: { username: string; name: string }[];
+}
+
+/** What a panel asks the map to draw over its layers: a route or visit lines, and the points on them. */
+export interface GisTrail {
+  lines: { path: [number, number][]; tone: GisTone }[];
+  points: { at: [number, number]; tone: GisTone; label?: string }[];
+}
+
+export type GisTone = 'ok' | 'warn' | 'bad' | 'quiet' | 'route';

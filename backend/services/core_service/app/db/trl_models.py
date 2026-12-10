@@ -891,3 +891,33 @@ class TrlDriveLapsed(Base):
     establishment_id = Column(String(36), ForeignKey("trl_establishments.id"), nullable=False)
     added_by = Column(String(150), nullable=False)
     added_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class TrlVisitProof(Base):
+    """
+    Where the inspector's phone was when a visit was reported (GIS phase G5), and where the shop stood then. `status`:
+    ON_SITE, AWAY (with `away_reason`), FIRST_FIX (the shop's position was only approximate) or NO_POSITION. `placed` says the
+    shop's position was set from this visit. The shop's position is copied here, so a later move does not rewrite history.
+    """
+    __tablename__ = "trl_visit_proofs"
+    __table_args__ = (
+        UniqueConstraint("inspection_id", name="uq_trl_visit_proof"),
+        Index("ix_trl_visit_proof_day", "tenant_id", "recorded_on"),
+    )
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    inspection_id = Column(String(36), ForeignKey("trl_inspections.id"), nullable=False)
+    status = Column(String(12), nullable=False)
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    accuracy_m = Column(Integer, nullable=True)
+    shop_latitude = Column(Float, nullable=True)
+    shop_longitude = Column(Float, nullable=True)
+    shop_source = Column(String(15), nullable=True)
+    distance_m = Column(Integer, nullable=True)
+    away_reason = Column(Text, nullable=True)
+    placed = Column(Boolean, nullable=False, default=False)
+    recorded_by = Column(String(150), nullable=False)
+    recorded_on = Column(Date, nullable=False)
+    recorded_at = Column(DateTime, default=utcnow, nullable=False)

@@ -1,6 +1,6 @@
 # Trade Licences on the map: GIS plan
 
-Status: **G1 and G2 are built** (10 Dec 2026); G3 to G5 are not started.
+Status: **G1, G2 and G5 are built** (10 Dec 2026); G3 and G4 are not started.
 
 Where G1 differs from the plan below:
 - Position order: inspector GPS, officer pin, applicant pin, Property Tax plot, then a sample position or the ward centre.
@@ -11,6 +11,12 @@ Where G2 differs from the plan below:
 - Property Tax shops with no licence show as part of the suspects layer, which already reads Property Tax.
 - A drawn drive joins this month's drive; once that is sent, the extra visits go straight to the inspectors.
 - The nearest-next route is left to G5's day plan.
+
+Where G5 differs from the plan below:
+- The proof of each visit is kept in its own table (`trl_visit_proofs`), because no columns are added to existing tables.
+- A shop with only a rough position cannot prove a visit: a phone inside its ward gives it its first position.
+- A report with no position is kept and shows to the supervisor as such; no reason is asked.
+- The day plan takes overdue visits first, then those nearest to them, up to `inspection.visitsPerDay` (12).
 
 ## 1. What we decided
 

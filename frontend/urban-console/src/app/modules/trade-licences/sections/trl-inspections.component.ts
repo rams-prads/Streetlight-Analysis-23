@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TrlAccess, TrlInspectionRow, TrlInspectionsSetup, TrlInspectionsSummary } from '../../../core/models/trl.model';
 import { TrlService } from '../../../core/services/trl.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
@@ -23,10 +24,14 @@ const VIEWS = [
 @Component({
   selector: 'app-trl-inspections',
   standalone: true,
-  imports: [IconComponent, EmptyStateComponent, ErrorStateComponent, FilterBarComponent, PaginationComponent, SkeletonRowsComponent, TagComponent,
+  imports: [RouterLink, IconComponent, EmptyStateComponent, ErrorStateComponent, FilterBarComponent, PaginationComponent, SkeletonRowsComponent, TagComponent,
     TrlVisitComponent],
   template: `
-    <p class="trl-answer">{{ answer() }}</p>
+    <div class="trl-head-row">
+      <p class="trl-answer">{{ answer() }}</p>
+      @if (onMap() === 'day') { <a class="pj-btn pj-btn-main" routerLink="/gis" [queryParams]="{ panel: 'day' }">Plan my day on the map</a> }
+      @else if (onMap() === 'visits') { <a class="pj-btn pj-btn-secondary" routerLink="/gis" [queryParams]="{ panel: 'visits' }">See visits on the map</a> }
+    </div>
     @let r = list;
     <section class="ptx-register" aria-label="Inspections">
       <div class="trl-quick" role="group" aria-label="Show">
@@ -61,7 +66,8 @@ const VIEWS = [
                 <span>{{ x.trade }}</span>
                 <span class="trl-sub">{{ x.place || 'Ward ' + x.ward?.number }}{{ x.place ? ', ward ' + x.ward?.number : '' }}</span>
                 <span class="trl-visit-tags"><pj-tag [tone]="riskTone(x)">{{ riskText(x) }}</pj-tag>
-                  @if (x.status === 'DONE') { <pj-tag [tone]="resultTone(x)">{{ x.resultText }}</pj-tag> }</span>
+                  @if (x.status === 'DONE') { <pj-tag [tone]="resultTone(x)">{{ x.resultText }}</pj-tag> }
+                  @if (x.proofStatus === 'AWAY') { <pj-tag tone="problem">{{ awayText(x) }}</pj-tag> }</span>
                 <app-icon name="ri-arrow-right-s-line" [size]="24"></app-icon>
               </button>
             </li>
@@ -88,7 +94,8 @@ const VIEWS = [
                     <td>{{ x.name }}<span class="trl-sub">{{ x.trade }}, ward {{ x.ward?.number }}@if (x.licenceNo) {, <span class="pj-mono">{{ x.licenceNo }}</span>}</span></td>
                     <td><pj-tag [tone]="riskTone(x)">{{ riskText(x) }}</pj-tag></td>
                     <td class="pj-col-md">{{ x.inspectorName }}</td>
-                    <td>@if (x.status === 'DONE') { <pj-tag [tone]="resultTone(x)">{{ x.findings && x.kind !== 'DRIVE_PLACE' && x.kind !== 'DRIVE_LAPSED' ? x.findings + (x.findings === 1 ? ' finding' : ' findings') : x.resultText }}</pj-tag> }
+                    <td>@if (x.status === 'DONE') { <pj-tag [tone]="resultTone(x)">{{ x.findings && x.kind !== 'DRIVE_PLACE' && x.kind !== 'DRIVE_LAPSED' ? x.findings + (x.findings === 1 ? ' finding' : ' findings') : x.resultText }}</pj-tag>
+                        @if (x.proofStatus === 'AWAY') { <pj-tag tone="problem">{{ awayText(x) }}</pj-tag> } }
                       @else if (x.dueOn < today()) { <pj-tag tone="problem">Overdue</pj-tag> }
                       @else { <span class="trl-muted">Not yet</span> }</td>
                   </tr>
@@ -119,6 +126,12 @@ export class TrlInspectionsComponent implements OnInit {
   readonly setup = signal<TrlInspectionsSetup | null>(null);
   /** An inspector works from their phone: their own visits, as cards. */
   readonly field = computed(() => this.access().permissions.includes('inspections.report') && !this.access().permissions.includes('inspections.assign'));
+  /** An inspector plans their day on the City Map; whoever supervises sees there where each report was sent from. */
+  readonly onMap = computed(() => {
+    const p = this.access().permissions;
+    return p.includes('inspections.report') ? 'day' : p.includes('visits.supervise') ? 'visits' : '';
+  });
+  private route = inject(ActivatedRoute);
   readonly today = computed(() => this.summary()?.today ?? this.access().today);
   readonly list = new PjRegister<TrlInspectionRow>((q) =>
     this.trl.get<PjPage<TrlInspectionRow>>('/inspections', { ...q, view: this.view(), inspector: this.field() ? 'me' : this.who() }), {});
@@ -143,6 +156,8 @@ export class TrlInspectionsComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    // the City Map's day plan opens one visit's report: ?visit=
+    this.openId.set(this.route.snapshot.queryParamMap.get('visit') ?? '');
     this.refresh();
     this.trl.get<TrlInspectionsSetup>('/inspections/setup').subscribe({ next: (s) => this.setup.set(s) });
   }
@@ -150,6 +165,10 @@ export class TrlInspectionsComponent implements OnInit {
   refresh(): void {
     this.list.load();
     this.trl.get<TrlInspectionsSummary>('/inspections/summary').subscribe({ next: (s) => this.summary.set(s) });
+  }
+
+  awayText(x: TrlInspectionRow): string {
+    return x.awayM != null ? `Sent ${x.awayM.toLocaleString('en-IN')} m away` : 'Sent from outside the ward';
   }
 
   setView(key: string): void {

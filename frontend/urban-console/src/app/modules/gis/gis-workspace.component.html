@@ -15,6 +15,14 @@
       <button type="button" class="gis-rail-btn" [class.active]="panel() === 'near'" (click)="togglePanel('near')" [attr.aria-pressed]="panel() === 'near'"
         [title]="i18n.t('nearMe')"><app-icon name="ri-map-pin-user-line" [size]="22"></app-icon><span>{{ i18n.t('nearMe') }}</span></button>
     }
+    @if (config()?.canDayPlan) {
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'day'" (click)="togglePanel('day')" [attr.aria-pressed]="panel() === 'day'"
+        [title]="i18n.t('myDay')"><app-icon name="ri-calendar-check-line" [size]="22"></app-icon><span>{{ i18n.t('myDay') }}</span></button>
+    }
+    @if (config()?.canWatchVisits) {
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'visits'" (click)="togglePanel('visits')" [attr.aria-pressed]="panel() === 'visits'"
+        [title]="i18n.t('visitsMade')"><app-icon name="ri-user-location-line" [size]="22"></app-icon><span>{{ i18n.t('visitsShort') }}</span></button>
+    }
     @if (config()?.canPlanDrive) {
       <button type="button" class="gis-rail-btn" [class.active]="panel() === 'drive'" (click)="togglePanel('drive')" [attr.aria-pressed]="panel() === 'drive'"
         [title]="i18n.t('planDrive')"><app-icon name="ri-route-line" [size]="22"></app-icon><span>{{ i18n.t('driveShort') }}</span></button>
@@ -84,6 +92,10 @@
           <app-gis-places-panel [places]="places()" [name]="firstName()" (focus)="focusPlace($event)"></app-gis-places-panel>
         } @else if (panel() === 'legend') {
           <app-gis-legend-panel [layers]="layers()" [visibleMap]="visible()"></app-gis-legend-panel>
+        } @else if (panel() === 'day') {
+          <app-gis-day-panel (trail)="showTrail($event)" (pick)="openStop($event)"></app-gis-day-panel>
+        } @else if (panel() === 'visits') {
+          <app-gis-visits-panel (trail)="showTrail($event)" (pick)="openVisit($event)"></app-gis-visits-panel>
         } @else if (panel() === 'near') {
           <app-gis-near-panel [centre]="mapCentre" (located)="located($event)" (pickItem)="openNear($event)"></app-gis-near-panel>
         } @else if (panel() === 'drive') {

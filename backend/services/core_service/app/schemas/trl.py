@@ -195,6 +195,10 @@ class ChecklistAnswer(CamelModel):
 class PhotoIn(CamelModel):
     name: str = Field("Photo", min_length=1, max_length=120)
     ref: str = Field(..., min_length=10, max_length=80)
+    # when and where the photo was taken, when the phone knew
+    taken_at: Optional[datetime.datetime] = None
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
 
 
 class InspectionReportIn(CamelModel):
@@ -207,6 +211,18 @@ class InspectionReportIn(CamelModel):
     photos: List[PhotoIn] = Field(default_factory=list, max_length=10)
     latitude: Optional[float] = Field(None, ge=-90, le=90)
     longitude: Optional[float] = Field(None, ge=-180, le=180)
+    # proof of the visit (GIS phase G5): how precise the position is, why the report is sent from away, and whether the shop
+    # on the map should move to this position
+    accuracy_m: Optional[int] = Field(None, ge=0, le=100000)
+    away_reason: Optional[str] = Field(None, max_length=500)
+    move_shop: bool = False
+
+
+class VisitWhereIn(CamelModel):
+    """A phone position to check against a visit's shop, before the report is sent."""
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+    accuracy_m: Optional[int] = Field(None, ge=0, le=100000)
 
 
 class InspectionAssignIn(CamelModel):

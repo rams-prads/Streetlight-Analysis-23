@@ -217,6 +217,19 @@ async def _inside_city(db: AsyncSession, tenant_id: str, lng: float, lat: float)
     return box is not None and box[0] - dx <= lng <= box[2] + dx and box[1] - dy <= lat <= box[3] + dy
 
 
+async def save_place(db: AsyncSession, ctx: TrlContext, kind: str, ref_id: str, number: str, lat: float, lng: float, source: str,
+                     accuracy_m: Optional[int]) -> None:
+    """Sets where a record stands, and keeps where it stood before in the audit log."""
+    old = await db.scalar(select(TrlPlace).where(TrlPlace.tenant_id == ctx.tenant_id, TrlPlace.ref_kind == kind, TrlPlace.ref_id == ref_id))
+    before = {"lat": old.latitude, "lng": old.longitude, "source": old.source} if old else None
+    if old is None:
+        old = TrlPlace(tenant_id=ctx.tenant_id, ref_kind=kind, ref_id=ref_id)
+        db.add(old)
+    old.latitude, old.longitude, old.source = lat, lng, source
+    old.accuracy_m, old.set_by, old.set_at = accuracy_m, ctx.username, utcnow()
+    audit(db, ctx, "PLACE_SET", kind, ref_id, before, {"ref": number, "lat": lat, "lng": lng, "source": source, "accuracyM": accuracy_m})
+
+
 @router.put("/map/place")
 async def set_place(body: PlaceIn, ctx: TrlContext = Depends(trl_context), db: AsyncSession = Depends(get_write_db)):
     ctx.require("map.edit")
@@ -226,15 +239,7 @@ async def set_place(body: PlaceIn, ctx: TrlContext = Depends(trl_context), db: A
     if not await _inside_city(db, ctx.tenant_id, body.lng, body.lat):
         raise bad_request("That point is outside the city. Move the pin onto the trade's premises.")
     source = "INSPECTOR_GPS" if (body.how or "").upper() == "GPS" else "OFFICER_PIN"
-    old = await db.scalar(select(TrlPlace).where(TrlPlace.tenant_id == ctx.tenant_id, TrlPlace.ref_kind == kind, TrlPlace.ref_id == r[0]))
-    before = {"lat": old.latitude, "lng": old.longitude, "source": old.source} if old else None
-    if old is None:
-        old = TrlPlace(tenant_id=ctx.tenant_id, ref_kind=kind, ref_id=r[0])
-        db.add(old)
-    old.latitude, old.longitude, old.source = body.lat, body.lng, source
-    old.accuracy_m, old.set_by, old.set_at = body.accuracy_m, ctx.username, utcnow()
-    audit(db, ctx, "PLACE_SET", kind, r[0], before, {"ref": number, "lat": body.lat, "lng": body.lng, "source": source,
-                                                      "accuracyM": body.accuracy_m})
+    await save_place(db, ctx, kind, r[0], number, body.lat, body.lng, source, body.accuracy_m)
     await db.commit()
     return await _answer(db, ctx, kind, row, r, number)
 

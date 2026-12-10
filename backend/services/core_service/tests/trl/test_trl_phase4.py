@@ -140,7 +140,7 @@ async def scenario():
             photo = r.json()["ref"]
             reported = await api.post(f"/inspections/{visit['id']}/report", other, {
                 "answers": one_no, "note": "Extinguisher expired; told to refill within a week.", "photos": [{"name": "Extinguisher", "ref": photo}],
-                "latitude": 17.9689, "longitude": 79.5941})
+                "latitude": 17.9689, "longitude": 79.5941, "awayReason": "The trader was met at the godown."})
             got = reported["inspection"]
             assert got["status"] == "DONE" and got["result"] == "FINDINGS" and got["findings"] == 1 and "next visit is due" in reported["message"]
             assert got["answers"][0] == {"question": questions[0], "ok": False} and got["photos"][0]["ref"] == photo

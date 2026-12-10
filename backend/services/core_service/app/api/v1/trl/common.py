@@ -72,6 +72,8 @@ PERMISSIONS: Dict[str, Set[str]] = {
     # trades on the City Map (GIS phase G1): see the trade layers, and move a trade's pin to where it really stands
     "map.view": STAFF,
     "map.edit": OFFICER | INSPECTOR,
+    # the supervisor's view of the visits made: where each report was sent from, against where the shop stands (GIS phase G5)
+    "visits.supervise": OFFICER | COMMISSIONER,
 }
 
 
@@ -221,7 +223,11 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
             "PETROLEUM": "Petroleum storage licence in date",
             "DRUG_LICENCE": "Drug licence on display; a pharmacist present",
         },
-        "atPlaceMetres": 100,
+        # a visit reported within this distance of the shop counts as at the place; a phone position no worse than
+        # goodAccuracyM may set the shop's position; a day plan holds this many stops
+        "atPlaceMetres": 75,
+        "goodAccuracyM": 25,
+        "visitsPerDay": 12,
         "weekDays": 7,
     },
     # which inspector covers which ward: {ward id: username}. A ward with no one named is shared among the inspectors in turn.
@@ -346,7 +352,9 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "reports": {"goodSharePercent": 85, "likelyAt": 2, "homeWards": 12},
     # the City Map: a pin may be dropped at most this far outside the city's ward outlines; a click finds trades this close;
     # "near me" lists what is within this distance of the officer
-    "map": {"outsideCityM": 1000, "nearM": 12, "nearMeM": 500},
+    "map": {"outsideCityM": 1000, "nearM": 12, "nearMeM": 500,
+            # opens directions to a stop in the phone's map app; {lat} and {lng} are filled in
+            "directionsUrl": "https://www.google.com/maps/dir/?api=1&destination={lat},{lng}"},
 }
 
 

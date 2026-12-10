@@ -10,7 +10,7 @@ import {
   StyleSpecification,
   setWorkerUrl,
 } from 'maplibre-gl';
-import { GisBasemap, GisBBox, GisLayer } from '../../core/models/gis.model';
+import { GisBasemap, GisBBox, GisLayer, GisTone, GisTrail } from '../../core/models/gis.model';
 
 /**
  * The one file that talks to MapLibre: the components only ask for layers, base maps, 2D/3D and where to look.
@@ -22,6 +22,9 @@ import { GisBasemap, GisBBox, GisLayer } from '../../core/models/gis.model';
 
 const SELECT_SRC = 'gis-selection';
 const DRAW_SRC = 'gis-draw';
+const TRAIL_SRC = 'gis-trail';
+/** The colours of a route and of visit lines, as the layer legends use them (api/v1/gis/registry.py). */
+const TONES: Record<GisTone, string> = { ok: '#3d8d51', warn: '#d98a2b', bad: '#b23a2e', quiet: '#64748b', route: '#0e3a52' };
 /** PUROJAS navy (--pj-navy): the chosen place and clusters. MapLibre paints cannot read CSS tokens. */
 const SELECTED = '#0e3a52';
 const PIN = 30; // css px
@@ -295,7 +298,53 @@ export class GisMapEngine {
       paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': SELECTED, 'circle-stroke-width': 3 } });
   }
 
+  // ---- a panel's own drawing: an inspector's route, or visits against their shops --------------------------------------
+
+  private trailMarkers: Marker[] = [];
+
+  /** Draws a panel's lines and points over the layers, replacing what it drew before; null clears them. */
+  showTrail(trail: GisTrail | null): void {
+    this.trailMarkers.forEach((m) => m.remove());
+    this.trailMarkers = [];
+    if (!this.ready) return;
+    const features: any[] = [];
+    for (const l of trail?.lines ?? []) {
+      features.push({ type: 'Feature', properties: { colour: TONES[l.tone] }, geometry: { type: 'LineString', coordinates: l.path } });
+    }
+    for (const p of trail?.points ?? []) {
+      if (p.label) {
+        const el = document.createElement('div');
+        el.className = `gis-trail-stop ${p.tone}`;
+        el.textContent = p.label;
+        this.trailMarkers.push(new Marker({ element: el }).setLngLat(p.at).addTo(this.map));
+      } else {
+        features.push({ type: 'Feature', properties: { colour: TONES[p.tone] }, geometry: { type: 'Point', coordinates: p.at } });
+      }
+    }
+    const data: any = { type: 'FeatureCollection', features };
+    const src = this.map.getSource(TRAIL_SRC) as GeoJSONSource | undefined;
+    if (src) {
+      src.setData(data);
+      ['trail-line', 'trail-point'].forEach((id) => this.map.moveLayer(id));
+      return;
+    }
+    if (!trail) return;
+    this.map.addSource(TRAIL_SRC, { type: 'geojson', data });
+    this.map.addLayer({ id: 'trail-line', type: 'line', source: TRAIL_SRC, filter: ['==', ['geometry-type'], 'LineString'],
+      paint: { 'line-color': ['get', 'colour'], 'line-width': 3, 'line-opacity': 0.85 } });
+    this.map.addLayer({ id: 'trail-point', type: 'circle', source: TRAIL_SRC, filter: ['==', ['geometry-type'], 'Point'],
+      paint: { 'circle-radius': 7, 'circle-color': ['get', 'colour'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } });
+  }
+
+  /** Brings a set of points into view. */
+  fitPoints(points: [number, number][], maxZoom = 17): void {
+    if (!points.length) return;
+    this.fit([Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[0])),
+      Math.max(...points.map((p) => p[1]))], maxZoom);
+  }
+
   destroy(): void {
+    this.trailMarkers.forEach((m) => m.remove());
     cancelAnimationFrame(this.pulseFrame);
     this.tip.remove();
     this.labelMarkers.forEach((list) => list.forEach((m) => m.remove()));

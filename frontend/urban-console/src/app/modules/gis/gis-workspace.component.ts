@@ -5,12 +5,15 @@ import { ActivatedRoute } from '@angular/router';
 import { Subject, Subscription, of } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import {
-  GisBBox, GisBasemap, GisConfig, GisIdentify, GisLayer, GisNearItem, GisPlaces, GisSearchItem, GisShapeKind, GisView, GisWardSummary,
+  GisBBox, GisBasemap, GisConfig, GisIdentify, GisLayer, GisNearItem, GisPlaces, GisSearchItem, GisShapeKind, GisStop, GisTrail, GisView, GisVisit,
+  GisWardSummary,
 } from '../../core/models/gis.model';
 import { GisService } from '../../core/services/gis.service';
 import { KeycloakAuthService } from '../../core/services/keycloak.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { GisDataPanelComponent } from './gis-data-panel.component';
+import { GisDayPanelComponent } from './gis-day-panel.component';
+import { GisVisitsPanelComponent } from './gis-visits-panel.component';
 import { GisDrivePanelComponent, GisWardChoice } from './gis-drive-panel.component';
 import { GisNearPanelComponent } from './gis-near-panel.component';
 import { GisI18nService } from './gis-i18n';
@@ -21,7 +24,7 @@ import { GisPassportComponent } from './gis-passport.component';
 import { GisPlacesPanelComponent } from './gis-places-panel.component';
 import { GisImportDialogComponent } from './dialogs/gis-import-dialog.component';
 
-type Panel = 'places' | 'layers' | 'legend' | 'data' | 'near' | 'drive' | null;
+type Panel = 'places' | 'layers' | 'legend' | 'data' | 'near' | 'drive' | 'day' | 'visits' | null;
 type Snap = 'peek' | 'half' | 'full';
 
 const NOTICE_KEY = 'urban_gis_notice_dismissed';
@@ -41,7 +44,7 @@ const BASEMAP_KEY = 'urban_gis_basemap';
   standalone: true,
   encapsulation: ViewEncapsulation.None,
   imports: [IconComponent, GisLegendPanelComponent, GisLayersPanelComponent, GisPassportComponent, GisPlacesPanelComponent, GisDataPanelComponent, GisImportDialogComponent,
-    GisDrivePanelComponent, GisNearPanelComponent],
+    GisDrivePanelComponent, GisNearPanelComponent, GisDayPanelComponent, GisVisitsPanelComponent],
   templateUrl: './gis-workspace.component.html',
   styleUrls: ['./gis-workspace.component.scss', './gis-compact.scss'],
 })
@@ -144,9 +147,16 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     );
     // on a wide screen the panel and the card float beside the map's subject rather than on top of it
     effect(() => {
-      this.panel();
+      const panel = this.panel();
       this.cardOpen();
-      untracked(() => this.applyInsets());
+      untracked(() => {
+        this.applyInsets();
+        // what a panel drew on the map goes with it, whatever closed it
+        if (panel !== 'drive') this.setDrawing(false);
+        if (panel !== 'day' && panel !== 'visits') this.engine?.showTrail(null);
+        // pins step aside while a route or visit lines are being read, and come back after
+        this.layers().forEach((l) => this.engine?.setVisible(l.id, this.shown(l)));
+      });
     });
   }
 
@@ -216,6 +226,8 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
         const panel = this.route.snapshot.queryParamMap.get('panel');
         if (panel === 'drive' && this.config()?.canPlanDrive) this.panel.set('drive');
         if (panel === 'near' && this.config()?.canNearMe) this.panel.set('near');
+        if (panel === 'day' && this.config()?.canDayPlan) this.panel.set('day');
+        if (panel === 'visits' && this.config()?.canWatchVisits) this.panel.set('visits');
         if (this.focusRef) this.focus(this.focusRef);
       },
       error: () => this.error.set(true),
@@ -235,13 +247,19 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
           this.wardList.set(fc.features.map((f) => ({ wardId: f.properties.wardId, wardNumber: f.properties.wardNumber, wardName: f.properties.wardName }))
             .sort((a, b) => a.wardNumber - b.wardNumber));
         }
-        this.engine?.setLayerData(layer, fc, !!this.visible()[layer.id]);
+        this.engine?.setLayerData(layer, fc, this.shown(layer));
       },
       error: () => this.loaded.delete(layer.id),
     });
   }
 
   // ---- layers -----------------------------------------------------------------------------------------------------
+
+  /** On the map now: switched on, and not a layer of pins while a panel's route or visit lines are being read. */
+  private shown(layer: GisLayer): boolean {
+    const reading = this.panel() === 'day' || this.panel() === 'visits';
+    return !!this.visible()[layer.id] && !(reading && layer.geometry === 'point');
+  }
 
   toggleLayer(id: string): void {
     this.setLayer(id, !this.visible()[id]);
@@ -285,7 +303,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   panelName(): string {
     const p = this.panel();
     return this.i18n.t(p === 'places' ? 'myPlaces' : p === 'legend' ? 'legend' : p === 'data' ? 'data' : p === 'near' ? 'nearMe'
-      : p === 'drive' ? 'planDrive' : 'layers');
+      : p === 'drive' ? 'planDrive' : p === 'day' ? 'myDay' : p === 'visits' ? 'visitsMade' : 'layers');
   }
 
   /** The rail's Search: puts the cursor in the search bar and shows what was found last. */
@@ -329,6 +347,27 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.identify(item.lng, item.lat, []);
     this.applyInsets();
     this.engine?.flyTo(item.lng, item.lat, 18);
+  }
+
+  // ---- an inspector's day, and the visits made --------------------------------------------------------------------
+
+  /** Draws a panel's route or visit lines and brings them into view. */
+  showTrail(trail: GisTrail): void {
+    this.engine?.showTrail(trail);
+    this.applyInsets();
+    this.engine?.fitPoints(trail.points.map((p) => p.at));
+  }
+
+  openStop(stop: GisStop): void {
+    if (!this.wideScreen()) this.snapTo('panel', 'peek');
+    this.engine?.flyTo(stop.lng, stop.lat, 18);
+  }
+
+  openVisit(v: GisVisit): void {
+    const points = [[v.lng, v.lat], [v.shopLng, v.shopLat]].filter((p): p is [number, number] => p[0] != null && p[1] != null);
+    if (!points.length) return;
+    if (!this.wideScreen()) this.snapTo('panel', 'peek');
+    this.engine?.fitPoints(points, 18);
   }
 
   // ---- map controls -----------------------------------------------------------------------------------------------

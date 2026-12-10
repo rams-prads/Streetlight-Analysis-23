@@ -12,13 +12,14 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.module_kit import bad_request, conflict, dumps, loads, not_found, page, paginate, today, utcnow
-from app.core.trl_calc import add_months, checklist_for, distance_m, next_inspection
+from app.core.trl_calc import add_months, checklist_for, next_inspection
 from app.db.models import User, Ward
 from app.db.session import get_read_db, get_write_db
 from app.db.trl_models import (TrlDrive, TrlEstablishment, TrlInspection, TrlRegistration, TrlSuspect, TrlTradeCategory)
 from app.schemas.trl import InspectionAssignIn, InspectionReportIn
 
 from .common import TrlContext, audit, get_setting, person_name, trl_context
+from .proof import directions_url, proof_dict, proof_of, prove, shops_of
 from .uploads import ALLOWED_TYPES, REF_PATTERN, STORAGE_DIR, store_upload, upload_exists
 
 router = APIRouter()
@@ -119,7 +120,7 @@ async def inspections_setup(ctx: TrlContext = Depends(trl_context), db: AsyncSes
     cats = (await db.execute(select(TrlTradeCategory).where(TrlTradeCategory.tenant_id == ctx.tenant_id, TrlTradeCategory.is_active.is_(True))
                              .order_by(TrlTradeCategory.name))).scalars().all()
     return {"inspectors": [{"username": u, "name": n} for u, n in await inspectors(db, ctx.tenant_id)],
-            "everyMonths": settings.get("everyMonths") or {}, "atPlaceMetres": int(settings.get("atPlaceMetres") or 100),
+            "everyMonths": settings.get("everyMonths") or {}, "atPlaceMetres": int(settings.get("atPlaceMetres") or 75),
             "trades": [{"id": c.id, "name": c.name, "risk": c.risk} for c in cats], "me": ctx.username, "today": today()}
 
 
@@ -154,7 +155,8 @@ async def _row(db: AsyncSession, v: TrlInspection, cache: Dict) -> Dict:
     ward = cache.get(("w", v.ward_id))
     if ward is None:
         ward = cache[("w", v.ward_id)] = await db.get(Ward, v.ward_id)
-    row = {"id": v.id, "kind": v.kind, "kindText": KIND_TEXT.get(v.kind, v.kind), "dueOn": v.due_on, "status": v.status, "result": v.result,
+    proof = await proof_of(db, v.id) if v.status == "DONE" else None
+    row = {"id": v.id, "proofStatus": proof.status if proof else None, "awayM": proof.distance_m if proof else None, "kind": v.kind, "kindText": KIND_TEXT.get(v.kind, v.kind), "dueOn": v.due_on, "status": v.status, "result": v.result,
            "resultText": result_text(v), "findings": v.findings, "risk": v.risk, "inspector": v.inspector,
            "inspectorName": await name_of(v.inspector), "doneOn": v.done_on,
            "ward": {"id": ward.id, "number": ward.ward_number, "name": ward.ward_name} if ward else None}
@@ -217,14 +219,6 @@ async def _visit(db: AsyncSession, tenant_id: str, visit_id: str, *, lock: bool 
     return v
 
 
-async def _property_point(db: AsyncSession, upin: Optional[str], tenant_id: str) -> Optional[Tuple[float, float]]:
-    if not upin:
-        return None
-    from app.db.ptx_models import PtxProperty
-    row = (await db.execute(select(PtxProperty.latitude, PtxProperty.longitude).where(PtxProperty.tenant_id == tenant_id, PtxProperty.upin == upin))).first()
-    return (row[0], row[1]) if row and row[0] is not None and row[1] is not None else None
-
-
 async def questions_for(db: AsyncSession, v: TrlInspection) -> List[str]:
     settings = await get_setting(db, v.tenant_id, "inspection")
     if not v.establishment_id or v.kind == "DRIVE_LAPSED":
@@ -252,9 +246,13 @@ async def visit_detail(db: AsyncSession, v: TrlInspection) -> Dict:
         names = (await get_setting(db, v.tenant_id, "unlicensed")).get("sources") or {}
         out.update({"suspect": {"ref": s.ref_no, "score": s.score, "sources": [names.get(c, {}).get("name", c) for c in s.sources.split(",") if c],
                                 "status": s.status, "categoryId": s.category_id, "signText": s.sign_text} if s else None})
-    point = await _property_point(db, upin, v.tenant_id)
+    shop = (await shops_of(db, v.tenant_id, [v])).get(v.id)
+    spot = shop.spot if shop else None
     every = (settings.get("everyMonths") or {}).get(v.risk)
-    out.update({"propertyUpin": upin, "hasPoint": point is not None, "atPlaceMetres": int(settings.get("atPlaceMetres") or 100),
+    out.update({"propertyUpin": upin, "hasPoint": spot is not None and not spot.approximate,
+                "atPlaceMetres": int(settings.get("atPlaceMetres") or 75), "proof": proof_dict(await proof_of(db, v.id)),
+                "shop": {"lat": spot.lat, "lng": spot.lng, "approximate": spot.approximate,
+                         "directions": await directions_url(db, v.tenant_id, spot.lat, spot.lng)} if spot else None,
                 "every": f"every {every} months" if every else "on a sample in the monthly drive",
                 "questions": await questions_for(db, v) if v.status == "DUE" else [],
                 "answers": loads(v.answers_json, []), "note": v.note, "photos": loads(v.photos_json, []), "distanceM": v.distance_m,
@@ -364,13 +362,14 @@ async def report_inspection(visit_id: str, payload: InspectionReportIn, ctx: Trl
             message = "The case is closed."
         v.result, v.findings = payload.result, 1 if payload.result == "TRADING" else 0
     v.note = note
-    v.photos_json = dumps([{"name": p.name, "ref": p.ref} for p in payload.photos])
-    if payload.latitude is not None and payload.longitude is not None:
-        v.latitude, v.longitude = payload.latitude, payload.longitude
-        upin = (await db.get(TrlEstablishment, v.establishment_id)).property_upin if v.establishment_id else (await db.get(TrlSuspect, v.suspect_id)).property_upin
-        point = await _property_point(db, upin, ctx.tenant_id)
-        if point:
-            v.distance_m = distance_m(payload.latitude, payload.longitude, point[0], point[1])
+    v.photos_json = dumps([{"name": p.name, "ref": p.ref, "takenAt": p.taken_at.isoformat() if p.taken_at else None,
+                            "lat": p.latitude, "lng": p.longitude} for p in payload.photos])
+    # where the report was sent from, against where the shop stands; an away report needs a reason
+    check, placed = await prove(db, ctx, v, payload.latitude, payload.longitude, payload.accuracy_m, payload.away_reason, payload.move_shop)
+    if check.status == "AWAY":
+        message += " Sent from away, with your reason for the licensing officer."
+    elif placed:
+        message += " The shop's position on the map is set from this visit."
     v.status, v.done_on, v.done_at = "DONE", now, utcnow()
     audit(db, ctx, "INSPECT", "inspection", v.id, None, {"result": v.result, "findings": v.findings})
     await db.commit()
@@ -409,11 +408,15 @@ async def record_inspections(db: AsyncSession, est: TrlEstablishment) -> Dict:
             continue
         who = await person_name(db, r.inspector)
         what = KIND_TEXT.get(r.kind, "Inspection").split(":")[0]
+        proof = await proof_of(db, r.id)
         if r.kind == "DRIVE_LAPSED":
             text = f"{what} by {who}: {result_text(r).lower()}" + (f" ({r.note})" if r.note else "")
         else:
             text = (f"{what} by {who}: " + ("all clear" if r.result == "CLEAR" else f"{r.findings} {'finding' if r.findings == 1 else 'findings'}")
                     + (f" ({r.note})" if r.note and r.findings else ""))
+        if proof is not None and proof.status == "AWAY":
+            how_far = f"{proof.distance_m:,} m from the shop" if proof.distance_m is not None else "outside the ward"
+            text += f". Reported from {how_far}: {proof.away_reason}"
         events.append({"type": "INSPECTION", "on": r.done_on, "tone": "pending" if r.findings else "neutral", "open": False, "ref": r.id, "text": text})
     return {"next": {"id": nxt.id, "dueOn": nxt.due_on, "inspector": await person_name(db, nxt.inspector), "risk": nxt.risk} if nxt else None,
             "events": events}
