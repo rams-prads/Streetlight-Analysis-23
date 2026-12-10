@@ -252,7 +252,12 @@ async def trl_trades(db, gctx) -> List[Feature]:
         "label": t["name"]}) for t in await _trl_trades(db, gctx)) if f]
 
 
-async def trl_suspects(db, gctx) -> List[Feature]:
+async def _trl_suspects(db: AsyncSession, gctx: GisContext) -> List[Dict[str, Any]]:
+    return await gctx.once("trl-suspects", lambda: _load_trl_suspects(db, gctx))
+
+
+async def _load_trl_suspects(db: AsyncSession, gctx: GisContext) -> List[Dict[str, Any]]:
+    """Places that may be trading without a licence, still being followed up."""
     S, C = TrlSuspect, TrlTradeCategory
     rows = (await db.execute(select(S, C.name).outerjoin(C, C.id == S.category_id)
                              .where(S.tenant_id == gctx.tenant_id, S.status.in_(OPEN_SUSPECTS)))).all()
@@ -263,11 +268,48 @@ async def trl_suspects(db, gctx) -> List[Feature]:
         sp = spots.get(s.id)
         if sp is None:
             continue
-        out.append(feature(f"suspect:{s.ref_no}", point(sp.lng, sp.lat), {
-            "refNo": s.ref_no, "signText": s.sign_text, "trade": trade, "score": s.score, "sources": s.sources, "status": s.status,
-            "level": "LIKELY" if s.score >= likely_at else "POSSIBLE", "wardId": s.ward_id, "approximate": sp.approximate,
-            "label": s.sign_text or s.ref_no}))
-    return [f for f in out if f]
+        out.append({"refNo": s.ref_no, "signText": s.sign_text, "trade": trade, "score": s.score, "sources": s.sources, "status": s.status,
+                    "level": "LIKELY" if s.score >= likely_at else "POSSIBLE", "wardId": s.ward_id, "door": s.door_no, "road": s.road_name,
+                    "upin": s.property_upin, "lat": sp.lat, "lng": sp.lng, "approximate": sp.approximate})
+    return out
+
+
+async def trl_suspects(db, gctx) -> List[Feature]:
+    keys = ("refNo", "signText", "trade", "score", "sources", "status", "level", "wardId", "approximate")
+    return [f for f in (feature(f"suspect:{t['refNo']}", point(t["lng"], t["lat"]),
+                                {**{k: t[k] for k in keys}, "label": t["signText"] or t["refNo"]})
+                        for t in await _trl_suspects(db, gctx)) if f]
+
+
+async def trl_lapsed(db, gctx) -> List[Feature]:
+    """Licences not renewed: the same trades the reports count as not renewed."""
+    return [f for f in (feature(f"lapsed:{t['licenceNo']}", point(t["lng"], t["lat"]), {
+        "licenceNo": t["licenceNo"], "name": t["name"], "trade": t["trade"], "status": t["status"], "state": t["state"],
+        "validTo": t["validTo"], "wardId": t["wardId"], "wardNumber": t["wardNumber"], "approximate": t["approximate"],
+        "label": t["name"]}) for t in await _trl_trades(db, gctx) if t["status"] == "NOT_RENEWED") if f]
+
+
+def owed_band(owed: float, most: float) -> str:
+    """HIGH for a ward owing two thirds or more of what the worst ward owes, MID from one third, LOW for anything less."""
+    if not owed or not most:
+        return "NONE"
+    return "HIGH" if owed >= most * 2 / 3 else "MID" if owed >= most / 3 else "LOW"
+
+
+async def trl_lost_fees(db, gctx) -> List[Feature]:
+    """Each ward shaded by the fees it has not been paid, as on the Reports page."""
+    rows, _ = await gctx.once("trl-wards", lambda: trl_ward_rows(db, gctx.tenant_id))
+    by_ward = {r["wardId"]: r for r in rows}
+    most = max((r["owed"] for r in rows), default=0)
+    out = []
+    for f in await wards(db, gctx):
+        props = f["properties"]
+        r = by_ward.get(props["wardId"])
+        owed = r["owed"] if r else 0
+        out.append({**f, "id": f"trl-owed:{props['wardId']}", "properties": {
+            **props, "id": f"trl-owed:{props['wardId']}", "owed": owed, "notRenewed": r["notRenewed"] if r else 0,
+            "band": owed_band(owed, most), "label": f"Ward {props['wardNumber']}"}})
+    return out
 
 
 async def trl_applications(db, gctx) -> List[Feature]:

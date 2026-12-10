@@ -272,3 +272,10 @@ class PlaceIn(CamelModel):
     #: PIN when dropped on the map; GPS when it is the phone's position at the place
     how: str = "PIN"
     accuracy_m: Optional[int] = Field(None, ge=0, le=5000)
+
+
+class DriveAreaIn(CamelModel):
+    """A drive picked on the City Map: a drawn area (its corners as [lng, lat]) or whole wards."""
+    ring: Optional[List[List[float]]] = Field(None, min_length=3, max_length=200)
+    ward_ids: List[str] = Field(default_factory=list, max_length=100)
+    dry_run: bool = True

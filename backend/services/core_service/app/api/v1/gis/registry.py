@@ -23,6 +23,7 @@ TRADE_LEGEND = [("Licence in force", PAID), ("Renewal due", DUE), ("Not renewed"
 SUSPECT_COLOURS = {"LIKELY": ARREARS, "POSSIBLE": DUE}
 APPLICATION_COLOURS = {"WITH_DESK": "#1565C0", "PAYMENT_DUE": DUE, "RETURNED": "#80A0AF"}
 SHARE_COLOURS = {"GOOD": PAID, "FAIR": DUE, "LOW": ARREARS, "NONE": NONE}
+OWED_COLOURS = {"HIGH": ARREARS, "MID": DUE, "LOW": "#E9C46A", "NONE": NONE}
 
 # who may see a layer
 EVERYONE, STAFF, CITIZEN = "everyone", "staff", "citizen"
@@ -126,6 +127,13 @@ LAYERS: List[LayerDef] = [
               "cluster": "#B23A2E"},
              _legend([("Several records agree", ARREARS), ("One record so far", DUE)], "circle"),
              "Places other records say are trading without a licence, still being followed up", default_on=False),
+    LayerDef("trl-lapsed", "Licences not renewed", "Trade Licences", "TRL", "point", STAFF, "map.view", p.trl_lapsed,
+             {"type": "circle", "icon": "shop", "color": ARREARS, "radius": 6, "outline": "#ffffff", "cluster": "#B23A2E"},
+             _legend([("Not renewed", ARREARS)], "circle"), "Trades whose licence ended and was not renewed", default_on=False),
+    LayerDef("trl-lost-fees", "Unpaid fees by ward", "Trade Licences", "TRL", "polygon", STAFF, "map.view", p.trl_lost_fees,
+             {"type": "fill", "by": "band", "colors": OWED_COLOURS, "opacity": 0.3, "outline": "#ffffff", "width": 1.2},
+             _legend([("Most unpaid", ARREARS), ("A middle share", DUE), ("Least unpaid", "#E9C46A"), ("Nothing unpaid", NONE)], "fill"),
+             "Each ward shaded by the licence fees not renewed, with late fees, against the ward that owes most", default_on=False),
     LayerDef("trl-applications", "Applications in progress", "Trade Licences", "TRL", "point", STAFF, "map.view", p.trl_applications,
              {"type": "circle", "icon": "file", "by": "status", "colors": APPLICATION_COLOURS, "radius": 6, "outline": "#ffffff"},
              _legend([("With the licensing desk", "#1565C0"), ("Waiting for payment", DUE), ("Returned to the trader", "#80A0AF")], "circle"),
@@ -166,6 +174,7 @@ VIEWS = [
     ("issues", "Complaints", "ri-alarm-warning-line", ["wards", "wtr-complaints", "wtr-illegal", "ptx-unassessed", "ptx-mismatch"]),
     ("buildings", "Buildings", "ri-building-2-line", ["wards", "ptx-footprints", "ptx-unassessed", "ptx-mismatch"]),
     ("licences", "Trade licences", "ri-store-2-line", ["wards", "trl-ward-share", "trl-trades", "trl-suspects"]),
+    ("gaps", "Unlicensed and expired", "ri-alarm-warning-line", ["wards", "trl-lost-fees", "trl-lapsed", "trl-suspects"]),
 ]
 
 

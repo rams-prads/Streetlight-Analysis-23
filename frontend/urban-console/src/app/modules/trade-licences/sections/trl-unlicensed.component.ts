@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TrlAccess, TrlDrive, TrlSuspectRow, TrlUnlicensedSummary, TrlWard } from '../../../core/models/trl.model';
 import { TrlService } from '../../../core/services/trl.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
@@ -28,7 +28,7 @@ const VIEWS = [
 @Component({
   selector: 'app-trl-unlicensed',
   standalone: true,
-  imports: [IconComponent, ConfirmationComponent, EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent,
+  imports: [RouterLink, IconComponent, ConfirmationComponent, EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent,
     SkeletonRowsComponent, TagComponent, TrlEvidenceComponent],
   template: `
     @if (summary(); as s) {
@@ -37,7 +37,13 @@ const VIEWS = [
           <p class="trl-answer">{{ answer() }}</p>
           <p class="trl-note">{{ matchedText() }}</p>
         </div>
-        @if (canManage()) { <button type="button" class="pj-btn pj-btn-secondary" [disabled]="busy()" (click)="match()">Match the records now</button> }
+        <div class="trl-quick">
+          @if (canManage()) { <button type="button" class="pj-btn pj-btn-secondary" [disabled]="busy()" (click)="match()">Match the records now</button> }
+          @if (onMap()) {
+            <a class="pj-btn pj-btn-secondary" routerLink="/gis" [queryParams]="canManage() ? { view: 'gaps', panel: 'drive' } : { view: 'gaps' }">
+              {{ canManage() ? 'Plan a drive on the map' : 'See them on the map' }}</a>
+          }
+        </div>
       </div>
       @if (matchMsg()) { <p class="trl-done" role="status">{{ matchMsg() }}</p> }
       <ul class="trl-sources" aria-label="The records matched">
@@ -127,7 +133,7 @@ const VIEWS = [
         <aside class="trl-card trl-next trl-drive" aria-labelledby="trl-drive-h">
           <h2 id="trl-drive-h" class="trl-h">{{ d.monthLabel }} drive</h2>
           @if (d.status === 'SENT') {
-            <p class="trl-note">Sent {{ date(d.sentOn) }}, due by {{ date(d.dueOn) }}: {{ d.places }} {{ d.places === 1 ? 'place' : 'places' }}
+            <p class="trl-note">Sent {{ date(d.sentOn) }}, due by {{ date(d.dueOn) }}: {{ d.places }} {{ d.places === 1 ? 'place' : 'places' }}{{ d.lapsed ? ', ' + d.lapsed + (d.lapsed === 1 ? ' licence' : ' licences') + ' not renewed' : '' }}
               and {{ d.sampleSize }} licences picked at random.</p>
             <div class="trl-drive-bar" role="img" [attr.aria-label]="(d.done ?? 0) + ' of ' + (d.visits ?? 0) + ' visits made'">
               <i [style.width.%]="d.visits ? ((d.done ?? 0) / d.visits) * 100 : 0"></i></div>
@@ -135,6 +141,7 @@ const VIEWS = [
               <div class="pj-summary-row"><dt>Visits made</dt><dd>{{ d.done }} of {{ d.visits }}</dd></div>
               <div class="pj-summary-row"><dt>Found trading, told to apply</dt><dd>{{ d.trading }}</dd></div>
               <div class="pj-summary-row"><dt>No trade, closed</dt><dd>{{ d.closed }}</dd></div>
+              @if (d.lapsed) { <div class="pj-summary-row"><dt>Not renewed, found still trading</dt><dd>{{ d.stillTrading }}</dd></div> }
               <div class="pj-summary-row"><dt>Licences with findings</dt><dd>{{ d.findings }}</dd></div>
             </dl>
           } @else {
@@ -142,11 +149,28 @@ const VIEWS = [
               {{ d.sampleSize }} low-risk licences are picked at random as well.</p>
             <dl class="pj-summary">
               @for (p of d.byInspector; track p.name) { <div class="pj-summary-row"><dt>{{ p.name }}</dt><dd>{{ p.visits }} {{ p.visits === 1 ? 'place' : 'places' }}</dd></div> }
-              <div class="pj-summary-row"><dt><b>In all</b></dt><dd>{{ d.places }} {{ d.places === 1 ? 'place' : 'places' }}</dd></div>
+              <div class="pj-summary-row"><dt><b>In all</b></dt><dd>{{ d.places }} {{ d.places === 1 ? 'place' : 'places' }}{{ d.lapsed ? ', ' + d.lapsed + ' not renewed' : '' }}</dd></div>
             </dl>
+            @if (lapsed(); as l) {
+              @if (l.total) {
+                <p class="trl-note">Licences not renewed, picked on the map:</p>
+                <ul class="trl-steps">
+                  @for (x of l.items; track x.licenceNo) {
+                    <li>{{ x.name }} <span class="pj-mono">{{ x.licenceNo }}</span>
+                      @if (canManage()) { <button type="button" class="pj-link" [disabled]="busy()" (click)="drop(x.licenceNo)">Take out<span class="pj-sr-only"> {{ x.name }}</span></button> }
+                    </li>
+                  }
+                </ul>
+                @if (l.total > l.items.length) {
+                  <p class="trl-note">Showing {{ l.skip + 1 }} to {{ l.skip + l.items.length }} of {{ l.total }} licences.
+                    <button type="button" class="pj-link" [disabled]="l.skip === 0" (click)="loadLapsed(l.skip - l.limit)">Previous</button>
+                    <button type="button" class="pj-link" [disabled]="l.skip + l.limit >= l.total" (click)="loadLapsed(l.skip + l.limit)">Next</button></p>
+                }
+              }
+            }
             @if (canManage()) {
-              <button type="button" class="pj-btn pj-btn-main trl-wide-btn" [disabled]="busy() || !d.places" (click)="send()">Send to the inspectors</button>
-              @if (!d.places) { <p class="trl-note">Add places from the list first.</p> }
+              <button type="button" class="pj-btn pj-btn-main trl-wide-btn" [disabled]="busy() || !(d.places + d.lapsed)" (click)="send()">Send to the inspectors</button>
+              @if (!(d.places + d.lapsed)) { <p class="trl-note">Add places from the list, or pick them on the map.</p> }
             }
           }
           @if (sentMsg() && d.status === 'SENT') {
@@ -172,6 +196,8 @@ export class TrlUnlicensedComponent implements OnInit {
   readonly openRef = signal('');
   readonly summary = signal<TrlUnlicensedSummary | null>(null);
   readonly drive = signal<TrlDrive | null>(null);
+  /** The licences not renewed picked on the map into the drive being planned. */
+  readonly lapsed = signal<PjPage<{ licenceNo: string; name: string }> | null>(null);
   readonly last = signal<TrlDrive | null>(null);
   readonly wards = signal<TrlWard[]>([]);
   readonly busy = signal(false);
@@ -190,6 +216,7 @@ export class TrlUnlicensedComponent implements OnInit {
   );
 
   readonly canManage = computed(() => this.access().permissions.includes('unlicensed.manage'));
+  readonly onMap = computed(() => this.access().permissions.includes('map.view'));
   readonly codes = computed(() => (this.summary()?.sources ?? []).map((x) => x.code));
   readonly noun = computed(() => (VIEWS.find((v) => v.key === this.view())?.noun ?? VIEWS[0].noun) as readonly [string, string]);
   readonly penalty = computed(() => penaltyText(this.summary()?.penaltySteps ?? []));
@@ -211,6 +238,8 @@ export class TrlUnlicensedComponent implements OnInit {
     // a ward's panel in Reports opens the list narrowed to that ward: ?wardId=
     const wardId = this.route.snapshot.queryParamMap.get('wardId');
     if (wardId) this.list.filters.update((f) => ({ ...f, wardId }));
+    // the City Map opens one case: ?case=UL-2026-0001
+    this.openRef.set(this.route.snapshot.queryParamMap.get('case') ?? '');
     this.trl.wards().subscribe((w) => {
       this.wards.set(w);
       this.wardLabels = Object.fromEntries(w.map((x) => [x.id, `Ward ${x.number}, ${x.name}`]));
@@ -228,8 +257,29 @@ export class TrlUnlicensedComponent implements OnInit {
       },
     });
     this.trl.get<TrlDrive>('/drives/current').subscribe({ next: (d) => this.drive.set(d) });
+    this.loadLapsed(0);
     this.trl.get<PjPage<TrlDrive>>('/drives', { limit: 2 }).subscribe({
       next: (p) => this.last.set(p.items.find((d) => d.month !== this.drive()?.month) ?? null),
+    });
+  }
+
+  loadLapsed(skip: number): void {
+    this.trl.get<PjPage<{ licenceNo: string; name: string }>>('/drives/current/lapsed', { skip, limit: 5 }).subscribe({ next: (p) => this.lapsed.set(p) });
+  }
+
+  drop(licenceNo: string): void {
+    this.busy.set(true);
+    this.driveProblem.set('');
+    this.trl.remove(`/drives/current/lapsed/${encodeURIComponent(licenceNo)}`).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.loadLapsed(0);
+        this.trl.get<TrlDrive>('/drives/current').subscribe({ next: (d) => this.drive.set(d) });
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.driveProblem.set(errorText(e));
+      },
     });
   }
 

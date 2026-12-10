@@ -85,6 +85,12 @@ type Result = 'TRADING' | 'NOT_A_TRADE' | 'NOT_FOUND';
                     </div>
                   }
                 </fieldset>
+              } @else if (k.kind === 'DRIVE_LAPSED') {
+                <fieldset class="trl-fieldset">
+                  <legend>This licence was not renewed. What you found</legend>
+                  <label class="pj-choice"><input type="radio" name="result" value="TRADING" [(ngModel)]="result" /><span>The trade is still running</span></label>
+                  <label class="pj-choice"><input type="radio" name="result" value="NOT_FOUND" [(ngModel)]="result" /><span>It has closed or moved</span></label>
+                </fieldset>
               } @else {
                 <fieldset class="trl-fieldset">
                   <legend>What you found</legend>
@@ -279,6 +285,10 @@ export class TrlVisitComponent implements OnDestroy {
       if (missing >= 0) return this.problem.set(`Answer every question first: ${k.questions[missing]}.`);
       if (this.findings() && this.note.trim().length < 3) return this.problem.set('Say what was wrong: it goes to the licensing officer.');
       body = { answers: k.questions.map((q, i) => ({ question: q, ok: this.answers()[i] })) };
+    } else if (k.kind === 'DRIVE_LAPSED') {
+      if (!this.result) return this.problem.set('Say whether the trade is still running there.');
+      if (this.result === 'NOT_FOUND' && this.note.trim().length < 3) return this.problem.set('Say what you saw at the place.');
+      body = { result: this.result };
     } else {
       if (!this.result) return this.problem.set('Say what you found at the place.');
       if (this.result === 'TRADING' && !this.tradeId) return this.problem.set('Choose the trade you found.');

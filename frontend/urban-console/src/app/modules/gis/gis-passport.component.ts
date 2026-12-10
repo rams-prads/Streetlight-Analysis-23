@@ -1,6 +1,6 @@
 import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { GisIdentify, GisTrade, GisWardSummary } from '../../core/models/gis.model';
+import { GisIdentify, GisSuspect, GisTrade, GisWardSummary } from '../../core/models/gis.model';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { GisI18nService } from './gis-i18n';
 import { citizenLinks, openLicence } from './gis-links';
@@ -71,7 +71,7 @@ interface Tile {
         }
         @if (p()?.approximate) {
           <p class="gis-note-inline"><app-icon name="ri-shape-line" [size]="14"></app-icon>{{ i18n.t('approximateShort') }}</p>
-        } @else if (tradeOnly() && trades()[0].approximate) {
+        } @else if ((tradeOnly() && trades()[0].approximate) || (suspectOnly() && suspects()[0].approximate)) {
           <p class="gis-note-inline"><app-icon name="ri-map-pin-line" [size]="14"></app-icon>{{ i18n.t('approxPlace') }}</p>
         }
 
@@ -160,7 +160,24 @@ export class GisPassportComponent {
   @Output() showWard = new EventEmitter<string>();
 
   hasPlace(): boolean {
-    return !!(this.data?.property || this.data?.connections?.length || this.data?.trades?.length);
+    return !!(this.data?.property || this.data?.connections?.length || this.data?.trades?.length || this.data?.suspects?.length);
+  }
+
+  suspects(): GisSuspect[] {
+    return this.data?.suspects || [];
+  }
+
+  /** Only a place that may be trading without a licence here. */
+  suspectOnly(): boolean {
+    return !this.p() && !this.data?.connections?.length && !this.trades().length && this.suspects().length > 0;
+  }
+
+  private suspectName(s: GisSuspect): string {
+    return s.signText || [s.door, s.road].filter(Boolean).join(', ') || s.refNo;
+  }
+
+  private openCase(refNo: string): void {
+    this.router.navigate(['/modules/trl', 'unlicensed'], { queryParams: { case: refNo } });
   }
 
   trades(): GisTrade[] {
@@ -175,6 +192,7 @@ export class GisPassportComponent {
   eyebrow(): string {
     const d = this.data!;
     if (this.tradeOnly()) return this.i18n.t(d.own ? 'yourTrade' : 'tradeLicence');
+    if (this.suspectOnly()) return this.i18n.t('maybeUnlicensed');
     return d.own ? this.i18n.t('yours') : d.property ? this.i18n.t('passport') : this.i18n.t('connectionOnly');
   }
 
@@ -187,7 +205,8 @@ export class GisPassportComponent {
     if (p) return p.doorNo ? String(p.doorNo).split(',')[0] : p.upin;
     const c = this.data?.connections[0];
     if (c) return c.consumerName;
-    return this.trades()[0]?.name || '';
+    if (this.trades().length) return this.trades()[0].name;
+    return this.suspects().length ? this.suspectName(this.suspects()[0]) : '';
   }
 
   subheading(): string {
@@ -199,7 +218,9 @@ export class GisPassportComponent {
     const c = this.data?.connections[0];
     if (c) return `${c.consumerNo} · ${c.address || ''}`;
     const t = this.trades()[0];
-    return t ? [t.trade, t.road].filter(Boolean).join(' · ') : '';
+    if (t) return [t.trade, t.road].filter(Boolean).join(' · ');
+    const s = this.suspects()[0];
+    return s ? [s.trade, s.road].filter(Boolean).join(' · ') : '';
   }
 
   private openComplaints(): any[] {
@@ -237,6 +258,13 @@ export class GisPassportComponent {
           act: () => (d.own ? this.links.myLicences(this.router) : openLicence(this.router, t.licenceNo)),
           actLabel: d.own ? this.i18n.t('myLicences') : this.i18n.t('openLicence') }) });
     }
+    for (const s of this.suspects()) {
+      out.push({ key: `suspect:${s.refNo}`, icon: 'ri-flag-line', label: s.refNo, tone: s.level === 'LIKELY' ? 'bad' : 'warn',
+        value: this.i18n.t('mayBeUnlicensedShort'),
+        sub: [s.level === 'LIKELY' ? this.i18n.t('recordsAgree', { n: s.score }) : this.i18n.t('oneRecord'), this.suspectOnly() ? '' : this.suspectName(s)]
+          .filter(Boolean).join(' · '),
+        ...(this.suspectOnly() && this.suspects().length === 1 ? {} : { act: () => this.openCase(s.refNo), actLabel: this.i18n.t('openCase') }) });
+    }
     if (!p && !d.connections.length) return out;
     const open = this.openComplaints();
     const overdue = open.filter((c) => c.state === 'OVERDUE').length;
@@ -264,7 +292,9 @@ export class GisPassportComponent {
     const c = d.connections[0];
     if (c) return { label: this.i18n.t('openWater'), run: () => this.router.navigate(['/modules/wtr', 'connections'], { queryParams: { consumerNo: c.consumerNo } }) };
     const t = this.trades()[0];
-    return t ? { label: this.i18n.t('openLicence'), run: () => openLicence(this.router, t.licenceNo) } : null;
+    if (t) return { label: this.i18n.t('openLicence'), run: () => openLicence(this.router, t.licenceNo) };
+    const s = this.suspects()[0];
+    return s ? { label: this.i18n.t('openCase'), run: () => this.openCase(s.refNo) } : null;
   }
 
   secondary(): { label: string; run: () => void }[] {

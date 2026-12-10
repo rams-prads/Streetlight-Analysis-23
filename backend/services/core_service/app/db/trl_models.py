@@ -875,3 +875,19 @@ class TrlPlace(Base):
     accuracy_m = Column(Integer, nullable=True)
     set_by = Column(String(150), nullable=False)
     set_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class TrlDriveLapsed(Base):
+    """
+    A licence not renewed that an officer put into a month's drive from the City Map (GIS phase G2). Sending the drive gives
+    the inspector of its ward a visit to it (kind DRIVE_LAPSED).
+    """
+    __tablename__ = "trl_drive_lapsed"
+    __table_args__ = (UniqueConstraint("drive_id", "establishment_id", name="uq_trl_drive_lapsed"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    drive_id = Column(String(36), ForeignKey("trl_drives.id"), nullable=False, index=True)
+    establishment_id = Column(String(36), ForeignKey("trl_establishments.id"), nullable=False)
+    added_by = Column(String(150), nullable=False)
+    added_at = Column(DateTime, default=utcnow, nullable=False)

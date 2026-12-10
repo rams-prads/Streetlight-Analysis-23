@@ -23,10 +23,18 @@ from .uploads import ALLOWED_TYPES, REF_PATTERN, STORAGE_DIR, store_upload, uplo
 
 router = APIRouter()
 
-KIND_TEXT = {"ROUTINE": "Routine inspection", "DRIVE_SAMPLE": "Drive: a licence picked at random", "DRIVE_PLACE": "Drive: a place that may be unlicensed"}
+KIND_TEXT = {"ROUTINE": "Routine inspection", "DRIVE_SAMPLE": "Drive: a licence picked at random", "DRIVE_PLACE": "Drive: a place that may be unlicensed",
+             "DRIVE_LAPSED": "Drive: a licence not renewed"}
 RESULT_TEXT = {"CLEAR": "All clear", "FINDINGS": "Findings", "TRADING": "Trading without a licence", "NOT_A_TRADE": "Not a trade",
                "NOT_FOUND": "Nothing found at the place"}
 ACTIVE = ("IN_FORCE", "NOT_RENEWED", "SUSPENDED")
+#: what a visit to a licence not renewed can find
+LAPSED_RESULT_TEXT = {"TRADING": "Still trading without renewing", "NOT_FOUND": "No longer trading there"}
+
+
+def result_text(v: TrlInspection) -> str:
+    texts = LAPSED_RESULT_TEXT if v.kind == "DRIVE_LAPSED" else RESULT_TEXT
+    return texts.get(v.result or "", "")
 
 
 def _day(d: Optional[datetime.date]) -> str:
@@ -147,7 +155,7 @@ async def _row(db: AsyncSession, v: TrlInspection, cache: Dict) -> Dict:
     if ward is None:
         ward = cache[("w", v.ward_id)] = await db.get(Ward, v.ward_id)
     row = {"id": v.id, "kind": v.kind, "kindText": KIND_TEXT.get(v.kind, v.kind), "dueOn": v.due_on, "status": v.status, "result": v.result,
-           "resultText": RESULT_TEXT.get(v.result or "", ""), "findings": v.findings, "risk": v.risk, "inspector": v.inspector,
+           "resultText": result_text(v), "findings": v.findings, "risk": v.risk, "inspector": v.inspector,
            "inspectorName": await name_of(v.inspector), "doneOn": v.done_on,
            "ward": {"id": ward.id, "number": ward.ward_number, "name": ward.ward_name} if ward else None}
     if v.establishment_id:
@@ -219,7 +227,7 @@ async def _property_point(db: AsyncSession, upin: Optional[str], tenant_id: str)
 
 async def questions_for(db: AsyncSession, v: TrlInspection) -> List[str]:
     settings = await get_setting(db, v.tenant_id, "inspection")
-    if not v.establishment_id:
+    if not v.establishment_id or v.kind == "DRIVE_LAPSED":
         return []
     est = await db.get(TrlEstablishment, v.establishment_id)
     return checklist_for(v.risk, await _needs(db, est), settings)
@@ -236,7 +244,7 @@ async def visit_detail(db: AsyncSession, v: TrlInspection) -> Dict:
         last = await db.scalar(select(TrlInspection).where(TrlInspection.establishment_id == est.id, TrlInspection.status == "DONE",
                                                            TrlInspection.id != v.id).order_by(TrlInspection.done_on.desc()).limit(1))
         out.update({"owner": est.owner_name, "licenceStatus": est.status, "areaSqft": est.area_sqft, "units": est.units,
-                    "lastVisit": {"on": last.done_on, "result": last.result, "resultText": RESULT_TEXT.get(last.result or "", ""),
+                    "lastVisit": {"on": last.done_on, "result": last.result, "resultText": result_text(last),
                                   "findings": last.findings, "by": await person_name(db, last.inspector)} if last else None})
     else:
         s = await db.get(TrlSuspect, v.suspect_id)
@@ -303,7 +311,15 @@ async def report_inspection(visit_id: str, payload: InspectionReportIn, ctx: Trl
             raise bad_request("A photo did not arrive. Add it again.")
     note = (payload.note or "").strip() or None
     message = ""
-    if v.establishment_id:
+    if v.kind == "DRIVE_LAPSED":
+        if payload.result not in LAPSED_RESULT_TEXT:
+            raise bad_request("Say whether the trade is still running there.")
+        if payload.result == "NOT_FOUND" and not note:
+            raise bad_request("Say what you saw at the place.")
+        v.result, v.findings = payload.result, 1 if payload.result == "TRADING" else 0
+        message = ("Recorded as still trading without renewing. Send the renewal notice from Renewals." if v.findings
+                   else "Recorded as no longer trading. The licensing officer reads your note on the licence record.")
+    elif v.establishment_id:
         questions = await questions_for(db, v)
         given = {a.question: a.ok for a in payload.answers}
         missing = [q for q in questions if q not in given]
@@ -393,8 +409,11 @@ async def record_inspections(db: AsyncSession, est: TrlEstablishment) -> Dict:
             continue
         who = await person_name(db, r.inspector)
         what = KIND_TEXT.get(r.kind, "Inspection").split(":")[0]
-        text = (f"{what} by {who}: " + ("all clear" if r.result == "CLEAR" else f"{r.findings} {'finding' if r.findings == 1 else 'findings'}")
-                + (f" ({r.note})" if r.note and r.findings else ""))
+        if r.kind == "DRIVE_LAPSED":
+            text = f"{what} by {who}: {result_text(r).lower()}" + (f" ({r.note})" if r.note else "")
+        else:
+            text = (f"{what} by {who}: " + ("all clear" if r.result == "CLEAR" else f"{r.findings} {'finding' if r.findings == 1 else 'findings'}")
+                    + (f" ({r.note})" if r.note and r.findings else ""))
         events.append({"type": "INSPECTION", "on": r.done_on, "tone": "pending" if r.findings else "neutral", "open": False, "ref": r.id, "text": text})
     return {"next": {"id": nxt.id, "dueOn": nxt.due_on, "inspector": await person_name(db, nxt.inspector), "risk": nxt.risk} if nxt else None,
             "events": events}

@@ -98,7 +98,9 @@ async def gis_config(gctx: GisContext = Depends(gis_context), db: AsyncSession =
         ],
         "extent": _box(extent), "focus": _box(focus), "audience": "citizen" if gctx.is_citizen else "staff",
         "modules": sorted({layer.module for layer in layers} - {"PLT"}), "hasApproximateOutlines": bool(approximate),
-        "canManageShapes": gctx.is_admin, "cityName": await db.scalar(select(Tenant.name).where(Tenant.tenant_id == gctx.tenant_id)),
+        "canManageShapes": gctx.is_admin,
+        "canPlanDrive": not gctx.is_citizen and gctx.can("TRL", "unlicensed.manage"),
+        "canNearMe": not gctx.is_citizen and gctx.can("TRL", "map.view") and gctx.can("TRL", "unlicensed.view"), "cityName": await db.scalar(select(Tenant.name).where(Tenant.tenant_id == gctx.tenant_id)),
         "views": [v for v in visible_views(gctx)],
     }
 
@@ -305,7 +307,7 @@ async def identify(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..
     if gctx.ptx is not None:
         radius = float((await ptx_setting(db, gctx.tenant_id, "gis")).get("matchRadiusM", radius))
     result: Dict[str, Any] = {"lat": lat, "lng": lng, "ward": _ward_at(await p.wards(db, gctx), lng, lat), "property": None,
-                              "connections": [], "complaints": [], "trades": [], "tradesMore": 0, "own": False}
+                              "connections": [], "complaints": [], "trades": [], "tradesMore": 0, "suspects": [], "own": False}
     near = DEFAULT_MATCH_RADIUS_M
     if gctx.trl is not None:
         near = float((await trl_setting(db, gctx.tenant_id, "map")).get("nearM") or near)
@@ -367,6 +369,17 @@ async def identify(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..
         keep = ("licenceNo", "name", "owner", "trade", "status", "state", "validTo", "road", "approximate", "source")
         result["trades"] = [{k: t[k] for k in keep} for _, t in here[:6]]
         result["tradesMore"] = max(0, len(here) - 6)
+
+    if gctx.can("TRL", "map.view") and gctx.can("TRL", "unlicensed.view"):
+        # places that may be trading without a licence on this plot, or within the same few metres
+        there = []
+        for s in await p._trl_suspects(db, gctx):
+            d = geo.distance_m((lng, lat), (s["lng"], s["lat"]))
+            if (prop is not None and s["upin"] == prop.upin) or d <= near:
+                there.append((d, s))
+        there.sort(key=lambda h: h[0])
+        keep = ("refNo", "signText", "trade", "score", "level", "status", "door", "road", "approximate")
+        result["suspects"] = [{k: s[k] for k in keep} for _, s in there[:4]]
 
     if gctx.can("WTR", "connection.view"):
         wf = gctx.water.ward_filter(WaterConnection.ward_id)
