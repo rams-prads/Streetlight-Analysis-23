@@ -21,6 +21,7 @@ import { GisBasemap, GisBBox, GisLayer } from '../../core/models/gis.model';
  */
 
 const SELECT_SRC = 'gis-selection';
+const DRAW_SRC = 'gis-draw';
 /** PUROJAS navy (--pj-navy): the chosen place and clusters. MapLibre paints cannot read CSS tokens. */
 const SELECTED = '#0e3a52';
 const PIN = 30; // css px
@@ -62,6 +63,8 @@ export class GisMapEngine {
   private hovered: { src: string; id: string | number } | null = null;
   private pulseFrame = 0;
   private ready = false;
+  /** An area being drawn corner by corner; while it is, a click adds a corner instead of asking what is there. */
+  private drawing: { points: [number, number][]; changed: (points: [number, number][]) => void } | null = null;
   private insets = { left: 0, right: 0 };
   /** Lines and fills drawn in a dark colour, which a dark map would swallow: their colour for each look. */
   private darkable = new globalThis.Map<string, { prop: 'line-color' | 'fill-color'; light: string }>();
@@ -109,6 +112,12 @@ export class GisMapEngine {
     this.map.on('moveend', () => this.events.view(this.map.getZoom(), this.map.getPitch()));
     this.map.on('render', () => this.renderClusterCounts());
     this.map.on('click', (e) => {
+      if (this.drawing) {
+        this.drawing.points = [...this.drawing.points, [e.lngLat.lng, e.lngLat.lat]];
+        this.drawArea(this.drawing.points);
+        this.drawing.changed(this.drawing.points);
+        return;
+      }
       const layers = this.interactiveLayers();
       const hits = layers.length ? this.map.queryRenderedFeatures(e.point, { layers }) : [];
       const cluster = hits.find((h) => h.properties?.['cluster']);
@@ -120,6 +129,10 @@ export class GisMapEngine {
     });
     this.map.on('mousemove', (e) => {
       this.events.move(e.lngLat.lng, e.lngLat.lat);
+      if (this.drawing) {
+        this.map.getCanvas().style.cursor = 'crosshair';
+        return;
+      }
       const layers = this.interactiveLayers();
       const hits = layers.length ? this.map.queryRenderedFeatures(e.point, { layers }) : [];
       this.map.getCanvas().style.cursor = hits.length ? 'pointer' : '';
@@ -223,6 +236,63 @@ export class GisMapEngine {
     } else {
       ['sel-fill', 'sel-case', 'sel-line', 'sel-point'].forEach((id) => this.map.moveLayer(id));
     }
+  }
+
+  // ---- drawing an area ----------------------------------------------------------------------------------------------
+
+  /** Starts an area: each click is a corner, and `changed` hears the corners so far. */
+  startDraw(changed: (points: [number, number][]) => void): void {
+    this.drawing = { points: [], changed };
+    this.tip.remove();
+    this.map.doubleClickZoom.disable();
+    this.map.getCanvas().style.cursor = 'crosshair';
+    this.drawArea([]);
+  }
+
+  undoDraw(): void {
+    if (!this.drawing) return;
+    this.drawing.points = this.drawing.points.slice(0, -1);
+    this.drawArea(this.drawing.points);
+    this.drawing.changed(this.drawing.points);
+  }
+
+  /** Ends drawing and takes the area off the map. */
+  stopDraw(): void {
+    if (!this.drawing) return;
+    this.drawing = null;
+    this.map.doubleClickZoom.enable();
+    this.map.getCanvas().style.cursor = '';
+    this.drawArea([]);
+  }
+
+  /** The middle of the map, for "what is near here" without the device's position. */
+  centre(): [number, number] {
+    const c = this.map.getCenter();
+    return [c.lng, c.lat];
+  }
+
+  private drawArea(points: [number, number][]): void {
+    if (!this.ready) return;
+    const features: any[] = points.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
+    if (points.length >= 3) {
+      features.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...points, points[0]]] } });
+    } else if (points.length === 2) {
+      features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points } });
+    }
+    const data: any = { type: 'FeatureCollection', features };
+    const src = this.map.getSource(DRAW_SRC) as GeoJSONSource | undefined;
+    if (src) {
+      src.setData(data);
+      ['draw-fill', 'draw-line', 'draw-point'].forEach((id) => this.map.moveLayer(id));
+      return;
+    }
+    this.map.addSource(DRAW_SRC, { type: 'geojson', data });
+    this.map.addLayer({ id: 'draw-fill', type: 'fill', source: DRAW_SRC, filter: ['==', ['geometry-type'], 'Polygon'],
+      paint: { 'fill-color': SELECTED, 'fill-opacity': 0.14 } });
+    this.map.addLayer({ id: 'draw-line', type: 'line', source: DRAW_SRC, filter: ['!=', ['geometry-type'], 'Point'],
+      paint: { 'line-color': SELECTED, 'line-width': 2.5, 'line-dasharray': [2, 1.5] } });
+    this.map.addLayer({ id: 'draw-point', type: 'circle', source: DRAW_SRC, filter: ['==', ['geometry-type'], 'Point'],
+      paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': SELECTED, 'circle-stroke-width': 3 } });
   }
 
   destroy(): void {

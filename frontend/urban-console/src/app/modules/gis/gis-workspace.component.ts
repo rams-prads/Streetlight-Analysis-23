@@ -5,12 +5,14 @@ import { ActivatedRoute } from '@angular/router';
 import { Subject, Subscription, of } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import {
-  GisBBox, GisBasemap, GisConfig, GisIdentify, GisLayer, GisPlaces, GisSearchItem, GisShapeKind, GisView, GisWardSummary,
+  GisBBox, GisBasemap, GisConfig, GisIdentify, GisLayer, GisNearItem, GisPlaces, GisSearchItem, GisShapeKind, GisView, GisWardSummary,
 } from '../../core/models/gis.model';
 import { GisService } from '../../core/services/gis.service';
 import { KeycloakAuthService } from '../../core/services/keycloak.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { GisDataPanelComponent } from './gis-data-panel.component';
+import { GisDrivePanelComponent, GisWardChoice } from './gis-drive-panel.component';
+import { GisNearPanelComponent } from './gis-near-panel.component';
 import { GisI18nService } from './gis-i18n';
 import { GisLayersPanelComponent } from './gis-layers-panel.component';
 import { GisLegendPanelComponent } from './gis-legend-panel.component';
@@ -19,7 +21,7 @@ import { GisPassportComponent } from './gis-passport.component';
 import { GisPlacesPanelComponent } from './gis-places-panel.component';
 import { GisImportDialogComponent } from './dialogs/gis-import-dialog.component';
 
-type Panel = 'places' | 'layers' | 'legend' | 'data' | null;
+type Panel = 'places' | 'layers' | 'legend' | 'data' | 'near' | 'drive' | null;
 type Snap = 'peek' | 'half' | 'full';
 
 const NOTICE_KEY = 'urban_gis_notice_dismissed';
@@ -38,7 +40,8 @@ const BASEMAP_KEY = 'urban_gis_basemap';
   selector: 'app-gis-workspace',
   standalone: true,
   encapsulation: ViewEncapsulation.None,
-  imports: [IconComponent, GisLegendPanelComponent, GisLayersPanelComponent, GisPassportComponent, GisPlacesPanelComponent, GisDataPanelComponent, GisImportDialogComponent],
+  imports: [IconComponent, GisLegendPanelComponent, GisLayersPanelComponent, GisPassportComponent, GisPlacesPanelComponent, GisDataPanelComponent, GisImportDialogComponent,
+    GisDrivePanelComponent, GisNearPanelComponent],
   templateUrl: './gis-workspace.component.html',
   styleUrls: ['./gis-workspace.component.scss', './gis-compact.scss'],
 })
@@ -65,6 +68,12 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   error = signal(false);
   loading = computed(() => this.gis.pending() > 0);
   places = signal<GisPlaces | null>(null);
+  /** The wards on the map, to pick from when planning a drive. */
+  wardList = signal<GisWardChoice[]>([]);
+  /** The corners of the area being drawn for a drive. */
+  drawPoints = signal<[number, number][]>([]);
+  /** Where the map is looking, for "near me" on a computer with no position of its own. */
+  mapCentre = () => this.engine?.centre() ?? null;
   isCitizen = computed(() => this.config()?.audience === 'citizen');
   importing = signal<GisShapeKind | null>(null);
   dataVersion = signal(0);
@@ -96,7 +105,8 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     const w = this.ward() || (this.selection()?.ward as any);
     if (w) out.push({ label: `${this.i18n.t('ward')} ${w.wardNumber}`, run: () => this.openWard(w.wardId) });
     const s = this.selection();
-    const place = s?.property ? String(s.property.doorNo || s.property.upin).split(',')[0] : s?.connections?.[0]?.consumerNo || s?.trades?.[0]?.name;
+    const place = s?.property ? String(s.property.doorNo || s.property.upin).split(',')[0]
+      : s?.connections?.[0]?.consumerNo || s?.trades?.[0]?.name || s?.suspects?.[0]?.refNo;
     if (place) out.push({ label: place, run: () => s && this.engine?.flyTo(s.lng, s.lat, 18) });
     out[out.length - 1].current = true;
     return out;
@@ -200,6 +210,12 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
         this.visible.set(on);
         // wards first, so their outlines are known for the breadcrumb and the ward card
         r.layers.filter((l) => l.defaultOn || l.id === 'wards').forEach((l) => this.fetch(l));
+        // links from a module can open a quick view and a panel: ?view=gaps&panel=drive
+        const view = this.config()?.views.find((v) => v.id === this.route.snapshot.queryParamMap.get('view'));
+        if (view) this.applyView(view);
+        const panel = this.route.snapshot.queryParamMap.get('panel');
+        if (panel === 'drive' && this.config()?.canPlanDrive) this.panel.set('drive');
+        if (panel === 'near' && this.config()?.canNearMe) this.panel.set('near');
         if (this.focusRef) this.focus(this.focusRef);
       },
       error: () => this.error.set(true),
@@ -216,6 +232,8 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
             const b = bboxOf(f.geometry);
             if (b) this.wardBoxes.set(f.properties.wardId, b);
           });
+          this.wardList.set(fc.features.map((f) => ({ wardId: f.properties.wardId, wardNumber: f.properties.wardNumber, wardName: f.properties.wardName }))
+            .sort((a, b) => a.wardNumber - b.wardNumber));
         }
         this.engine?.setLayerData(layer, fc, !!this.visible()[layer.id]);
       },
@@ -266,7 +284,8 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
 
   panelName(): string {
     const p = this.panel();
-    return this.i18n.t(p === 'places' ? 'myPlaces' : p === 'legend' ? 'legend' : p === 'data' ? 'data' : 'layers');
+    return this.i18n.t(p === 'places' ? 'myPlaces' : p === 'legend' ? 'legend' : p === 'data' ? 'data' : p === 'near' ? 'nearMe'
+      : p === 'drive' ? 'planDrive' : 'layers');
   }
 
   /** The rail's Search: puts the cursor in the search bar and shows what was found last. */
@@ -282,6 +301,34 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.loaded.delete(layer.id);
     if (this.visible()[layer.id] || layer.id === 'wards') this.fetch(layer);
     this.gis.config().subscribe((cfg) => this.config.set(cfg));
+  }
+
+  // ---- a drive picked on the map, and what is near ----------------------------------------------------------------
+
+  setDrawing(on: boolean): void {
+    this.drawPoints.set([]);
+    if (!on) {
+      this.engine?.stopDraw();
+      return;
+    }
+    this.closeCard();
+    this.engine?.startDraw((points) => this.drawPoints.set(points));
+  }
+
+  undoDraw(): void {
+    this.engine?.undoDraw();
+  }
+
+  located(at: [number, number]): void {
+    this.engine?.select({ type: 'Point', coordinates: at });
+    this.engine?.flyTo(at[0], at[1], 17);
+  }
+
+  openNear(item: GisNearItem): void {
+    if (!this.wideScreen()) this.snapTo('panel', 'peek');
+    this.identify(item.lng, item.lat, []);
+    this.applyInsets();
+    this.engine?.flyTo(item.lng, item.lat, 18);
   }
 
   // ---- map controls -----------------------------------------------------------------------------------------------
@@ -388,12 +435,12 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.engine?.select(hit && rank(hit) < 2 ? hit.geometry : { type: 'Point', coordinates: at });
     this.ward.set(null);
     this.identifying.set(true);
-    this.selection.set({ lat: at[1], lng: at[0], ward: null, property: null, connections: [], complaints: [], trades: [], own: false });
+    this.selection.set({ lat: at[1], lng: at[0], ward: null, property: null, connections: [], complaints: [], trades: [], suspects: [], own: false });
     if (!this.wideScreen()) this.snapTo('card', 'half');
     this.gis.identify(at[1], at[0]).subscribe({
       next: (r) => {
         this.identifying.set(false);
-        if (!r.property && !r.connections.length && !r.trades?.length && r.ward) {
+        if (!r.property && !r.connections.length && !r.trades?.length && !r.suspects?.length && r.ward) {
           // open ground: the ward at a glance
           this.engine?.select(null);
           this.openWard(r.ward.wardId, false);
@@ -471,6 +518,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
       case 'my-connections':
         return { title: p.consumerNo, ...pay(p.paymentStatus, Number(p.netPayable || 0)) };
       case 'trl-trades':
+      case 'trl-lapsed':
       case 'my-licences':
         return { title: p.name, detail: `${p.trade} · ${this.i18n.tradeState(p.state)}`,
           tone: p.state === 'IN_FORCE' ? 'ok' : p.state === 'RENEW_DUE' ? 'warn' : 'bad' };
@@ -480,6 +528,10 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
       case 'trl-applications':
         return { title: p.name, detail: `${this.i18n.t('application')} ${p.applicationNo} · ${this.i18n.t(p.status === 'PAYMENT_DUE' ? 'paymentDue' : p.status === 'RETURNED' ? 'returned' : 'withDesk')}`,
           tone: p.status === 'RETURNED' ? undefined : 'warn' };
+      case 'trl-lost-fees':
+        return { title: `${this.i18n.t('ward')} ${p.wardNumber} · ${p.wardName}`,
+          detail: `${this.i18n.t('unpaidFees', { a: this.i18n.money(p.owed) })} · ${this.i18n.t('notRenewedCount', { n: p.notRenewed })}`,
+          tone: p.band === 'HIGH' ? 'bad' : p.band === 'MID' ? 'warn' : undefined };
       case 'trl-ward-share':
         return { title: `${this.i18n.t('ward')} ${p.wardNumber} · ${p.wardName}`,
           detail: p.share == null ? this.i18n.t('noTrades') : `${this.i18n.t('licensedShare')} ${p.share}% · ${this.i18n.t('target', { g: p.goodShare })}`,

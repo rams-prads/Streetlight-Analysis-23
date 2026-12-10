@@ -26,6 +26,10 @@ export interface GisConfig {
   hasApproximateOutlines: boolean;
   /** Platform administrators load surveyed shapes. */
   canManageShapes: boolean;
+  /** May put places and licences into a verification drive from the map. */
+  canPlanDrive?: boolean;
+  /** May ask what is near them: visits due, licences not renewed and places that may be unlicensed. */
+  canNearMe?: boolean;
   /** The city's name, the first step of the map's breadcrumb. */
   cityName: string | null;
   /** Quick views: one tap sets the layers for a job. */
@@ -187,6 +191,7 @@ export interface GisIdentify {
   complaints: any[];
   /** Licensed trades on the plot or within a few metres (Trade Licences staff), or the trader's own. */
   trades?: GisTrade[];
+  suspects?: GisSuspect[];
   tradesMore?: number;
   own: boolean;
 }
@@ -195,4 +200,57 @@ export interface GisPlaces {
   linkEnabled: boolean;
   properties: any[];
   focus: GisBBox | null;
+}
+
+/** A place that may be trading without a licence, on the click card. */
+export interface GisSuspect {
+  refNo: string;
+  signText: string | null;
+  trade: string | null;
+  score: number;
+  level: 'LIKELY' | 'POSSIBLE';
+  status: string;
+  door: string | null;
+  road: string | null;
+  approximate: boolean;
+}
+
+/** What a drive over a drawn area or some wards would visit (POST /trl/drives/from-map). */
+export interface GisDrivePick {
+  places: number;
+  lapsed: number;
+  foundPlaces: number;
+  foundLapsed: number;
+  already: number;
+  left: number;
+  max: number;
+  approximate: number;
+  owed: number;
+  month: string;
+  monthLabel: string;
+  driveStatus: 'PLANNING' | 'SENT';
+  dueOn: string;
+  byInspector: { name: string; visits: number }[];
+  added: boolean;
+  message: string;
+}
+
+/** One thing within reach of the officer (GET /trl/map/near). */
+export interface GisNearItem {
+  type: 'VISIT' | 'LAPSED' | 'SUSPECT';
+  ref: string;
+  name: string;
+  trade: string;
+  road: string | null;
+  licence: boolean;
+  notRenewed: boolean;
+  wardNumber: number | null;
+  lat: number;
+  lng: number;
+  distanceM: number;
+  approximate: boolean;
+  visitId: string | null;
+  dueOn: string | null;
+  mine: boolean;
+  overdue: boolean;
 }

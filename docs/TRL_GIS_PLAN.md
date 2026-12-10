@@ -1,11 +1,16 @@
 # Trade Licences on the map: GIS plan
 
-Status: **G1 is built** (10 Dec 2026); G2 to G5 are not started.
+Status: **G1 and G2 are built** (10 Dec 2026); G3 to G5 are not started.
 
 Where G1 differs from the plan below:
 - Position order: inspector GPS, officer pin, applicant pin, Property Tax plot, then a sample position or the ward centre.
 - Demo trades with no property get sample positions along roads, marked approximate.
 - Earlier positions are kept in the Trade Licence audit log, not in a history table.
+
+Where G2 differs from the plan below:
+- Property Tax shops with no licence show as part of the suspects layer, which already reads Property Tax.
+- A drawn drive joins this month's drive; once that is sent, the extra visits go straight to the inspectors.
+- The nearest-next route is left to G5's day plan.
 
 ## 1. What we decided
 

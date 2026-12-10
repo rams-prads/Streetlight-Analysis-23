@@ -718,7 +718,7 @@ export interface TrlInspectionsSummary {
 
 export interface TrlInspectionRow {
   id: string;
-  kind: 'ROUTINE' | 'DRIVE_SAMPLE' | 'DRIVE_PLACE';
+  kind: 'ROUTINE' | 'DRIVE_SAMPLE' | 'DRIVE_PLACE' | 'DRIVE_LAPSED';
   kindText: string;
   dueOn: string;
   status: 'DUE' | 'DONE' | 'CANCELLED';
@@ -811,6 +811,9 @@ export interface TrlDrive {
   sampleSize: number;
   sentOn: string | null;
   places: number;
+  /** licences not renewed picked from the City Map */
+  lapsed: number;
+  stillTrading?: number;
   byInspector: { name: string; visits: number; done?: number }[];
   visits?: number;
   done?: number;

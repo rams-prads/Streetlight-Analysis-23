@@ -21,7 +21,7 @@ from app.core.trl_calc import (SIGNAL_SOURCES, FeeError, licence_year_of, month_
                                unlicensed_penalty_percent, work_out, year_start)
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
-from app.db.trl_models import (TrlAuditLog, TrlDrive, TrlEstablishment, TrlInspection, TrlSignal, TrlSuspect, TrlTradeCategory,
+from app.db.trl_models import (TrlAuditLog, TrlDrive, TrlDriveLapsed, TrlEstablishment, TrlInspection, TrlSignal, TrlSuspect, TrlTradeCategory,
                                TrlTradeClass)
 from app.schemas.trl import DrivePlaceIn, SuspectCloseIn
 
@@ -342,6 +342,13 @@ async def close_case(ref: str, payload: SuspectCloseIn, ctx: TrlContext = Depend
 # The monthly drive
 # ------------------------------------------------------------------------------------------------
 
+async def drive_lapsed(db: AsyncSession, drive: TrlDrive) -> List[TrlEstablishment]:
+    """The licences not renewed picked into this drive from the City Map, still not renewed."""
+    E, L = TrlEstablishment, TrlDriveLapsed
+    return list((await db.execute(select(E).join(L, L.establishment_id == E.id).where(L.drive_id == drive.id, E.status == "NOT_RENEWED")
+                                  .order_by(E.licence_no))).scalars().all())
+
+
 async def _drive_view(db: AsyncSession, tenant_id: str, drive: Optional[TrlDrive], month: str) -> Dict:
     settings = await get_setting(db, tenant_id, "drive")
     team = await inspectors(db, tenant_id)
@@ -349,7 +356,7 @@ async def _drive_view(db: AsyncSession, tenant_id: str, drive: Optional[TrlDrive
     out = {"month": month, "monthLabel": _month_label(month), "status": drive.status if drive else "PLANNING", "driveNo": drive.drive_no if drive else None,
            "dueOn": drive.due_on if drive else month_end(datetime.date(int(month[:4]), int(month[5:]), 1)),
            "sampleSize": drive.sample_size if drive and drive.status == "SENT" else int(settings.get("sampleSize") or 0),
-           "sentOn": drive.sent_on if drive else None, "places": 0, "byInspector": [{"name": n, "visits": 0} for _, n in team]}
+           "sentOn": drive.sent_on if drive else None, "places": 0, "lapsed": 0, "byInspector": [{"name": n, "visits": 0} for _, n in team]}
     if drive is None:
         return out
     if drive.status == "SENT":
@@ -360,18 +367,20 @@ async def _drive_view(db: AsyncSession, tenant_id: str, drive: Optional[TrlDrive
             b["visits"] += 1
             b["done"] += v.status == "DONE"
         places = [v for v in visits if v.kind == "DRIVE_PLACE"]
-        out.update({"places": len(places), "visits": len(visits), "done": sum(1 for v in visits if v.status == "DONE"),
+        lapsed = [v for v in visits if v.kind == "DRIVE_LAPSED"]
+        out.update({"lapsed": len(lapsed), "stillTrading": sum(1 for v in lapsed if v.result == "TRADING"), "places": len(places), "visits": len(visits), "done": sum(1 for v in visits if v.status == "DONE"),
                     "trading": sum(1 for v in places if v.result == "TRADING"), "closed": sum(1 for v in places if v.result in ("NOT_A_TRADE", "NOT_FOUND")),
                     "findings": sum(1 for v in visits if v.kind == "DRIVE_SAMPLE" and v.findings),
                     "byInspector": sorted(by.values(), key=lambda b: b["name"])})
         return out
     picked = (await db.execute(select(TrlSuspect).where(TrlSuspect.drive_id == drive.id, TrlSuspect.status == "NEW"))).scalars().all()
     beats = await get_setting(db, tenant_id, "inspection.beats") or {}
+    lapsed = await drive_lapsed(db, drive)
     by_name: Dict[str, int] = {}
-    for s in picked:
-        who = await inspector_for(db, tenant_id, s.ward_id, team=team, beats=beats)
+    for x in [*picked, *lapsed]:
+        who = await inspector_for(db, tenant_id, x.ward_id, team=team, beats=beats)
         by_name[who] = by_name.get(who, 0) + 1
-    out.update({"places": len(picked), "byInspector": [{"name": names.get(u, u), "visits": by_name.get(u, 0)} for u, _ in team]})
+    out.update({"places": len(picked), "lapsed": len(lapsed), "byInspector": [{"name": names.get(u, u), "visits": by_name.get(u, 0)} for u, _ in team]})
     return out
 
 
@@ -418,7 +427,8 @@ async def send_drive(ctx: TrlContext = Depends(trl_context), db: AsyncSession = 
     if drive is None or drive.status != "PLANNING":
         raise conflict("This month's drive is already sent." if drive else "Add places to the drive first.")
     picked = (await db.execute(select(TrlSuspect).where(TrlSuspect.drive_id == drive.id, TrlSuspect.status == "NEW"))).scalars().all()
-    if not picked:
+    lapsed = await drive_lapsed(db, drive)
+    if not picked and not lapsed:
         raise bad_request("Add places to the drive first.")
     team = await inspectors(db, ctx.tenant_id)
     if not team:
@@ -431,6 +441,11 @@ async def send_drive(ctx: TrlContext = Depends(trl_context), db: AsyncSession = 
         db.add(TrlInspection(tenant_id=ctx.tenant_id, kind="DRIVE_PLACE", suspect_id=s.id, drive_id=drive.id, ward_id=s.ward_id, risk="LOW",
                              due_on=due, inspector=who, status="DUE", created_by=ctx.username))
         s.status = "IN_DRIVE"
+    risks = dict((await db.execute(select(TrlTradeCategory.id, TrlTradeCategory.risk).where(TrlTradeCategory.tenant_id == ctx.tenant_id))).all())
+    for e in lapsed:
+        who = await inspector_for(db, ctx.tenant_id, e.ward_id, team=team, beats=beats)
+        db.add(TrlInspection(tenant_id=ctx.tenant_id, kind="DRIVE_LAPSED", establishment_id=e.id, drive_id=drive.id, ward_id=e.ward_id,
+                             risk=risks.get(e.category_id, "LOW"), due_on=due, inspector=who, status="DUE", created_by=ctx.username))
     # the sample: low-risk licences in force with no visit in the last year and none set
     E, C, I = TrlEstablishment, TrlTradeCategory, TrlInspection
     year_ago = now - datetime.timedelta(days=365)
@@ -446,11 +461,15 @@ async def send_drive(ctx: TrlContext = Depends(trl_context), db: AsyncSession = 
         db.add(TrlInspection(tenant_id=ctx.tenant_id, kind="DRIVE_SAMPLE", establishment_id=est_id, drive_id=drive.id, ward_id=ward_id, risk=risk,
                              due_on=due, inspector=who, status="DUE", created_by=ctx.username))
     drive.status, drive.sent_on, drive.sent_by, drive.sample_size = "SENT", now, ctx.username, size
-    audit(db, ctx, "SEND", "drive", drive.id, None, {"places": len(picked), "sample": size})
+    audit(db, ctx, "SEND", "drive", drive.id, None, {"places": len(picked), "lapsed": len(lapsed), "sample": size})
     await db.commit()
     view = await _drive_view(db, ctx.tenant_id, drive, month)
-    return {**view, "message": f"{len(picked) + size} visits are on the inspectors' phones: {len(picked)} {'place' if len(picked) == 1 else 'places'} "
-                               f"and {size} licences picked at random, due by {_day(due)}."}
+    parts = [f"{len(picked)} {'place' if len(picked) == 1 else 'places'}"]
+    if lapsed:
+        parts.append(f"{len(lapsed)} {'licence' if len(lapsed) == 1 else 'licences'} not renewed")
+    parts.append(f"{size} licences picked at random")
+    return {**view, "message": f"{len(picked) + len(lapsed) + size} visits are on the inspectors' phones: {', '.join(parts[:-1])} "
+                               f"and {parts[-1]}, due by {_day(due)}."}
 
 
 @router.get("/drives")

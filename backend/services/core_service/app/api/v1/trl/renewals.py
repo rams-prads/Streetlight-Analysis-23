@@ -21,7 +21,7 @@ from app.core.trl_calc import (
 )
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
-from app.db.trl_models import TrlDayClose, TrlEstablishment, TrlLedger, TrlLicenceYear, TrlNotice, TrlReceipt, TrlTradeCategory, TrlTradeClass
+from app.db.trl_models import TrlDayClose, TrlEstablishment, TrlInspection, TrlLedger, TrlLicenceYear, TrlNotice, TrlReceipt, TrlTradeCategory, TrlTradeClass
 from app.schemas.trl import CounterPayIn, DayCloseIn, DayCloseVerifyIn
 
 from .common import TrlContext, account_head, audit, channel_text, get_setting, new_notice_no, new_receipt_no, person_name, trl_context
@@ -115,6 +115,10 @@ async def renew(db: AsyncSession, est: TrlEstablishment, *, actor: str, mode: st
     row.paid_on, row.receipt_no, row.pay_mode, row.schedule_id = now, receipt_no, mode, quote["scheduleId"]
     row.working_json = json.dumps(quote["working"])
     est.status, est.valid_to = "IN_FORCE", year_end(year)
+    # a drive visit set because the licence was not renewed is no longer needed
+    for visit in (await db.execute(select(TrlInspection).where(TrlInspection.establishment_id == est.id, TrlInspection.status == "DUE",
+                                                               TrlInspection.kind == "DRIVE_LAPSED"))).scalars().all():
+        visit.status = "CANCELLED"
 
     common = dict(tenant_id=est.tenant_id, establishment_id=est.id, ward_id=est.ward_id, entry_date=now, created_by=actor)
     fee_head, late_head = await account_head(db, est.tenant_id, "LICENCE_FEE"), await account_head(db, est.tenant_id, "LATE_FEE")

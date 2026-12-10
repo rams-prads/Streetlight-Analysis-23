@@ -11,6 +11,14 @@
       [title]="i18n.t('legend')"><app-icon name="ri-palette-line" [size]="22"></app-icon><span>{{ i18n.t('legend') }}</span></button>
     <button type="button" class="gis-rail-btn" (click)="openSearch()" [title]="i18n.t('search')">
       <app-icon name="ri-search-line" [size]="22"></app-icon><span>{{ i18n.t('search') }}</span></button>
+    @if (config()?.canNearMe) {
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'near'" (click)="togglePanel('near')" [attr.aria-pressed]="panel() === 'near'"
+        [title]="i18n.t('nearMe')"><app-icon name="ri-map-pin-user-line" [size]="22"></app-icon><span>{{ i18n.t('nearMe') }}</span></button>
+    }
+    @if (config()?.canPlanDrive) {
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'drive'" (click)="togglePanel('drive')" [attr.aria-pressed]="panel() === 'drive'"
+        [title]="i18n.t('planDrive')"><app-icon name="ri-route-line" [size]="22"></app-icon><span>{{ i18n.t('driveShort') }}</span></button>
+    }
     @if (config()?.canManageShapes) {
       <button type="button" class="gis-rail-btn" [class.active]="panel() === 'data'" (click)="togglePanel('data')" [attr.aria-pressed]="panel() === 'data'"
         [title]="i18n.t('data')"><app-icon name="ri-database-2-line" [size]="22"></app-icon><span>{{ i18n.t('data') }}</span></button>
@@ -76,6 +84,10 @@
           <app-gis-places-panel [places]="places()" [name]="firstName()" (focus)="focusPlace($event)"></app-gis-places-panel>
         } @else if (panel() === 'legend') {
           <app-gis-legend-panel [layers]="layers()" [visibleMap]="visible()"></app-gis-legend-panel>
+        } @else if (panel() === 'near') {
+          <app-gis-near-panel [centre]="mapCentre" (located)="located($event)" (pickItem)="openNear($event)"></app-gis-near-panel>
+        } @else if (panel() === 'drive') {
+          <app-gis-drive-panel [wards]="wardList()" [points]="drawPoints()" (draw)="setDrawing($event)" (undo)="undoDraw()"></app-gis-drive-panel>
         } @else if (panel() === 'data') {
           <app-gis-data-panel [refreshKey]="dataVersion()" (importKind)="importing.set($event)"></app-gis-data-panel>
         } @else {

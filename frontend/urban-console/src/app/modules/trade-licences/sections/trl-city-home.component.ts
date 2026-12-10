@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { TrlAccess, TrlCityReport } from '../../../core/models/trl.model';
 import { TrlService } from '../../../core/services/trl.service';
 import { dateText, moneyShort, moneyWhole } from '../../../shared/format/pj-format';
@@ -15,7 +16,7 @@ import { errorText } from '../trl-utils';
 @Component({
   selector: 'app-trl-city-home',
   standalone: true,
-  imports: [ErrorStateComponent, FigureComponent, SkeletonComponent, TrlShareComponent, TrlShareKeyComponent, TrlWardComponent],
+  imports: [RouterLink, ErrorStateComponent, FigureComponent, SkeletonComponent, TrlShareComponent, TrlShareKeyComponent, TrlWardComponent],
   template: `
     @if (failed()) {
       <pj-error-state heading="We could not load the city's licences" [todo]="failed()" (retry)="load()" />
@@ -58,6 +59,7 @@ import { errorText } from '../trl-utils';
         </div>
         <p class="trl-note">{{ k.note }}
           @if (k.wardCount > k.wards.length) { These are the {{ k.wards.length }} lowest of {{ k.wardCount }} wards. }
+          @if (onMap()) { <a class="pj-link" routerLink="/gis" [queryParams]="{ view: 'gaps' }">See unpaid fees and unlicensed places on the map</a>. }
           @if (canReports()) { Every figure by ward, trade and road width is in <button type="button" class="pj-link" (click)="navigate.emit('reports')">Reports</button>. }
         </p>
       </section>
@@ -81,6 +83,7 @@ export class TrlCityHomeComponent implements OnInit {
   readonly date = dateText;
 
   readonly canReports = computed(() => this.access().permissions.includes('reports.view'));
+  readonly onMap = computed(() => this.access().permissions.includes('map.view'));
   readonly headline = computed(() => {
     const t = this.c()!.total;
     return t.share === null ? 'No trades are on the register yet' : `${t.share}% of the trades the city knows of hold a licence`;

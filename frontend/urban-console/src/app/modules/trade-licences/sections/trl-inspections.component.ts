@@ -88,7 +88,7 @@ const VIEWS = [
                     <td>{{ x.name }}<span class="trl-sub">{{ x.trade }}, ward {{ x.ward?.number }}@if (x.licenceNo) {, <span class="pj-mono">{{ x.licenceNo }}</span>}</span></td>
                     <td><pj-tag [tone]="riskTone(x)">{{ riskText(x) }}</pj-tag></td>
                     <td class="pj-col-md">{{ x.inspectorName }}</td>
-                    <td>@if (x.status === 'DONE') { <pj-tag [tone]="resultTone(x)">{{ x.findings && x.kind !== 'DRIVE_PLACE' ? x.findings + (x.findings === 1 ? ' finding' : ' findings') : x.resultText }}</pj-tag> }
+                    <td>@if (x.status === 'DONE') { <pj-tag [tone]="resultTone(x)">{{ x.findings && x.kind !== 'DRIVE_PLACE' && x.kind !== 'DRIVE_LAPSED' ? x.findings + (x.findings === 1 ? ' finding' : ' findings') : x.resultText }}</pj-tag> }
                       @else if (x.dueOn < today()) { <pj-tag tone="problem">Overdue</pj-tag> }
                       @else { <span class="trl-muted">Not yet</span> }</td>
                   </tr>
@@ -172,11 +172,13 @@ export class TrlInspectionsComponent implements OnInit {
 
   riskText(x: TrlInspectionRow): string {
     if (x.kind === 'DRIVE_PLACE') return 'Unlicensed?';
+    if (x.kind === 'DRIVE_LAPSED') return 'Not renewed';
     return { HIGH: 'High risk', MEDIUM: 'Medium risk', LOW: 'Low risk' }[x.risk];
   }
 
   riskTone(x: TrlInspectionRow): PjTone {
     if (x.kind === 'DRIVE_PLACE') return 'info';
+    if (x.kind === 'DRIVE_LAPSED') return 'problem';
     return x.risk === 'HIGH' ? 'problem' : x.risk === 'MEDIUM' ? 'pending' : 'neutral';
   }
 

@@ -227,7 +227,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     # which inspector covers which ward: {ward id: username}. A ward with no one named is shared among the inspectors in turn.
     "inspection.beats": {},
     # the monthly verification drive (TRL-T12): how many low-risk licences are picked at random for a visit
-    "drive": {"sampleSize": 20, "sampleRisks": ["LOW"]},
+    "drive": {"sampleSize": 20, "sampleRisks": ["LOW"], "fromMapMax": 60},
     # unlicensed trades (TRL-T13): the records matched, how many must agree for a strong case, the Property Tax uses that
     # count as a trade, the days given to apply, and the one-time penalty for having traded without a licence
     "unlicensed": {
@@ -344,8 +344,9 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     # oversight (TRL-T20): the licensed share the city counts as good, how many records must agree before a place found counts
     # as likely unlicensed, and how many of the lowest wards the Commissioner's home shows
     "reports": {"goodSharePercent": 85, "likelyAt": 2, "homeWards": 12},
-    # the City Map: a pin may be dropped at most this far outside the city's ward outlines; a click finds trades this close
-    "map": {"outsideCityM": 1000, "nearM": 12},
+    # the City Map: a pin may be dropped at most this far outside the city's ward outlines; a click finds trades this close;
+    # "near me" lists what is within this distance of the officer
+    "map": {"outsideCityM": 1000, "nearM": 12, "nearMeM": 500},
 }
 
 
