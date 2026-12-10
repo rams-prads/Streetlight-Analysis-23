@@ -76,6 +76,14 @@ def matches(when: Dict[str, Any], c: Dict[str, Any]) -> bool:
             ok = c["home_based"] is not None and c["home_based"] == want
         elif key == "pollution":
             ok = c["pollution"] is not None and c["pollution"] in want
+        elif key == "landUse":
+            ok = c.get("land_use") is not None and c["land_use"] in want
+        elif key == "onNotifiedStreet":
+            ok = c.get("on_notified") is not None and c["on_notified"] == want
+        elif key == "nearPlace":
+            # a place of one of these kinds within this many metres: {"kinds": ["SCHOOL"], "withinM": 100}
+            near = c.get("near")
+            ok = near is not None and any(near.get(k) is not None and near[k] <= float(want.get("withinM") or 0) for k in want.get("kinds") or [])
         elif key == "noBuildingApproval":
             ok = c["building_approved"] is not None and (not c["building_approved"]) == want
         else:
@@ -85,12 +93,22 @@ def matches(when: Dict[str, Any], c: Dict[str, Any]) -> bool:
     return True
 
 
+def _on_approximate_layer(when: Dict[str, Any], site: Optional[Dict]) -> bool:
+    if not site:
+        return False
+    if "landUse" in when and (site.get("landUse") or {}).get("approximate"):
+        return True
+    if "onNotifiedStreet" in when and (site.get("road") or {}).get("approximate"):
+        return True
+    return "nearPlace" in when and bool(site.get("nearApproximate"))
+
+
 def _rs(amount: float) -> str:
     return f"₹{int(amount):,}"
 
 
 async def evaluate(db: AsyncSession, tenant_id: str, *, kind: str, cat, cls, area: float = 0, units: int = 0, tenure: Optional[str] = None,
-                   constitution: Optional[str] = None, prop=None, facts: Optional[Dict] = None) -> Dict[str, Any]:
+                   constitution: Optional[str] = None, prop=None, facts: Optional[Dict] = None, site: Optional[Dict] = None) -> Dict[str, Any]:
     """
     Everything this application must satisfy, from the city's rules:
       blocks         reasons it cannot be sent at all
@@ -112,6 +130,9 @@ async def evaluate(db: AsyncSession, tenant_id: str, *, kind: str, cat, cls, are
         "home_based": is_home_based(settings, cat, float(area or 0), built) if (cat and facts) else None,
         "pollution": pollution_of(settings, cat) if cat else None,
         "building_approved": facts["buildingApproved"] if facts else None,
+        "land_use": ((site or {}).get("landUse") or {}).get("code"),
+        "on_notified": (site or {}).get("onNotifiedStreet"),
+        "near": (site or {}).get("near"),
     }
     blocks: List[str] = []
     desk: List[str] = []
@@ -159,7 +180,11 @@ async def evaluate(db: AsyncSession, tenant_id: str, *, kind: str, cat, cls, are
             if source and source not in row["sources"]:
                 row["sources"].append(source)
         if "block" in then and then["block"] not in blocks:
-            blocks.append(then["block"])
+            # a layer that is only approximate never refuses: the licensing section looks instead
+            if _on_approximate_layer(rule.get("when") or {}, site):
+                desk.append(f"{then['block']} The map layer this rests on is only approximate, so the licensing section checks it.")
+            else:
+                blocks.append(then["block"])
         if "desk" in then and then["desk"] not in desk:
             desk.append(then["desk"])
         if "check" in then:

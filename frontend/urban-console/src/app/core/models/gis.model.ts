@@ -92,7 +92,7 @@ export interface GisTrade {
   source?: string;
 }
 
-export type GisShapeKindCode = 'WARD' | 'ZONE' | 'LOCALITY' | 'PARCEL' | 'FOOTPRINT';
+export type GisShapeKindCode = 'WARD' | 'ZONE' | 'LOCALITY' | 'PARCEL' | 'FOOTPRINT' | 'ROAD' | 'LANDUSE' | 'PLACE';
 
 export interface GisShapeKind {
   kind: GisShapeKindCode;
@@ -106,6 +106,8 @@ export interface GisShapeKind {
   missing: number;
   lastLoadedBy: string | null;
   lastLoadedAt: string | null;
+  /** A city layer, loaded on its own rather than matched to records on file. */
+  open?: boolean;
 }
 
 export interface GisImportResult {
@@ -204,6 +206,11 @@ export interface GisIdentify {
   /** Licensed trades on the plot or within a few metres (Trade Licences staff), or the trader's own. */
   trades?: GisTrade[];
   suspects?: GisSuspect[];
+  /** The road in front of the plot and the master plan's land use there. */
+  site?: {
+    road: { name: string | null; widthFt: number | null; approximate: boolean } | null;
+    landUse: { code: string; name: string; approximate: boolean } | null;
+  } | null;
   vending?: GisVending | null;
   tradesMore?: number;
   own: boolean;

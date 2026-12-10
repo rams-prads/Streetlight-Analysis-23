@@ -47,7 +47,7 @@
   @if (openFailed()) {
     <div class="trl-desk-sheet"><pj-error-state heading="We could not open this application" [todo]="openFailed()" (retry)="show(view() || selectedNo())" /></div>
   } @else if (open(); as a) {
-    <div class="trl-desk-sheet"><app-trl-sheet [app]="a" /></div>
+    <div class="trl-desk-sheet"><app-trl-sheet [app]="a" [canMeasure]="access().permissions.includes('applications.note')" (changed)="changed($event)" /></div>
     <app-trl-notes class="trl-desk-notes" [app]="a" [permissions]="access().permissions" [hasNext]="!!nextNo()" (changed)="changed($event)" (next)="openNext()" />
   } @else if (r.loading() || view()) {
     <div class="trl-desk-sheet"><div class="trl-paper" aria-busy="true"><pj-skeleton width="50%" height="28px" /><pj-skeleton width="70%" /><pj-skeleton shape="block" height="120px" /></div></div>

@@ -450,9 +450,15 @@ export class GisMapEngine {
         ids.push(`${layer.id}-icon`);
       }
     } else if (s.type === 'line') {
-      this.map.addLayer({ id: `${layer.id}-line`, type: 'line', source: src, minzoom,
+      const exact: any = s.dashApproximate ? ['!=', ['get', 'approximate'], true] : null;
+      this.map.addLayer({ id: `${layer.id}-line`, type: 'line', source: src, minzoom, ...(exact ? { filter: exact } : {}),
         paint: { 'line-color': colour, 'line-width': s.width ?? 1.5, ...(s.dash ? { 'line-dasharray': s.dash } : {}) } }, below);
       ids.push(`${layer.id}-line`);
+      if (s.dashApproximate) {
+        this.map.addLayer({ id: `${layer.id}-dash`, type: 'line', source: src, minzoom, filter: ['==', ['get', 'approximate'], true],
+          paint: { 'line-color': colour, 'line-width': s.width ?? 1.5, 'line-dasharray': [1.5, 1] } }, below);
+        ids.push(`${layer.id}-dash`);
+      }
     } else if (s.type === 'extrusion') {
       this.map.addLayer({ id: `${layer.id}-extrusion`, type: 'fill-extrusion', source: src, minzoom, filter: polygons,
         paint: { 'fill-extrusion-color': colour, 'fill-extrusion-height': ['coalesce', ['get', s.height || 'heightM'], 3],

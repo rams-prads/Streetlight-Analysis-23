@@ -6,6 +6,33 @@ import { IconComponent } from '../../../shared/components/icon/icon.component';
 
 const MAX_FEATURES = 20000;
 
+/** A KML file's placemarks as GeoJSON: points, lines and polygons, with their names and data fields as properties. */
+function fromKml(text: string): any {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('not KML');
+  const first = (el: Element, tag: string) => el.getElementsByTagName(tag)[0] as Element | undefined;
+  const coords = (el: Element | undefined): number[][] =>
+    (first(el ?? doc.documentElement, 'coordinates')?.textContent ?? '').trim().split(/\s+/).filter(Boolean)
+      .map((c) => c.split(',').slice(0, 2).map(Number)).filter((c) => c.length === 2 && c.every(Number.isFinite));
+  const features = Array.from(doc.getElementsByTagName('Placemark')).map((p) => {
+    const properties: Record<string, string> = {};
+    const name = first(p, 'name')?.textContent?.trim();
+    if (name) properties['name'] = name;
+    for (const d of Array.from(p.getElementsByTagName('Data'))) {
+      properties[d.getAttribute('name') ?? ''] = first(d, 'value')?.textContent?.trim() ?? '';
+    }
+    for (const d of Array.from(p.getElementsByTagName('SimpleData'))) properties[d.getAttribute('name') ?? ''] = d.textContent?.trim() ?? '';
+    const polygon = first(p, 'Polygon');
+    const line = first(p, 'LineString');
+    const point = first(p, 'Point');
+    const geometry = polygon ? { type: 'Polygon', coordinates: [coords(first(polygon, 'outerBoundaryIs'))] }
+      : line ? { type: 'LineString', coordinates: coords(line) }
+        : point ? { type: 'Point', coordinates: coords(point)[0] } : null;
+    return { type: 'Feature', properties, geometry };
+  });
+  return { type: 'FeatureCollection', features };
+}
+
 /**
  * Loading surveyed shapes for one kind of record: pick a GeoJSON file, see what is in it, say why, load it, then see what was
  * matched, what was replaced and what could not be matched or was not a polygon. Nothing is guessed: an unmatched shape is
@@ -29,14 +56,21 @@ const MAX_FEATURES = 20000;
       <div class="gis-card-body">
         @if (!result()) {
           <p class="gis-muted gis-modal-p">
-            A GeoJSON file of polygons in WGS84 (longitude, latitude), as exported from QGIS or ArcGIS. Each shape must name its
-            record in a property called <b>{{ kind.matchBy }}</b>. Tip: download the current shapes, correct them, and load them back.
+            @switch (kind.kind) {
+              @case ('ROAD') { Road lines as GeoJSON or KML. Give each a <b>name</b> and its width as <b>width_ft</b>, <b>width_m</b> or <b>row_m</b>; add
+                <b>notified</b> for a street notified for trade. An OpenStreetMap extract works too: its widths are estimated and marked approximate. }
+              @case ('LANDUSE') { Land use areas of the master plan as GeoJSON or KML polygons, each with <b>landuse</b>: residential, commercial, mixed,
+                industrial, public or green. }
+              @case ('PLACE') { Schools, hospitals and places of worship as GeoJSON or KML points, each with a <b>name</b> and <b>kind</b>: school, hospital or worship. }
+              @default { A GeoJSON file of polygons in WGS84 (longitude, latitude), as exported from QGIS or ArcGIS. Each shape must name its
+                record in a property called <b>{{ kind.matchBy }}</b>. Tip: download the current shapes, correct them, and load them back. }
+            }
           </p>
 
           <label class="gis-drop" [class.has]="!!fileName()">
-            <input type="file" accept=".geojson,.json,application/geo+json,application/json" (change)="pick($event)" />
+            <input type="file" accept=".geojson,.json,.kml,application/geo+json,application/json,application/vnd.google-earth.kml+xml" (change)="pick($event)" />
             <app-icon [name]="fileName() ? 'ri-file-check-line' : 'ri-upload-cloud-2-line'" [size]="26"></app-icon>
-            <span>{{ fileName() || 'Choose a .geojson file' }}</span>
+            <span>{{ fileName() || 'Choose a .geojson or .kml file' }}</span>
             @if (summary()) { <small>{{ summary() }}</small> }
           </label>
           @if (fileError()) { <p class="gis-error-text" role="alert">{{ fileError() }}</p> }
@@ -57,7 +91,7 @@ const MAX_FEATURES = 20000;
               <div><b>{{ r.created + r.replaced }}</b><span>loaded</span></div>
               <div><b>{{ r.replaced }}</b><span>replaced an outline</span></div>
               <div [class.warn]="r.unmatchedCount"><b>{{ r.unmatchedCount }}</b><span>not matched</span></div>
-              <div [class.warn]="r.invalidCount"><b>{{ r.invalidCount }}</b><span>not a polygon</span></div>
+              <div [class.warn]="r.invalidCount"><b>{{ r.invalidCount }}</b><span>{{ kind.open ? 'not usable' : 'not a polygon' }}</span></div>
             </div>
             @if (r.unmatchedCount) {
               <h3>Not matched to a record</h3>
@@ -66,7 +100,7 @@ const MAX_FEATURES = 20000;
                 @if (r.unmatchedCount > r.unmatched.length) { <span class="gis-muted">and {{ r.unmatchedCount - r.unmatched.length }} more</span> }</p>
             }
             @if (r.invalidCount) {
-              <h3>Not a polygon</h3>
+              <h3>{{ kind.open ? 'Not the right shape' : 'Not a polygon' }}</h3>
               <p class="gis-chips">@for (u of r.invalid; track u) { <span class="gis-chip">{{ u }}</span> }</p>
             }
             <div class="gis-modal-actions">
@@ -105,7 +139,7 @@ export class GisImportDialogComponent {
       (text) => {
         let fc: any;
         try {
-          fc = JSON.parse(text);
+          fc = file.name.toLowerCase().endsWith('.kml') ? fromKml(text) : JSON.parse(text);
         } catch {
           this.fileError.set('This file is not valid JSON. Export it from your GIS tool as GeoJSON.');
           return;

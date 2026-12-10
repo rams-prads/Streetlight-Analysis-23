@@ -119,6 +119,11 @@ type Photo = { name: string; ref: string; takenAt: string; latitude?: number; lo
                   <p class="trl-note">The owner is told to apply within {{ replyDays() }} days. The first fee then carries a one-time penalty for trading without a licence.</p>
                 }
               }
+              @if (k.asksRoadWidth) {
+                <pj-field label="Road width in front, in feet, if you measured it" [hint]="'On record: ' + k.roadWidthFt + ' ft. The fee follows the road.'">
+                  <input class="pj-input short" type="number" min="1" max="1000" name="roadWidth" [(ngModel)]="roadWidth" />
+                </pj-field>
+              }
               <pj-field [label]="findings() ? 'What was wrong' : 'Your note'" [hint]="findings() ? 'Goes to the licensing officer with the report' : 'Anything the office should know'">
                 <textarea class="pj-input" name="note" rows="3" maxlength="2000" [(ngModel)]="note"></textarea>
               </pj-field>
@@ -209,6 +214,7 @@ export class TrlVisitComponent implements OnDestroy {
   sign = '';
   note = '';
   awayReason = '';
+  roadWidth: number | null = null;
   moveShop = false;
   who = '';
   day = '';
@@ -247,6 +253,7 @@ export class TrlVisitComponent implements OnDestroy {
         this.where.set('');
         this.check.set(null);
         this.awayReason = '';
+        this.roadWidth = null;
         this.moveShop = false;
         this.result = '';
         this.tradeId = '';
@@ -372,7 +379,7 @@ export class TrlVisitComponent implements OnDestroy {
     this.busy.set(true);
     this.trl.post<{ inspection: TrlInspection; message: string }>(`/inspections/${k.id}/report`, {
       ...body, note: this.note.trim() || null, photos: this.photos(), ...(this.point() ?? {}),
-      awayReason: this.awayReason.trim() || null, moveShop: this.moveShop,
+      awayReason: this.awayReason.trim() || null, moveShop: this.moveShop, roadWidthFt: this.roadWidth || null,
     }).subscribe({
       next: (r) => {
         this.busy.set(false);

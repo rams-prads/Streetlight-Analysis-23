@@ -461,6 +461,8 @@ export interface TrlPlace {
   yours: boolean;
   mobile: string | null;
   roadName: string;
+  /** what the city's layers say about this plot (GIS phase G3) */
+  site?: TrlSite | null;
 }
 
 export interface TrlPortalTrade {
@@ -742,6 +744,9 @@ export interface TrlInspectionRow {
 
 export interface TrlInspection extends TrlInspectionRow {
   proof?: TrlVisitProof | null;
+  /** a trade charged by its road: the width on record, which the visit may correct */
+  asksRoadWidth?: boolean;
+  roadWidthFt?: number;
   shop?: { lat: number; lng: number; approximate: boolean; directions: string } | null;
   owner?: string;
   licenceStatus?: string;
@@ -1044,7 +1049,7 @@ export interface TrlRoadReport extends TrlShareRow {
 }
 
 /** Where a record stands on the map (GIS phase G1), and how that was decided: GET /trl/map/place. */
-export interface TrlPlace {
+export interface TrlMapPlace {
   lat: number;
   lng: number;
   /** INSPECTOR_GPS, OFFICER_PIN, APPLICANT_PIN, PARCEL, SAMPLE or WARD_CENTRE */
@@ -1059,7 +1064,7 @@ export interface TrlPlace {
 export interface TrlPlaceAnswer {
   kind: string;
   ref: string;
-  place: TrlPlace | null;
+  place: TrlMapPlace | null;
   upin: string | null;
   ward: { wardId: string; wardNumber: number; wardName: string; bbox: number[] | null } | null;
   canMove: boolean;
@@ -1105,4 +1110,24 @@ export interface TrlVendHere {
   notes: string[];
   /** The fine the place itself points to, when the zone's outline is exact. */
   fineCode: string | null;
+}
+
+/** The road in front of a plot and the master plan's land use there (GIS phase G3). */
+export interface TrlSite {
+  road: { name: string | null; widthFt: number | null; notified: boolean; approximate: boolean; distanceM: number } | null;
+  landUse: { code: string; name: string; approximate: boolean } | null;
+}
+
+/** A road width measured that differs from what was given or mapped, for Town Planning (GET /trl/reports/road-widths). */
+export interface TrlRoadGap {
+  ref: string;
+  road: string | null;
+  wardNumber: number | null;
+  wardName: string | null;
+  givenFt: number | null;
+  mapFt: number | null;
+  mapApproximate: boolean;
+  measuredFt: number;
+  measuredOn: string;
+  measuredBy: string;
 }

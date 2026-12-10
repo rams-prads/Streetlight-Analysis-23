@@ -597,6 +597,12 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
       case 'trl-applications':
         return { title: p.name, detail: `${this.i18n.t('application')} ${p.applicationNo} · ${this.i18n.t(p.status === 'PAYMENT_DUE' ? 'paymentDue' : p.status === 'RETURNED' ? 'returned' : 'withDesk')}`,
           tone: p.status === 'RETURNED' ? undefined : 'warn' };
+      case 'city-roads':
+        return { title: p.name || this.i18n.t('roadWord'), detail: p.widthFt ? this.i18n.t('roadWidth', { w: p.widthFt }) : this.i18n.t('noWidth') };
+      case 'city-landuse':
+        return { title: p.useName, detail: p.approximate ? this.i18n.t('approxShortWord') : p.name };
+      case 'city-places':
+        return { title: p.name };
       case 'trl-vend-zones':
         return { title: p.name, detail: `${p.kindText} · ${p.hours}`, tone: p.kind === 'NONE' ? 'bad' : p.kind === 'RESTRICTED' ? 'warn' : 'ok' };
       case 'trl-vend-spots':

@@ -15,9 +15,10 @@ from app.core.module_kit import bad_request, conflict, dumps, loads, not_found, 
 from app.core.trl_calc import add_months, checklist_for, next_inspection
 from app.db.models import User, Ward
 from app.db.session import get_read_db, get_write_db
-from app.db.trl_models import (TrlDrive, TrlEstablishment, TrlInspection, TrlRegistration, TrlSuspect, TrlTradeCategory)
+from app.db.trl_models import (TrlDrive, TrlEstablishment, TrlInspection, TrlRegistration, TrlSuspect, TrlTradeCategory, TrlTradeClass)
 from app.schemas.trl import InspectionAssignIn, InspectionReportIn
 
+from . import siting
 from .common import TrlContext, audit, get_setting, person_name, trl_context
 from .proof import directions_url, proof_dict, proof_of, prove, shops_of
 from .uploads import ALLOWED_TYPES, REF_PATTERN, STORAGE_DIR, store_upload, upload_exists
@@ -219,6 +220,14 @@ async def _visit(db: AsyncSession, tenant_id: str, visit_id: str, *, lock: bool 
     return v
 
 
+async def _charged_by_road(db: AsyncSession, est: TrlEstablishment) -> bool:
+    """Whether the trade's fee class sets the fee by area and the road's width."""
+    basis = await db.scalar(select(TrlTradeClass.basis).join(TrlTradeCategory, (TrlTradeCategory.class_code == TrlTradeClass.code) &
+                                                              (TrlTradeCategory.tenant_id == TrlTradeClass.tenant_id))
+                            .where(TrlTradeCategory.id == est.category_id))
+    return basis == "AREA_ROAD"
+
+
 async def questions_for(db: AsyncSession, v: TrlInspection) -> List[str]:
     settings = await get_setting(db, v.tenant_id, "inspection")
     if not v.establishment_id or v.kind == "DRIVE_LAPSED":
@@ -237,7 +246,8 @@ async def visit_detail(db: AsyncSession, v: TrlInspection) -> Dict:
         upin = est.property_upin
         last = await db.scalar(select(TrlInspection).where(TrlInspection.establishment_id == est.id, TrlInspection.status == "DONE",
                                                            TrlInspection.id != v.id).order_by(TrlInspection.done_on.desc()).limit(1))
-        out.update({"owner": est.owner_name, "licenceStatus": est.status, "areaSqft": est.area_sqft, "units": est.units,
+        out.update({"roadWidthFt": est.road_width_ft, "asksRoadWidth": await _charged_by_road(db, est),
+                    "owner": est.owner_name, "licenceStatus": est.status, "areaSqft": est.area_sqft, "units": est.units,
                     "lastVisit": {"on": last.done_on, "result": last.result, "resultText": result_text(last),
                                   "findings": last.findings, "by": await person_name(db, last.inspector)} if last else None})
     else:
@@ -336,6 +346,8 @@ async def report_inspection(visit_id: str, payload: InspectionReportIn, ctx: Trl
             nxt = await schedule_routine(db, est, v.risk, after=now, actor=ctx.username)
         message = (f"{findings} {'finding' if findings == 1 else 'findings'} sent to the licensing officer" if findings else "All checks passed")
         message += f". The next visit is due {_day(nxt.due_on)}." if nxt else "."
+        if payload.road_width_ft and await _charged_by_road(db, est):
+            message += " " + await siting.measured_at_trade(db, ctx, est, payload.road_width_ft)
     else:
         if payload.result is None:
             raise bad_request("Say what you found at the place.")

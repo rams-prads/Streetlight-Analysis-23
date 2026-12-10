@@ -10,7 +10,10 @@ class CamelModel(BaseModel):
 
 
 class GisImportRequest(CamelModel):
-    """Surveyed shapes from the city's GIS, as a GeoJSON FeatureCollection of Polygons / MultiPolygons in WGS84."""
-    kind: Literal["ZONE", "WARD", "LOCALITY", "PARCEL", "FOOTPRINT"]
+    """
+    Surveyed shapes from the city's GIS, as a GeoJSON FeatureCollection in WGS84: polygons for record outlines and land use,
+    lines for roads, points for places.
+    """
+    kind: Literal["ZONE", "WARD", "LOCALITY", "PARCEL", "FOOTPRINT", "ROAD", "LANDUSE", "PLACE"]
     feature_collection: Dict[str, Any] = Field(..., description="GeoJSON FeatureCollection")
     reason: str = Field(..., min_length=5, max_length=500, description="Why the shapes are being loaded, for the audit trail")

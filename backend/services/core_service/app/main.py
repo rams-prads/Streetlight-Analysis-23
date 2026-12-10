@@ -24,7 +24,7 @@ from app.db.gis_seed import seed_gis_data
 from app.api.v1.fin import router as fin_router
 from app.db.fin_seed import seed_fin_data
 from app.api.v1.trl import router as trl_router
-from app.db.trl_seed import seed_trl_data, seed_trl_places
+from app.db.trl_seed import seed_city_layers, seed_trl_data, seed_trl_places
 from app.db.trl_seed_vending import seed_vending_map
 from app.api.v1.fin.nightly import post_every_night
 from app.api.v1.grv import router as grv_router
@@ -118,6 +118,13 @@ async def lifespan(app: FastAPI):
             await seed_trl_places(session)
     except Exception:
         logger.exception("Trade licence sample positions failed; the rest of the service continues.")
+
+    # City layers for the demo: roads and widths, land use, schools
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_city_layers(session)
+    except Exception:
+        logger.exception("City layer sample failed; the rest of the service continues.")
 
     # Street vending on the map: sample outlines and spots along each demo zone's road
     try:

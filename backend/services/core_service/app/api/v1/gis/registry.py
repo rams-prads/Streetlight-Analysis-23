@@ -26,6 +26,8 @@ SHARE_COLOURS = {"GOOD": PAID, "FAIR": DUE, "LOW": ARREARS, "NONE": NONE}
 ZONE_COLOURS = {"FREE": PAID, "RESTRICTED": DUE, "NONE": ARREARS}
 SPOT_COLOURS = {"HELD": "#1565C0", "VACANT": NONE}
 ACTION_COLOURS = {"WARNING": DUE, "FINE": ARREARS, "SEIZURE": SUSPENDED}
+ROAD_COLOURS = {"NARROW": ARREARS, "MEDIUM": DUE, "WIDE": PAID, "UNKNOWN": NONE}
+USE_COLOURS = {"RESIDENTIAL": "#E9C46A", "COMMERCIAL": "#1565C0", "MIXED": "#80A0AF", "INDUSTRIAL": SUSPENDED, "PUBLIC": "#2A9D8F", "GREEN": PAID}
 OWED_COLOURS = {"HIGH": ARREARS, "MID": DUE, "LOW": "#E9C46A", "NONE": NONE}
 
 # who may see a layer
@@ -137,6 +139,19 @@ LAYERS: List[LayerDef] = [
              {"type": "fill", "by": "band", "colors": OWED_COLOURS, "opacity": 0.3, "outline": "#ffffff", "width": 1.2},
              _legend([("Most unpaid", ARREARS), ("A middle share", DUE), ("Least unpaid", "#E9C46A"), ("Nothing unpaid", NONE)], "fill"),
              "Each ward shaded by the licence fees not renewed, with late fees, against the ward that owes most", default_on=False),
+    LayerDef("city-landuse", "Land use (master plan)", "City layers", "TRL", "polygon", STAFF, "map.view", p.city_landuse,
+             {"type": "fill", "by": "use", "colors": USE_COLOURS, "opacity": 0.28, "width": 1, "dashApproximate": True},
+             _legend([("Residential", "#E9C46A"), ("Commercial", "#1565C0"), ("Mixed use", "#80A0AF"), ("Industrial", SUSPENDED),
+                      ("Public", "#2A9D8F"), ("Green", PAID)], "fill"),
+             "What the master plan keeps each area for; a dashed outline is only approximate", default_on=False),
+    LayerDef("city-roads", "Roads and widths", "City layers", "TRL", "polygon", STAFF, "map.view", p.city_roads,
+             {"type": "line", "by": "band", "colors": ROAD_COLOURS, "width": 4, "dashApproximate": True},
+             _legend([("Up to 20 ft", ARREARS), ("Up to 30 ft", DUE), ("Over 30 ft", PAID), ("Width not known", NONE)], "line"),
+             "Each road by the width band its trades are charged on; a dashed road is only approximate", default_on=False),
+    LayerDef("city-places", "Schools, hospitals and places of worship", "City layers", "TRL", "point", STAFF, "map.view", p.city_places,
+             {"type": "circle", "dot": True, "color": "#5C4A8F", "radius": 6, "outline": "#ffffff"},
+             _legend([("A place trades may have to keep away from", "#5C4A8F")], "circle"), "Used by the city's distance rules, if it sets any",
+             default_on=False),
     LayerDef("trl-vend-zones", "Vending zones", "Street vending", "TRL", "polygon", STAFF, "vending.view", p.trl_vend_zones,
              {"type": "fill", "by": "kind", "colors": ZONE_COLOURS, "opacity": 0.22, "width": 2, "dashApproximate": True},
              _legend([("Free to vend", PAID), ("Restricted", DUE), ("No vending", ARREARS)], "fill"),
@@ -192,6 +207,7 @@ VIEWS = [
     ("issues", "Complaints", "ri-alarm-warning-line", ["wards", "wtr-complaints", "wtr-illegal", "ptx-unassessed", "ptx-mismatch"]),
     ("buildings", "Buildings", "ri-building-2-line", ["wards", "ptx-footprints", "ptx-unassessed", "ptx-mismatch"]),
     ("licences", "Trade licences", "ri-store-2-line", ["wards", "trl-ward-share", "trl-trades", "trl-suspects"]),
+    ("siting", "Roads and land use", "ri-road-map-line", ["wards", "city-landuse", "city-roads", "city-places"]),
     ("vending", "Street vending", "ri-store-3-line", ["wards", "trl-vend-zones", "trl-vend-spots", "trl-vend-units"]),
     ("gaps", "Unlicensed and expired", "ri-alarm-warning-line", ["wards", "trl-lost-fees", "trl-lapsed", "trl-suspects"]),
 ]

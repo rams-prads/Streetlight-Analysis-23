@@ -23,6 +23,7 @@ from app.db.trl_models import (
 )
 from app.schemas.trl import ApplicationIn, GstIn, LicenceClaim, PayIn, RegistrationIn, ResendIn
 
+from . import siting
 from .common import TrlContext, audit, get_setting, new_application_no, person_name, trl_context
 from .fees import schedule_on
 from .requirements import business_problem, documents_missing, evaluate
@@ -108,7 +109,9 @@ async def find_place(number: str = Query(..., min_length=3, max_length=60), ctx:
     facts = await property_facts(db, prop, masked=prop.id not in own)
     if prop.id not in own:
         facts["totalDue"] = None  # the owner's dues are the owner's business
-    return {**facts, "yours": prop.id in own, "mobile": own[prop.id].mobile_number if prop.id in own else None, "roadName": road_from_address(prop)}
+    site = await siting.site_of_property(db, ctx.tenant_id, prop, road_from_address(prop))
+    return {**facts, "yours": prop.id in own, "mobile": own[prop.id].mobile_number if prop.id in own else None, "roadName": road_from_address(prop),
+            "site": {"road": site["road"], "landUse": site["landUse"]} if site else None}
 
 
 @router.get("/trades")
@@ -158,8 +161,12 @@ async def quote(kind: str = Query("NEW"), category_id: Optional[str] = Query(Non
     w, schedule = await quote_fee(db, ctx.tenant_id, kind=kind, cls=cls, area=area, width=width, units=units, msme=msme,
                                   temp_from=temp_from, temp_to=temp_to)
     prop = await find_property(db, ctx.tenant_id, property_number or "") if property_number and kind != "TEMPORARY" else None
+    site = await siting.site_of_property(db, ctx.tenant_id, prop, road_from_address(prop)) if prop else None
     req = await evaluate(db, ctx.tenant_id, kind=kind, cat=cat, cls=cls, area=area, units=units, tenure=tenure if tenure in ("OWN", "RENT") else None,
-                         constitution=constitution if kind != "TEMPORARY" else None, prop=prop)
+                         constitution=constitution if kind != "TEMPORARY" else None, prop=prop, site=site)
+    reason = await siting.width_reason(db, ctx.tenant_id, cls, area, units, msme, width, site)
+    if reason:
+        req["desk"].append(reason)
     probe = TrlApplication(tenant_id=ctx.tenant_id, kind=kind)
     days = await limit_days_of(db, probe, cat)
     instant = kind == "NEW" and bool(cat and cat.is_general) and not req["desk"]
@@ -268,9 +275,13 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
         if problem:
             raise bad_request(problem)
     # what this application must satisfy: the same list the trader saw while filling in the form
+    site = await siting.site_of_property(db, ctx.tenant_id, prop, road) if prop else None
     req = await evaluate(db, ctx.tenant_id, kind=payload.kind, cat=cat, cls=cls, area=payload.area_sqft, units=payload.units,
                          tenure=payload.tenure if prop else None, constitution=payload.constitution if payload.kind != "TEMPORARY" else None,
-                         prop=prop, facts=facts)
+                         prop=prop, facts=facts, site=site)
+    reason = await siting.width_reason(db, ctx.tenant_id, cls, payload.area_sqft, payload.units, payload.is_msme, width, site)
+    if reason:
+        req["desk"].append(reason)
     if req["blocks"]:
         raise bad_request(" ".join(req["blocks"]))
     absent = documents_missing(req["documents"], [{"code": d.code} for d in payload.documents])
@@ -305,6 +316,8 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
         received_on=now, submitted_by=ctx.username)
     db.add(app)
     await db.flush()
+    if cls is not None and cls.basis == "AREA_ROAD":
+        await siting.keep_road(db, ctx.tenant_id, "APPLICATION", app.id, app.application_no, app.ward_id, road, width, site)
     if penalty:
         case = penalty["suspect"]
         case.application_id, case.penalty_percent, case.penalty = app.id, penalty["percent"], penalty["amount"]

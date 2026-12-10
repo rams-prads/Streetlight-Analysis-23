@@ -1,4 +1,5 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TrlApplication, TrlChangeSide } from '../../../../core/models/trl.model';
 import { TrlService } from '../../../../core/services/trl.service';
@@ -15,7 +16,7 @@ import { CHECK_TEXT, appStatusOf, clockText, errorText } from '../../trl-utils';
 @Component({
   selector: 'app-trl-sheet',
   standalone: true,
-  imports: [RouterLink, IconComponent, TagComponent, TrlSumComponent],
+  imports: [FormsModule, RouterLink, IconComponent, TagComponent, TrlSumComponent],
   template: `
     @let a = app();
     <article class="trl-paper" aria-labelledby="trl-paper-h">
@@ -68,6 +69,15 @@ import { CHECK_TEXT, appStatusOf, clockText, errorText } from '../../trl-utils';
             <p class="trl-extra">Already paid this year {{ money(ch.paidThisYear) }}, so <b>{{ ch.extra ? money(ch.extra) + ' more to pay' : 'nothing more to pay' }}</b>.@if (!ch.extra) { A change that costs less is not refunded.}</p>
           }
           @if (a.schedule) { <p class="trl-note">Under {{ a.schedule.reference }}.</p> }
+          @if (canMeasure() && measurable()) {
+            <form class="trl-measure no-print" (submit)="$event.preventDefault(); measure()" novalidate>
+              <label for="trl-width">Road width measured at the place, in feet</label>
+              <input id="trl-width" class="pj-input short" type="number" min="1" max="1000" name="width" [(ngModel)]="width" />
+              <button type="submit" class="pj-btn pj-btn-secondary" [disabled]="measuring() || !width">Record the width</button>
+            </form>
+            @if (measured()) { <p class="trl-note" role="status">{{ measured() }}</p> }
+            @if (measureProblem()) { <p class="trl-problem" role="alert">{{ measureProblem() }}</p> }
+          }
         </section>
       }
 
@@ -114,6 +124,37 @@ export class TrlSheetComponent {
   readonly app = input.required<TrlApplication>();
   /** Where the documents are read from: the desk's address or the trader's. */
   readonly docsPath = input<string>('/applications');
+  /** The desk and its inspectors may record the road's width as measured. */
+  readonly canMeasure = input(false);
+  readonly changed = output<TrlApplication>();
+  width: number | null = null;
+  readonly measuring = signal(false);
+  readonly measured = signal('');
+  readonly measureProblem = signal('');
+  /** A new application charged by its road, still with the desk. */
+  readonly measurable = computed(() => {
+    const a = this.app();
+    return (a.status === 'WITH_DESK' || a.status === 'RETURNED') && (a.kind === 'NEW' || a.kind === 'PART_AREA') && a.tradeClass?.basis === 'AREA_ROAD';
+  });
+
+  measure(): void {
+    if (!this.width) return;
+    this.measuring.set(true);
+    this.measured.set('');
+    this.measureProblem.set('');
+    this.trl.post<{ message: string; application: TrlApplication }>(`/applications/${encodeURIComponent(this.app().applicationNo)}/road-width`, { widthFt: this.width }).subscribe({
+      next: (r) => {
+        this.measuring.set(false);
+        this.width = null;
+        this.measured.set(r.message);
+        this.changed.emit(r.application);
+      },
+      error: (e) => {
+        this.measuring.set(false);
+        this.measureProblem.set(errorText(e));
+      },
+    });
+  }
   private trl = inject(TrlService);
   readonly date = dateText;
   readonly clockText = clockText;

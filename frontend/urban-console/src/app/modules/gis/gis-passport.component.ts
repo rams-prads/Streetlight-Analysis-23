@@ -49,6 +49,12 @@ interface Tile {
             @if (p()?.ownerNames) { <span class="gis-chip-soft"><app-icon name="ri-user-3-line" [size]="13"></app-icon>{{ p().ownerNames }}</span> }
             @if (p()?.upin) { <span class="gis-chip-soft mono">{{ p().upin }}</span> }
             @if (tradeOnly() && trades()[0].owner) { <span class="gis-chip-soft"><app-icon name="ri-user-3-line" [size]="13"></app-icon>{{ trades()[0].owner }}</span> }
+            @if (data!.site?.landUse; as use) {
+              <span class="gis-chip-soft"><app-icon name="ri-landscape-line" [size]="13"></app-icon>{{ use.name }}{{ use.approximate ? ' · ' + i18n.t('approxShortWord') : '' }}</span>
+            }
+            @if (data!.site?.road; as road) {
+              @if (road.widthFt) { <span class="gis-chip-soft"><app-icon name="ri-road-map-line" [size]="13"></app-icon>{{ road.name }} · {{ road.widthFt }} ft</span> }
+            }
             @if (data!.ward) { <span class="gis-chip-soft">{{ i18n.t('ward') }} {{ data!.ward!.wardNumber }} · {{ data!.ward!.wardName }}</span> }
           </div>
         </header>

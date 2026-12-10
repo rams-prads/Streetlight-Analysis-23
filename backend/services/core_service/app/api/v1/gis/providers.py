@@ -25,7 +25,7 @@ from app.core.ptx_calc import DUES_BUCKETS as PTX_BUCKETS, money, payment_status
 from app.core.redis import redis_client
 from app.core.trl_calc import renewal_year
 from app.core.water_calc import payment_status as water_status
-from app.db.gis_models import GisGeometry
+from app.db.gis_models import GisFeature, GisGeometry
 from app.db.ptx_models import PtxFootprint, PtxProperty
 from app.db.trl_models import (TrlApplication, TrlCitizenLink, TrlEstablishment, TrlMobileUnit, TrlPlace, TrlSuspect,
                                TrlTradeCategory, TrlVendAction, TrlVendor)
@@ -362,6 +362,35 @@ async def trl_ward_share(db, gctx) -> List[Feature]:
             "likely": r["likely"] if r else 0, "known": r["known"] if r else 0, "owed": r["owed"] if r else 0,
             "label": f"Ward {props['wardNumber']} · {share}% licensed" if share is not None else f"Ward {props['wardNumber']}"}})
     return out
+
+
+# ---- city layers (GIS phase G3): roads and their widths, the master plan's land use, and places ---------------------------
+
+def width_band(width: Optional[float]) -> str:
+    """The width bands trade fees are set by: up to 20 ft, up to 30 ft, over 30 ft."""
+    return "UNKNOWN" if not width else "NARROW" if width <= 20 else "MEDIUM" if width <= 30 else "WIDE"
+
+
+async def _city_features(db, tenant_id: str, layer: str) -> List[GisFeature]:
+    return list((await db.execute(select(GisFeature).where(GisFeature.tenant_id == tenant_id, GisFeature.layer == layer))).scalars().all())
+
+
+async def city_roads(db, gctx) -> List[Feature]:
+    return [f for f in (feature(f"road:{r.id}", r.geometry, {
+        "name": r.name, "widthFt": r.width_ft, "band": width_band(r.width_ft), "notified": r.notified, "approximate": r.is_approximate,
+        "source": r.source, "label": r.name}) for r in await _city_features(db, gctx.tenant_id, "ROAD")) if f]
+
+
+async def city_landuse(db, gctx) -> List[Feature]:
+    uses = {u["code"]: u["name"] for u in (await trl_setting(db, gctx.tenant_id, "siting")).get("landUses") or []}
+    return [f for f in (feature(f"landuse:{a.id}", a.geometry, {
+        "name": a.name, "use": a.kind, "useName": uses.get(a.kind, a.kind), "approximate": a.is_approximate, "source": a.source,
+        "label": a.name or uses.get(a.kind, a.kind)}) for a in await _city_features(db, gctx.tenant_id, "LANDUSE")) if f]
+
+
+async def city_places(db, gctx) -> List[Feature]:
+    return [f for f in (feature(f"place:{x.id}", x.geometry, {
+        "name": x.name, "kind": x.kind, "approximate": x.is_approximate, "label": x.name}) for x in await _city_features(db, gctx.tenant_id, "PLACE")) if f]
 
 
 # ---- street vending (GIS phase G4): zones, their spots, food trucks, and what happened in the street ----------------------

@@ -1,6 +1,6 @@
 # Trade Licences on the map: GIS plan
 
-Status: **G1, G2, G4 and G5 are built** (10 Dec 2026); G3 is not started.
+Status: **all five phases, G1 to G5, are built** (10 Dec 2026).
 
 Where G1 differs from the plan below:
 - Position order: inspector GPS, officer pin, applicant pin, Property Tax plot, then a sample position or the ward centre.
@@ -24,6 +24,13 @@ Where G4 differs from the plan below:
 - The demo zones have sample outlines along their roads, marked approximate; they never suggest a fine.
 - A vendor away from their zone is noted on the warning, fine or seizure; no separate case is opened.
 - Food trucks and night markets have their licensed place on the map; moving routes are not built.
+
+Where G3 differs from the plan below:
+- Imports take GeoJSON and KML. Zipped shapefiles are not read: save them as GeoJSON in QGIS first.
+- OpenStreetMap is not fetched by the app; load an extract as a file, and it is kept as approximate.
+- The typed width is never replaced by the map's on its own: a different fee band sends the application to the desk, and the
+  measured width decides.
+- Distance rules are supported (`nearPlace`) but none is set.
 
 ## 1. What we decided
 

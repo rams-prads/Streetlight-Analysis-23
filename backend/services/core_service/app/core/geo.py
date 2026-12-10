@@ -130,6 +130,30 @@ def contains(geom: dict, lng: float, lat: float) -> bool:
     return False
 
 
+def line_distance_m(geom: dict, lng: float, lat: float) -> float:
+    """Metres from a point to the nearest part of a LineString or MultiLineString; infinity for anything else."""
+    kind, coords = geom.get("type"), geom.get("coordinates") or []
+    lines = [coords] if kind == "LineString" else coords if kind == "MultiLineString" else []
+    kx, ky = m_per_deg_lng(lat), M_PER_DEG_LAT
+    best = float("inf")
+    for line in lines:
+        for a, b in zip(line, line[1:]):
+            ax, ay, bx, by = (a[0] - lng) * kx, (a[1] - lat) * ky, (b[0] - lng) * kx, (b[1] - lat) * ky
+            dx, dy = bx - ax, by - ay
+            t = max(0.0, min(1.0, -(ax * dx + ay * dy) / ((dx * dx + dy * dy) or 1e-12)))
+            best = min(best, ((ax + t * dx) ** 2 + (ay + t * dy) ** 2) ** 0.5)
+    return best
+
+
+def line_bbox(geom: dict) -> Optional[BBox]:
+    kind, coords = geom.get("type"), geom.get("coordinates") or []
+    lines = [coords] if kind == "LineString" else coords if kind == "MultiLineString" else []
+    pts = [c for line in lines for c in line]
+    if not pts:
+        return None
+    return (min(c[0] for c in pts), min(c[1] for c in pts), max(c[0] for c in pts), max(c[1] for c in pts))
+
+
 def distance_to_m(geom: dict, lng: float, lat: float) -> float:
     """Metres from a point to the polygon: 0 inside it, else to its nearest edge (flat-earth, fine at city scale)."""
     if contains(geom, lng, lat):

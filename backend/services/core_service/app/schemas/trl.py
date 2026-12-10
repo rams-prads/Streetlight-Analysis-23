@@ -216,6 +216,13 @@ class InspectionReportIn(CamelModel):
     accuracy_m: Optional[int] = Field(None, ge=0, le=100000)
     away_reason: Optional[str] = Field(None, max_length=500)
     move_shop: bool = False
+    # the road's width measured at a trade charged by its road (GIS phase G3)
+    road_width_ft: Optional[float] = Field(None, gt=0, le=1000)
+
+
+class RoadWidthIn(CamelModel):
+    """The width of the road in front, as measured at the place."""
+    width_ft: float = Field(..., gt=0, le=1000)
 
 
 class VisitWhereIn(CamelModel):
