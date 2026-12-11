@@ -1,46 +1,44 @@
-<div class="gis" id="pj-content" role="main" tabindex="-1" [attr.lang]="i18n.code" [class.panel-open]="!!panel()" [class.card-open]="cardOpen()" [class.citizen]="isCitizen()">
-  <!-- the navy rail carries the map's tools (a bottom bar on a phone) -->
+<div class="gis" id="pj-content" role="main" tabindex="-1" [attr.lang]="i18n.code" [class.panel-open]="!!panel()" [class.card-open]="cardOpen()" [class.citizen]="isCitizen()"
+  [class.can-tuck]="canTuck()" [class.rail-pinned]="railPinned()">
+  <!-- the navy rail carries the map's tools (a bottom bar on a phone; with a mouse it rests as icons and opens on hover) -->
   <nav class="gis-rail" [attr.aria-label]="i18n.t('title')">
+   <div class="gis-rail-in">
     @if (isCitizen()) {
-      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'places'" (click)="togglePanel('places')" [attr.aria-pressed]="panel() === 'places'"
-        [title]="i18n.t('myPlaces')"><app-icon name="ri-home-heart-line" [size]="22"></app-icon><span>{{ i18n.t('places') }}</span></button>
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'places'" (click)="togglePanel('places')" [attr.aria-pressed]="panel() === 'places'" [attr.aria-label]="i18n.t('myPlaces')"><app-icon name="ri-home-heart-line" [size]="22"></app-icon><span class="gis-rail-short">{{ i18n.t('places') }}</span><span class="gis-rail-full">{{ i18n.t('myPlaces') }}</span></button>
     }
-    <button type="button" class="gis-rail-btn" [class.active]="panel() === 'layers'" (click)="togglePanel('layers')" [attr.aria-pressed]="panel() === 'layers'"
-      [title]="i18n.t('layers')"><app-icon name="ri-stack-line" [size]="22"></app-icon><span>{{ i18n.t('layers') }}</span></button>
-    <button type="button" class="gis-rail-btn" [class.active]="panel() === 'legend'" (click)="togglePanel('legend')" [attr.aria-pressed]="panel() === 'legend'"
-      [title]="i18n.t('legend')"><app-icon name="ri-palette-line" [size]="22"></app-icon><span>{{ i18n.t('legend') }}</span></button>
-    <button type="button" class="gis-rail-btn" (click)="openSearch()" [title]="i18n.t('search')">
+    <button type="button" class="gis-rail-btn" [class.active]="panel() === 'layers'" (click)="togglePanel('layers')" [attr.aria-pressed]="panel() === 'layers'" [attr.aria-label]="i18n.t('layers')"><app-icon name="ri-stack-line" [size]="22"></app-icon><span>{{ i18n.t('layers') }}</span></button>
+    <button type="button" class="gis-rail-btn" [class.active]="panel() === 'legend'" (click)="togglePanel('legend')" [attr.aria-pressed]="panel() === 'legend'" [attr.aria-label]="i18n.t('legend')"><app-icon name="ri-palette-line" [size]="22"></app-icon><span>{{ i18n.t('legend') }}</span></button>
+    <button type="button" class="gis-rail-btn" (click)="openSearch()" [attr.aria-label]="i18n.t('search')">
       <app-icon name="ri-search-line" [size]="22"></app-icon><span>{{ i18n.t('search') }}</span></button>
     @if (config()?.canNearMe) {
-      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'near'" (click)="togglePanel('near')" [attr.aria-pressed]="panel() === 'near'"
-        [title]="i18n.t('nearMe')"><app-icon name="ri-map-pin-user-line" [size]="22"></app-icon><span>{{ i18n.t('nearMe') }}</span></button>
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'near'" (click)="togglePanel('near')" [attr.aria-pressed]="panel() === 'near'" [attr.aria-label]="i18n.t('nearMe')"><app-icon name="ri-map-pin-user-line" [size]="22"></app-icon><span>{{ i18n.t('nearMe') }}</span></button>
     }
     @if (config()?.canDayPlan) {
-      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'day'" (click)="togglePanel('day')" [attr.aria-pressed]="panel() === 'day'"
-        [title]="i18n.t('myDay')"><app-icon name="ri-calendar-check-line" [size]="22"></app-icon><span>{{ i18n.t('myDay') }}</span></button>
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'day'" (click)="togglePanel('day')" [attr.aria-pressed]="panel() === 'day'" [attr.aria-label]="i18n.t('myDay')"><app-icon name="ri-calendar-check-line" [size]="22"></app-icon><span>{{ i18n.t('myDay') }}</span></button>
     }
     @if (config()?.canWatchVisits) {
-      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'visits'" (click)="togglePanel('visits')" [attr.aria-pressed]="panel() === 'visits'"
-        [title]="i18n.t('visitsMade')"><app-icon name="ri-user-location-line" [size]="22"></app-icon><span>{{ i18n.t('visitsShort') }}</span></button>
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'visits'" (click)="togglePanel('visits')" [attr.aria-pressed]="panel() === 'visits'" [attr.aria-label]="i18n.t('visitsMade')"><app-icon name="ri-user-location-line" [size]="22"></app-icon><span class="gis-rail-short">{{ i18n.t('visitsShort') }}</span><span class="gis-rail-full">{{ i18n.t('visitsMade') }}</span></button>
     }
     @if (config()?.canPlanDrive) {
-      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'drive'" (click)="togglePanel('drive')" [attr.aria-pressed]="panel() === 'drive'"
-        [title]="i18n.t('planDrive')"><app-icon name="ri-route-line" [size]="22"></app-icon><span>{{ i18n.t('driveShort') }}</span></button>
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'drive'" (click)="togglePanel('drive')" [attr.aria-pressed]="panel() === 'drive'" [attr.aria-label]="i18n.t('planDrive')"><app-icon name="ri-route-line" [size]="22"></app-icon><span class="gis-rail-short">{{ i18n.t('driveShort') }}</span><span class="gis-rail-full">{{ i18n.t('planDrive') }}</span></button>
     }
     @if (config()?.canMapVending || config()?.canVendingHere) {
-      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'vending'" (click)="togglePanel('vending')" [attr.aria-pressed]="panel() === 'vending'"
-        [title]="i18n.t('vending')"><app-icon name="ri-store-3-line" [size]="22"></app-icon><span>{{ i18n.t('vendingShort') }}</span></button>
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'vending'" (click)="togglePanel('vending')" [attr.aria-pressed]="panel() === 'vending'" [attr.aria-label]="i18n.t('vending')"><app-icon name="ri-store-3-line" [size]="22"></app-icon><span class="gis-rail-short">{{ i18n.t('vendingShort') }}</span><span class="gis-rail-full">{{ i18n.t('vending') }}</span></button>
     }
     @if (config()?.canManageShapes) {
-      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'data'" (click)="togglePanel('data')" [attr.aria-pressed]="panel() === 'data'"
-        [title]="i18n.t('data')"><app-icon name="ri-database-2-line" [size]="22"></app-icon><span>{{ i18n.t('data') }}</span></button>
+      <button type="button" class="gis-rail-btn" [class.active]="panel() === 'data'" (click)="togglePanel('data')" [attr.aria-pressed]="panel() === 'data'" [attr.aria-label]="i18n.t('data')"><app-icon name="ri-database-2-line" [size]="22"></app-icon><span>{{ i18n.t('data') }}</span></button>
     }
-    <button type="button" class="gis-rail-btn gis-phone-only" (click)="home()" [title]="i18n.t('home')">
+    <button type="button" class="gis-rail-btn gis-phone-only" (click)="home()" [attr.aria-label]="i18n.t('home')">
       <app-icon name="ri-building-4-line" [size]="22"></app-icon><span>{{ i18n.t('homeShort') }}</span></button>
+    <!-- the same choice as every module's sidebar: keep the menu open, or let it rest as icons -->
+    <button type="button" class="gis-rail-btn gis-rail-pin" (click)="toggleRailPin()" [attr.aria-pressed]="railPinned()" [attr.aria-label]="railPinned() ? i18n.t('restMenu') : i18n.t('keepMenuOpen')">
+      <app-icon [name]="railPinned() ? 'ri-unpin-line' : 'ri-pushpin-line'" [size]="20"></app-icon>
+      <span>{{ railPinned() ? i18n.t('restMenu') : i18n.t('keepMenuOpen') }}</span></button>
+   </div>
   </nav>
 
   <div class="gis-stage">
-    @if (loading()) { <div class="gis-progress" aria-hidden="true"></div> }
+    @if (showProgress()) { <div class="gis-progress" aria-hidden="true"></div> }
 
     <div class="gis-map" #mapEl></div>
 
@@ -50,7 +48,9 @@
         <label class="gis-search-box">
           <app-icon name="ri-search-line" [size]="18"></app-icon>
           <input #searchInput type="search" [value]="query()" (input)="onSearch($any($event.target).value)" (focus)="searchOpen.set(true)"
-            [placeholder]="i18n.t('searchPlaceholder')" [attr.aria-label]="i18n.t('search')" autocomplete="off" />
+            (keydown)="onSearchKey($event)" [placeholder]="i18n.t('searchPlaceholder')" [attr.aria-label]="i18n.t('search')" autocomplete="off"
+            role="combobox" [attr.aria-expanded]="searchOpen() && query().length >= 2" aria-controls="gis-results"
+            [attr.aria-activedescendant]="activeResult() >= 0 ? 'gis-result-' + activeResult() : null" />
           @if (query()) {
             <button type="button" class="gis-icon-btn sm" (click)="clearSearch()" [attr.aria-label]="i18n.t('close')"><app-icon name="close" [size]="16"></app-icon></button>
           }
@@ -64,10 +64,11 @@
         </nav>
       </div>
       @if (searchOpen() && query().length >= 2) {
-        <ul class="gis-results" role="listbox">
-          @for (r of results(); track r.kind + r.ref) {
-            <li>
-              <button type="button" class="gis-result" (click)="choose(r)" [disabled]="r.lng == null && !r.bbox && r.kind !== 'ward'">
+        <ul class="gis-results" id="gis-results" role="listbox" animate.leave="gis-leave">
+          @for (r of results(); track r.kind + r.ref; let i = $index) {
+            <li role="option" [attr.id]="'gis-result-' + i" [attr.aria-selected]="i === activeResult()">
+              <button type="button" class="gis-result" [class.active]="i === activeResult()" tabindex="-1" (click)="choose(r)"
+                (pointerenter)="activeResult.set(i)" [disabled]="r.lng == null && !r.bbox && r.kind !== 'ward'">
                 <span class="gis-result-icon" [class]="'gis-result-icon ' + r.kind">
                   <app-icon [name]="r.kind === 'ward' ? 'ri-shape-line' : r.kind === 'property' ? 'ri-home-4-line' : 'ri-drop-line'" [size]="18"></app-icon>
                 </span>
@@ -84,14 +85,29 @@
       }
     </div>
 
-    <!-- floating panel (a sheet on a phone) -->
+    <!-- floating panel (a sheet on a phone). With a mouse it tucks into a slim tab when the pointer leaves it, unless pinned. -->
     @if (panel()) {
-      <aside [class]="'gis-panel gis-sheet snap-' + sheet().panel" [style.height]="sheetHeight('panel')" [class.dragging]="drag()?.which === 'panel'"
-        [attr.aria-label]="panelName()">
-        <button type="button" class="gis-grip" (pointerdown)="dragDown($event, 'panel')" (pointermove)="dragMove($event)" (pointerup)="dragUp()"
-          (pointercancel)="dragUp()" aria-label="Resize"></button>
+      <aside [class]="'gis-panel gis-sheet snap-' + sheet().panel" [class.tucked]="isTucked()" [style.height]="sheetHeight('panel')"
+        [class.dragging]="drag()?.which === 'panel'" [attr.aria-label]="panelName()" animate.leave="gis-leave"
+        (pointerenter)="panelEnter()" (pointerleave)="panelLeave()" (pointerdown)="panelHeldDown()" (focusout)="panelFocusOut()">
+        @if (canTuck()) {
+          <button type="button" class="gis-panel-tab" (click)="untuck()" [attr.tabindex]="isTucked() ? 0 : -1" [attr.aria-hidden]="!isTucked()"
+            [attr.aria-expanded]="!isTucked()" [attr.aria-label]="i18n.t('openPanel', { p: panelName() })">
+            <app-icon [name]="panelIcon()" [size]="18"></app-icon>
+            <span class="gis-panel-tab-text"><b>{{ panelName() }}</b>@if (panelStatus()) { <small>{{ panelStatus() }}</small> }</span>
+            <app-icon class="gis-panel-tab-chev" name="ri-arrow-down-s-line" [size]="18"></app-icon>
+          </button>
+          <button type="button" class="gis-icon-btn gis-panel-pin" (click)="togglePanelPin()" [attr.aria-pressed]="panelPinned()"
+            [attr.aria-label]="panelPinned() ? i18n.t('letTuck') : i18n.t('keepOpen')" [title]="panelPinned() ? i18n.t('letTuck') : i18n.t('keepOpen')">
+            <app-icon [name]="panelPinned() ? 'ri-pushpin-fill' : 'ri-pushpin-line'" [size]="16"></app-icon></button>
+        }
         <button type="button" class="gis-icon-btn gis-panel-close" (click)="panel.set(null)" [attr.aria-label]="i18n.t('close')" [title]="i18n.t('close')">
           <app-icon name="close" [size]="18"></app-icon></button>
+       <div class="gis-panel-box">
+        <button type="button" class="gis-grip" (pointerdown)="dragDown($event, 'panel')" (pointermove)="dragMove($event)" (pointerup)="dragUp()"
+          (pointercancel)="dragUp()" aria-label="Resize"></button>
+        @for (k of [panel()]; track k) {
+        <div class="gis-panel-content" animate.enter="gis-swap" [attr.inert]="isTucked() ? '' : null">
         @if (panel() === 'places') {
           <app-gis-places-panel [places]="places()" [name]="firstName()" (focus)="focusPlace($event)"></app-gis-places-panel>
         } @else if (panel() === 'legend') {
@@ -114,6 +130,9 @@
           <app-gis-layers-panel [layers]="layers()" [visibleMap]="visible()" [zoom]="zoom()" [views]="config()?.views || []"
             (toggle)="toggleLayer($event)" (all)="setAll($event)" (zoomTo)="zoomToLayer($event)" (applyView)="applyView($event)"></app-gis-layers-panel>
         }
+        </div>
+        }
+       </div>
       </aside>
     }
 
@@ -128,7 +147,7 @@
           </button>
         }
         @if (basemapOpen()) {
-          <div class="gis-bm-menu" role="group" aria-label="Base map">
+          <div class="gis-bm-menu" role="group" aria-label="Base map" animate.leave="gis-leave">
             @for (b of config()?.basemaps || []; track b.id) {
               <button type="button" class="gis-bm" [class.on]="basemap() === b.id" (click)="setBasemap(b.id)" [attr.aria-pressed]="basemap() === b.id">
                 <img [src]="preview(b)" alt="" loading="lazy" [class.muted]="b.muted" [class.inverted]="b.invert" /><span>{{ basemapLabel(b) }}</span>
@@ -159,11 +178,17 @@
 
     <!-- the place clicked (a sheet on a phone) -->
     @if (cardOpen() || identifying()) {
-      <aside [class]="'gis-card gis-sheet snap-' + sheet().card" [style.height]="sheetHeight('card')" [class.dragging]="drag()?.which === 'card'" aria-live="polite">
+      <aside [class]="'gis-card gis-sheet snap-' + sheet().card" [style.height]="sheetHeight('card')" [style.--card-h]="cardHeight() ? cardHeight() + 'px' : null"
+        [class.dragging]="drag()?.which === 'card'" [class.resizing]="cardResizing()" aria-live="polite" animate.leave="gis-leave">
         <button type="button" class="gis-grip" (pointerdown)="dragDown($event, 'card')" (pointermove)="dragMove($event)" (pointerup)="dragUp()"
           (pointercancel)="dragUp()" aria-label="Resize"></button>
-        <app-gis-passport [data]="selection()" [ward]="ward()" [loading]="identifying()" (closed)="closeCard()" (zoomWard)="zoomWard($event)"
-          (showWard)="openWard($event)"></app-gis-passport>
+        <!-- measured, so the card eases to the height of what it shows; new content fades in -->
+        <div class="gis-card-body" #cardBody>
+          @for (k of [cardKey()]; track k) {
+            <app-gis-passport animate.enter="gis-swap" [data]="selection()" [ward]="ward()" [loading]="identifying()" (closed)="closeCard()"
+              (zoomWard)="zoomWard($event)" (showWard)="openWard($event)"></app-gis-passport>
+          }
+        </div>
       </aside>
     }
 
