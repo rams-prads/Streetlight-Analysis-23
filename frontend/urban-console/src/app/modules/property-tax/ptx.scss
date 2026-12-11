@@ -94,7 +94,9 @@ app-ptx-shell, app-ptx-citizen { display: flex; flex-direction: column; flex: 1;
 // ---------------------------------------------------------------------------------------------------------------------
 // The page area beside the sidebar (the sidebar and the page header are the shared frame: src/styles/frame.scss)
 // ---------------------------------------------------------------------------------------------------------------------
-.ptx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--pj-space-5); overflow-y: auto; padding: var(--pj-space-5) var(--pj-space-4); box-sizing: border-box; }
+// position: relative keeps screen-reader-only text and other absolute pieces inside this scroller; without it they count
+// against the outer .ptx box, which then scrolls too and drags the sidebar and page up, leaving blank space below.
+.ptx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--pj-space-5); overflow-y: auto; padding: var(--pj-space-5) var(--pj-space-4); box-sizing: border-box; position: relative; }
 
 .hide-sm { display: none; }
 .ptx-page { display: flex; flex-direction: column; gap: var(--pj-space-5); min-width: 0;
@@ -592,6 +594,7 @@ button.ptx-kpi { cursor: pointer; transition: border-color var(--pj-motion-fast)
 @media print {
   body.ptx-printing * { visibility: hidden !important; }
   body.ptx-printing .ptx-print-area, body.ptx-printing .ptx-print-area * { visibility: visible !important; }
+  body.ptx-printing .ptx-main { position: static; } // the print area is placed against the page, as before
   body.ptx-printing .ptx-print-area { position: absolute; left: 0; top: 0; width: 100%; border: 0; }
   .no-print { display: none !important; }
 }
