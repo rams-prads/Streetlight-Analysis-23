@@ -4,12 +4,6 @@
 
 app-trl-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
-.trl .trl-sample {
-  display: flex; flex-direction: row; align-items: center; gap: var(--pj-space-2); margin: 0; padding: var(--pj-space-2) var(--pj-space-4);
-  background: var(--pj-pending-bg); color: var(--pj-pending-ink); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md);
-  font-size: var(--pj-text-small);
-}
-
 // ---- words ----------------------------------------------------------------------------------------------------------------
 .trl-answer { margin: 0; max-width: var(--pj-reading-width); font-size: var(--pj-text-lead); line-height: var(--pj-leading-lead); color: var(--pj-navy); }
 .trl-note { margin: 0; color: var(--pj-slate); font-size: var(--pj-text-small); }
@@ -272,31 +266,10 @@ pj-side-panel.trl-wide-panel { --pj-panel-width: 44rem; }
 .trl-pay-acts { margin: var(--pj-space-3) 0 0; }
 .trl-panel { display: flex; flex-direction: column; gap: var(--pj-space-3); }
 
-// ---- the trader's portal ----------------------------------------------------------------------------------------------
-.trl-portal { display: flex; flex-direction: column; min-height: 100%; }
-.trl-portal-page { width: 100%; max-width: 80rem; margin: 0 auto; padding: var(--pj-space-5) var(--pj-space-4); font-size: var(--pj-text-body); }
-.trl-portal-tabs {
-  display: flex; flex-wrap: wrap; gap: var(--pj-space-1); border-bottom: 1px solid var(--pj-line);
-  a { display: inline-flex; align-items: center; min-height: var(--pj-touch-min); padding: 0 var(--pj-space-4); color: var(--pj-navy); text-decoration: none;
-      border-bottom: 3px solid transparent; font-weight: var(--pj-weight-bold); }
-  a:hover { color: var(--pj-teal-ink); }
-  a:focus-visible { outline: var(--pj-focus-ring); outline-offset: 2px; }
-  a[aria-current='page'] { color: var(--pj-teal-ink); border-bottom-color: var(--pj-teal-ink); }
-}
-.trl-portal-h1 { margin: 0; font-size: var(--pj-text-display); line-height: var(--pj-leading-display); color: var(--pj-navy); }
+// ---- the trader's pages ------------------------------------------------------------------------------------------------
 .trl-portal-h2 { margin: 0; font-size: var(--pj-text-heading); line-height: var(--pj-leading-heading); color: var(--pj-navy); font-weight: var(--pj-weight-bold); }
-.trl-portal-lead { margin: 0; max-width: var(--pj-reading-width); color: var(--pj-slate); font-size: var(--pj-text-lead); }
-.trl-portal-sect { display: flex; flex-direction: column; gap: var(--pj-space-3); min-width: 0; }
 .trl-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pj-space-3); padding: var(--pj-space-4) var(--pj-space-5);
   background: var(--pj-pending-bg); color: var(--pj-pending-ink); border-radius: var(--pj-radius-md); p { margin: 0; } }
-.trl-lic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--pj-space-4); }
-.trl-lic-card {
-  display: flex; flex-direction: column; gap: var(--pj-space-2); padding: var(--pj-space-4); background: var(--pj-surface); border: 1px solid var(--pj-line);
-  border-radius: var(--pj-radius-md); min-width: 0;
-  h3 { margin: 0; font-size: var(--pj-text-lead); color: var(--pj-navy); overflow-wrap: anywhere; }
-  p { margin: 0; }
-}
-.trl-lic-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2); color: var(--pj-slate); }
 
 // the apply wizard
 .trl-steps-bar { display: flex; flex-wrap: wrap; gap: var(--pj-space-2) var(--pj-space-4); margin: 0; padding: 0; list-style: none;
@@ -484,7 +457,6 @@ pj-side-panel.trl-wide-panel { --pj-panel-width: 44rem; }
 
 // My licences: the band, the licences and the applications, evenly spaced; and a licence's own buttons
 app-trl-my { display: flex; flex-direction: column; gap: var(--pj-space-6); min-width: 0; }
-.trl-lic-acts { display: flex; flex-wrap: wrap; gap: var(--pj-space-2); margin-top: auto; }
 
 
 // ---- phase 4: inspections, unlicensed trades and the monthly drive ---------------------------------------------------
@@ -619,7 +591,6 @@ app-trl-my { display: flex; flex-direction: column; gap: var(--pj-space-6); min-
   .trl-record-side .trl-events li { grid-template-columns: minmax(0, 1fr); }
   .trl-cert { padding: var(--pj-space-6) var(--pj-space-5); }
   // the tray beside the sheet from tablet width up; the note sheet follows the sheet
-  .trl-portal-page { padding: var(--pj-space-6) var(--pj-space-5); }
   .trl-desk { grid-template-columns: 15rem minmax(0, 1fr); }
   .trl-desk-notes { grid-column: 2; }
   .trl-cert-list { grid-template-columns: 9rem minmax(0, 1fr); dd { margin-bottom: 0; } }

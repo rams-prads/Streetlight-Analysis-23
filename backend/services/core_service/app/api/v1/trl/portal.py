@@ -344,8 +344,10 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
 
 
 @router.get("/applications")
-async def my_applications(search: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100),
+async def my_applications(search: Optional[str] = Query(None), state: Optional[str] = Query(None, pattern="^(open|done)$"),
+                          skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100),
                           ctx: TrlContext = Depends(trl_context), db: AsyncSession = Depends(get_read_db)):
+    """The trader's applications; `state` keeps only those still open (with the desk, a fee to pay, sent back) or only decided ones."""
     ctx.require("portal.use")
     A = TrlApplication
     stmt = select(A, TrlTradeCategory, TrlTradeClass, Ward).outerjoin(TrlTradeCategory, TrlTradeCategory.id == A.category_id) \
@@ -355,6 +357,11 @@ async def my_applications(search: Optional[str] = Query(None), skip: int = Query
     if search and search.strip():
         like = f"%{search.strip()}%"
         stmt = stmt.where(or_(A.application_no.ilike(like), A.trade_name.ilike(like), A.licence_no.ilike(like)))
+    open_states = ["WITH_DESK", "PAYMENT_DUE", "RETURNED"]
+    if state == "open":
+        stmt = stmt.where(A.status.in_(open_states))
+    elif state == "done":
+        stmt = stmt.where(A.status.notin_(open_states))
     rows, total = await paginate(db, stmt.order_by(A.created_at.desc()), skip, limit)
     return page([await application_row(db, a, cat, cls, ward) for a, cat, cls, ward in rows], total, skip, limit)
 
