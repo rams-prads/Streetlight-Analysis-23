@@ -5,7 +5,7 @@ import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { FncApplication, FncCheck, FncSetup, GRADE_VAR, KINDS, errorText, gradeText, kindText, rupees } from '../fnc-utils';
 
-interface Preview { riskScore: number; riskGrade: string; riskReasons: { text: string; points: number }[]; fee: number; checklist: FncCheck[]; validityYears: number }
+interface Preview { riskScore: number; riskGrade: string; riskReasons: { text: string; points: number }[]; fee: number; feeBasis?: string; checklist: FncCheck[]; validityYears: number }
 
 const KIND_ICON: { [k: string]: string } = {
   PROVISIONAL: 'ri-draft-line', FINAL: 'ri-building-2-line', RENEWAL: 'ri-refresh-line', EVENT: 'ri-tent-line',
@@ -60,7 +60,7 @@ const KIND_SUB: { [k: string]: string } = {
               <pj-field label="Ward (optional)"><input class="pj-input short" type="number" name="ward" min="1" [(ngModel)]="m.wardNo" /></pj-field>
               <pj-field label="Height (m)"><input class="pj-input short" type="number" name="h" min="0" step="any" [(ngModel)]="m.heightM" (ngModelChange)="changed()" required /></pj-field>
               <pj-field label="Floors"><input class="pj-input short" type="number" name="fl" min="1" [(ngModel)]="m.floors" required /></pj-field>
-              <pj-field label="Built-up area (sq m)"><input class="pj-input short" type="number" name="area" min="1" step="any" [(ngModel)]="m.builtUpSqm" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Built-up area (sq m)" hint="Total of all floors, parking cellars included"><input class="pj-input short" type="number" name="area" min="1" step="any" [(ngModel)]="m.builtUpSqm" (ngModelChange)="changed()" required /></pj-field>
               <pj-field label="Most people inside at once"><input class="pj-input short" type="number" name="occ2" min="0" [(ngModel)]="m.occupants" (ngModelChange)="changed()" required /></pj-field>
             </div>
             <pj-field label="Hazardous material stored (leave empty if none)" hint="For example gas cylinders, fuel, chemicals or fireworks">
@@ -95,7 +95,7 @@ const KIND_SUB: { [k: string]: string } = {
                 @for (r of x.riskReasons; track r.text) { <li><span>{{ r.text }}</span><strong>+{{ r.points }}</strong></li> }
               </ul>
               <dl class="fnc-mini">
-                <div><dt>Fee</dt><dd>{{ rupees(x.fee) }}</dd></div>
+                <div><dt>Fee</dt><dd>{{ rupees(x.fee) }}</dd>@if (x.feeBasis) { <span class="fnc-fee-basis">{{ x.feeBasis }}</span> }</div>
                 <div><dt>Valid for</dt><dd>{{ m.kind === 'EVENT' ? 'the event' : x.validityYears + (x.validityYears === 1 ? ' year' : ' years') }}</dd></div>
               </dl>
               <h3 class="fnc-sub">The inspector will check</h3>

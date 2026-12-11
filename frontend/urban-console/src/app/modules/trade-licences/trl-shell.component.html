@@ -9,20 +9,7 @@
   }
 
   @if (access(); as a) {
-    @if (isTrader()) {
-      <!-- Traders: their own simple portal, no staff menus -->
-      <div class="trl-portal">
-        <main class="ptx-page trl-portal-page" id="pj-content" tabindex="-1">
-          @if (a.feeSource === 'SAMPLE') {
-            <p class="trl-sample no-print"><app-icon name="ri-information-line" [size]="18"></app-icon>
-              <span>Sample city and sample rates, for review. No money moves and no licence is real.</span></p>
-          }
-          @for (k of [routeKey()]; track k) { <app-trl-portal [access]="a" [section]="section()" (navigate)="go($event)" /> }
-        </main>
-        <footer class="ptx-footer no-print">© 2026 PUROJAS. All rights reserved.</footer>
-      </div>
-    } @else {
-    <div class="pj-ws pj-density-compact" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
+    <div class="pj-ws" [class.pj-density-compact]="!isTrader()" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
       @if (drawerOpen()) { <div class="pj-side-backdrop no-print" (click)="drawerOpen.set(false)"></div> }
 
       <aside class="pj-side no-print" aria-label="Trade licences navigation">
@@ -55,20 +42,29 @@
       </aside>
 
       <div class="ptx-main">
-        <!-- a trade's record writes its own header: the trade's name, with a way back to the list -->
+        <!-- a trade's record writes its own header (the trade's name, with a way back to the list); the trader's home has its hero -->
         @if (current(); as c) {
-          @if (!(section() === 'trades' && view())) {
+          @if (!(section() === 'trades' && view()) && section() !== 'mine') {
             <pj-page-header [title]="label(c)" [hint]="cityHome() && c.cityHint ? c.cityHint : c.hint" tenancy="Level 2 — City / ULB municipal body" />
           }
         }
 
         <main class="ptx-page" id="pj-content" tabindex="-1">
-          @if (a.feeSource === 'SAMPLE') {
-            <p class="trl-sample no-print"><app-icon name="ri-information-line" [size]="18"></app-icon>
-              <span>Sample city and sample rates, for review. The council's notified rates are loaded under Fee schedule.</span></p>
-          }
-          @for (k of [routeKey()]; track k) {
-            @switch (section()) {
+          <!-- nothing is drawn for a page this person may not see, while they are moved to one they may -->
+          @for (k of [current() ? routeKey() : '']; track k) {
+            @switch (current()?.section) {
+              @case ('mine') { <app-trl-my [access]="a" (navigate)="go($event)" /> }
+              @case ('apply') { <app-trl-apply [access]="a" (navigate)="go($event)" /> }
+              @case ('check') {
+                <section class="trl-check-card" aria-labelledby="trl-check-h">
+                  <span class="trl-check-icon" aria-hidden="true"><app-icon name="ri-shield-check-line" [size]="28"></app-icon></span>
+                  <div class="trl-check-body">
+                    <h2 id="trl-check-h">Is this licence genuine?</h2>
+                    <p>Every licence carries its number and a code. Type the number to see whose it is and whether it is in force today.</p>
+                    <app-trl-check [tenantId]="a.tenantId" />
+                  </div>
+                </section>
+              }
               @case ('home') {
                 @if (cityHome()) { <app-trl-city-home [access]="a" (navigate)="go($event)" /> }
                 @else { <app-trl-home [access]="a" (navigate)="go($event)" /> }
@@ -94,6 +90,5 @@
         <footer class="ptx-footer no-print">© 2026 PUROJAS. All rights reserved.</footer>
       </div>
     </div>
-    }
   }
 </div>

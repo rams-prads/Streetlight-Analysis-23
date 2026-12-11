@@ -74,11 +74,16 @@ app-gis-workspace { display: flex; flex-direction: column; flex: 1; min-height: 
   box-shadow: var(--pj-shadow-float);
   i { font-size: 14px; }
 }
-.gis-cluster-count { pointer-events: none; font: 600 12px/1 var(--pj-font); color: var(--pj-on-dark); }
+.gis-bubble { // points gathered together: --bubble is the layer's colour
+  display: grid; place-items: center; box-sizing: border-box; border: 3px solid var(--pj-on-dark); border-radius: 50%;
+  background: var(--bubble); color: var(--pj-on-dark); font: 600 12px/1 var(--pj-font); cursor: pointer;
+}
 .maplibregl-popup.gis-tip {
-  pointer-events: none;
+  pointer-events: none; animation: gis-fade var(--pj-motion-fast) var(--pj-ease);
   .maplibregl-popup-content { padding: 8px 11px; border-radius: 10px; box-shadow: var(--pj-shadow-float); font: 13px/1.35 var(--pj-font);
-    display: flex; flex-direction: column; gap: 2px; color: var(--pj-navy); b { font-weight: 600; } }
+    color: var(--pj-navy);
+    > div { display: flex; flex-direction: column; gap: 2px; } // the name on its own line, what it is and its state under it
+    b { font-weight: 600; } }
   .maplibregl-popup-tip { display: none; }
   .gis-tip-detail { font-size: 12px; color: var(--pj-slate); &.ok { color: var(--pj-done-ink); } &.warn { color: var(--pj-pending-ink); } &.bad { color: var(--pj-problem-ink); } }
 }
@@ -114,7 +119,7 @@ app-gis-workspace { display: flex; flex-direction: column; flex: 1; min-height: 
 .gis-result {
   width: 100%; min-height: 56px; display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.625rem; border: 0; background: none;
   border-radius: 10px; text-align: left;
-  &:hover:not(:disabled) { background: var(--g-soft); }
+  &:hover:not(:disabled), &.active { background: var(--g-soft); }
 }
 .gis-result-icon {
   width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
@@ -129,6 +134,9 @@ app-gis-workspace { display: flex; flex-direction: column; flex: 1; min-height: 
 
 // ---- the navy rail (bottom bar on a phone) --------------------------------------------------------------------------
 .gis-rail { flex: none; display: flex; background: var(--pj-night); padding-bottom: env(safe-area-inset-bottom); z-index: 19; }
+.gis-rail-in { display: contents; } // laid out as its own sliding strip only on screens with a mouse
+.gis-rail-full { display: none; }   // the longer names show when the rail opens on hover
+.gis .gis-rail-btn.gis-rail-pin { display: none; }
 .gis .gis-rail-btn {
   position: relative; flex: 1 1 0; min-width: 0; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   border: 0; background: none; color: var(--pj-sidebar-ink); font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold);
@@ -154,8 +162,12 @@ app-gis-workspace { display: flex; flex-direction: column; flex: 1; min-height: 
   &::after { content: ''; position: absolute; left: 50%; top: 10px; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--pj-control-line); }
 }
 .gis-panel-close { position: absolute; top: 14px; right: 10px; z-index: 2; }
+.gis-panel-box { display: contents; } // a clipped box of its own only where the panel can tuck away
+.gis-panel-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+// every panel fills the height it is given, so its own list scrolls
 .gis-panel {
-  app-gis-layers-panel, app-gis-places-panel, app-gis-data-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  app-gis-layers-panel, app-gis-places-panel, app-gis-data-panel, app-gis-legend-panel, app-gis-near-panel, app-gis-drive-panel,
+  app-gis-day-panel, app-gis-visits-panel, app-gis-vending-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 }
 .gis-panel-head { padding: 0.125rem 3.5rem 0.75rem 1.25rem; display: flex; flex-direction: column; gap: 0.125rem; }
 .gis-panel-body { overflow-y: auto; padding: 0 1rem 1.25rem; min-height: 0; flex: 1; overscroll-behavior: contain; }
@@ -240,7 +252,10 @@ app-gis-workspace { display: flex; flex-direction: column; flex: 1; min-height: 
 .gis-legend-layer { display: flex; flex-direction: column; gap: var(--pj-space-2); padding: var(--pj-space-3) 0; border-top: 1px solid var(--g-line-soft); }
 
 // ---- passport card --------------------------------------------------------------------------------------------------
-.gis-card { app-gis-passport { display: block; overflow-y: auto; flex: 1; min-height: 0; overscroll-behavior: contain; } }
+.gis-card-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.gis-card app-gis-passport { display: block; }
+.gis-pp-looking { padding-bottom: 0.5rem; .gis-skeleton { margin: 0.5rem 0 0; } }
+.gis-pp-coords { font-family: var(--pj-font-mono); font-size: var(--pj-text-caption); color: var(--g-ink-3); }
 .gis-pp { position: relative; padding: 0 1.25rem 1.25rem; }
 .gis-pp-close { position: absolute; top: -10px; right: 10px; }
 .gis-pp-head { padding: 0 3rem 0.875rem 0; display: flex; flex-direction: column; gap: 0.25rem;
@@ -408,8 +423,12 @@ app-gis-import-dialog { display: contents; }
   .gis-panel { left: 14px; right: auto; top: 76px; bottom: 14px; height: auto !important; width: 380px; border-radius: var(--g-radius); box-shadow: var(--g-float-lg);
     padding-top: 1rem; }
   .gis-panel-close { top: 12px; }
-  .gis-card { left: auto; right: 88px; top: 76px; bottom: auto; width: 400px; height: auto !important; max-height: calc(100% - 90px); border-radius: var(--g-radius);
-    box-shadow: var(--g-float-lg); padding-top: 1.25rem; }
+  // the card's height follows its content (measured), easing between sizes; it scrolls only when taller than the screen allows
+  .gis-card { left: auto; right: 88px; top: 76px; bottom: auto; width: 400px; height: var(--card-h, auto) !important; max-height: calc(100% - 90px);
+    border-radius: var(--g-radius); box-shadow: var(--g-float-lg); padding-top: 1.25rem; overflow-y: auto; overscroll-behavior: contain;
+    transition: height var(--pj-motion-base) var(--pj-ease);
+    &.resizing { overflow-y: hidden; } }
+  .gis-card-body { flex: none; min-height: auto; overflow: visible; }
   .gis-pp-close { top: -6px; }
 
   .gis-controls { top: 76px; right: 14px; }
@@ -418,13 +437,15 @@ app-gis-import-dialog { display: contents; }
   .gis-modal { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 48px)); max-height: calc(100vh - 48px);
     border-radius: var(--g-radius); animation-name: gis-fade; }
 
-  // tooltips on the map controls (pointer devices only)
+  // tooltips on the map controls (pointer devices only): they fade in after a short rest, so passing over the buttons shows none
   @media (hover: hover) {
-    .gis-ctl[data-tip]:hover::after {
-      content: attr(data-tip); position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; pointer-events: none; z-index: 30;
-      padding: 0.35rem 0.6rem; border-radius: 8px; background: var(--pj-navy); color: var(--pj-on-dark); font-size: var(--pj-text-caption); font-weight: 600; box-shadow: var(--g-float);
+    .gis-ctl[data-tip]::after {
+      content: attr(data-tip); position: absolute; top: 50%; right: calc(100% + 10px); transform: translateY(-50%); white-space: nowrap; pointer-events: none;
+      z-index: 30; padding: 0.35rem 0.6rem; border-radius: 8px; background: var(--pj-navy); color: var(--pj-on-dark); font-size: var(--pj-text-caption);
+      font-weight: 600; box-shadow: var(--g-float);
+      opacity: 0; visibility: hidden; transition: opacity var(--pj-motion-fast) var(--pj-ease), visibility 0s linear var(--pj-motion-fast);
     }
-    .gis-ctl[data-tip]:hover::after { right: calc(100% + 10px); }
+    .gis-ctl[data-tip]:hover::after { opacity: 1; visibility: visible; transition-delay: 400ms, 400ms; }
   }
 }
 @keyframes gis-in { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -436,8 +457,85 @@ app-gis-import-dialog { display: contents; }
   .gis.card-open .gis-footer { right: 522px; }
 }
 
+// ---- screens with a mouse: the rail opens on hover, and the panel tucks into a slim tab -----------------------------------------
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  // The rail is laid out at its open width and only its clip changes, as the modules' sidebars do (frame.scss), so nothing in it
+  // moves or reflows. It opens after a short rest (passing the mouse across it does not flash it open), and closes at two-thirds speed.
+  .gis-rail { position: relative; width: var(--pj-sidebar-rail); padding: 0; overflow: visible; z-index: 25; }
+  .gis-rail-in {
+    position: absolute; top: 0; bottom: 0; left: 0; width: 240px; display: flex; flex-direction: column; gap: 2px; padding: var(--pj-space-2) 8px;
+    background: var(--pj-night); overflow-x: hidden; overflow-y: auto; scrollbar-width: none;
+    clip-path: inset(0 calc(240px - var(--pj-sidebar-rail)) 0 0);
+    transition: clip-path calc(var(--pj-motion-panel) * 0.67) var(--pj-ease), box-shadow calc(var(--pj-motion-panel) * 0.67) var(--pj-ease);
+  }
+  .gis .gis-rail-btn {
+    flex: 0 0 auto; width: 100%; min-height: 44px; flex-direction: row; justify-content: flex-start; gap: 0.875rem; padding: 0 0.5rem 0 17px;
+    border-radius: var(--pj-radius-sm); font-size: var(--pj-text-small); font-weight: 600; text-align: left;
+    clip-path: inset(0 calc(100% - 56px) 0 0 round var(--pj-radius-sm));
+    transition: background-color var(--pj-motion-fast) var(--pj-ease), color var(--pj-motion-fast) var(--pj-ease), clip-path calc(var(--pj-motion-panel) * 0.67) var(--pj-ease);
+    app-icon { flex-shrink: 0; }
+    span { padding: 0; opacity: 0; transition: opacity var(--pj-motion-fast) var(--pj-ease); }
+    &.active::before { top: 10px; bottom: 10px; left: 0; right: auto; width: 3px; height: auto; border-radius: 2px; }
+  }
+  .gis-rail-short { display: none; }
+  .gis-rail-full { display: inline; }
+  .gis .gis-rail-btn.gis-rail-pin { display: flex; margin-top: auto; }
+  .gis-rail:hover, .gis-rail:has(:focus-visible) {
+    .gis-rail-in { clip-path: inset(0 -3rem 0 0); box-shadow: var(--pj-shadow-float); transition-duration: var(--pj-motion-panel); transition-delay: 100ms; }
+    .gis-rail-btn { clip-path: inset(0 0 0 0 round var(--pj-radius-sm)); transition-duration: var(--pj-motion-fast), var(--pj-motion-fast), var(--pj-motion-panel);
+      transition-delay: 0s, 0s, 100ms;
+      span { opacity: 1; transition-delay: 160ms; } }
+  }
+  // kept open: the rail sits beside the map at its full width
+  .gis.rail-pinned {
+    .gis-rail { width: 240px; }
+    .gis-rail-in { clip-path: none; box-shadow: none; transition: none; }
+    .gis-rail-btn { clip-path: none; span { opacity: 1; } }
+  }
+
+  // The panel is a container for the slim tab, its two buttons and the clipped box. Open, the box shows whole; tucked, it is clipped
+  // to the tab's 44px and the tab shows over it, so opening and tucking are one movement of the clip with no reflow.
+  .gis-panel { padding-top: 0; background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+  .gis-panel-box {
+    position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; padding-top: 0.75rem;
+    background: var(--g-surface); border-radius: 14px; box-shadow: var(--g-float-lg);
+    clip-path: inset(-48px -48px -48px -48px round 14px);
+    transition: clip-path var(--pj-motion-panel) var(--pj-ease);
+  }
+  .gis-panel-content { transition: opacity var(--pj-motion-base) var(--pj-ease) 60ms; }
+  .gis-panel-tab {
+    position: absolute; top: 0; left: 0; right: 0; height: 44px; z-index: 1; display: flex; align-items: center; gap: 0.5rem; padding: 0 5.5rem 0 0.875rem;
+    border: 0; border-radius: 14px; background: var(--g-surface); box-shadow: var(--g-float); color: var(--g-title); text-align: left;
+    opacity: 0; pointer-events: none; transition: opacity var(--pj-motion-fast) var(--pj-ease), background-color var(--pj-motion-fast) var(--pj-ease);
+    > app-icon { flex-shrink: 0; color: var(--g-act); }
+    &:hover { background: var(--g-soft); }
+  }
+  .gis-panel-tab-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.5rem; overflow: hidden; white-space: nowrap;
+    b { flex-shrink: 0; font-size: 0.85rem; font-weight: 700; }
+    small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--pj-text-caption); color: var(--g-ink-3); } }
+  .gis-panel-tab-chev { flex-shrink: 0; color: var(--g-ink-3); }
+  .gis-panel-pin { position: absolute; top: 8px; right: 44px; z-index: 2; width: 32px; height: 32px; background: none;
+    &[aria-pressed='true'] { background: var(--g-act-soft); color: var(--g-act); } }
+  .gis-panel-close { z-index: 2; }
+  .gis.can-tuck .gis-panel-head { padding-right: 5.25rem; }
+  .gis-panel.tucked {
+    pointer-events: none; // only the tab and its buttons take the pointer; the map under the rest stays usable
+    .gis-panel-tab, .gis-panel-pin, .gis-panel-close { pointer-events: auto; }
+    .gis-panel-box { clip-path: inset(0 0 calc(100% - 44px) 0 round 14px); transition-duration: calc(var(--pj-motion-panel) * 0.67); }
+    .gis-panel-content { opacity: 0; transition-duration: var(--pj-motion-fast); transition-delay: 0s; }
+    .gis-panel-tab { opacity: 1; transition-delay: calc(var(--pj-motion-panel) * 0.4), 0s; }
+  }
+}
+
+// ---- coming and going -------------------------------------------------------------------------------------------------------
+// New content (another panel, another place) fades in where the old was; panels, the card, menus and results fade out as they close.
+@keyframes gis-out { to { opacity: 0; transform: translateY(6px); } }
+.gis-swap { animation: gis-fade var(--pj-motion-base) var(--pj-ease); }
+.gis-leave { animation: gis-out calc(var(--pj-motion-base) * 0.7) var(--pj-ease) forwards; pointer-events: none; }
+
 @media (prefers-reduced-motion: reduce) {
-  .gis-sheet, .gis-modal, .gis-switch span, .gis-view-chip, .gis-progress::after { animation: none !important; transition: none !important; }
+  .gis-sheet, .gis-modal, .gis-switch span, .gis-view-chip, .gis-progress::after, .gis-rail-in, .gis-rail-btn, .gis-rail-btn span, .gis-panel-box,
+  .gis-panel-tab, .gis-panel-content, .gis-card, .gis-swap, .gis-leave, .gis-bm-menu, .maplibregl-popup.gis-tip { animation: none !important; transition: none !important; }
 }
 
 // planning a drive and "near me" (GIS phase G2)

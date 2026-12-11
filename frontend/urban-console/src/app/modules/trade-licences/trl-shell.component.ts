@@ -9,7 +9,7 @@ import { TrlService } from '../../core/services/trl.service';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { PageHeaderComponent } from '../../shared/frame/page-header.component';
 import { ErrorStateComponent } from '../../shared/ui';
-import { TRL_NAV, TrlNavGroup, TrlNavItem } from './trl-nav';
+import { TRL_NAV, TRL_TRADER_NAV, TrlNavGroup, TrlNavItem } from './trl-nav';
 import { errorText } from './trl-utils';
 import { TrlTradesComponent } from './sections/trl-trades.component';
 import { TrlRecordComponent } from './sections/trl-record.component';
@@ -25,16 +25,16 @@ import { TrlUnlicensedComponent } from './sections/trl-unlicensed.component';
 import { TrlVendingComponent } from './sections/vending/trl-vending.component';
 import { TrlCityHomeComponent } from './sections/trl-city-home.component';
 import { TrlReportsComponent } from './sections/trl-reports.component';
-import { TrlPortalComponent } from './portal/trl-portal.component';
+import { TrlApplyComponent } from './portal/trl-apply.component';
+import { TrlCheckComponent } from './portal/trl-check.component';
+import { TrlMyComponent } from './portal/trl-my.component';
 
 /** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
 const PIN_KEY = 'urban_nav_pinned';
-/** The trader's pages. */
-const TRADER_SECTIONS = ['mine', 'apply', 'check'];
 
 /**
  * Module 5 shell, laid out like Property Tax, Water and Finance: a sidebar grouped by kind of work and filtered by the
- * person's licensing permissions, one page at a time, and Property Tax's stylesheet so the modules look and behave alike.
+ * person's licensing permissions (a trader sees only their own pages in it), one page at a time, and Property Tax's stylesheet so the modules look and behave alike.
  * A trade's record opens at /modules/trl/trades/<licence number>.
  */
 @Component({
@@ -43,9 +43,9 @@ const TRADER_SECTIONS = ['mine', 'apply', 'check'];
   encapsulation: ViewEncapsulation.None,
   imports: [IconComponent, PageHeaderComponent, ErrorStateComponent, TrlTradesComponent, TrlRecordComponent, TrlFeesComponent, TrlClassesComponent, TrlDeskComponent,
     TrlHomeComponent, TrlRenewalsComponent, TrlHearingsComponent, TrlCounterComponent, TrlInspectionsComponent, TrlUnlicensedComponent,
-    TrlVendingComponent, TrlCityHomeComponent, TrlReportsComponent, TrlPortalComponent],
+    TrlVendingComponent, TrlCityHomeComponent, TrlReportsComponent, TrlMyComponent, TrlApplyComponent, TrlCheckComponent],
   templateUrl: './trl-shell.component.html',
-  styleUrls: ['../property-tax/ptx.scss', './trade-licences.scss'],
+  styleUrls: ['../property-tax/ptx.scss', './trade-licences.scss', './trl-portal.scss'],
 })
 export class TrlShellComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
@@ -71,11 +71,14 @@ export class TrlShellComponent implements OnInit, OnDestroy {
   readonly routeKey = computed(() => `${this.section()}/${this.view()}`);
   private readonly perms = computed(() => new Set(this.access()?.permissions ?? []));
   readonly groups = computed<TrlNavGroup[]>(() =>
-    TRL_NAV.map((g) => ({ ...g, items: g.items.filter((i) => [i.permission].flat().some((p) => this.perms().has(p))) })).filter((g) => g.items.length > 0),
+    (this.isTrader() ? TRL_TRADER_NAV : TRL_NAV)
+      .map((g) => ({ ...g, items: g.items.filter((i) => [i.permission].flat().some((p) => this.perms().has(p))) }))
+      .filter((g) => g.items.length > 0),
   );
-  private readonly items = computed<TrlNavItem[]>(() => (this.access() ? this.groups().flatMap((g) => g.items) : []));
+  /** The pages of this module; menu items that leave it (the City Map) are not pages here. */
+  private readonly items = computed<TrlNavItem[]>(() => (this.access() ? this.groups().flatMap((g) => g.items).filter((i) => !i.route) : []));
   readonly current = computed(() => this.items().find((i) => i.section === this.section()) || null);
-  /** A trader signs in to their own licences: the portal, with no staff menus. */
+  /** A trader signs in to their own licences, with no staff menus. */
   readonly isTrader = computed(() => this.perms().has('portal.use') && !this.perms().has('register.view'));
   /** The Commissioner's home is the city by licensed share, not the renewal season. */
   readonly cityHome = computed(() => this.perms().has('home.city'));
@@ -142,10 +145,6 @@ export class TrlShellComponent implements OnInit, OnDestroy {
 
   /** A page this person may not see lands on the first one they may. */
   private settleRoute(): void {
-    if (this.isTrader()) {
-      if (!TRADER_SECTIONS.includes(this.section())) this.router.navigate(['/modules/trl', 'mine'], { replaceUrl: true });
-      return;
-    }
     if (this.items().some((i) => i.section === this.section())) return;
     const first = this.items()[0];
     if (first) this.router.navigate(['/modules/trl', first.section], { replaceUrl: true });
@@ -160,7 +159,8 @@ export class TrlShellComponent implements OnInit, OnDestroy {
   }
 
   open(i: TrlNavItem): void {
-    this.router.navigate(['/modules/trl', i.section]);
+    if (i.route) this.router.navigate([i.route], { queryParams: i.query ?? {} });
+    else this.router.navigate(['/modules/trl', i.section]);
   }
 
   /** Links between screens: "section" or "section/view", with an optional query. */

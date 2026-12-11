@@ -4,6 +4,7 @@ import {
   LngLatBounds,
   Map as MlMap,
   MapGeoJSONFeature,
+  MapMouseEvent,
   Marker,
   Popup,
   ScaleControl,
@@ -17,7 +18,8 @@ import { GisBasemap, GisBBox, GisDrawShape, GisLayer, GisTone, GisTrail } from '
  *
  * Points are drawn as small pins with a symbol of what they are (a house for a property, a drop for a water connection, an
  * alert for a complaint, a shop front for a licensed trade, a form for an application), coloured by their state. The pins are drawn here on a canvas, so no icon files or font server are
- * needed. Points that crowd together when zoomed out gather into a numbered bubble; a click on it zooms in.
+ * needed. Points that crowd together when zoomed out gather into a numbered bubble; a click on it zooms in. Circles of
+ * different layers that would cover each other stand side by side.
  */
 
 const SELECT_SRC = 'gis-selection';
@@ -43,6 +45,28 @@ function prepareLibrary(): void {
   setWorkerUrl(new URL('vendor/maplibre/maplibre-gl-worker.mjs', document.baseURI).href);
 }
 
+/** Pixels of the map covered by floating panels, on each side. */
+export interface GisInsets {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** A numbered circle standing for points of one layer that crowd together. */
+interface Bubble {
+  key: string;
+  layer: string;
+  cluster: number;
+  at: [number, number];
+  count: number;
+  size: number;
+  marker: Marker;
+}
+
+/** Where a covered bubble may move to, in degrees: right, below, left, above, then the corners. */
+const SPREAD = [0, 90, 180, 270, 45, 135, 315, 225].map((d) => (d * Math.PI) / 180);
+
 export interface EngineEvents {
   ready: () => void;
   click: (lng: number, lat: number, hits: MapGeoJSONFeature[]) => void;
@@ -57,18 +81,34 @@ export class GisMapEngine {
   private layerIds = new globalThis.Map<string, string[]>();
   private layerOf = new globalThis.Map<string, string>(); // map layer id -> our layer id
   private labelMarkers = new globalThis.Map<string, Marker[]>();
-  private clusterMarkers = new globalThis.Map<string, Marker>();
-  private clustered = new Set<string>();
+  private bubbles = new globalThis.Map<string, Bubble>();
+  /** The zoom, angle and bubbles the places were last worked out for. */
+  private bubbleLayout = '';
+  private clustered = new globalThis.Map<string, { colour: string; minZoom: number }>();
   private pulsing = new Set<string>();
   private visible = new globalThis.Map<string, boolean>();
   private images = new Set<string>();
   private tip = new Popup({ closeButton: false, closeOnClick: false, className: 'gis-tip', offset: 16, maxWidth: '260px' });
   private hovered: { src: string; id: string | number } | null = null;
+  /** The feature the tip describes: its words are rebuilt only when this changes, and it follows the pointer otherwise. */
+  private tipKey = '';
+  private tipAt: { lng: number; lat: number } | null = null;
+  private tipTimer = 0;
+  /** Pointer movements are handled once per frame, with the latest position. */
+  private lastPointer: MapMouseEvent | null = null;
+  private pointerFrame = 0;
+  /** While the map is being dragged, zoomed or flown, there is no hover tip. */
+  private moving = false;
+  private canHover = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover)').matches;
+  /** The map follows its box's size (a pinned menu, full screen) without waiting for the window to change. */
+  private resizeWatch?: ResizeObserver;
+  private resizeFrame = 0;
   private pulseFrame = 0;
   private ready = false;
   /** An area being drawn corner by corner; while it is, a click adds a corner instead of asking what is there. */
   private drawing: { shape: GisDrawShape; points: [number, number][]; changed: (points: [number, number][]) => void } | null = null;
-  private insets = { left: 0, right: 0 };
+  /** The space floating panels take over the map, measured when a camera move needs it. */
+  private insetSource: () => GisInsets = () => ({ left: 0, right: 0, top: 0, bottom: 0 });
   /** Lines and fills drawn in a dark colour, which a dark map would swallow: their colour for each look. */
   private darkable = new globalThis.Map<string, { prop: 'line-color' | 'fill-color'; light: string }>();
   private dark = false;
@@ -113,7 +153,8 @@ export class GisMapEngine {
     this.map.once('style.load', ready);
     this.map.once('load', ready);
     this.map.on('moveend', () => this.events.view(this.map.getZoom(), this.map.getPitch()));
-    this.map.on('render', () => this.renderClusterCounts());
+    this.map.on('render', () => this.renderBubbles());
+    this.map.on('idle', () => this.renderBubbles()); // data that arrives last may be drawn before it can be counted
     this.map.on('click', (e) => {
       if (this.drawing) {
         const at: [number, number] = [e.lngLat.lng, e.lngLat.lat];
@@ -122,27 +163,54 @@ export class GisMapEngine {
         this.drawing.changed(this.drawing.points);
         return;
       }
-      const layers = this.interactiveLayers();
-      const hits = layers.length ? this.map.queryRenderedFeatures(e.point, { layers }) : [];
-      const cluster = hits.find((h) => h.properties?.['cluster']);
-      if (cluster) {
-        this.zoomIntoCluster(cluster);
+      const bubble = this.bubbleAt(e);
+      if (bubble) {
+        this.zoomIntoBubble(bubble);
         return;
       }
+      const layers = this.interactiveLayers();
+      const hits = layers.length ? this.map.queryRenderedFeatures(e.point, { layers }) : [];
       this.events.click(e.lngLat.lng, e.lngLat.lat, hits);
     });
-    this.map.on('mousemove', (e) => {
-      this.events.move(e.lngLat.lng, e.lngLat.lat);
-      if (this.drawing) {
-        this.map.getCanvas().style.cursor = 'crosshair';
-        return;
-      }
-      const layers = this.interactiveLayers();
-      const hits = layers.length ? this.map.queryRenderedFeatures(e.point, { layers }) : [];
-      this.map.getCanvas().style.cursor = hits.length ? 'pointer' : '';
-      this.hover(hits, e.lngLat);
+    this.map.on('movestart', () => {
+      this.moving = true;
+      this.hover([], null);
     });
-    this.map.on('mouseout', () => this.hover([], null));
+    this.map.on('moveend', () => (this.moving = false));
+    this.map.on('mousemove', (e) => {
+      this.lastPointer = e;
+      if (!this.pointerFrame) this.pointerFrame = requestAnimationFrame(() => this.pointerMoved());
+    });
+    this.map.on('mouseout', () => {
+      cancelAnimationFrame(this.pointerFrame);
+      this.pointerFrame = 0;
+      this.lastPointer = null;
+      this.hover([], null);
+    });
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeWatch = new ResizeObserver(() => {
+        cancelAnimationFrame(this.resizeFrame);
+        this.resizeFrame = requestAnimationFrame(() => this.map.resize());
+      });
+      this.resizeWatch.observe(container);
+    }
+  }
+
+  /** The latest pointer position, once per frame: the coordinates, the cursor, and what is under it. */
+  private pointerMoved(): void {
+    this.pointerFrame = 0;
+    const e = this.lastPointer;
+    if (!e) return;
+    this.events.move(e.lngLat.lng, e.lngLat.lat);
+    if (this.drawing) {
+      this.map.getCanvas().style.cursor = 'crosshair';
+      return;
+    }
+    const bubble = this.bubbleAt(e);
+    const layers = bubble ? [] : this.interactiveLayers(); // over a bubble, what lies under it is not pointed at
+    const hits = layers.length ? this.map.queryRenderedFeatures(e.point, { layers }) : [];
+    this.map.getCanvas().style.cursor = hits.length ? 'pointer' : '';
+    this.hover(this.moving ? [] : hits, this.moving ? null : e.lngLat, bubble);
   }
 
   get isReady(): boolean {
@@ -161,7 +229,7 @@ export class GisMapEngine {
       existing.setData(data);
     } else {
       const cluster = !!layer.style.cluster && layer.geometry === 'point';
-      if (cluster) this.clustered.add(layer.id);
+      if (cluster) this.clustered.set(layer.id, { colour: layer.style.cluster || SELECTED, minZoom: layer.minZoom || 0 });
       this.map.addSource(src, { type: 'geojson', data, promoteId: 'id', ...(cluster ? { cluster: true, clusterMaxZoom: 14, clusterRadius: 48 } : {}) });
       this.addDrawing(layer, src);
     }
@@ -175,7 +243,8 @@ export class GisMapEngine {
       if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', on ? 'visible' : 'none');
     }
     for (const m of this.labelMarkers.get(id) || []) m.getElement().style.display = on ? '' : 'none';
-    this.renderClusterCounts();
+    this.bubbleLayout = '';
+    this.renderBubbles();
     this.runPulse();
   }
 
@@ -211,18 +280,29 @@ export class GisMapEngine {
   }
 
   /**
-   * Space taken by panels floating over the map, so zooming to a place centres it in the part that is still visible. It is
-   * applied with the next camera move (changing the padding on its own would cut a fly-to short).
+   * Where to measure the space panels take over the map, so zooming to a place centres it in the part that is still visible.
+   * It is measured at each camera move (changing the padding on its own would cut a fly-to short).
    */
-  setInsets(left: number, right: number, bottom = 0): void {
-    this.insets = { left, right };
-    this.bottomInset = bottom;
+  setInsetSource(source: () => GisInsets): void {
+    this.insetSource = source;
   }
 
-  private bottomInset = 0;
-
   private padding(extra = 0) {
-    return { top: extra, bottom: extra + this.bottomInset, left: this.insets.left + extra, right: this.insets.right + extra };
+    const i = this.insetSource();
+    return { top: i.top + extra, bottom: i.bottom + extra, left: i.left + extra, right: i.right + extra };
+  }
+
+  /** If a place sits under a panel or the card, the map moves just enough to bring it into the clear part; otherwise it stays. */
+  ensureVisible(lng: number, lat: number): void {
+    const p = this.map.project([lng, lat]);
+    const box = this.map.getContainer();
+    const i = this.insetSource();
+    const m = 32;
+    const minX = i.left + m, maxX = box.clientWidth - i.right - m, minY = i.top + m, maxY = box.clientHeight - i.bottom - m;
+    if (minX >= maxX || minY >= maxY) return;
+    const dx = p.x < minX ? p.x - minX : p.x > maxX ? p.x - maxX : 0;
+    const dy = p.y < minY ? p.y - minY : p.y > maxY ? p.y - maxY : 0;
+    if (dx || dy) this.map.panBy([dx, dy], { duration: 320 });
   }
 
   /** Outlines the chosen place (a feature, or a point) so it stands out whatever layer it came from. */
@@ -347,9 +427,12 @@ export class GisMapEngine {
   destroy(): void {
     this.trailMarkers.forEach((m) => m.remove());
     cancelAnimationFrame(this.pulseFrame);
-    this.tip.remove();
+    cancelAnimationFrame(this.pointerFrame);
+    cancelAnimationFrame(this.resizeFrame);
+    this.resizeWatch?.disconnect();
+    this.hideTip();
     this.labelMarkers.forEach((list) => list.forEach((m) => m.remove()));
-    this.clusterMarkers.forEach((m) => m.remove());
+    this.bubbles.forEach((b) => b.marker.remove());
     this.map.remove();
   }
 
@@ -394,7 +477,7 @@ export class GisMapEngine {
   /** The first point layer already on the map, so new polygons slide in underneath every point layer. */
   private firstPointLayer(): string | undefined {
     for (const [, ids] of this.layerIds) {
-      const pt = ids.find((id) => /-(icon|circle|cluster|pulse)$/.test(id));
+      const pt = ids.find((id) => /-(icon|circle|pulse)$/.test(id));
       if (pt) return pt;
     }
     return undefined;
@@ -466,15 +549,6 @@ export class GisMapEngine {
       ids.push(`${layer.id}-extrusion`);
     } else {
       const single: any = ['!', ['has', 'point_count']];
-      if (this.clustered.has(layer.id)) {
-        this.map.addLayer({ id: `${layer.id}-cluster`, type: 'circle', source: src, minzoom, filter: ['has', 'point_count'],
-          paint: {
-            'circle-color': s.cluster || SELECTED,
-            'circle-radius': ['step', ['get', 'point_count'], 15, 10, 18, 50, 22],
-            'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3, 'circle-opacity': 0.92,
-          } });
-        ids.push(`${layer.id}-cluster`);
-      }
       if (s.pulse && s.by) {
         // things past their deadline breathe, so they are noticed without shouting
         this.map.addLayer({ id: `${layer.id}-pulse`, type: 'circle', source: src, minzoom, filter: ['all', single, ['==', ['get', s.by], s.pulse]],
@@ -503,7 +577,7 @@ export class GisMapEngine {
 
   // ---- hover tip ----------------------------------------------------------------------------------------------------
 
-  private hover(hits: MapGeoJSONFeature[], at: { lng: number; lat: number } | null): void {
+  private hover(hits: MapGeoJSONFeature[], at: { lng: number; lat: number } | null, bubble?: Bubble): void {
     const rank = (f: MapGeoJSONFeature) => (f.geometry?.type === 'Point' ? 0 : f.layer.type === 'fill-extrusion' ? 1 : /parcel|my-property/.test(String(f.id)) ? 1 : 2);
     const top = [...hits].sort((a, b) => rank(a) - rank(b))[0];
     const key = top && top.id != null ? { src: top.source, id: top.id } : null;
@@ -515,63 +589,150 @@ export class GisMapEngine {
       this.map.setFeatureState({ source: key.src, id: key.id }, { hover: true });
       this.hovered = key;
     }
-    if (!top || !at || !window.matchMedia?.('(hover: hover)').matches) {
-      this.tip.remove();
+    if ((!top && !bubble) || !at || !this.canHover) {
+      this.hideTip();
       return;
     }
-    const props = top.properties || {};
-    const words = props['cluster']
-      ? { title: `${props['point_count']} here`, detail: 'Click to zoom in' }
-      : this.events.describe(this.layerOf.get(top.layer.id) || '', props);
-    if (!words) {
-      this.tip.remove();
-      return;
+    const props = top?.properties || {};
+    const tipKey = bubble ? `bubble:${bubble.key}:${bubble.count}`
+      : `${top.layer.id}:${top.id ?? props['id'] ?? props['ref'] ?? props['upin'] ?? props['name'] ?? ''}`;
+    this.tipAt = at;
+    if (tipKey !== this.tipKey) {
+      const words = bubble
+        ? this.events.describe(bubble.layer, { cluster: true, point_count: bubble.count }) ?? { title: `${bubble.count}` }
+        : this.events.describe(this.layerOf.get(top.layer.id) || '', props);
+      if (!words) {
+        this.hideTip();
+        return;
+      }
+      this.tipKey = tipKey;
+      const el = document.createElement('div');
+      const title = document.createElement('b');
+      title.textContent = words.title;
+      el.appendChild(title);
+      if (words.detail) {
+        const d = document.createElement('span');
+        d.className = `gis-tip-detail ${words.tone || ''}`;
+        d.textContent = words.detail;
+        el.appendChild(d);
+      }
+      this.tip.setDOMContent(el);
+      // the first tip waits a moment, so passing over the map does not flash tips; moving from one feature to the next does not wait
+      if (!this.tip.isOpen() && !this.tipTimer) {
+        this.tipTimer = window.setTimeout(() => {
+          this.tipTimer = 0;
+          if (this.tipKey && this.tipAt) this.tip.setLngLat(this.tipAt).addTo(this.map);
+        }, 120);
+      }
     }
-    const el = document.createElement('div');
-    const title = document.createElement('b');
-    title.textContent = words.title;
-    el.appendChild(title);
-    if (words.detail) {
-      const d = document.createElement('span');
-      d.className = `gis-tip-detail ${words.tone || ''}`;
-      d.textContent = words.detail;
-      el.appendChild(d);
-    }
-    this.tip.setLngLat(at).setDOMContent(el).addTo(this.map);
+    if (this.tip.isOpen()) this.tip.setLngLat(at);
   }
 
-  // ---- clusters -----------------------------------------------------------------------------------------------------
-
-  private async zoomIntoCluster(f: MapGeoJSONFeature): Promise<void> {
-    const src = this.map.getSource(f.source) as GeoJSONSource;
-    const zoom = await src.getClusterExpansionZoom(f.properties['cluster_id']);
-    this.map.easeTo({ center: (f.geometry as any).coordinates, zoom: zoom + 0.3, duration: 500 });
+  private hideTip(): void {
+    clearTimeout(this.tipTimer);
+    this.tipTimer = 0;
+    this.tipKey = '';
+    this.tipAt = null;
+    this.tip.remove();
   }
 
-  /** The number on each bubble, as a small HTML tag (no font server needed for map text). */
-  private renderClusterCounts(): void {
+  // ---- bubbles ------------------------------------------------------------------------------------------------------
+
+  private bubbleAt(e: MapMouseEvent): Bubble | undefined {
+    const el = (e.originalEvent.target as Element | null)?.closest?.<HTMLElement>('.gis-bubble');
+    return el ? this.bubbles.get(el.dataset['key'] || '') : undefined;
+  }
+
+  private async zoomIntoBubble(b: Bubble): Promise<void> {
+    const src = this.map.getSource(`L-${b.layer}`) as GeoJSONSource;
+    const zoom = await src.getClusterExpansionZoom(b.cluster);
+    this.map.easeTo({ center: b.at, zoom: zoom + 0.3, duration: 500 });
+  }
+
+  /**
+   * The numbered circles. Each is one HTML element holding its own number (no font server is needed for map text), so a
+   * number can never print over another circle's.
+   */
+  private renderBubbles(): void {
     if (!this.ready) return;
+    const zoom = this.map.getZoom();
     const seen = new Set<string>();
-    for (const id of this.clustered) {
+    for (const [id, look] of this.clustered) {
       const src = `L-${id}`;
-      if (this.visible.get(id) === false || !this.map.getSource(src) || !this.map.isSourceLoaded(src)) continue;
+      if (this.visible.get(id) === false || zoom < look.minZoom || !this.map.getSource(src)) continue;
+      if (!this.map.isSourceLoaded(src)) {
+        // the circles already there stay until the new ones can be counted, so they do not blink while zooming
+        this.bubbles.forEach((b) => b.layer === id && seen.add(b.key));
+        continue;
+      }
       for (const f of this.map.querySourceFeatures(src, { filter: ['has', 'point_count'] })) {
-        const key = `${id}:${f.properties['cluster_id']}`;
+        const cluster = f.properties['cluster_id'];
+        const key = `${id}:${cluster}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        if (!this.clusterMarkers.has(key)) {
-          const el = document.createElement('div');
-          el.className = 'gis-cluster-count';
-          el.textContent = String(f.properties['point_count_abbreviated'] ?? f.properties['point_count']);
-          this.clusterMarkers.set(key, new Marker({ element: el }).setLngLat((f.geometry as any).coordinates).addTo(this.map));
-        }
+        const count = Number(f.properties['point_count']);
+        const at = (f.geometry as any).coordinates as [number, number];
+        const was = this.bubbles.get(key);
+        if (was && was.count === count && was.at[0] === at[0] && was.at[1] === at[1]) continue;
+        was?.marker.remove();
+        const size = count < 10 ? 36 : count < 50 ? 42 : 50;
+        const el = document.createElement('div');
+        el.className = 'gis-bubble';
+        el.dataset['key'] = key;
+        el.style.setProperty('--bubble', look.colour);
+        el.style.width = el.style.height = `${size}px`;
+        el.textContent = String(f.properties['point_count_abbreviated'] ?? count);
+        const marker = new Marker({ element: el }).setLngLat(at).addTo(this.map);
+        this.bubbles.set(key, { key, layer: id, cluster, at, count, size, marker });
+        this.bubbleLayout = '';
       }
     }
-    for (const [key, m] of this.clusterMarkers) {
+    for (const [key, b] of this.bubbles) {
       if (!seen.has(key)) {
-        m.remove();
-        this.clusterMarkers.delete(key);
+        b.marker.remove();
+        this.bubbles.delete(key);
+        this.bubbleLayout = '';
       }
+    }
+    this.spreadBubbles();
+  }
+
+  /**
+   * Each layer counts its own points, so two layers' circles often land on the same street. The bigger one keeps its place
+   * and the one it would cover stands beside it.
+   */
+  private spreadBubbles(): void {
+    const view = `${this.map.getZoom().toFixed(2)}:${this.map.getBearing().toFixed(0)}:${this.map.getPitch().toFixed(0)}`;
+    if (view === this.bubbleLayout) return; // moving the map sideways keeps every circle where it stands next to the others
+    this.bubbleLayout = view;
+    const placed: { x: number; y: number; r: number }[] = [];
+    // a circle that has to move also keeps off the ward names
+    const base = this.map.getContainer().getBoundingClientRect();
+    const names = [...this.labelMarkers].filter(([id]) => this.visible.get(id) !== false)
+      .flatMap(([, list]) => list.map((m) => m.getElement().getBoundingClientRect()));
+    const onName = (x: number, y: number, r: number) => names.some((n) =>
+      Math.hypot(x - Math.max(n.left - base.left, Math.min(x, n.right - base.left)), y - Math.max(n.top - base.top, Math.min(y, n.bottom - base.top))) < r);
+    for (const b of [...this.bubbles.values()].sort((a, c) => c.count - a.count || a.key.localeCompare(c.key))) {
+      const p = this.map.project(b.at);
+      const r = b.size / 2;
+      const free = (x: number, y: number) => placed.every((o) => Math.hypot(o.x - x, o.y - y) >= o.r + r + 1);
+      let dx = 0;
+      let dy = 0;
+      if (!free(p.x, p.y)) {
+        search: for (let d = 6; d <= 120; d += 6) {
+          for (const a of SPREAD) {
+            const x = Math.cos(a) * d;
+            const y = Math.sin(a) * d;
+            if (free(p.x + x, p.y + y) && !onName(p.x + x, p.y + y, r)) {
+              dx = x;
+              dy = y;
+              break search;
+            }
+          }
+        }
+      }
+      placed.push({ x: p.x + dx, y: p.y + dy, r });
+      b.marker.setOffset([Math.round(dx), Math.round(dy)]);
     }
   }
 
@@ -620,6 +781,7 @@ export class GisMapEngine {
       markers.push(new Marker({ element: el, anchor: home || box ? 'bottom' : 'center', offset: home ? [0, -14] : [0, -2] }).setLngLat(c).addTo(this.map));
     }
     this.labelMarkers.set(layer.id, markers);
+    this.bubbleLayout = ''; // the circles make room for the new names
   }
 }
 

@@ -1,5 +1,6 @@
 import {
-  AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewChild, ViewEncapsulation, computed, effect, inject, signal, untracked,
+  AfterViewInit, Component, ElementRef, HostListener, Injector, OnDestroy, ViewChild, ViewEncapsulation, afterNextRender, computed, effect, inject,
+  signal, untracked,
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Subject, Subscription, of } from 'rxjs';
@@ -20,7 +21,7 @@ import { GisNearPanelComponent } from './gis-near-panel.component';
 import { GisI18nService } from './gis-i18n';
 import { GisLayersPanelComponent } from './gis-layers-panel.component';
 import { GisLegendPanelComponent } from './gis-legend-panel.component';
-import { GisMapEngine, bboxOf, previewTile } from './gis-map.engine';
+import { GisInsets, GisMapEngine, bboxOf, previewTile } from './gis-map.engine';
 import { GisPassportComponent } from './gis-passport.component';
 import { GisPlacesPanelComponent } from './gis-places-panel.component';
 import { GisImportDialogComponent } from './dialogs/gis-import-dialog.component';
@@ -30,6 +31,20 @@ type Snap = 'peek' | 'half' | 'full';
 
 const NOTICE_KEY = 'urban_gis_notice_dismissed';
 const BASEMAP_KEY = 'urban_gis_basemap';
+/** Shared with every module's sidebar: '1' when the person keeps the menu open. */
+const RAIL_PIN_KEY = 'urban_nav_pinned';
+/** '1' when the person keeps the map's left panel open instead of letting it tuck away. */
+const PANEL_PIN_KEY = 'urban_gis_panel_pinned';
+/** A screen with a mouse: the rail opens on hover and the panel tucks away. Touch screens keep tapping. */
+const HOVER_SCREEN = '(min-width: 768px) and (hover: hover) and (pointer: fine)';
+/** How long the pointer rests on the tucked tab before the panel opens, and how long after it leaves before it tucks. */
+const OPEN_AFTER_MS = 150;
+const TUCK_AFTER_MS = 700;
+
+const PANEL_ICONS: Record<Exclude<Panel, null>, string> = {
+  places: 'ri-home-heart-line', layers: 'ri-stack-line', legend: 'ri-palette-line', data: 'ri-database-2-line', near: 'ri-map-pin-user-line',
+  drive: 'ri-route-line', day: 'ri-calendar-check-line', visits: 'ri-user-location-line', vending: 'ri-store-3-line',
+};
 
 /**
  * City Map workspace (/gis): one map that every module publishes its layers to (SRS v2 4.2, PLT-FR-036).
@@ -39,6 +54,10 @@ const BASEMAP_KEY = 'urban_gis_basemap';
  * and the base map picker sit on the right, and a passport card shows whatever is clicked. The interface is always light;
  * the dark base map is one of the maps to choose. On a phone the rail is a bottom bar, and the panel and the card are sheets
  * that snap to three heights.
+ *
+ * With a mouse, the rail rests as icons and opens on hover (pinned open like the modules' sidebars), and the panel tucks into a
+ * slim tab when the pointer has left it, unless it is pinned, being typed in, drawing on the map, or a dialog is open. Things move
+ * only when the person does something, at the shared motion tokens' speeds, and the card eases between sizes instead of jumping.
  */
 @Component({
   selector: 'app-gis-workspace',
@@ -56,12 +75,36 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private auth = inject(KeycloakAuthService);
   private host = inject(ElementRef<HTMLElement>);
+  private injector = inject(Injector);
   i18n = inject(GisI18nService);
 
   config = signal<GisConfig | null>(null);
   layers = signal<GisLayer[]>([]);
   visible = signal<{ [id: string]: boolean }>({});
   panel = signal<Panel>(this.wideScreen() ? 'layers' : null);
+  /** A screen with a mouse (see HOVER_SCREEN). */
+  canTuck = signal(this.hoverScreen());
+  /** The panel rests as its slim tab. On arrival it is tucked, so the map comes first. */
+  tucked = signal(true);
+  panelPinned = signal(this.stored(PANEL_PIN_KEY) === '1');
+  railPinned = signal(this.stored(RAIL_PIN_KEY) === '1');
+  isTucked = computed(() => this.canTuck() && this.tucked() && !this.panelPinned() && !!this.panel());
+  panelIcon = computed(() => (this.panel() ? PANEL_ICONS[this.panel()!] : 'ri-stack-line'));
+  /** One short line on the tucked tab, where it helps. */
+  panelStatus = computed(() => {
+    if (this.panel() !== 'layers') return '';
+    const on = this.layers().filter((l) => this.visible()[l.id]).length;
+    return this.i18n.t('onMap', { n: this.layers().length, m: on });
+  });
+  /** An area or point is being drawn on the map for a panel. */
+  drawingNow = signal(false);
+  /** The loading bar shows only for requests that take a moment, so quick ones do not flicker. */
+  showProgress = signal(false);
+  /** The search result picked with the arrow keys. */
+  activeResult = signal(-1);
+  /** The card's height follows its content with an ease (wide screens). */
+  cardHeight = signal<number | null>(null);
+  cardResizing = signal(false);
   basemap = signal('');
   is3d = signal(false);
   zoom = signal(0);
@@ -86,6 +129,14 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   noticeOpen = signal(!this.dismissed());
   basemapOpen = signal(false);
   cardOpen = computed(() => !!this.selection() || !!this.ward());
+  /** What the card shows; a new value fades the new content in. */
+  cardKey = computed(() => {
+    if (this.identifying()) return 'loading';
+    const w = this.ward();
+    if (w) return `ward:${w.wardId}`;
+    const s = this.selection();
+    return s ? `at:${s.lng},${s.lat}` : '';
+  });
 
   /** Phone sheets: how far the panel and the card are pulled up. */
   sheet = signal<{ panel: Snap; card: Snap }>({ panel: 'half', card: 'half' });
@@ -124,6 +175,42 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   private search$ = new Subject<string>();
   private subs = new Subscription();
   private focusRef: string | null = null;
+  private openTimer = 0;
+  private tuckTimer = 0;
+  private progressTimer = 0;
+  private resizingTimer = 0;
+  private pointerInPanel = false;
+  private panelHeld = false;
+  private hoverQuery?: MediaQueryList;
+  private hoverChange = () => this.canTuck.set(this.hoverScreen());
+  private cardWatch?: ResizeObserver;
+
+  /** The card's content, measured so the card can ease to its height. */
+  @ViewChild('cardBody') set cardBodyRef(el: ElementRef<HTMLElement> | undefined) {
+    this.cardWatch?.disconnect();
+    this.cardWatch = undefined;
+    if (!el) {
+      this.cardHeight.set(null);
+      return;
+    }
+    if (typeof ResizeObserver === 'undefined') return;
+    const body = el.nativeElement;
+    this.cardWatch = new ResizeObserver(() => {
+      const card = body.parentElement;
+      if (!card) return;
+      const style = getComputedStyle(card);
+      const h = Math.ceil(body.offsetHeight + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom));
+      if (this.cardHeight() === h) return;
+      // the first size is taken as it is; after that the card eases, with its scrollbar held back until it settles
+      if (this.cardHeight() != null) {
+        this.cardResizing.set(true);
+        clearTimeout(this.resizingTimer);
+        this.resizingTimer = window.setTimeout(() => this.cardResizing.set(false), 320);
+      }
+      this.cardHeight.set(h);
+    });
+    this.cardWatch.observe(body);
+  }
 
   constructor() {
     this.subs.add(
@@ -148,12 +235,22 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
         this.focus(ref);
       }),
     );
-    // on a wide screen the panel and the card float beside the map's subject rather than on top of it
+    effect(() => {
+      const busy = this.loading();
+      untracked(() => {
+        clearTimeout(this.progressTimer);
+        if (busy) this.progressTimer = window.setTimeout(() => this.showProgress.set(true), 180);
+        else this.showProgress.set(false);
+      });
+    });
+    // a new list of results starts with none picked
+    effect(() => {
+      this.results();
+      untracked(() => this.activeResult.set(-1));
+    });
     effect(() => {
       const panel = this.panel();
-      this.cardOpen();
       untracked(() => {
-        this.applyInsets();
         // what a panel drew on the map goes with it, whatever closed it
         if (panel !== 'drive' && panel !== 'vending') this.setDrawing(false);
         if (panel !== 'day' && panel !== 'visits') this.engine?.showTrail(null);
@@ -163,9 +260,37 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     });
   }
 
-  private applyInsets(): void {
-    const wide = window.matchMedia?.('(min-width: 768px)').matches;
-    this.engine?.setInsets(wide && this.panel() ? 330 : 0, wide && this.cardOpen() ? 380 : 0, wide ? 0 : this.cardOpen() || this.panel() ? 260 : 0);
+  /**
+   * The space the panel and the card take over the map, measured from where they really are: beside the map on a wide screen,
+   * over its lower part on a phone. A tucked panel and anything on its way out take none.
+   */
+  private measureInsets(): GisInsets {
+    const host = this.host.nativeElement as HTMLElement;
+    const out: GisInsets = { left: 0, right: 0, top: 0, bottom: 0 };
+    const stage = host.querySelector('.gis-stage') as HTMLElement | null;
+    if (!stage) return out;
+    const s = stage.getBoundingClientRect();
+    const wide = this.wideScreen();
+    const bar = host.querySelector('.gis-command-bar') as HTMLElement | null;
+    if (bar && wide) out.top = Math.max(0, bar.getBoundingClientRect().bottom - s.top);
+    const panel = host.querySelector('.gis-panel:not(.gis-leave)') as HTMLElement | null;
+    const card = host.querySelector('.gis-card:not(.gis-leave)') as HTMLElement | null;
+    if (panel && !this.isTucked()) {
+      const r = panel.getBoundingClientRect();
+      if (wide) out.left = Math.max(0, r.right - s.left);
+      else out.bottom = Math.max(out.bottom, s.bottom - r.top);
+    }
+    if (card) {
+      const r = card.getBoundingClientRect();
+      if (wide) out.right = Math.max(0, s.right - r.left);
+      else out.bottom = Math.max(out.bottom, s.bottom - r.top);
+    }
+    return out;
+  }
+
+  /** Runs once the screen shows the latest state (a card just opened), so measurements and camera moves see it. */
+  private afterRender(fn: () => void): void {
+    afterNextRender(fn, { injector: this.injector });
   }
 
   /** The top bar's menu button opens and closes the panel here, as it opens the sidebar in the modules. */
@@ -173,11 +298,19 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     window.addEventListener('urban:gis-nav', this.navHandler);
+    this.hoverQuery = window.matchMedia?.(HOVER_SCREEN);
+    this.hoverQuery?.addEventListener?.('change', this.hoverChange);
     this.start();
   }
 
   ngOnDestroy(): void {
     window.removeEventListener('urban:gis-nav', this.navHandler);
+    this.hoverQuery?.removeEventListener?.('change', this.hoverChange);
+    clearTimeout(this.openTimer);
+    clearTimeout(this.tuckTimer);
+    clearTimeout(this.progressTimer);
+    clearTimeout(this.resizingTimer);
+    this.cardWatch?.disconnect();
     this.subs.unsubscribe();
     this.engine?.destroy();
   }
@@ -191,15 +324,14 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
         const saved = this.savedBasemap();
         this.basemap.set(cfg.basemaps.find((b) => b.id === saved)?.id || cfg.basemaps[0]?.id || '');
         if (cfg.audience === 'citizen') {
-          // a citizen comes for their own places: show them first, on a phone too
-          if (!this.focusRef) this.panel.set('places');
+          // a citizen comes for their own places: show them first, open, on a phone too
+          if (!this.focusRef) this.openPanel('places');
           this.gis.places().subscribe({ next: (pl) => this.places.set(pl), error: () => this.places.set({ linkEnabled: false, properties: [], focus: null }) });
         }
         this.engine?.destroy();
         this.engine = new GisMapEngine(this.mapEl.nativeElement, cfg.basemaps, cfg.focus || cfg.extent, {
           ready: () => {
             this.showBasemap();
-            this.applyInsets();
             this.engine?.fit(cfg.focus || cfg.extent, 16, false);
             this.loadLayers();
           },
@@ -208,6 +340,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
           view: (zoom) => this.zoom.set(zoom),
           describe: (layerId, props) => this.describe(layerId, props),
         });
+        this.engine.setInsetSource(() => this.measureInsets());
         this.zoom.set(this.engine.zoom());
       },
       error: () => this.error.set(true),
@@ -227,11 +360,11 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
         const view = this.config()?.views.find((v) => v.id === this.route.snapshot.queryParamMap.get('view'));
         if (view) this.applyView(view);
         const panel = this.route.snapshot.queryParamMap.get('panel');
-        if (panel === 'drive' && this.config()?.canPlanDrive) this.panel.set('drive');
-        if (panel === 'near' && this.config()?.canNearMe) this.panel.set('near');
-        if (panel === 'day' && this.config()?.canDayPlan) this.panel.set('day');
-        if (panel === 'visits' && this.config()?.canWatchVisits) this.panel.set('visits');
-        if (panel === 'vending' && (this.config()?.canMapVending || this.config()?.canVendingHere)) this.panel.set('vending');
+        if (panel === 'drive' && this.config()?.canPlanDrive) this.openPanel('drive');
+        if (panel === 'near' && this.config()?.canNearMe) this.openPanel('near');
+        if (panel === 'day' && this.config()?.canDayPlan) this.openPanel('day');
+        if (panel === 'visits' && this.config()?.canWatchVisits) this.openPanel('visits');
+        if (panel === 'vending' && (this.config()?.canMapVending || this.config()?.canVendingHere)) this.openPanel('vending');
         if (this.focusRef) this.focus(this.focusRef);
       },
       error: () => this.error.set(true),
@@ -299,9 +432,91 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     });
   }
 
+  /** The rail's buttons: open that panel; pressing the open one again closes it, and a tucked one opens again. */
   togglePanel(p: Exclude<Panel, null>): void {
-    this.panel.set(this.panel() === p ? null : p);
+    if (this.panel() === p && !this.isTucked()) this.panel.set(null);
+    else this.openPanel(p);
     if (this.panel() && !this.wideScreen()) this.snapTo('panel', 'half');
+  }
+
+  openPanel(p: Exclude<Panel, null>): void {
+    clearTimeout(this.tuckTimer);
+    this.panel.set(p);
+    this.tucked.set(false);
+  }
+
+  // ---- the panel tucking away (screens with a mouse) -------------------------------------------------------------------
+
+  panelEnter(): void {
+    this.pointerInPanel = true;
+    clearTimeout(this.tuckTimer);
+    if (this.isTucked()) {
+      clearTimeout(this.openTimer);
+      this.openTimer = window.setTimeout(() => this.tucked.set(false), OPEN_AFTER_MS);
+    }
+  }
+
+  panelLeave(): void {
+    this.pointerInPanel = false;
+    clearTimeout(this.openTimer);
+    this.tuckLater();
+  }
+
+  /** The tucked tab clicked, or reached with the keyboard: open at once. */
+  untuck(): void {
+    clearTimeout(this.openTimer);
+    this.tucked.set(false);
+  }
+
+  panelFocusOut(): void {
+    // typing finished elsewhere: the panel may tuck now that nothing holds it
+    if (!this.pointerInPanel) this.tuckLater();
+  }
+
+  /** Tucks after a pause, if nothing holds the panel open by then. */
+  private tuckLater(): void {
+    clearTimeout(this.tuckTimer);
+    if (!this.canTuck() || this.panelPinned() || !this.panel() || this.tucked()) return;
+    this.tuckTimer = window.setTimeout(() => {
+      if (this.mayTuck()) this.tucked.set(true);
+    }, TUCK_AFTER_MS);
+  }
+
+  /** Never while the pointer is on it or pressed in it, while something in it is being typed in, while drawing, or with a dialog open. */
+  private mayTuck(): boolean {
+    if (!this.canTuck() || this.panelPinned() || !this.panel() || this.tucked()) return false;
+    if (this.pointerInPanel || this.panelHeld || this.drawingNow() || this.importing()) return false;
+    const panel = (this.host.nativeElement as HTMLElement).querySelector('.gis-panel');
+    const active = document.activeElement as HTMLElement | null;
+    return !(panel && active && panel.contains(active) && active.matches('input, select, textarea, [contenteditable="true"]'));
+  }
+
+  togglePanelPin(): void {
+    this.panelPinned.update((v) => !v);
+    this.store(PANEL_PIN_KEY, this.panelPinned() ? '1' : '0');
+    if (this.panelPinned()) this.tucked.set(false);
+  }
+
+  toggleRailPin(): void {
+    this.railPinned.update((v) => !v);
+    this.store(RAIL_PIN_KEY, this.railPinned() ? '1' : '0');
+  }
+
+  panelHeldDown(): void {
+    this.panelHeld = true;
+  }
+
+  @HostListener('document:pointerup')
+  onPointerUp(): void {
+    if (!this.panelHeld) return;
+    this.panelHeld = false;
+    if (!this.pointerInPanel) this.tuckLater();
+  }
+
+  /** A click outside the base map picker closes it. */
+  @HostListener('document:pointerdown', ['$event'])
+  onPointerDown(ev: PointerEvent): void {
+    if (this.basemapOpen() && !(ev.target as Element | null)?.closest?.('.gis-basemaps')) this.basemapOpen.set(false);
   }
 
   panelName(): string {
@@ -330,6 +545,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   setDrawing(on: boolean | GisDrawShape | null): void {
     this.drawPoints.set([]);
     this.engine?.stopDraw();
+    this.drawingNow.set(!!on);
     if (!on) return;
     this.closeCard();
     this.engine?.startDraw((points) => this.drawPoints.set(points), on === true ? 'area' : on);
@@ -346,9 +562,8 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
 
   openNear(item: GisNearItem): void {
     if (!this.wideScreen()) this.snapTo('panel', 'peek');
-    this.identify(item.lng, item.lat, []);
-    this.applyInsets();
-    this.engine?.flyTo(item.lng, item.lat, 18);
+    this.identify(item.lng, item.lat, [], false);
+    this.afterRender(() => this.engine?.flyTo(item.lng, item.lat, 18));
   }
 
   // ---- vending zones ----------------------------------------------------------------------------------------------
@@ -384,7 +599,6 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   /** Draws a panel's route or visit lines and brings them into view. */
   showTrail(trail: GisTrail): void {
     this.engine?.showTrail(trail);
-    this.applyInsets();
     this.engine?.fitPoints(trail.points.map((p) => p.at));
   }
 
@@ -493,7 +707,8 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
 
   // ---- what is here -----------------------------------------------------------------------------------------------
 
-  private identify(lng: number, lat: number, hits: any[]): void {
+  /** What is at a place. Clicked on the map, the card opens and the map moves just enough to keep the place in view. */
+  private identify(lng: number, lat: number, hits: any[], nudge = true): void {
     // prefer the most specific thing clicked: a point, then a parcel or building, then a boundary
     const rank = (f: any) => (f.geometry?.type === 'Point' ? 0 : /parcel|footprint|my-property/.test(String(f.id)) ? 1 : 2);
     const hit = [...hits].sort((a, b) => rank(a) - rank(b))[0];
@@ -506,6 +721,12 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.identifying.set(true);
     this.selection.set({ lat: at[1], lng: at[0], ward: null, property: null, connections: [], complaints: [], trades: [], suspects: [], vending: null, own: false });
     if (!this.wideScreen()) this.snapTo('card', 'half');
+    if (nudge) {
+      // a click on the map means the person has moved on from the panel
+      clearTimeout(this.tuckTimer);
+      if (this.mayTuck()) this.tucked.set(true);
+      this.afterRender(() => this.engine?.ensureVisible(at[0], at[1]));
+    }
     this.gis.identify(at[1], at[0]).subscribe({
       next: (r) => {
         this.identifying.set(false);
@@ -556,7 +777,10 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
       detail: amount > 0 ? `${this.i18n.status(status)} · ${this.i18n.money(amount)}` : this.i18n.t('paid'),
       tone: status === 'ARREARS' ? 'bad' : amount > 0 ? 'warn' : 'ok',
     });
-    if (p.cluster) return { title: this.i18n.t('pointsHere', { n: p.point_count }), detail: this.i18n.t('clickZoom') };
+    if (p.cluster) { // two layers' circles can stand side by side, so the tip says which this one counts
+      const name = this.layers().find((l) => l.id === layerId)?.title;
+      return { title: this.i18n.t('pointsHere', { n: p.point_count }), detail: [name, this.i18n.t('clickZoom')].filter(Boolean).join(' · ') };
+    }
     switch (layerId) {
       case 'wards':
         return { title: `${this.i18n.t('ward')} ${p.wardNumber} · ${p.wardName}`, detail: p.zoneName };
@@ -648,9 +872,10 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
       this.engine?.flyTo(item.lng, item.lat, 17.5);
       return;
     }
-    this.identify(item.lng, item.lat, []);
-    this.applyInsets(); // the card is now open: centre the place in the part of the map it leaves visible
-    this.engine?.flyTo(item.lng, item.lat, 18);
+    this.identify(item.lng, item.lat, [], false);
+    // once the card shows, the place is centred in the part of the map it leaves visible
+    const at: [number, number] = [item.lng, item.lat];
+    this.afterRender(() => this.engine?.flyTo(at[0], at[1], 18));
   }
 
   clearSearch(): void {
@@ -669,7 +894,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     }
     if (kind === 'vendzone') {
       this.vendZone.set(value);
-      if (this.config()?.canMapVending) this.panel.set('vending');
+      if (this.config()?.canMapVending) this.openPanel('vending');
       this.showVendingLayers();
     }
     this.gis.search(value, 0, 5).subscribe((r) => {
@@ -683,12 +908,13 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     const p = this.places()?.properties.find((x) => x.upin === upin);
     if (!p || p.lat == null) return;
     if (!this.wideScreen()) this.snapTo('panel', 'peek');
-    this.identify(p.lng, p.lat, []);
+    this.identify(p.lng, p.lat, [], false);
     this.engine?.select(p.geometry || { type: 'Point', coordinates: [p.lng, p.lat] });
-    this.applyInsets();
     const box = p.geometry ? bboxOf(p.geometry) : null;
-    if (box) this.engine?.fit(box, 18.5);
-    else this.engine?.flyTo(p.lng, p.lat, 18);
+    this.afterRender(() => {
+      if (box) this.engine?.fit(box, 18.5);
+      else this.engine?.flyTo(p.lng, p.lat, 18);
+    });
   }
 
   // ---- phone sheets -----------------------------------------------------------------------------------------------
@@ -749,11 +975,32 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     return d && d.which === which ? `${d.px}px` : null;
   }
 
+  /** Escape closes the nearest thing: the search results, the base map picker, the card, then the panel (tucked, or closed on a phone). */
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    if (this.importing()) return;
     if (this.searchOpen()) this.searchOpen.set(false);
     else if (this.basemapOpen()) this.basemapOpen.set(false);
     else if (this.cardOpen()) this.closeCard();
+    else if (this.panel() && this.canTuck() && !this.panelPinned() && !this.tucked() && !this.drawingNow()) this.tucked.set(true);
+    else if (this.panel() && !this.wideScreen()) this.panel.set(null);
+  }
+
+  /** Arrow keys move through the results; Enter opens the one picked, or the first. */
+  onSearchKey(ev: KeyboardEvent): void {
+    const n = this.results().length;
+    if (!n || !this.searchOpen()) return;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      const step = ev.key === 'ArrowDown' ? 1 : -1;
+      this.activeResult.set((this.activeResult() + step + n) % n);
+    } else if (ev.key === 'Enter') {
+      const r = this.results()[Math.max(0, this.activeResult())];
+      if (r && (r.lng != null || r.bbox || r.kind === 'ward')) {
+        ev.preventDefault();
+        this.choose(r);
+      }
+    }
   }
 
   coordText(): string {
@@ -764,5 +1011,25 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
 
   wideScreen(): boolean {
     return typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 768px)').matches;
+  }
+
+  private hoverScreen(): boolean {
+    return typeof window !== 'undefined' && !!window.matchMedia?.(HOVER_SCREEN).matches;
+  }
+
+  private stored(key: string): string | null {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  private store(key: string, value: string): void {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* storage blocked: the choice lasts for this visit */
+    }
   }
 }

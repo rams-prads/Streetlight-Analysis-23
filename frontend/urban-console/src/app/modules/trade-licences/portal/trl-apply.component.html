@@ -1,6 +1,3 @@
-<h1 class="trl-portal-h1">Apply for a trade licence</h1>
-<p class="trl-portal-lead">Most shops get their licence the moment they pay. Trades that need an inspection hear within the days shown against them.</p>
-
 @if (sent() && sent()!.application.status !== 'PAYMENT_DUE') {
   @let s = sent()!;
   <pj-confirmation heading="Application sent" refLabel="Application number" [reference]="s.application.applicationNo">

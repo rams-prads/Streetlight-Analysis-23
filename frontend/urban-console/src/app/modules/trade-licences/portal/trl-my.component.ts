@@ -1,9 +1,9 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { TrlAccess, TrlApplicationRow, TrlMyLicence } from '../../../core/models/trl.model';
 import { TrlService } from '../../../core/services/trl.service';
-import { OweComponent } from '../../../shared/citizen/citizen-ui.components';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { dateText, moneyWhole } from '../../../shared/format/pj-format';
-import { EmptyStateComponent, ErrorStateComponent, FilterBarComponent, PaginationComponent, PjPage, PjRegister, SkeletonRowsComponent, TagComponent } from '../../../shared/ui';
+import { EmptyStateComponent, ErrorStateComponent, FilterBarComponent, PaginationComponent, PjPage, PjRegister, PjTone, SkeletonRowsComponent, TagComponent } from '../../../shared/ui';
 import { TrlCertificatePanelComponent } from '../dialogs/certificate-panel/trl-certificate-panel.component';
 import { TrlClaimComponent } from '../dialogs/claim/trl-claim.component';
 import { TrlGstComponent } from '../dialogs/gst/trl-gst.component';
@@ -12,41 +12,98 @@ import { TrlPayPanelComponent } from '../dialogs/pay-panel/trl-pay-panel.compone
 import { TrlRenewComponent } from '../dialogs/renew/trl-renew.component';
 import { TrlChangeComponent } from '../dialogs/change/trl-change.component';
 import { TrlPetitionComponent } from '../dialogs/petition/trl-petition.component';
-import { appStatusOf, statusOf } from '../trl-utils';
+import { appStatusOf, clockText, statusOf } from '../trl-utils';
+
+/** The box on a card that says how it stands and what happens next, coloured by that. */
+interface NextStep {
+  tone: 'problem' | 'pending' | 'info' | 'done' | 'neutral';
+  icon: string;
+  title: string;
+  text?: string;
+}
+
+interface TrackStep {
+  label: string;
+  icon: string;
+  state: 'done' | 'now' | 'todo';
+}
 
 /**
- * My licences, the trader's home (TRL-T01, T19): what they owe at the top, their licences with the licence to print, and
- * their applications with where each stands.
+ * My licences, the trader's home (TRL-T01, T19), laid out like the Fire NOC applicant's page: a hero with the two ways in,
+ * then one card per licence and per open application, each saying how it stands and the one thing to press. Cards that need
+ * the trader come first. Decided applications stay in a table underneath, and how licensing works closes the page.
  */
 @Component({
   selector: 'app-trl-my',
   standalone: true,
-  imports: [OweComponent, EmptyStateComponent, ErrorStateComponent, FilterBarComponent, PaginationComponent, SkeletonRowsComponent, TagComponent,
+  imports: [IconComponent, EmptyStateComponent, ErrorStateComponent, FilterBarComponent, PaginationComponent, SkeletonRowsComponent, TagComponent,
     TrlCertificatePanelComponent, TrlClaimComponent, TrlMyApplicationComponent, TrlPayPanelComponent, TrlRenewComponent, TrlChangeComponent,
     TrlPetitionComponent, TrlGstComponent],
   template: `
-    @if (band(); as b) {
-      @if (b.kind === 'pay') {
-        <pj-owe label="To pay" [amount]="b.amount" [line]="b.line" [payLabel]="'Pay ' + money(b.amount)" (pay)="payNo.set(b.no)" />
-      } @else if (b.kind === 'renew') {
-        <pj-owe label="To renew" [amount]="b.amount" [line]="b.line" [payLabel]="'Renew for ' + money(b.amount)" (pay)="openRenew(b.no)" />
-      } @else if (b.kind === 'returned') {
-        <div class="trl-notice" role="status"><p><b>{{ b.title }}</b> was sent back to you with a note.</p>
-          <button type="button" class="pj-btn pj-btn-main" (click)="openApp.set(b.no)">Read the note and answer</button></div>
-      } @else {
-        <pj-owe [label]="b.title" [line]="b.line" />
-      }
+    <section class="trl-me-hero" aria-labelledby="trl-me-title">
+      <div class="trl-me-hero-text">
+        <span class="trl-me-kicker"><app-icon name="ri-store-2-line" [size]="18"></app-icon> Trade licence</span>
+        <h1 id="trl-me-title">Your trade licences</h1>
+        <p>Apply, renew and show your licence, all in one place.</p>
+        @if (counts(); as c) {
+          <ul class="trl-me-counts" aria-label="At a glance">
+            <li>{{ c.total }} {{ c.total === 1 ? 'licence' : 'licences' }}</li>
+            @if (c.inForce) { <li><i class="ok" aria-hidden="true"></i>{{ c.inForce }} in force</li> }
+            @if (c.toRenew) { <li><i class="bad" aria-hidden="true"></i>{{ c.toRenew }} to renew</li> }
+            @if (c.toPay) { <li><i class="due" aria-hidden="true"></i>{{ c.toPay }} {{ c.toPay === 1 ? 'fee' : 'fees' }} to pay</li> }
+          </ul>
+        }
+      </div>
+      <div class="trl-me-hero-acts">
+        <button type="button" class="pj-btn trl-btn-light trl-big" (click)="navigate.emit('apply')"><app-icon name="ri-add-line" [size]="20"></app-icon> Apply for a licence</button>
+        <button type="button" class="pj-btn trl-btn-ghost trl-big" (click)="claimOpen.set(true)"><app-icon name="ri-links-line" [size]="20"></app-icon> Add a licence you hold</button>
+      </div>
+    </section>
+
+    @if (done()) { <p class="trl-done trl-me-alert" role="status">{{ done() }}</p> }
+
+    @if (open().length) {
+      <section class="trl-me-sect" aria-labelledby="trl-open-h">
+        <h2 id="trl-open-h">Applications in progress</h2>
+        <div class="trl-me-grid">
+          @for (x of open(); track x.id) {
+            <article class="trl-me-card" [attr.aria-labelledby]="'ap-' + x.id">
+              <header class="trl-me-head">
+                <div><h3 [id]="'ap-' + x.id">{{ x.title }}</h3><span class="trl-me-sub">{{ x.kindText }}</span></div>
+                <pj-tag [tone]="appStatus(x).tone">{{ appStatus(x).text }}</pj-tag>
+              </header>
+              <ol class="trl-track" aria-label="Progress">
+                @for (s of appTrack(x); track s.label) {
+                  <li [class.done]="s.state === 'done'" [class.now]="s.state === 'now'">
+                    <span class="trl-track-dot" aria-hidden="true"><app-icon [name]="s.state === 'done' ? 'ri-check-line' : s.icon" [size]="16"></app-icon></span>
+                    <span class="trl-track-label">{{ s.label }}</span>
+                  </li>
+                }
+              </ol>
+              @let n = appNext(x);
+              <div [class]="'trl-me-next tone-' + n.tone">
+                <app-icon [name]="n.icon" [size]="22"></app-icon>
+                <div><strong>{{ n.title }}</strong>@if (n.text) { <span>{{ n.text }}</span> }</div>
+              </div>
+              <div class="trl-me-acts">
+                @if (x.status === 'PAYMENT_DUE') {
+                  <button type="button" class="pj-btn pj-btn-main trl-big" (click)="payNo.set(x.applicationNo)"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ money(x.fee) }}</button>
+                  <button type="button" class="pj-btn pj-btn-secondary trl-big" (click)="openApp.set(x.applicationNo)">See the application</button>
+                } @else if (x.status === 'RETURNED') {
+                  <button type="button" class="pj-btn pj-btn-main trl-big" (click)="openApp.set(x.applicationNo)"><app-icon name="ri-reply-line" [size]="20"></app-icon> Read the note and answer</button>
+                } @else {
+                  <button type="button" class="pj-btn pj-btn-secondary trl-big" (click)="openApp.set(x.applicationNo)">See the application</button>
+                }
+                <span class="trl-me-ref pj-mono">{{ x.applicationNo }}</span>
+              </div>
+            </article>
+          }
+        </div>
+      </section>
     }
 
-    <section class="trl-portal-sect" aria-labelledby="trl-lic-h">
-      <div class="trl-card-head">
-        <h2 id="trl-lic-h" class="trl-portal-h2">Your licences</h2>
-        <div class="trl-row-actions">
-          <button type="button" class="pj-btn pj-btn-secondary" (click)="claimOpen.set(true)">Add a licence you hold</button>
-          <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit('apply')">Apply for a licence</button>
-        </div>
-      </div>
-      @if (done()) { <p class="trl-done" role="status">{{ done() }}</p> }
+    <section class="trl-me-sect" aria-labelledby="trl-lic-h">
+      <h2 id="trl-lic-h">Your licences</h2>
       @let l = licences;
       @if (l.failed()) {
         <pj-error-state heading="We could not load your licences" (retry)="l.load()" />
@@ -54,92 +111,127 @@ import { appStatusOf, statusOf } from '../trl-utils';
         @if (l.total() > 3 || l.narrowed()) {
           <pj-filter-bar searchLabel="Search your licences" placeholder="Name or licence number" [(query)]="l.search" (search)="l.reload()" [showFilters]="false" />
         }
-        <div class="trl-lic-grid" [attr.aria-busy]="l.loading()">
-          @for (x of l.rows(); track x.id) {
-            <article class="trl-lic-card">
-              <h3>{{ x.name }}</h3>
-              <p>{{ x.trade }}, {{ x.place }}</p>
-              <p class="trl-lic-state"><pj-tag [tone]="tone(x)">{{ stateText(x) }}</pj-tag>
-                <span>{{ x.status === 'IN_FORCE' ? 'to ' + date(x.validTo) : x.status === 'NOT_RENEWED' ? 'ended ' + date(x.validTo) : '' }}</span></p>
-              <p class="trl-note">Licence <span class="pj-mono">{{ x.licenceNo }}</span>@if (x.paid) {, {{ money(x.paid) }} paid for {{ x.yearLabel }}}</p>
-              @if (x.status !== 'CLOSED' && x.status !== 'CANCELLED') {
-                <p class="trl-note">GST number
-                  @if (x.gstin) { <span class="pj-mono">{{ x.gstin }}</span>, <button type="button" class="pj-link" (click)="gstOf.set(x)">change<span class="pj-sr-only"> the GST number of {{ x.name }}</span></button> }
-                  @else { not given, <button type="button" class="pj-link" (click)="gstOf.set(x)">add it<span class="pj-sr-only"> for {{ x.name }}</span></button> }
-                </p>
-              }
-              @if (x.petition; as p) {
-                <p class="trl-note">Your petition <span class="pj-mono">{{ p.caseNo }}</span> against the late fee {{ p.status === 'DECIDED' ? 'is decided: ' + decisionText(p.decision) : 'is with the Commissioner' }}.</p>
-              }
-              @if (x.openChange) { <p class="trl-note">Your request to change this licence is with the licensing section.</p> }
-              <div class="trl-lic-acts">
-                @if (x.renewal.canRenew) {
-                  <button type="button" class="pj-btn pj-btn-main" (click)="openRenew(x.licenceNo)">Renew for {{ money(x.renewal.total ?? 0) }}</button>
-                }
-                @if (x.status === 'IN_FORCE') {
-                  <button type="button" class="pj-btn pj-btn-secondary" (click)="certNo.set(x.licenceNo)">View the licence</button>
-                  @if (!x.openChange) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="changeOf.set(x)">Change, move or close</button> }
-                }
-                @if (x.lateFee > 0 && !x.petition) {
-                  <button type="button" class="pj-btn pj-btn-tertiary" (click)="petitionOf.set(x)">Ask for the late fee back</button>
-                }
+        @if (l.loading() && !l.rows().length) {
+          <div class="trl-me-grid"><div class="trl-me-card trl-me-ghost"></div><div class="trl-me-card trl-me-ghost"></div></div>
+        } @else if (!l.rows().length) {
+          @if (l.narrowed()) {
+            <pj-empty-state icon="ri-store-2-line" heading="No licence matches" text="Try a shorter word." />
+          } @else {
+            <div class="trl-me-empty">
+              <span class="trl-me-empty-icon"><app-icon name="ri-store-2-line" [size]="32"></app-icon></span>
+              <h3>No licences yet</h3>
+              <p>A trade licence lets you run a shop or business in the city. Most shops get theirs the moment they pay.</p>
+              <div class="trl-me-acts">
+                <button type="button" class="pj-btn pj-btn-main trl-big" (click)="navigate.emit('apply')">Apply for a licence</button>
+                <button type="button" class="pj-btn pj-btn-secondary trl-big" (click)="claimOpen.set(true)">Add a licence you hold</button>
               </div>
-              @if (!x.renewal.canRenew && x.status === 'NOT_RENEWED' && x.renewal.reason) { <p class="trl-note">{{ x.renewal.reason }}</p> }
-            </article>
-          } @empty {
-            @if (!l.loading()) {
-              <pj-empty-state icon="ri-store-2-line" [heading]="l.narrowed() ? 'No licence matches' : 'No licences yet'"
-                [text]="l.narrowed() ? 'Try a shorter word.' : 'Apply for one, or add a licence you already hold.'" />
-            }
+            </div>
           }
-        </div>
-        @if (l.total() > l.limit()) {
-          <pj-pagination [loading]="l.loading()" [total]="l.total()" [skip]="l.skip()" [limit]="l.limit()" one="licence" many="licences"
-            (skipChange)="l.setSkip($event)" (limitChange)="l.setLimit($event)" />
+        } @else {
+          <div class="trl-me-grid" [attr.aria-busy]="l.loading()">
+            @for (x of ordered(); track x.id) {
+              <article class="trl-me-card" [class.needs]="x.renewal.canRenew && x.status === 'NOT_RENEWED'" [attr.aria-labelledby]="'lc-' + x.id">
+                <header class="trl-me-head">
+                  <div><h3 [id]="'lc-' + x.id">{{ x.name }}</h3><span class="trl-me-sub">{{ x.trade }} · {{ x.place }}</span></div>
+                  <pj-tag [tone]="tone(x)">{{ stateText(x) }}</pj-tag>
+                </header>
+
+                <dl class="trl-me-facts">
+                  <div><dt>Licence</dt><dd class="pj-mono">{{ x.licenceNo }}</dd></div>
+                  <div><dt>{{ x.status === 'IN_FORCE' || x.status === 'SUSPENDED' ? 'Valid to' : 'Ended' }}</dt><dd>{{ x.validTo ? date(x.validTo) : '—' }}</dd></div>
+                  <div><dt>{{ x.yearLabel }}</dt><dd>{{ x.paid ? money(x.paid) + ' paid' : 'Not paid' }}</dd></div>
+                </dl>
+
+                @let n = licNext(x);
+                <div [class]="'trl-me-next tone-' + n.tone">
+                  <app-icon [name]="n.icon" [size]="22"></app-icon>
+                  <div><strong>{{ n.title }}</strong>@if (n.text) { <span>{{ n.text }}</span> }</div>
+                </div>
+
+                <div class="trl-me-acts">
+                  @if (x.renewal.canRenew) {
+                    <button type="button" class="pj-btn pj-btn-main trl-big" (click)="openRenew(x.licenceNo)"><app-icon name="ri-refresh-line" [size]="20"></app-icon> Renew for {{ money(x.renewal.total ?? 0) }}</button>
+                  }
+                  @if (x.status === 'IN_FORCE') {
+                    <button type="button" class="pj-btn trl-big" [class.pj-btn-main]="!x.renewal.canRenew" [class.pj-btn-secondary]="x.renewal.canRenew" (click)="certNo.set(x.licenceNo)">
+                      <app-icon name="ri-file-shield-2-line" [size]="20"></app-icon> View the licence</button>
+                    @if (!x.openChange) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="changeOf.set(x)">Change, move or close</button> }
+                  }
+                </div>
+
+                @if (x.status !== 'CLOSED' && x.status !== 'CANCELLED') {
+                  <footer class="trl-me-foot">
+                    <span>GST
+                      @if (x.gstin) { <span class="pj-mono">{{ x.gstin }}</span> <button type="button" class="pj-link" (click)="gstOf.set(x)">Change<span class="pj-sr-only"> the GST number of {{ x.name }}</span></button> }
+                      @else { not given <button type="button" class="pj-link" (click)="gstOf.set(x)">Add it<span class="pj-sr-only"> for {{ x.name }}</span></button> }
+                    </span>
+                    @if (x.lateFee > 0 && !x.petition) {
+                      <span>Late fee {{ money(x.lateFee) }} paid <button type="button" class="pj-link" (click)="petitionOf.set(x)">Ask for it back<span class="pj-sr-only">, the late fee of {{ x.name }}</span></button></span>
+                    }
+                  </footer>
+                }
+              </article>
+            }
+          </div>
+          @if (l.total() > l.limit()) {
+            <pj-pagination [loading]="l.loading()" [total]="l.total()" [skip]="l.skip()" [limit]="l.limit()" one="licence" many="licences"
+              (skipChange)="l.setSkip($event)" (limitChange)="l.setLimit($event)" />
+          }
         }
       }
     </section>
 
-    <section class="trl-portal-sect" aria-labelledby="trl-apps-h">
-      <h2 id="trl-apps-h" class="trl-portal-h2">Your applications</h2>
-      @let a = apps;
-      <pj-filter-bar searchLabel="Search your applications" placeholder="Name or application number" [(query)]="a.search" (search)="a.reload()" [showFilters]="false"
-        [updatedAt]="a.loadedAt()" (refresh)="a.load()" />
-      @if (a.failed()) {
-        <pj-error-state heading="We could not load your applications" (retry)="a.load()" />
-      } @else {
-        <div class="pj-table-wrap">
-          <table class="pj-table" [attr.aria-busy]="a.loading()">
-            <caption class="pj-sr-only">Your applications</caption>
-            <thead><tr><th scope="col">Application</th><th scope="col" class="pj-col-md">Sent</th><th scope="col">Where it stands</th><th scope="col" class="pj-num">Fee</th></tr></thead>
-            @if (a.loading()) {
-              <tbody pjSkeletonRows [rows]="3" [columns]="4" [hideFrom]="{ md: [1], lg: [] }"></tbody>
-            } @else {
-              <tbody>
-                @for (x of a.rows(); track x.id) {
-                  <tr class="pj-row">
-                    <td><button type="button" class="pj-row-link" (click)="openApp.set(x.applicationNo)">{{ x.title }}</button><span class="trl-sub">{{ x.kindText }}, <span class="pj-mono">{{ x.applicationNo }}</span></span></td>
-                    <td class="pj-col-md trl-nowrap">{{ date(x.receivedOn) }}</td>
-                    <td><pj-tag [tone]="appStatus(x).tone">{{ appStatus(x).text }}</pj-tag>@if (x.licenceNo) { <span class="trl-sub pj-mono">{{ x.licenceNo }}</span> }</td>
-                    <td class="pj-num">{{ money(x.fee) }}</td>
-                  </tr>
-                }
-              </tbody>
+    @let a = apps;
+    @if (a.total() || a.narrowed() || a.failed()) {
+      <section class="trl-me-sect" aria-labelledby="trl-apps-h">
+        <h2 id="trl-apps-h">Past applications</h2>
+        <pj-filter-bar searchLabel="Search your past applications" placeholder="Name or application number" [(query)]="a.search" (search)="a.reload()" [showFilters]="false"
+          [updatedAt]="a.loadedAt()" (refresh)="a.load()" />
+        @if (a.failed()) {
+          <pj-error-state heading="We could not load your applications" (retry)="a.load()" />
+        } @else {
+          <div class="pj-table-wrap">
+            <table class="pj-table" [attr.aria-busy]="a.loading()">
+              <caption class="pj-sr-only">Your past applications</caption>
+              <thead><tr><th scope="col">Application</th><th scope="col" class="pj-col-md">Sent</th><th scope="col">How it ended</th><th scope="col" class="pj-num">Fee</th></tr></thead>
+              @if (a.loading()) {
+                <tbody pjSkeletonRows [rows]="3" [columns]="4" [hideFrom]="{ md: [1], lg: [] }"></tbody>
+              } @else {
+                <tbody>
+                  @for (x of a.rows(); track x.id) {
+                    <tr class="pj-row">
+                      <td><button type="button" class="pj-row-link" (click)="openApp.set(x.applicationNo)">{{ x.title }}</button><span class="trl-sub">{{ x.kindText }}, <span class="pj-mono">{{ x.applicationNo }}</span></span></td>
+                      <td class="pj-col-md trl-nowrap">{{ date(x.receivedOn) }}</td>
+                      <td><pj-tag [tone]="appStatus(x).tone">{{ appStatus(x).text }}</pj-tag>@if (x.licenceNo) { <span class="trl-sub pj-mono">{{ x.licenceNo }}</span> }</td>
+                      <td class="pj-num">{{ money(x.fee) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              }
+            </table>
+            @if (!a.loading() && !a.rows().length) {
+              <pj-empty-state icon="ri-file-list-3-line" heading="No application matches" text="Try a shorter word." />
             }
-          </table>
-          @if (!a.loading() && !a.rows().length) {
-            <pj-empty-state icon="ri-file-list-3-line" [heading]="a.narrowed() ? 'No application matches' : 'No applications yet'"
-              [text]="a.narrowed() ? 'Try a shorter word.' : 'Applications you send show here, with where each stands.'" />
-          }
-          <pj-pagination [loading]="a.loading()" [total]="a.total()" [skip]="a.skip()" [limit]="a.limit()" one="application" many="applications"
-            (skipChange)="a.setSkip($event)" (limitChange)="a.setLimit($event)" />
-        </div>
-      }
+            <pj-pagination [loading]="a.loading()" [total]="a.total()" [skip]="a.skip()" [limit]="a.limit()" one="application" many="applications"
+              (skipChange)="a.setSkip($event)" (limitChange)="a.setLimit($event)" />
+          </div>
+        }
+      </section>
+    }
+
+    <section class="trl-me-how" aria-labelledby="trl-how">
+      <h2 id="trl-how">How it works</h2>
+      <ol>
+        <li><span><app-icon name="ri-edit-box-line" [size]="22"></app-icon></span><strong>Apply</strong><p>Pick your place and your trade. You see the fee as you type.</p></li>
+        <li><span><app-icon name="ri-wallet-3-line" [size]="22"></app-icon></span><strong>Pay</strong><p>Pay online. Most shops get their licence the moment they pay.</p></li>
+        <li><span><app-icon name="ri-shield-check-line" [size]="22"></app-icon></span><strong>Inspection</strong><p>Only risky trades are visited, within the days shown when you apply.</p></li>
+        <li><span><app-icon name="ri-refresh-line" [size]="22"></app-icon></span><strong>Renew every year</strong><p>Renew by 31 March. After that a late fee is added.</p></li>
+      </ol>
     </section>
 
     <app-trl-my-application [open]="!!openApp()" [applicationNo]="openApp()" (closed)="openApp.set('')" (changed)="refresh()"
       (licence)="openApp.set(''); certNo.set($event)" />
-    <app-trl-pay-panel [open]="!!payNo()" [applicationNo]="payNo()" [amount]="band()?.amount ?? 0" (closed)="payNo.set(''); refresh()" (paid)="refresh()" />
+    <app-trl-pay-panel [open]="!!payNo()" [applicationNo]="payNo()" [amount]="payAmount()" (closed)="payNo.set(''); refresh()" (paid)="refresh()" />
     <app-trl-certificate-panel [open]="!!certNo()" [licenceNo]="certNo()" [path]="'/portal/licences/' + certNo() + '/certificate'" (closed)="certNo.set('')" />
     <app-trl-renew [open]="!!renewNo()" [licenceNo]="renewNo()" [name]="renewName()" (closed)="renewNo.set('')" (done)="refresh()" />
     <app-trl-change [open]="!!changeOf()" [licence]="changeOf()" (closed)="changeOf.set(null)" (done)="changeOf.set(null); refresh()" />
@@ -156,9 +248,10 @@ export class TrlMyComponent implements OnInit {
   readonly date = dateText;
 
   readonly licences = new PjRegister<TrlMyLicence>((q) => this.trl.get<PjPage<TrlMyLicence>>('/portal/licences', q), {});
-  readonly apps = new PjRegister<TrlApplicationRow>((q) => this.trl.get<PjPage<TrlApplicationRow>>('/portal/applications', q), {});
-  /** Every open application, for the band at the top (a trader has a handful). */
-  private readonly pending = signal<TrlApplicationRow[]>([]);
+  /** Decided applications; the open ones are cards above. */
+  readonly apps = new PjRegister<TrlApplicationRow>((q) => this.trl.get<PjPage<TrlApplicationRow>>('/portal/applications', q), { state: 'done' });
+  /** Applications still open (with the desk, a fee to pay, sent back); a trader has a handful. */
+  readonly open = signal<TrlApplicationRow[]>([]);
   readonly openApp = signal('');
   readonly payNo = signal('');
   readonly certNo = signal('');
@@ -170,28 +263,26 @@ export class TrlMyComponent implements OnInit {
   readonly gstOf = signal<TrlMyLicence | null>(null);
   readonly done = signal('');
 
-  /** The one thing at the top: a fee to pay, an application sent back, or that all is well. */
-  readonly band = computed(() => {
-    const due = this.pending().filter((x) => x.status === 'PAYMENT_DUE');
-    if (due.length) {
-      const first = due[0];
-      return { kind: 'pay', no: first.applicationNo, title: first.title, amount: first.fee,
-               line: due.length === 1 ? `${first.title} is approved. Pay and the licence is issued at once.`
-                                      : `${due.length} applications are approved. This is the fee for ${first.title}.` };
-    }
-    const ended = this.licences.rows().find((x) => x.status === 'NOT_RENEWED' && x.renewal.canRenew);
-    if (ended) {
-      const r = ended.renewal;
-      return { kind: 'renew', no: ended.licenceNo, title: ended.name, amount: r.total ?? 0,
-               line: `${ended.name}: the licence ended on ${dateText(ended.validTo)}. Renew for ${r.yearLabel}` + (r.latePercent ? `, with the ${r.latePercent}% late fee.` : '.') };
-    }
-    const back = this.pending().find((x) => x.status === 'RETURNED');
-    if (back) return { kind: 'returned', no: back.applicationNo, title: back.title, amount: 0, line: '' };
-    const inForce = this.licences.rows().filter((x) => x.status === 'IN_FORCE');
-    if (!inForce.length) return null;
-    return { kind: 'clear', no: '', title: inForce.length === 1 ? 'Your licence is in force' : 'Your licences are in force', amount: 0,
-             line: inForce[0].renewal.canRenew ? `To ${dateText(inForce[0].validTo)}. Renewal for ${inForce[0].renewal.yearLabel} is open now.`
-                                               : inForce[0].renewal.reason || `To ${dateText(inForce[0].validTo)}.` };
+  readonly payAmount = computed(() => this.open().find((x) => x.applicationNo === this.payNo())?.fee ?? 0);
+
+  /** The line in the hero: how many licences, and how many need the trader. */
+  readonly counts = computed(() => {
+    const rows = this.licences.rows();
+    if (!this.licences.total() && !this.open().length) return null;
+    return {
+      total: this.licences.total(),
+      inForce: rows.filter((x) => x.status === 'IN_FORCE').length,
+      toRenew: rows.filter((x) => x.status === 'NOT_RENEWED' && x.renewal.canRenew).length,
+      toPay: this.open().filter((x) => x.status === 'PAYMENT_DUE').length,
+    };
+  });
+
+  /** Licences that need the trader first: to renew, suspended, waiting on a request, renewal open, then the rest. */
+  readonly ordered = computed(() => {
+    const rank = (x: TrlMyLicence) =>
+      x.status === 'NOT_RENEWED' && x.renewal.canRenew ? 0 : x.status === 'SUSPENDED' ? 1 : x.openChange || (x.petition && x.petition.status !== 'DECIDED') ? 2
+        : x.status === 'IN_FORCE' && x.renewal.canRenew ? 3 : x.status === 'IN_FORCE' ? 4 : 5;
+    return [...this.licences.rows()].sort((a, b) => rank(a) - rank(b));
   });
 
   ngOnInit(): void {
@@ -202,8 +293,8 @@ export class TrlMyComponent implements OnInit {
   refresh(): void {
     this.licences.load();
     this.apps.load();
-    this.trl.get<PjPage<TrlApplicationRow>>('/portal/applications', { limit: 100 }).subscribe({
-      next: (p) => this.pending.set(p.items.filter((x) => x.status === 'PAYMENT_DUE' || x.status === 'RETURNED')),
+    this.trl.get<PjPage<TrlApplicationRow>>('/portal/applications', { state: 'open', limit: 100 }).subscribe({
+      next: (p) => this.open.set(p.items),
     });
   }
 
@@ -212,15 +303,58 @@ export class TrlMyComponent implements OnInit {
     this.renewNo.set(licenceNo);
   }
 
+  licNext(x: TrlMyLicence): NextStep {
+    const r = x.renewal;
+    if (x.status === 'NOT_RENEWED') {
+      if (!r.canRenew) return { tone: 'problem', icon: 'ri-error-warning-line', title: 'This licence has ended', text: r.reason ?? undefined };
+      const total = r.total ?? 0;
+      const fee = r.latePercent ? Math.round(total / (1 + r.latePercent / 100)) : total;
+      return { tone: 'problem', icon: 'ri-alarm-warning-line', title: `Renew for ${r.yearLabel}`,
+               text: `It ended on ${dateText(x.validTo)}. ` + (r.latePercent ? `${moneyWhole(fee)} fee + ${moneyWhole(total - fee)} late fee (${r.latePercent}%).` : `${moneyWhole(total)} to pay.`) };
+    }
+    if (x.status === 'SUSPENDED') return { tone: 'problem', icon: 'ri-forbid-line', title: 'This licence is suspended', text: 'Ask the licensing section what is needed to lift it.' };
+    if (x.status === 'CLOSED' || x.status === 'CANCELLED') return { tone: 'neutral', icon: 'ri-archive-line', title: x.status === 'CLOSED' ? 'This licence is closed' : 'This licence was cancelled' };
+    if (x.openChange) return { tone: 'info', icon: 'ri-time-line', title: 'Your change is with the licensing section', text: `Application ${x.openChange}.` };
+    if (x.petition) {
+      return x.petition.status === 'DECIDED'
+        ? { tone: 'done', icon: 'ri-scales-3-line', title: 'Your late-fee petition is decided', text: `${this.decisionText(x.petition.decision)} (${x.petition.caseNo}).` }
+        : { tone: 'pending', icon: 'ri-scales-3-line', title: 'Your late-fee petition is with the Commissioner', text: `Case ${x.petition.caseNo}.` };
+    }
+    if (r.canRenew) return { tone: 'pending', icon: 'ri-calendar-event-line', title: `Renewal for ${r.yearLabel} is open`, text: `Renew before ${dateText(x.validTo)} and no late fee is added.` };
+    return { tone: 'done', icon: 'ri-shield-check-line', title: `In force to ${dateText(x.validTo)}`, text: this.nextYear(r.reason) };
+  }
+
+  /** "In force to 31 Mar 2027. Renewals for next year open on 1 Jan 2027." without the part the title already says. */
+  private nextYear(reason: string | null): string | undefined {
+    return reason?.replace(/^In force to [^.]*\.\s*/, '') || undefined;
+  }
+
+  appTrack(x: TrlApplicationRow): TrackStep[] {
+    const decided = x.status === 'PAYMENT_DUE';
+    return [
+      { label: 'Sent', icon: 'ri-send-plane-line', state: 'done' },
+      { label: x.status === 'RETURNED' ? 'Sent back' : 'Decision', icon: 'ri-scales-3-line', state: decided ? 'done' : 'now' },
+      { label: 'Licence', icon: 'ri-award-line', state: decided ? 'now' : 'todo' },
+    ];
+  }
+
+  appNext(x: TrlApplicationRow): NextStep {
+    if (x.status === 'PAYMENT_DUE') return { tone: 'info', icon: 'ri-wallet-3-line', title: `${moneyWhole(x.fee)} to pay`, text: 'Approved. Pay and the licence is issued at once.' };
+    if (x.status === 'RETURNED') return { tone: 'pending', icon: 'ri-reply-line', title: 'Sent back to you', text: 'Read the note from the licensing section and answer it.' };
+    const c = x.clock;
+    return { tone: c && c.daysLeft < 0 ? 'pending' : 'neutral', icon: 'ri-time-line', title: 'With the licensing section',
+             text: c ? `A decision is due by ${dateText(c.dueOn)}, ${clockText(c).toLowerCase()}.` : undefined };
+  }
+
   decisionText(d: string | null): string {
-    return { KEEP: 'the late fee stays', REDUCE: 'the late fee is reduced and the difference refunded', WAIVE: 'the late fee is waived and refunded' }[d ?? ''] ?? 'see the order';
+    return { KEEP: 'The late fee stays', REDUCE: 'The late fee is reduced and the difference refunded', WAIVE: 'The late fee is waived and refunded' }[d ?? ''] ?? 'See the order';
   }
 
   appStatus(x: TrlApplicationRow) {
     return appStatusOf(x.status);
   }
 
-  tone(x: TrlMyLicence) {
+  tone(x: TrlMyLicence): PjTone {
     return statusOf({ status: x.status, validTo: x.validTo, owes: null, thisYear: null }).tone;
   }
 

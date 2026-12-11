@@ -14,6 +14,9 @@ export interface TrlNavItem {
   cityHint?: string;
   /** The item shows for anyone holding one of these. */
   permission: string | string[];
+  /** A page outside Trade Licences (the City Map), opened instead of a section. */
+  route?: string;
+  query?: Record<string, string>;
 }
 
 export interface TrlNavGroup {
@@ -22,6 +25,23 @@ export interface TrlNavGroup {
   te: string;
   items: TrlNavItem[];
 }
+
+/** The trader's menu: the same sidebar as everyone else, with only their own three pages. */
+export const TRL_TRADER_NAV: TrlNavGroup[] = [
+  {
+    key: 'citizen', en: 'Citizen', te: 'పౌరులు',
+    items: [
+      { section: 'mine', icon: 'ri-home-4-line', en: 'My licences', te: 'నా లైసెన్సులు', permission: 'portal.use',
+        hint: 'Your licences, your applications and anything due' },
+      { section: 'apply', icon: 'ri-add-circle-line', en: 'Apply for a licence', te: 'లైసెన్సుకు దరఖాస్తు', permission: 'portal.use',
+        hint: 'Most shops get their licence the moment they pay. Trades that need an inspection hear within the days shown against them.' },
+      { section: 'check', icon: 'ri-qr-scan-2-line', en: 'Check a licence', te: 'లైసెన్సు తనిఖీ', permission: 'portal.use',
+        hint: "Type the number printed on a licence, or scan its code with a phone's camera." },
+      { section: 'map', route: '/gis', icon: 'ri-map-2-line', en: 'City Map', te: 'నగర పటం', permission: 'portal.use',
+        hint: 'Your properties on the city map' },
+    ],
+  },
+];
 
 export const TRL_NAV: TrlNavGroup[] = [
   {
@@ -44,6 +64,8 @@ export const TRL_NAV: TrlNavGroup[] = [
   {
     key: 'field', en: 'In the field', te: 'క్షేత్ర స్థాయిలో',
     items: [
+      { section: 'map', route: '/gis', query: { view: 'licences' }, icon: 'ri-map-2-line', en: 'City Map', te: 'నగర పటం', permission: 'map.view',
+        hint: 'Licensed trades on the city map' },
       { section: 'unlicensed', icon: 'ri-search-eye-line', en: 'Unlicensed trades', te: 'లైసెన్స్ లేని వ్యాపారాలు', permission: 'unlicensed.view',
         hint: 'Places other records say may be trading without a licence, and the monthly drive that checks them' },
       { section: 'inspections', icon: 'ri-clipboard-line', en: 'Inspections', te: 'తనిఖీలు', permission: 'inspections.view',

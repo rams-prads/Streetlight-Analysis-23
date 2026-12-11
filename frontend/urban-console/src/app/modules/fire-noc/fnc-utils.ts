@@ -93,3 +93,50 @@ export function errorText(e: any): string {
   if (Array.isArray(d)) return d.map((x: any) => x.msg).join('; ');
   return e?.status === 0 ? 'The server could not be reached.' : 'Something went wrong. Please try again.';
 }
+
+export interface FncStep { label: string; icon: string; state: 'done' | 'now' | 'todo' | 'stop' }
+export interface FncNext { tone: string; icon: string; title: string; text: string }
+
+/** The five stages of an application, each done, current, still to come or where it stopped. */
+export function fncTrack(a: FncApplication): FncStep[] {
+  const steps = [
+    { label: 'Fee', icon: 'ri-money-rupee-circle-line' }, { label: 'Documents', icon: 'ri-file-search-line' },
+    { label: 'Inspection', icon: 'ri-calendar-check-line' }, { label: 'Checked', icon: 'ri-clipboard-line' }, { label: 'NOC', icon: 'ri-award-line' },
+  ];
+  if (a.status === 'REJECTED') {
+    const reached = a.inspectedAt ? 3 : a.inspectionAt ? 2 : a.feePaidAt ? 1 : 0;
+    return steps.map((s, i) => ({ ...s, state: i < reached ? 'done' : i === reached ? 'stop' : 'todo' }));
+  }
+  const order = ['FEE_DUE', 'SCRUTINY', 'INSPECTION', 'INSPECTED', 'ISSUED'];
+  const at = a.status === 'INSPECTION' && a.inspectedAt ? 3 : order.indexOf(a.status);
+  return steps.map((s, i) => ({ ...s, state: a.status === 'ISSUED' || i < at ? 'done' : i === at ? 'now' : 'todo' }));
+}
+
+/** What happens next, in a sentence: worded for the fire cell, or for the applicant when citizen is true. */
+export function fncNext(a: FncApplication, citizen = false): FncNext {
+  const missing = a.checklist.filter((c) => c.ok === false).length;
+  switch (a.status) {
+    case 'FEE_DUE':
+      return { tone: 'pending', icon: 'ri-wallet-3-line', title: `${rupees(a.fee)} to pay`,
+        text: citizen ? 'Pay the fee and your application goes to the fire cell.' : 'The application goes to the fire cell once the fee is paid.' };
+    case 'SCRUTINY':
+      return citizen
+        ? { tone: 'info', icon: 'ri-file-search-line', title: 'The fire cell is checking your documents', text: 'They will fix a date for the joint inspection and tell you.' }
+        : { tone: 'info', icon: 'ri-calendar-event-line', title: 'Book the joint inspection', text: 'Fee paid and documents in. Fix a date with the fire service.' };
+    case 'INSPECTION':
+      if (!a.inspectedAt) return { tone: 'info', icon: 'ri-calendar-check-line', title: `Inspection on ${dateTimeText(a.inspectionAt)}`,
+        text: citizen ? `Keep the premises open. The team will check ${a.checklist.length} safety measures.` : `Check the ${a.checklist.length} safety measures on site and record what was found.` };
+      if (missing) return { tone: 'problem', icon: 'ri-error-warning-line', title: `${missing} safety ${missing === 1 ? 'measure' : 'measures'} missing`,
+        text: citizen ? 'Put them in place and the fire cell will inspect again.' : 'The NOC can be issued once every measure is in place. Inspect again after the owner fixes them.' };
+      return { tone: 'done', icon: 'ri-shield-check-line', title: citizen ? 'Inspection passed' : 'Ready to issue',
+        text: citizen ? 'Every safety measure was in place. Your NOC will be issued shortly.' : 'Every safety measure was found in place at the inspection.' };
+    case 'ISSUED':
+      if (a.expiresInDays != null && a.expiresInDays <= 60) return { tone: 'pending', icon: 'ri-alarm-warning-line', title: `Expires in ${a.expiresInDays} days`,
+        text: 'Apply for a renewal now so your premises stay covered.' };
+      return { tone: 'done', icon: 'ri-award-line', title: 'Fire NOC issued', text: `Valid until ${dayText(a.validUntil)}.` };
+    case 'REJECTED':
+      return { tone: 'neutral', icon: 'ri-close-circle-line', title: 'Not approved', text: a.decisionRemark || '' };
+    default:
+      return { tone: 'neutral', icon: 'ri-information-line', title: statusText(a.status), text: '' };
+  }
+}

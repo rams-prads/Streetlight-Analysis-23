@@ -35,8 +35,11 @@ interface Tile {
         <app-icon name="close" [size]="20"></app-icon></button>
 
       @if (loading && !data?.property && !data?.connections?.length && !ward) {
-        <div class="gis-pp-head"><div class="gis-skeleton"></div><div class="gis-skeleton short"></div></div>
-        <div class="gis-pp-tiles"><div class="gis-skeleton tile"></div><div class="gis-skeleton tile"></div></div>
+        <!-- shaped like a short card, so the card grows a little when the answer comes instead of jumping -->
+        <div class="gis-pp-head gis-pp-looking" role="status">
+          <p class="gis-eyebrow">{{ i18n.t('lookingUp') }}</p>
+          <div class="gis-skeleton"></div><div class="gis-skeleton short"></div>
+        </div>
       } @else if (hasPlace()) {
         <header class="gis-pp-head">
           <p class="gis-eyebrow" [class.home]="data!.own">
@@ -146,10 +149,10 @@ interface Tile {
         </footer>
       } @else if (data) {
         <header class="gis-pp-head">
-          <p class="gis-eyebrow">{{ i18n.t('title') }}</p>
-          <h2>{{ data.lat.toFixed(5) }}, {{ data.lng.toFixed(5) }}</h2>
+          <p class="gis-eyebrow">{{ data.ward ? i18n.t('ward') + ' ' + data.ward.wardNumber + ' · ' + data.ward.wardName : i18n.t('title') }}</p>
+          <h2>{{ i18n.t('nothingHere') }}</h2>
+          <p class="gis-pp-coords">{{ data.lat.toFixed(5) }}° N, {{ data.lng.toFixed(5) }}° E</p>
         </header>
-        <p class="gis-muted gis-pp-pad">{{ i18n.t('noProperty') }}</p>
       }
     </div>
   `,
