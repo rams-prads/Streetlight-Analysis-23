@@ -19,8 +19,8 @@ interface Dash {
 
 /**
  * The fire cell's dashboard (FNC-N17): how many NOCs are live and how many wait, the pipeline from fee to certificate, risk
- * grades, kinds of building, six months of applications, NOCs about to expire (FNC-N11), inspections coming up, and the
- * risk map with the city's hydrants (FNC-N15).
+ * grades, kinds of building, six months of applications, NOCs about to expire (FNC-N11) and inspections coming up. The
+ * risk map has its own page (fnc-map.component.ts).
  */
 @Component({
   selector: 'app-fnc-dashboard',
@@ -30,6 +30,7 @@ interface Dash {
     @if (failed()) {
       <pj-error-state heading="We could not load the dashboard" (retry)="load()" />
     } @else {
+      <div class="fnc-top">
       <section class="fnc-hero" aria-label="Fire NOCs at a glance">
         <div class="fnc-hero-text">
           <span class="fnc-hero-kicker"><app-icon name="ri-fire-line" [size]="18"></app-icon> Fire safety, Greater Warangal</span>
@@ -48,6 +49,28 @@ interface Dash {
           <div class="fnc-hero-ring-text"><strong>{{ d()?.figures?.live ?? '–' }}</strong><span>live NOCs</span></div>
         </div>
       </section>
+
+      <div class="fnc-mini">
+        <div #miniEl class="fnc-map dark fnc-mini-map" aria-hidden="true"></div>
+        <button type="button" class="fnc-mini-hit" (click)="navigate.emit('map')" [attr.aria-label]="'Open the risk map: ' + (d()?.map?.length ?? 0) + ' buildings, ' + severeCount() + ' at severe risk'">
+          <span class="fnc-mini-top">
+            <span class="fnc-mini-pill"><span class="fnc-mini-live" aria-hidden="true"></span><app-icon name="ri-map-2-line" [size]="16"></app-icon> Risk map</span>
+            @if (severeCount()) { <span class="fnc-mini-alert"><app-icon name="ri-fire-fill" [size]="14"></app-icon> {{ severeCount() }} severe</span> }
+          </span>
+          <span class="fnc-mini-panel">
+            <span class="fnc-mini-mix" aria-hidden="true">
+              @for (g of d()?.grades || []; track g.grade) {
+                @if (g.count) { <i [style.flex]="g.count" [style.background]="'var(' + gradeVar(g.grade) + ')'"></i> }
+              }
+            </span>
+            <span class="fnc-mini-row">
+              <span class="fnc-mini-stats"><strong>{{ d()?.map?.length ?? 0 }}</strong> buildings <span class="fnc-mini-sep" aria-hidden="true"></span> <strong>{{ d()?.hydrants?.length ?? 0 }}</strong> hydrants</span>
+              <span class="fnc-mini-go" aria-hidden="true"><app-icon name="ri-arrow-right-up-line" [size]="18"></app-icon></span>
+            </span>
+          </span>
+        </button>
+      </div>
+      </div>
 
       <div class="fnc-figures">
         @for (f of figures(); track f.label) {
@@ -111,38 +134,77 @@ interface Dash {
         </section>
       </div>
 
-      <section class="ptx-home-panel fnc-panel" aria-labelledby="fnc-map">
-        <div class="ptx-section-head"><h2 id="fnc-map">Risk map</h2>
-          <span class="fnc-key">
-            @for (g of grades; track g) { <i [style.background]="'var(' + gradeVar(g) + ')'"></i>{{ gradeText(g) }} }
-            <i class="hyd"></i>Hydrant, 500 m reach</span><span class="fnc-map-hint">Scroll to zoom · hover a dot for the building
-          </span>
-        </div>
-        <div #mapEl class="fnc-map" role="region" aria-label="Map of buildings by fire risk, with hydrants"></div>
-      </section>
 
       <div class="fnc-grid">
-        <section class="ptx-home-panel fnc-panel" aria-labelledby="fnc-exp">
-          <div class="ptx-section-head"><h2 id="fnc-exp">Expiring soon</h2>
-            <button type="button" class="pj-btn pj-btn-tertiary" (click)="navigate.emit('applications/expiring')">See all</button></div>
-          <ul class="fnc-list">
+        <section class="ptx-home-panel fnc-panel fnc-feed" aria-labelledby="fnc-exp">
+          <header class="fnc-feed-head">
+            <span class="fnc-feed-icon warn" aria-hidden="true"><app-icon name="ri-alarm-warning-line" [size]="22"></app-icon></span>
+            <div class="fnc-feed-title">
+              <h2 id="fnc-exp">Expiring soon <span class="fnc-feed-count">{{ d()?.expiring?.length ?? 0 }}</span></h2>
+              <p>NOCs that end in the next 60 days</p>
+            </div>
+            <button type="button" class="fnc-feed-all" (click)="navigate.emit('applications/expiring')">See all <app-icon name="ri-arrow-right-line" [size]="16"></app-icon></button>
+          </header>
+          <ul class="fnc-feed-list">
             @for (a of d()?.expiring || []; track a.id) {
               <li>
-                <span class="fnc-list-main"><strong>{{ a.buildingName }}</strong><span class="ptx-cell-note">{{ a.occupancyEn }}</span></span>
-                <span class="fnc-chip" [class.warn]="(a.expiresInDays ?? 99) <= 30">in {{ a.expiresInDays }} days</span>
+                <button type="button" class="fnc-exp" [class.urgent]="urgent(a.expiresInDays)" (click)="navigate.emit('applications/expiring')">
+                  <span class="fnc-exp-count">
+                    <strong>{{ a.expiresInDays }}</strong><small>{{ a.expiresInDays === 1 ? 'day' : 'days' }}</small>
+                  </span>
+                  <span class="fnc-feed-main">
+                    <strong>{{ a.buildingName }}</strong>
+                    <span class="fnc-feed-sub">{{ a.occupancyEn }}</span>
+                    <span class="fnc-exp-bar" aria-hidden="true"><i [style.width.%]="leftPct(a.expiresInDays)"></i></span>
+                    <span class="fnc-feed-meta">
+                      <span class="fnc-tag" [class.urgent]="urgent(a.expiresInDays)">
+                        <app-icon [name]="urgent(a.expiresInDays) ? 'ri-error-warning-fill' : 'ri-time-line'" [size]="14"></app-icon>{{ urgent(a.expiresInDays) ? 'Urgent' : 'Soon' }}
+                      </span>
+                      <span>Ends {{ dayText(a.validUntil) }}</span>
+                    </span>
+                  </span>
+                  <app-icon class="fnc-feed-chev" name="ri-arrow-right-s-line" [size]="20"></app-icon>
+                </button>
               </li>
-            } @empty { <li class="ptx-muted">No NOC expires in the next 60 days.</li> }
+            } @empty {
+              <li class="fnc-feed-empty"><span aria-hidden="true"><app-icon name="ri-shield-check-line" [size]="28"></app-icon></span><strong>All clear</strong><small>No NOC expires in the next 60 days.</small></li>
+            }
           </ul>
         </section>
-        <section class="ptx-home-panel fnc-panel" aria-labelledby="fnc-up">
-          <div class="ptx-section-head"><h2 id="fnc-up">Inspections coming up</h2></div>
-          <ul class="fnc-list">
+
+        <section class="ptx-home-panel fnc-panel fnc-feed" aria-labelledby="fnc-up">
+          <header class="fnc-feed-head">
+            <span class="fnc-feed-icon info" aria-hidden="true"><app-icon name="ri-calendar-check-line" [size]="22"></app-icon></span>
+            <div class="fnc-feed-title">
+              <h2 id="fnc-up">Inspections coming up <span class="fnc-feed-count">{{ d()?.upcoming?.length ?? 0 }}</span></h2>
+              <p>Joint site visits booked with the fire officer</p>
+            </div>
+            <button type="button" class="fnc-feed-all" (click)="navigate.emit('applications/inspection')">See all <app-icon name="ri-arrow-right-line" [size]="16"></app-icon></button>
+          </header>
+          <ul class="fnc-feed-list fnc-timeline-list">
             @for (a of d()?.upcoming || []; track a.id) {
               <li>
-                <span class="fnc-list-main"><strong>{{ a.buildingName }}</strong><span class="ptx-cell-note">{{ a.occupancyEn }}</span></span>
-                <span class="fnc-chip info">{{ dayText(a.inspectionAt) }}</span>
+                <button type="button" class="fnc-insp" (click)="navigate.emit('applications/inspection')">
+                  <span class="fnc-cal" aria-hidden="true">
+                    <span class="fnc-cal-m">{{ calMonth(a.inspectionAt) }}</span>
+                    <strong>{{ calDay(a.inspectionAt) }}</strong>
+                    <span class="fnc-cal-w">{{ calWeekday(a.inspectionAt) }}</span>
+                  </span>
+                  <span class="fnc-feed-main">
+                    <strong>{{ a.buildingName }}</strong>
+                    <span class="fnc-feed-sub">{{ a.occupancyEn }}</span>
+                    <span class="fnc-feed-meta">
+                      <span class="fnc-tag info"><app-icon name="ri-calendar-event-line" [size]="14"></app-icon>{{ whenText(a.inspectionAt) }}</span>
+                      <span><app-icon name="ri-time-line" [size]="14"></app-icon> {{ timeText(a.inspectionAt) }}</span>
+                      @if (a.inspectorName) { <span><app-icon name="ri-user-3-line" [size]="14"></app-icon> {{ a.inspectorName }}</span> }
+                    </span>
+                  </span>
+                  <app-icon class="fnc-feed-chev" name="ri-arrow-right-s-line" [size]="20"></app-icon>
+                </button>
               </li>
-            } @empty { <li class="ptx-muted">No inspections booked.</li> }
+            } @empty {
+              <li class="fnc-feed-empty"><span aria-hidden="true"><app-icon name="ri-calendar-line" [size]="28"></app-icon></span><strong>Nothing booked</strong><small>No inspections are booked yet.</small></li>
+            }
           </ul>
         </section>
       </div>
@@ -150,8 +212,9 @@ interface Dash {
   `,
 })
 export class FncDashboardComponent implements AfterViewInit, OnDestroy {
+  @ViewChild('miniEl') miniEl?: ElementRef<HTMLDivElement>;
+  private mini?: L.Map;
   readonly navigate = output<string>();
-  @ViewChild('mapEl') mapEl?: ElementRef<HTMLDivElement>;
   private fnc = inject(FncService);
   readonly d = signal<Dash | null>(null);
   readonly failed = signal(false);
@@ -161,8 +224,6 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
   readonly rupees = rupees;
   readonly dayText = dayText;
   readonly dateTimeText = dateTimeText;
-  private map?: L.Map;
-
   readonly heroLine = computed(() => {
     const f = this.d()?.figures;
     if (!f) return 'Loading the fire safety picture…';
@@ -186,6 +247,7 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
       { label: 'Fees collected', value: rupeesShort(f?.feesCollected), icon: 'ri-money-rupee-circle-line', go: 'applications', alert: false },
     ];
   });
+  readonly severeCount = computed(() => (this.d()?.map ?? []).filter((p) => p.grade === 'SEVERE').length);
   readonly occMax = computed(() => Math.max(1, ...(this.d()?.occupancies ?? []).map((o) => o.count)));
   readonly monthMax = computed(() => Math.max(1, ...(this.d()?.months ?? []).map((m) => Math.max(m.received, m.issued))));
   readonly gradeSummary = computed(() => (this.d()?.grades ?? []).map((g) => `${g.count} ${gradeText(g.grade).toLowerCase()}`).join(', '));
@@ -195,7 +257,7 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.map?.remove();
+    this.mini?.remove();
   }
 
   load(): void {
@@ -203,7 +265,7 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
     this.fnc.get<Dash>('/dashboard').subscribe({
       next: (d) => {
         this.d.set(d);
-        setTimeout(() => this.drawMap(), 0);
+        setTimeout(() => this.drawMini(), 0);
       },
       error: (e) => {
         console.warn(errorText(e));
@@ -214,6 +276,39 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
 
   gradeVar(g: string): string {
     return GRADE_VAR[g];
+  }
+
+  urgent(days: number | null): boolean {
+    return (days ?? 99) <= 30;
+  }
+
+  /** Share of the 60-day warning window still left, for the bar under each expiring NOC. */
+  leftPct(days: number | null): number {
+    return Math.max(4, Math.min(100, ((days ?? 60) / 60) * 100));
+  }
+
+  calMonth(iso: string | null): string {
+    return iso ? new Date(iso).toLocaleDateString('en-IN', { month: 'short' }).toUpperCase() : '';
+  }
+
+  calDay(iso: string | null): string {
+    return iso ? String(new Date(iso).getDate()) : '–';
+  }
+
+  calWeekday(iso: string | null): string {
+    return iso ? new Date(iso).toLocaleDateString('en-IN', { weekday: 'short' }) : '';
+  }
+
+  timeText(iso: string | null): string {
+    return iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '–';
+  }
+
+  /** "Today", "Tomorrow" or "In 3 days" for an inspection date. */
+  whenText(iso: string | null): string {
+    if (!iso) return '–';
+    const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const n = Math.round((day(new Date(iso)) - day(new Date())) / 86400000);
+    return n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`;
   }
 
   stepIcon(status: string): string {
@@ -229,39 +324,31 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
     return new Date(y, mo - 1, 1).toLocaleDateString('en-IN', { month: 'short' });
   }
 
-  private drawMap(): void {
+  /** A still preview of the risk map; the whole card opens the Risk map page. */
+  private drawMini(): void {
     const d = this.d();
-    if (!d || !this.mapEl) return;
-    this.map?.remove();
-    // canvas renderer: one layer for every marker, so panning and zooming stay smooth
-    this.map = L.map(this.mapEl.nativeElement, { center: [17.99, 79.57], zoom: 12, scrollWheelZoom: true, preferCanvas: true, zoomSnap: 0.5, wheelPxPerZoomLevel: 90 });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', updateWhenIdle: true, keepBuffer: 2 }).addTo(this.map);
-    const water = tokenColour('--pj-water');
+    if (!d || !this.miniEl) return;
+    this.mini?.remove();
+    this.mini = L.map(this.miniEl.nativeElement, {
+      center: [17.99, 79.57], zoom: 11, preferCanvas: true, zoomControl: false, attributionControl: false,
+      dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false,
+    });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(this.mini);
     const white = tokenColour('--pj-surface') || 'white';
-    const tip = (html: string): [string, L.TooltipOptions] => [html, { direction: 'top', offset: [0, -8], className: 'fnc-tip', opacity: 1 }];
+    const water = tokenColour('--pj-water');
     for (const h of d.hydrants) {
-      L.circle([h.lat, h.lng], { radius: 500, color: water, weight: 1, fillColor: water, fillOpacity: 0.08, interactive: false }).addTo(this.map);
-      L.circleMarker([h.lat, h.lng], { radius: 5, color: white, weight: 1.5, fillColor: water, fillOpacity: 1 })
-        .bindTooltip(...tip(`<strong>Hydrant ${this.escape(h.id)}</strong><span>${this.escape(h.name)}</span>`)).addTo(this.map);
+      L.circleMarker([h.lat, h.lng], { radius: 2.5, stroke: false, fillColor: water, fillOpacity: 0.9, interactive: false }).addTo(this.mini);
     }
     const pts: L.LatLngTuple[] = [];
     for (const p of d.map) {
-      const colour = tokenColour(GRADE_VAR[p.grade]);
-      const r = p.grade === 'SEVERE' ? 11 : p.grade === 'HIGH' ? 9 : 7;
-      const m = L.circleMarker([p.lat, p.lng], { radius: r, color: white, weight: 2, fillColor: colour, fillOpacity: 0.95 })
-        .bindTooltip(...tip(`<strong>${this.escape(p.name)}</strong><span><i style="background:${colour}"></i>${gradeText(p.grade)} risk · ${statusText(p.status)}</span>`))
-        .on('mouseover', () => m.setStyle({ radius: r + 4, weight: 3 }).bringToFront())
-        .on('mouseout', () => m.setStyle({ radius: r, weight: 2 }))
-        .on('click', () => this.navigate.emit('applications'))
-        .addTo(this.map);
+      const r = p.grade === 'SEVERE' ? 6 : p.grade === 'HIGH' ? 5 : 4;
+      L.circleMarker([p.lat, p.lng], { radius: r, color: white, weight: 1.2, fillColor: tokenColour(GRADE_VAR[p.grade]), fillOpacity: 0.95, interactive: false }).addTo(this.mini);
+      // severe buildings get a slow pulsing halo (an HTML marker, so CSS can animate it)
+      if (p.grade === 'SEVERE') {
+        L.marker([p.lat, p.lng], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'fnc-mini-pulse', iconSize: [14, 14] }) }).addTo(this.mini);
+      }
       pts.push([p.lat, p.lng]);
     }
-    if (pts.length) this.map.fitBounds(L.latLngBounds(pts).pad(0.15));
-  }
-
-  private escape(s: string): string {
-    const div = document.createElement('div');
-    div.textContent = s;
-    return div.innerHTML;
+    if (pts.length) this.mini.fitBounds(L.latLngBounds(pts).pad(0.2));
   }
 }

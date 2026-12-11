@@ -8,6 +8,7 @@ import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PtxOutcome, PtxOutcomeComponent, PtxRegister } from '../../property-tax/shared/ptx-register';
 import {
   FncApplication, GRADES, GRADE_VAR, actionText, dateTimeText, dayText, errorText, gradeText, gradeTone, kindText, rupees, statusText, statusTone,
+  fncNext, fncTrack,
 } from '../fnc-utils';
 
 const VIEWS: { [v: string]: { [k: string]: string } } = {
@@ -249,40 +250,12 @@ export class FncApplicationsComponent implements OnInit {
     return GRADE_VAR[g];
   }
 
-  /** The stages, done, current or stopped, for the tracker at the top of the panel. */
-  track(a: FncApplication): { label: string; icon: string; state: 'done' | 'now' | 'todo' | 'stop' }[] {
-    const steps = [
-      { label: 'Fee', icon: 'ri-money-rupee-circle-line' }, { label: 'Documents', icon: 'ri-file-search-line' },
-      { label: 'Inspection', icon: 'ri-calendar-check-line' }, { label: 'Checked', icon: 'ri-clipboard-line' }, { label: 'NOC', icon: 'ri-award-line' },
-    ];
-    if (a.status === 'REJECTED') {
-      const reached = a.inspectedAt ? 3 : a.inspectionAt ? 2 : a.feePaidAt ? 1 : 0;
-      return steps.map((s, i) => ({ ...s, state: i < reached ? 'done' : i === reached ? 'stop' : 'todo' }));
-    }
-    const order = ['FEE_DUE', 'SCRUTINY', 'INSPECTION', 'INSPECTED', 'ISSUED'];
-    const at = a.status === 'INSPECTION' && a.inspectedAt ? 3 : order.indexOf(a.status);
-    return steps.map((s, i) => ({ ...s, state: a.status === 'ISSUED' || i < at ? 'done' : i === at ? 'now' : 'todo' }));
+  track(a: FncApplication) {
+    return fncTrack(a);
   }
 
-  /** What has to happen next, in a sentence, with a tone and an icon. */
-  next(a: FncApplication): { tone: string; icon: string; title: string; text: string } {
-    const missing = a.checklist.filter((c) => c.ok === false).length;
-    switch (a.status) {
-      case 'FEE_DUE':
-        return { tone: 'pending', icon: 'ri-wallet-3-line', title: `${rupees(a.fee)} to pay`, text: 'The application goes to the fire cell once the fee is paid.' };
-      case 'SCRUTINY':
-        return { tone: 'info', icon: 'ri-calendar-event-line', title: 'Book the joint inspection', text: 'Fee paid and documents in. Fix a date with the fire service.' };
-      case 'INSPECTION':
-        if (!a.inspectedAt) return { tone: 'info', icon: 'ri-clipboard-line', title: `Inspection on ${dateTimeText(a.inspectionAt)}`, text: `Check the ${a.checklist.length} safety measures on site and record what was found.` };
-        if (missing) return { tone: 'problem', icon: 'ri-error-warning-line', title: `${missing} safety ${missing === 1 ? 'measure' : 'measures'} missing`, text: 'The NOC can be issued once every measure is in place. Inspect again after the owner fixes them.' };
-        return { tone: 'done', icon: 'ri-shield-check-line', title: 'Ready to issue', text: 'Every safety measure was found in place at the inspection.' };
-      case 'ISSUED':
-        return { tone: 'done', icon: 'ri-award-line', title: `Fire NOC ${a.certificateNo}`, text: `Valid until ${dayText(a.validUntil)}${a.expiresInDays != null ? `, ${a.expiresInDays} days from now` : ''}.` };
-      case 'REJECTED':
-        return { tone: 'neutral', icon: 'ri-close-circle-line', title: 'Rejected', text: a.decisionRemark || '' };
-      default:
-        return { tone: 'neutral', icon: 'ri-information-line', title: statusText(a.status), text: '' };
-    }
+  next(a: FncApplication) {
+    return fncNext(a);
   }
 
   okCount(a: FncApplication): number {

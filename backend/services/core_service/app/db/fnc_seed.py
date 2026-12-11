@@ -1,4 +1,4 @@
-"""
+﻿"""
 Fire NOC seed: the city's rule set (from DEFAULT_SETTINGS), and in development a fire officer account and demo applications
 at every stage, spread over the last six months, with a few certificates close to expiry.
 """
@@ -47,9 +47,15 @@ def _ev(at: datetime.datetime, by: str, action: str, remark: str) -> dict:
 
 
 async def seed_fnc_data(db: AsyncSession) -> None:
+    upgrade_fees = False
     for key, value in DEFAULT_SETTINGS.items():
-        if await db.get(FncSetting, (TENANT, key)) is None:
+        row = await db.get(FncSetting, (TENANT, key))
+        if row is None:
             db.add(FncSetting(tenant_id=TENANT, key=key, value_json=json.dumps(value)))
+        elif key == "fees" and json.loads(row.value_json or "{}").get("version", 1) < value.get("version", 1):
+            # the sample fee rule gave way to the department's published one: move the setting over (demo fees follow below)
+            row.value_json = json.dumps(value)
+            upgrade_fees = True
     await db.commit()
     if settings.ENVIRONMENT != "development":
         return
@@ -62,6 +68,12 @@ async def seed_fnc_data(db: AsyncSession) -> None:
         if "FNC" not in mods:
             user.assigned_modules = ",".join(mods + ["FNC"])
     await db.commit()
+    if upgrade_fees:
+        rows = (await db.execute(select(FncApplication).where(FncApplication.tenant_id == TENANT))).scalars().all()
+        for a in rows:
+            a.fee = fee_for(DEFAULT_SETTINGS, a.kind, a.height_m, a.built_up_sqm, a.occupancy)
+        await db.commit()
+        logger.info("Fire NOC fees moved to the department's published rates for %s applications.", len(rows))
     if await db.scalar(select(FncApplication.id).where(FncApplication.tenant_id == TENANT).limit(1)):
         return
     s = DEFAULT_SETTINGS
@@ -76,7 +88,7 @@ async def seed_fnc_data(db: AsyncSession) -> None:
             occupancy=occ, height_m=h, floors=fl, built_up_sqm=area, occupants=people, hazardous_storage=haz,
             applicant_name="K. Venkateshwarlu" if citizen else applicant, applicant_mobile="9848022331" if citizen else None,
             applicant_username="citizen@gmail.com" if citizen else None, channel="PORTAL" if citizen or i % 2 else "COUNTER",
-            risk_score=score, risk_grade=g, risk_reasons_json=json.dumps(reasons), fee=fee_for(s, kind, g, area),
+            risk_score=score, risk_grade=g, risk_reasons_json=json.dumps(reasons), fee=fee_for(s, kind, h, area, occ),
             status="FEE_DUE", checklist_json="{}", created_at=created, updated_at=created)
         if kind == "EVENT":
             a.event_from, a.event_to = now + datetime.timedelta(days=5), now + datetime.timedelta(days=7)

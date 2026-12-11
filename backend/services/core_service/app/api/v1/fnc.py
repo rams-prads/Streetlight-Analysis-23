@@ -11,7 +11,7 @@ import datetime
 import json
 import secrets
 from collections import Counter
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import Field
@@ -50,7 +50,19 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     },
     # a score below the first number is LOW, below the second MODERATE, below the third HIGH, otherwise SEVERE
     "risk.bands": [40, 60, 80],
-    "fees": {"perSqm": {"LOW": 5, "MODERATE": 8, "HIGH": 12, "SEVERE": 15}, "minimum": 2000, "event": 3000, "renewalShare": 0.5},
+    # Fire precaution fee as published by the Telangana State Disaster Response & Fire Services Department (TS-iPASS guidelines,
+    # page last updated 30-10-2025; Telangana Fire Service Act 1999 s.25 allows Rs 5-10 per sq m on high-rise buildings).
+    # Above highRiseFromM: perSqmHighRise on the total built-up area, parking cellars included. Below it: a flat fee, "medium"
+    # for the uses listed in mediumOccupancies (factories, godowns), "small" otherwise. An occupancy (final) NOC after a
+    # provisional one, and a second inspection, cost inspectionShare of that fee, at most inspectionCap (G.O.Ms.No. 71 Home,
+    # 1-4-2010). The department publishes no renewal or event fee: renewal is charged as an inspection, event stays a sample.
+    "fees": {
+        "version": 2, "source": "TSDRFS TS-iPASS guidelines (last updated 30-10-2025)",
+        "highRiseFromM": 15, "perSqmHighRise": 10,
+        "flatBelowHighRise": {"small": 500, "medium": 5000}, "mediumOccupancies": ["INDUSTRIAL", "STORAGE"],
+        "inspectionShare": 0.10, "inspectionCap": 50000,
+        "event": 3000, "eventIsSample": True,
+    },
     "validityYears": {"LOW": 3, "MODERATE": 2, "HIGH": 1, "SEVERE": 1},
     "checklist": [
         {"code": "EXTINGUISHERS", "en": "Fire extinguishers, serviced and tagged", "from": "LOW"},
@@ -165,14 +177,31 @@ def grade(s: Dict[str, Any], occupancy: str, height_m: float, occupants: int, bu
     return score, g, reasons
 
 
-def fee_for(s: Dict[str, Any], kind: str, g: str, built_up: float) -> float:
+def statutory_fee(s: Dict[str, Any], height_m: float, built_up: float, occupancy: str) -> Tuple[float, str]:
+    """The fire precaution fee for a building, and how it was worked out, in words."""
+    f = s["fees"]
+    if float(height_m or 0) > float(f["highRiseFromM"]):
+        rate = float(f["perSqmHighRise"])
+        return round(rate * float(built_up or 0)), f"Rs {rate:g} per sq m on {float(built_up or 0):,.0f} sq m (above {f['highRiseFromM']} m)"
+    size = "medium" if occupancy in f.get("mediumOccupancies", []) else "small"
+    return float(f["flatBelowHighRise"][size]), f"Flat fee for a {size} building up to {f['highRiseFromM']} m"
+
+
+def fee_detail(s: Dict[str, Any], kind: str, height_m: float, built_up: float, occupancy: str) -> Tuple[float, str]:
     f = s["fees"]
     if kind == "EVENT":
-        return float(f["event"])
-    amount = max(float(f["minimum"]), built_up * float(f["perSqm"][g]))
-    if kind == "RENEWAL":
-        amount *= float(f["renewalShare"])
-    return round(amount)
+        return float(f["event"]), "Flat event fee (sample; the department publishes none)"
+    base, how = statutory_fee(s, height_m, built_up, occupancy)
+    if kind in ("FINAL", "RENEWAL"):
+        share, cap = float(f["inspectionShare"]), float(f["inspectionCap"])
+        amount = min(cap, round(base * share))
+        word = "Occupancy inspection" if kind == "FINAL" else "Renewal inspection"
+        return amount, f"{word}: {share:.0%} of the fire precaution fee ({how}), at most Rs {cap:,.0f}"
+    return base, how
+
+
+def fee_for(s: Dict[str, Any], kind: str, height_m: float, built_up: float, occupancy: str) -> float:
+    return fee_detail(s, kind, height_m, built_up, occupancy)[0]
 
 
 def checklist_for(s: Dict[str, Any], g: str) -> List[Dict[str, Any]]:
@@ -261,7 +290,8 @@ async def preview(body: ApplyIn, ctx: Ctx = Depends(fnc_ctx), db: AsyncSession =
     """The grade, fee and checklist the application would get, before it is sent."""
     s = await settings_of(db, ctx.tenant_id)
     score, g, reasons = grade(s, body.occupancy, body.height_m, body.occupants, body.built_up_sqm, bool(body.hazardous_storage))
-    return {"riskScore": score, "riskGrade": g, "riskReasons": reasons, "fee": fee_for(s, body.kind, g, body.built_up_sqm),
+    return {"riskScore": score, "riskGrade": g, "riskReasons": reasons, "fee": fee_for(s, body.kind, body.height_m, body.built_up_sqm, body.occupancy),
+            "feeBasis": fee_detail(s, body.kind, body.height_m, body.built_up_sqm, body.occupancy)[1],
             "checklist": checklist_for(s, g), "validityYears": s["validityYears"][g]}
 
 
@@ -282,7 +312,7 @@ async def apply(body: ApplyIn, ctx: Ctx = Depends(fnc_ctx), db: AsyncSession = D
         hazardous_storage=(body.hazardous_storage or "").strip() or None, event_from=body.event_from, event_to=body.event_to,
         applicant_name=body.applicant_name.strip(), applicant_mobile=body.applicant_mobile,
         applicant_username=None if ctx.staff else ctx.username, channel="COUNTER" if ctx.staff else "PORTAL",
-        risk_score=score, risk_grade=g, risk_reasons_json=json.dumps(reasons), fee=fee_for(s, body.kind, g, body.built_up_sqm),
+        risk_score=score, risk_grade=g, risk_reasons_json=json.dumps(reasons), fee=fee_for(s, body.kind, body.height_m, body.built_up_sqm, body.occupancy),
         status="FEE_DUE", checklist_json="{}", events_json="[]", created_at=now, updated_at=now)
     add_event(a, ctx.name, "RECEIVED", f"Graded {g.lower()} risk ({score} points); fee Rs {a.fee:,.0f}")
     db.add(a)
