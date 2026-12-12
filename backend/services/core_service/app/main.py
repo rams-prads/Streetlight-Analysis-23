@@ -25,6 +25,8 @@ from app.api.v1.grv import router as grv_router
 from app.db.grv_seed import seed_grv_data
 from app.api.v1.fnc import router as fnc_router
 from app.db.fnc_seed import seed_fnc_data
+from app.api.v1.bpm import router as bpm_router
+from app.db.bpm_seed import seed_bpm_data
 from app.api.v1.fin import router as fin_router
 from app.db.fin_seed import seed_fin_data
 from app.api.v1.trl import router as trl_router
@@ -53,6 +55,25 @@ async def _grievance_jobs() -> None:
             raise
         except Exception:
             logger.exception("Grievance jobs failed; trying again next time.")
+
+
+async def _bpm_jobs() -> None:
+    """Every 10 minutes: grant TS-bPASS deemed approval to single-window applications not decided within 21 days."""
+    from sqlalchemy import select
+    from app.api.v1.bpm import grant_deemed
+    from app.db.bpm_models import BpmSetting
+    while True:
+        await asyncio.sleep(600)
+        try:
+            async with AsyncSessionLocal() as session:
+                for tenant in (await session.execute(select(BpmSetting.tenant_id).distinct())).scalars().all():
+                    n = await grant_deemed(session, tenant)
+                    if n:
+                        logger.info("Building Permissions: %s deemed approvals for %s", n, tenant)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Building Permissions jobs failed; trying again next time.")
 
 
 @asynccontextmanager
@@ -125,8 +146,16 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Fire NOC seed failed; the rest of the service continues.")
 
+    # Building Permissions rules (and demo applications in development)
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_bpm_data(session)
+    except Exception:
+        logger.exception("Building Permissions seed failed; the rest of the service continues.")
+
     # Late complaints move up their department's chain without anyone pressing a button (GRV-G15)
     grv_jobs = asyncio.create_task(_grievance_jobs()) if os.getenv("GRV_AUTO_JOBS", "1") != "0" else None
+    bpm_jobs = asyncio.create_task(_bpm_jobs())
 
     # Finance books post on their own every night
     nightly = asyncio.create_task(post_every_night())
@@ -135,6 +164,7 @@ async def lifespan(app: FastAPI):
 
     if grv_jobs:
         grv_jobs.cancel()
+    bpm_jobs.cancel()
 
     # Cleanup
     nightly.cancel()
@@ -194,6 +224,7 @@ app.include_router(ptx_router, prefix=settings.API_V1_STR)
 app.include_router(gis_router, prefix=settings.API_V1_STR)
 app.include_router(grv_router, prefix=settings.API_V1_STR)
 app.include_router(fnc_router, prefix=settings.API_V1_STR)
+app.include_router(bpm_router, prefix=settings.API_V1_STR)
 app.include_router(fin_router, prefix=settings.API_V1_STR)
 app.include_router(trl_router, prefix=settings.API_V1_STR)
 

@@ -70,6 +70,14 @@ export function grvPage(segments: UrlSegment[]): UrlMatchResult | null {
   return { consumed: segments, posParams };
 }
 
+/** Building Permissions pages: modules/bpm/:section with an optional :view (a filter of the register, or an application number). */
+export function bpmPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'bpm') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
 /** Fire NOC pages: modules/fnc/:section with an optional :view (a filter of the register, or an application number). */
 export function fncPage(segments: UrlSegment[]): UrlMatchResult | null {
   if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'fnc') return null;
@@ -120,6 +128,13 @@ export const routes: Routes = [
     matcher: fncPage,
     canActivate: [authGuard],
     loadComponent: () => import('./modules/fire-noc/fnc-shell.component').then((m) => m.FncShellComponent),
+  },
+  // Building Permissions (Phase 2, lazy loaded)
+  { path: 'modules/bpm', redirectTo: 'modules/bpm/overview', pathMatch: 'full' },
+  {
+    matcher: bpmPage,
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/building-permissions/bpm-shell.component').then((m) => m.BpmShellComponent),
   },
   // Module 4 - Finance & Accounting (lazy loaded)
   { path: 'modules/fin', redirectTo: 'modules/fin/home', pathMatch: 'full' },

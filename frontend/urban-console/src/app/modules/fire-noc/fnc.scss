@@ -650,7 +650,7 @@ app-fnc-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .fnc {
   .fnc-top { display: grid; gap: var(--pj-space-4); min-width: 0; }
   .fnc-top .fnc-hero, .fnc-top .fnc-mini { margin: 0; }
-  .fnc-mini {
+  .fnc-top .fnc-mini {
     position: relative; isolation: isolate; min-height: 240px; overflow: hidden;
     border-radius: var(--pj-radius-md); background: var(--pj-navy); box-shadow: var(--pj-shadow-float);
   }
@@ -694,19 +694,19 @@ app-fnc-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--pj-radius-full);
     background: var(--pj-on-dark); color: var(--pj-navy); transition: transform var(--pj-motion-fast);
   }
-  .fnc-mini:hover {
+  .fnc-top .fnc-mini:hover {
     .fnc-mini-map { transform: scale(1.08); }
     .fnc-mini-go { transform: translate(2px, -2px) rotate(45deg); }
   }
-  .fnc-mini:active .fnc-mini-go { transform: scale(0.94); }
+  .fnc-top .fnc-mini:active .fnc-mini-go { transform: scale(0.94); }
 
   @media (min-width: 1024px) {
     .fnc-top { grid-template-columns: minmax(0, 1fr) 340px; }
-    .fnc-mini { min-height: 0; }
+    .fnc-top .fnc-mini { min-height: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     .fnc-mini .fnc-mini-map, .fnc-mini-go { transition: none; }
-    .fnc-mini:hover .fnc-mini-map { transform: scale(1.02); }
+    .fnc-top .fnc-mini:hover .fnc-mini-map { transform: scale(1.02); }
     .fnc-mini-live, .fnc-mini-pulse::after { animation: none; }
   }
 }
