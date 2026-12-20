@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.redis import redis_client
 from app.db.session import engine, Base, AsyncSessionLocal
-from app.db.dev_schema import ensure_local_schema
+from app.db.dev_schema import ensure_local_schema, report_schema_drift
 from app.db.brand_rename import rename_legacy_brand
 from app.db.seed import seed_bootstrap_admin, seed_initial_data
 from app.api.v1.properties import router as properties_router
@@ -90,6 +90,8 @@ async def lifespan(app: FastAPI):
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            # create_all never adds a column to a table that exists: name any the database still lacks (PostgreSQL)
+            await conn.run_sync(report_schema_drift, Base.metadata)
             await conn.run_sync(rename_legacy_brand, Base.metadata)
 
         # Seed default GWMC data

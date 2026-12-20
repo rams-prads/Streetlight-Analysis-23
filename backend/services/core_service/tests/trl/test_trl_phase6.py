@@ -15,7 +15,7 @@ import tempfile
 import uuid
 
 _TMP = tempfile.mkdtemp(prefix="trl-p6-")
-os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{_TMP}/trl.db")
+os.environ.setdefault("DATABASE_URL", os.getenv("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{_TMP}/trl.db")
 os.environ.setdefault("WATER_STORAGE_DIR", os.path.join(_TMP, "storage"))
 os.environ.setdefault("TRL_STORAGE_DIR", os.path.join(_TMP, "trl-storage"))
 os.environ["ENVIRONMENT"] = "development"

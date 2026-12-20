@@ -67,3 +67,28 @@ def ensure_local_schema(url: str, metadata) -> Optional[str]:
     logger.warning("The local database was out of step with the code (missing %s). It was kept as %s and a fresh one is being built.",
                    ", ".join(missing[:5]) + (" ..." if len(missing) > 5 else ""), backup)
     return backup
+
+
+def report_schema_drift(sync_conn, metadata) -> List[str]:
+    """
+    For a server database (PostgreSQL), where nothing is rebuilt: list every column the models have that an existing table lacks,
+    and log it as an error at start-up, so a missing migration shows at once instead of as a failed request later.
+    Run with `conn.run_sync(report_schema_drift, Base.metadata)`. It only reads; it never changes the database.
+    """
+    from sqlalchemy import inspect
+
+    if sync_conn.dialect.name == "sqlite":
+        return []
+    inspector = inspect(sync_conn)
+    existing = set(inspector.get_table_names())
+    missing: List[str] = []
+    for table in metadata.tables.values():
+        if table.name not in existing:
+            continue
+        have = {c["name"] for c in inspector.get_columns(table.name)}
+        missing.extend(f"{table.name}.{c.name}" for c in table.columns if c.name not in have)
+    if missing:
+        logger.error("The database is missing %s column(s) the code needs: %s. Apply the scripts in "
+                     "backend/services/core_service/migrations before using this build.",
+                     len(missing), ", ".join(missing[:20]) + (" ..." if len(missing) > 20 else ""))
+    return missing

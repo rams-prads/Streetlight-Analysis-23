@@ -2,6 +2,23 @@
 
 ---
 
+## 0. Running the backend tests (SQLite and PostgreSQL)
+
+```bash
+pip install -r backend/services/core_service/requirements.txt -r backend/services/core_service/requirements-dev.txt
+./scripts/test_backend.sh                    # every test file in its own process, each on a fresh SQLite file
+TEST_PG_ADMIN_URL=postgresql://urban_admin:urban_password123@localhost:5432/postgres \
+  ./scripts/test_backend.sh postgres         # the same files, each on a new PostgreSQL database that is dropped afterwards
+```
+
+- A single file can run on PostgreSQL with `TEST_DATABASE_URL=postgresql+asyncpg://.../an_empty_database python -m pytest tests/ptx -q`.
+  Use a database you can throw away: the tests seed and change it.
+- `.github/workflows/ci.yml` runs both, plus the console build and the design token check, on every pull request and push to main.
+- At start-up on PostgreSQL the service logs an error naming any column the code needs that the database lacks
+  (`report_schema_drift` in `app/db/dev_schema.py`); apply the scripts in `backend/services/core_service/migrations` first.
+
+---
+
 ## 1. Testing Pyramid & Verification Layers
 
 | Test Layer | Framework | Primary Objective | Run Command |

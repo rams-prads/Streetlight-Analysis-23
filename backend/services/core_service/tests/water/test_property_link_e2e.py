@@ -12,7 +12,8 @@ import os
 import tempfile
 
 _TMP = tempfile.mkdtemp(prefix="wtr-link-e2e-")
-os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_TMP}/link.db"
+# TEST_DATABASE_URL runs the same test on PostgreSQL (an empty database you can throw away); SQLite otherwise
+os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{_TMP}/link.db"
 os.environ["WATER_STORAGE_DIR"] = os.path.join(_TMP, "water-storage")
 os.environ["PTX_STORAGE_DIR"] = os.path.join(_TMP, "ptx-storage")
 os.environ["ENVIRONMENT"] = "development"

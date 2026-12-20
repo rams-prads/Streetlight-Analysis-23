@@ -13,7 +13,7 @@ import tempfile
 import uuid
 
 _TMP = tempfile.mkdtemp(prefix="fin-money-")
-os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{_TMP}/fin.db")
+os.environ.setdefault("DATABASE_URL", os.getenv("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{_TMP}/fin.db")
 os.environ.setdefault("WATER_STORAGE_DIR", os.path.join(_TMP, "storage"))
 os.environ["ENVIRONMENT"] = "development"
 

@@ -1,0 +1,56 @@
+# Checks every pull request and every push to main. Branches other than main are checked through their pull request.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  backend-sqlite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/services/core_service/requirements.txt -r backend/services/core_service/requirements-dev.txt
+      - run: ./scripts/test_backend.sh sqlite
+
+  backend-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: urban_admin
+          POSTGRES_PASSWORD: urban_password123
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U urban_admin" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_PG_ADMIN_URL: postgresql://urban_admin:urban_password123@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/services/core_service/requirements.txt -r backend/services/core_service/requirements-dev.txt
+      - run: ./scripts/test_backend.sh postgres
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/urban-console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/urban-console/package-lock.json
+      - run: npm ci
+      - run: npx ng build
+      - run: ../../scripts/check_design_tokens.sh

@@ -17,7 +17,8 @@ import os
 import tempfile
 
 _TMP = tempfile.mkdtemp(prefix="rti-e2e-")
-os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_TMP}/rti.db"
+# TEST_DATABASE_URL runs the same test on PostgreSQL (an empty database you can throw away); SQLite otherwise
+os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{_TMP}/rti.db"
 os.environ["WATER_STORAGE_DIR"] = os.path.join(_TMP, "storage")
 os.environ["GRV_STORAGE_DIR"] = os.path.join(_TMP, "grv-storage")
 os.environ["ENVIRONMENT"] = "development"
