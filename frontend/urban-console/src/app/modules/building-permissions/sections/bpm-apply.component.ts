@@ -1,0 +1,224 @@
+import { Component, OnDestroy, OnInit, computed, inject, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { BpmService } from '../../../core/services/bpm.service';
+import { PJ_UI } from '../../../shared/ui';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { BpmApplication, BpmCheck, BpmFeeLine, BpmNoc, BpmRule, BpmSetup, ROUTE_VAR, errorText, routeIcon, routeText, rupees } from '../bpm-utils';
+
+interface Preview {
+  route: string; routeWhy: string; scrutiny: BpmRule[]; scrutinyOk: boolean; nocs: BpmNoc[]; fee: number; feeLines: BpmFeeLine[];
+  feesAreSample: boolean; rulesAreSample: boolean; checklist: BpmCheck[];
+}
+
+/**
+ * Apply for building permission (BPM-B01..B05). As the plot and the building are described, the approval route (TS-bPASS), the
+ * automatic plan check against the building rules, the NOCs other departments must give and the fees show alongside, so the
+ * applicant can fix the plan before sending it. A plan that breaks a rule cannot be sent; an instant approval needs the owner's
+ * self-certification.
+ */
+@Component({
+  selector: 'app-bpm-apply',
+  standalone: true,
+  imports: [FormsModule, ...PJ_UI, IconComponent],
+  template: `
+    @if (sent(); as a) {
+      <section class="fnc-sent ptx-home-panel">
+        <span class="fnc-sent-icon"><app-icon name="ri-checkbox-circle-line" [size]="40"></app-icon></span>
+        <h2>Application {{ a.appNo }} received</h2>
+        <p>{{ a.projectName }} goes by <strong>{{ routeText(a.route).toLowerCase() }}</strong>.
+          {{ a.route === 'SINGLE_WINDOW' ? 'Pay the fee of ' + rupees(a.fee) + ' to send it for scrutiny and a site visit.' : 'Pay the fee of ' + rupees(a.fee) + ' and the permit is issued straight away.' }}</p>
+        <div class="pj-btn-row">
+          <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit(staff() ? 'applications' : 'mine')">Pay and follow it</button>
+          <button type="button" class="pj-btn pj-btn-tertiary" (click)="reset()">Apply for another</button>
+        </div>
+      </section>
+    } @else {
+      <div class="fnc-apply">
+        <form class="fnc-apply-form" (ngSubmit)="send()" #f="ngForm">
+          <section class="ptx-home-panel">
+            <h2 class="fnc-sub">The plot</h2>
+            <div class="wtr-form-grid">
+              <pj-field label="Name of the project"><input class="pj-input" name="pn" [(ngModel)]="m.projectName" required minlength="3" placeholder="For example Ravi Kumar residence" /></pj-field>
+              <pj-field label="Address"><input class="pj-input" name="addr" [(ngModel)]="m.address" required minlength="5" /></pj-field>
+              <pj-field label="Survey or plot number (optional)"><input class="pj-input" name="sv" [(ngModel)]="m.surveyNo" /></pj-field>
+              <pj-field label="Ward (optional)"><input class="pj-input short" type="number" name="ward" min="1" [(ngModel)]="m.wardNo" /></pj-field>
+              <pj-field label="Land-use zone" hint="From the master plan">
+                <select class="pj-input" name="zone" [(ngModel)]="m.zone" (ngModelChange)="changed()" required>
+                  @for (z of setup()?.zones || []; track z.code) { <option [value]="z.code">{{ z.en }}</option> }
+                </select>
+              </pj-field>
+              <pj-field label="Plot area (sq m)" [hint]="sqYd(m.plotSqm)"><input class="pj-input short" type="number" name="plot" min="1" step="any" [(ngModel)]="m.plotSqm" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Width of the road in front (m)"><input class="pj-input short" type="number" name="road" min="1" step="any" [(ngModel)]="m.roadWidthM" (ngModelChange)="changed()" required /></pj-field>
+            </div>
+            <label class="pj-choice"><input type="checkbox" name="water" [(ngModel)]="m.nearWaterBody" (ngModelChange)="changed()" /><span>The plot is near a lake, tank or nala</span></label>
+          </section>
+
+          <section class="ptx-home-panel">
+            <h2 class="fnc-sub">The building</h2>
+            <div class="wtr-form-grid">
+              <pj-field label="What it is for">
+                <select class="pj-input" name="use" [(ngModel)]="m.buildingUse" (ngModelChange)="changed()" required>
+                  @for (u of setup()?.uses || []; track u.code) { <option [value]="u.code">{{ u.en }}</option> }
+                </select>
+              </pj-field>
+              <pj-field label="Height (m)"><input class="pj-input short" type="number" name="h" min="1" step="any" [(ngModel)]="m.heightM" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Floors above ground"><input class="pj-input short" type="number" name="fl" min="1" [(ngModel)]="m.floors" required /></pj-field>
+              <pj-field label="Cellars"><input class="pj-input short" type="number" name="cel" min="0" [(ngModel)]="m.cellars" /></pj-field>
+              <pj-field label="Footprint on the ground (sq m)"><input class="pj-input short" type="number" name="gc" min="1" step="any" [(ngModel)]="m.groundCoverSqm" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Built-up area, all floors (sq m)"><input class="pj-input short" type="number" name="bu" min="1" step="any" [(ngModel)]="m.builtUpSqm" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Front setback (m)"><input class="pj-input short" type="number" name="sf" min="0" step="any" [(ngModel)]="m.setbackFrontM" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Rear setback (m)"><input class="pj-input short" type="number" name="sr" min="0" step="any" [(ngModel)]="m.setbackRearM" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Side setbacks (m)"><input class="pj-input short" type="number" name="ss" min="0" step="any" [(ngModel)]="m.setbackSideM" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Parking slots"><input class="pj-input short" type="number" name="pk" min="0" [(ngModel)]="m.parkingSlots" (ngModelChange)="changed()" /></pj-field>
+            </div>
+          </section>
+
+          <section class="ptx-home-panel">
+            <h2 class="fnc-sub">Owner and architect</h2>
+            <div class="wtr-form-grid">
+              <pj-field label="Name of the owner"><input class="pj-input" name="an" [(ngModel)]="m.applicantName" required minlength="2" /></pj-field>
+              <pj-field label="Mobile number" hint="10 digits"><input class="pj-input" name="mob" inputmode="numeric" pattern="[6-9][0-9]{9}" [(ngModel)]="m.applicantMobile" /></pj-field>
+              <pj-field label="Architect or engineer (optional)"><input class="pj-input" name="arn" [(ngModel)]="m.architectName" /></pj-field>
+              <pj-field label="Their licence number (optional)"><input class="pj-input" name="arl" [(ngModel)]="m.architectLicence" /></pj-field>
+            </div>
+            @if (p()?.route === 'INSTANT') {
+              <label class="pj-choice bpm-selfcert"><input type="checkbox" name="self" [(ngModel)]="m.selfCertified" />
+                <span>I certify that the plan follows the building rules and that I own the plot. I understand the permit can be revoked and the building demolished if this is false.</span></label>
+            }
+            @if (error()) { <div class="ptx-alert error" role="alert">{{ error() }}</div> }
+            @if (p() && !p()!.scrutinyOk) { <p class="bpm-block-note"><app-icon name="ri-error-warning-line" [size]="18"></app-icon> Fix the rules marked in red before sending.</p> }
+            <div class="pj-btn-row"><button type="submit" class="pj-btn pj-btn-main" [disabled]="f.invalid || sending() || !canSend()">Send the application</button></div>
+          </section>
+        </form>
+
+        <aside class="fnc-preview" aria-live="polite" aria-label="Route, plan check, NOCs and fees">
+          <div class="fnc-preview-card" [style.--g]="p() ? 'var(' + routeVar(p()!.route) + ')' : 'var(--pj-line)'">
+            <span class="fnc-preview-kicker">How it will be approved</span>
+            @if (p(); as x) {
+              <div class="fnc-preview-grade"><strong><app-icon [name]="routeIcon(x.route)" [size]="22"></app-icon> {{ routeText(x.route) }}</strong></div>
+              <p class="bpm-why">{{ x.routeWhy }}</p>
+
+              <h3 class="fnc-sub">Plan check <span class="fnc-count" [class.ok]="x.scrutinyOk">{{ passed() }} of {{ x.scrutiny.length }}</span></h3>
+              <ul class="bpm-rules compact">
+                @for (r of x.scrutiny; track r.code) {
+                  <li [class.no]="!r.ok"><app-icon [name]="r.ok ? 'ri-checkbox-circle-fill' : 'ri-close-circle-fill'" [size]="18"></app-icon>
+                    <span class="bpm-rule-en">{{ r.en }}<small>needs {{ r.required }}</small></span><strong>{{ r.proposed }}</strong></li>
+                }
+              </ul>
+              @if (x.rulesAreSample) { <p class="bpm-sample">Sample rules until the city enters its own tables.</p> }
+
+              @if (x.nocs.length) {
+                <h3 class="fnc-sub">NOCs needed</h3>
+                <ul class="bpm-nocs compact">
+                  @for (n of x.nocs; track n.code) { <li><app-icon name="ri-file-copy-2-line" [size]="18"></app-icon><span><strong>{{ n.en }}</strong><small>{{ n.why }}</small></span></li> }
+                </ul>
+              }
+
+              <h3 class="fnc-sub">Fees</h3>
+              <ul class="bpm-fees">
+                @for (l of x.feeLines; track l.en) { <li><span>{{ l.en }}<small>{{ l.basis }}</small></span><strong>{{ rupees(l.amount) }}</strong></li> }
+                <li class="total"><span>Total</span><strong>{{ rupees(x.fee) }}</strong></li>
+              </ul>
+              @if (x.feesAreSample) { <p class="bpm-sample">Sample rates until the city enters its fee schedule.</p> }
+
+              @if (x.checklist.length) {
+                <h3 class="fnc-sub">Keep ready for the site visit</h3>
+                <ul class="fnc-checks compact">
+                  @for (c of x.checklist; track c.code) { <li><span class="fnc-check-mark" aria-hidden="true">✓</span><span>{{ c.en }}</span></li> }
+                </ul>
+              }
+            } @else {
+              <p class="ptx-muted">Describe the plot and the building to see the route, the plan check and the fees.</p>
+            }
+          </div>
+        </aside>
+      </div>
+    }
+  `,
+})
+export class BpmApplyComponent implements OnInit, OnDestroy {
+  readonly navigate = output<string>();
+  private bpm = inject(BpmService);
+  readonly setup = signal<BpmSetup | null>(null);
+  readonly p = signal<Preview | null>(null);
+  readonly sent = signal<BpmApplication | null>(null);
+  readonly sending = signal(false);
+  readonly error = signal('');
+  readonly staff = computed(() => !!this.setup()?.staff);
+  readonly passed = computed(() => (this.p()?.scrutiny ?? []).filter((r) => r.ok).length);
+  readonly routeText = routeText;
+  readonly routeIcon = routeIcon;
+  readonly rupees = rupees;
+  private timer?: ReturnType<typeof setTimeout>;
+  m: any = this.blank();
+
+  ngOnInit(): void {
+    this.bpm.get<BpmSetup>('/setup').subscribe({ next: (s) => { this.setup.set(s); this.changed(); } });
+  }
+
+  ngOnDestroy(): void {
+    if (this.timer) clearTimeout(this.timer);
+  }
+
+  private blank(): any {
+    return { projectName: '', address: '', surveyNo: '', wardNo: null, zone: 'R', buildingUse: 'HOUSE', plotSqm: 200, roadWidthM: 9,
+      nearWaterBody: false, heightM: 9, floors: 3, cellars: 0, groundCoverSqm: 120, builtUpSqm: 330, setbackFrontM: 3, setbackRearM: 1.5,
+      setbackSideM: 1.5, parkingSlots: 1, applicantName: '', applicantMobile: '', architectName: '', architectLicence: '', selfCertified: false };
+  }
+
+  routeVar(r: string): string {
+    return ROUTE_VAR[r];
+  }
+
+  sqYd(sqm: number): string {
+    return sqm ? `About ${Math.round(Number(sqm) * 1.196).toLocaleString('en-IN')} sq yd` : '';
+  }
+
+  canSend(): boolean {
+    const x = this.p();
+    return !!x && x.scrutinyOk && (x.route !== 'INSTANT' || this.m.selfCertified);
+  }
+
+  changed(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.bpm.post<Preview>('/preview', this.body(true)).subscribe({ next: (x) => this.p.set(x), error: () => this.p.set(null) });
+    }, 250);
+  }
+
+  private body(preview = false): any {
+    const m = this.m;
+    const n = (v: any, d = 0) => (v === '' || v == null || isNaN(Number(v)) ? d : Number(v));
+    return {
+      projectName: preview ? m.projectName || 'Preview' : m.projectName, address: preview ? m.address || 'Preview' : m.address,
+      surveyNo: m.surveyNo || null, wardNo: m.wardNo || null, zone: m.zone, buildingUse: m.buildingUse,
+      plotSqm: n(m.plotSqm, 1) || 1, roadWidthM: n(m.roadWidthM, 1) || 1, nearWaterBody: !!m.nearWaterBody,
+      heightM: n(m.heightM, 1) || 1, floors: n(m.floors, 1) || 1, cellars: n(m.cellars), groundCoverSqm: n(m.groundCoverSqm, 1) || 1,
+      builtUpSqm: n(m.builtUpSqm, 1) || 1, setbackFrontM: n(m.setbackFrontM), setbackRearM: n(m.setbackRearM), setbackSideM: n(m.setbackSideM),
+      parkingSlots: n(m.parkingSlots), applicantName: preview ? m.applicantName || 'Preview' : m.applicantName,
+      applicantMobile: m.applicantMobile || null, architectName: m.architectName || null, architectLicence: m.architectLicence || null,
+      selfCertified: !!m.selfCertified,
+    };
+  }
+
+  send(): void {
+    this.sending.set(true);
+    this.error.set('');
+    this.bpm.post<BpmApplication>('/applications', this.body()).subscribe({
+      next: (a) => {
+        this.sending.set(false);
+        this.sent.set(a);
+      },
+      error: (e) => {
+        this.sending.set(false);
+        this.error.set(errorText(e));
+      },
+    });
+  }
+
+  reset(): void {
+    this.m = this.blank();
+    this.sent.set(null);
+    this.changed();
+  }
+}

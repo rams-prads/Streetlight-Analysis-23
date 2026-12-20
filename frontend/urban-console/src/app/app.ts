@@ -51,10 +51,14 @@ export class App {
   public isGrvRoute = signal<boolean>(false);
   /** Fire NOC pages, with their own sidebar. */
   public isFncRoute = signal<boolean>(false);
+  /** Building Permissions pages, with their own sidebar. */
+  public isBpmRoute = signal<boolean>(false);
   /** The City Map (/gis): a full-screen map with its own rail and panels. */
   public isGisRoute = signal<boolean>(false);
-  /** True on any workspace that brings its own sidebar and page area (Property Tax, Water, Finance, Trade Licences, Grievance, Fire NOC, City Map). */
-  public hasOwnShell = computed(() => this.isPtxRoute() || this.isWtrRoute() || this.isFinRoute() || this.isTrlRoute() || this.isGrvRoute() || this.isFncRoute() || this.isGisRoute());
+  /** True on any workspace that brings its own sidebar and page area (Property Tax, Water, Finance, Trade Licences, Grievance, Fire NOC, Building Permissions, City Map). */
+  public hasOwnShell = computed(
+    () => this.isPtxRoute() || this.isWtrRoute() || this.isFinRoute() || this.isTrlRoute() || this.isGrvRoute() || this.isFncRoute() || this.isBpmRoute() || this.isGisRoute(),
+  );
   public isAdminRoute = signal<boolean>(false);
   /** True (the default) while the menu rests as icons that open on hover; false when pinned open. */
   public rail = signal<boolean>(App.storedPin() !== '1');
@@ -77,6 +81,7 @@ export class App {
       this.isTrlRoute.set(url.startsWith('/modules/trl'));
       this.isGrvRoute.set(url.startsWith('/modules/grv'));
       this.isFncRoute.set(url.startsWith('/modules/fnc'));
+      this.isBpmRoute.set(url.startsWith('/modules/bpm'));
       this.isGisRoute.set(url.startsWith('/gis'));
       this.isAdminRoute.set(url.startsWith('/admin'));
       this.isMobileSidebarOpen.set(false);
@@ -95,6 +100,7 @@ export class App {
         const onTrl = this.router.url.startsWith('/modules/trl');
         const onGrv = this.router.url.startsWith('/modules/grv');
         const onFnc = this.router.url.startsWith('/modules/fnc');
+        const onBpm = this.router.url.startsWith('/modules/bpm');
         if (code === 'FIN') {
           if (!onFin) this.router.navigate(['/modules/fin']);
           return;
@@ -103,7 +109,9 @@ export class App {
           if (!onTrl) this.router.navigate(['/modules/trl']);
           return;
         }
-        if (code === 'FNC' && !onFnc) this.router.navigate(['/modules/fnc']);
+        if (code === 'BPM' && !onBpm) this.router.navigate(['/modules/bpm']);
+        else if (code !== 'BPM' && onBpm) this.router.navigate([MODULE_WORKSPACES[code] || '/dashboard']);
+        else if (code === 'FNC' && !onFnc) this.router.navigate(['/modules/fnc']);
         else if (code !== 'FNC' && onFnc) this.router.navigate([MODULE_WORKSPACES[code] || '/dashboard']);
         else if (code === 'GRV' && !onGrv) this.router.navigate(['/modules/grv']);
         else if (code !== 'GRV' && onGrv) this.router.navigate([MODULE_WORKSPACES[code] || '/dashboard']);
@@ -142,7 +150,8 @@ export class App {
   toggleSidebar(): void {
     if (this.hasOwnShell()) {
       // the workspace's own sidebar listens: Property Tax on urban:ptx-nav, Water on urban:wtr-nav, and so on
-      const event = this.isGisRoute() ? 'urban:gis-nav' : this.isWtrRoute() ? 'urban:wtr-nav' : this.isFinRoute() ? 'urban:fin-nav' : this.isTrlRoute() ? 'urban:trl-nav' : this.isGrvRoute() ? 'urban:grv-nav' : this.isFncRoute() ? 'urban:fnc-nav' : 'urban:ptx-nav';
+      const event = this.isGisRoute() ? 'urban:gis-nav' : this.isWtrRoute() ? 'urban:wtr-nav' : this.isFinRoute() ? 'urban:fin-nav' : this.isTrlRoute() ? 'urban:trl-nav'
+        : this.isGrvRoute() ? 'urban:grv-nav' : this.isFncRoute() ? 'urban:fnc-nav' : this.isBpmRoute() ? 'urban:bpm-nav' : 'urban:ptx-nav';
       window.dispatchEvent(new CustomEvent(event));
       return;
     }

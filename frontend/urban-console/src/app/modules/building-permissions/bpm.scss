@@ -1,0 +1,134 @@
+// Building Permissions (BPM) screens. They reuse the Fire NOC layout (fnc.scss) and swap its accent for the BPM colour.
+// Mobile first; every colour from tokens.scss.
+
+// the shell fills the app body so its page can scroll
+app-bpm-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+.fnc.bpm {
+  --fnc-red: var(--pj-svc-bpm);
+  --fnc-red-soft: var(--pj-svc-bpm-bg);
+
+  .fnc-step {
+    &.s-APPROVED { border-top-color: var(--pj-done-ink); }
+    &.s-CONSTRUCTION { border-top-color: var(--pj-saffron); }
+    &.s-OC_ISSUED { border-top-color: var(--pj-done-ink); background: var(--pj-done-bg); }
+  }
+  .s-APPROVED .fnc-step-dot, .s-OC_ISSUED .fnc-step-dot { background: var(--pj-done-ink); }
+  .s-CONSTRUCTION .fnc-step-dot { background: var(--pj-saffron); }
+
+  // label, bar and count on one line (the Fire NOC bars carry the count inside the label)
+  .fnc-bars li { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 3ch; }
+
+  // four steps for small plots, six for single window: one row whatever the count
+  .fnc-track { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+
+  .bpm-late { color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
+
+  // ---- routes on the dashboard ------------------------------------------------------------------------------------------------
+  .bpm-route-list {
+    list-style: none; margin: var(--pj-space-4) 0 0; padding: 0; display: grid; gap: var(--pj-space-3);
+    li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: var(--pj-space-3); align-items: center; }
+    i { width: 12px; height: 12px; border-radius: var(--pj-radius-full); }
+    span { display: grid; }
+    small { color: var(--pj-slate); font-size: var(--pj-text-small); }
+    b { font-size: var(--pj-text-heading); }
+  }
+
+  // ---- plan check, NOCs, fees ----------------------------------------------------------------------------------------------
+  .bpm-rules, .bpm-nocs, .bpm-fees, .bpm-stages {
+    list-style: none; margin: var(--pj-space-3) 0 0; padding: 0; display: grid; gap: var(--pj-space-2);
+  }
+  .bpm-rules li {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--pj-space-3); align-items: center;
+    padding: var(--pj-space-3); border-radius: var(--pj-radius-sm); background: var(--pj-canvas);
+    app-icon { color: var(--pj-done-ink); }
+    strong { text-align: right; white-space: nowrap; }
+    &.no { background: var(--pj-problem-bg); app-icon, strong { color: var(--pj-problem-ink); } }
+  }
+  // the side preview is narrow: the proposed value goes under the rule, not beside it
+  .bpm-rules.compact li {
+    grid-template-columns: auto minmax(0, 1fr); row-gap: 0; align-items: start;
+    padding: var(--pj-space-2) var(--pj-space-3); font-size: var(--pj-text-small);
+    strong { grid-column: 2; text-align: left; white-space: normal; }
+  }
+  .bpm-rule-en { display: grid; small { color: var(--pj-slate); font-size: var(--pj-text-caption); } }
+
+  .bpm-nocs li {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--pj-space-3); align-items: center;
+    padding: var(--pj-space-3); border-radius: var(--pj-radius-sm); background: var(--pj-pending-bg);
+    app-icon { color: var(--pj-pending-ink); }
+    > span:nth-child(2) { display: grid; small { color: var(--pj-slate); font-size: var(--pj-text-small); } }
+    &.ok { background: var(--pj-done-bg); app-icon { color: var(--pj-done-ink); } }
+  }
+  .bpm-nocs.compact li { grid-template-columns: auto minmax(0, 1fr); background: var(--pj-canvas); app-icon { color: var(--fnc-red); } }
+  .bpm-noc-state { display: grid; text-align: right; font-weight: var(--pj-weight-bold); font-size: var(--pj-text-small);
+    small { font-weight: normal; color: var(--pj-slate); } }
+
+  .bpm-fees li {
+    display: flex; justify-content: space-between; gap: var(--pj-space-3); align-items: baseline;
+    padding-bottom: var(--pj-space-2); border-bottom: 1px dashed var(--pj-line); font-size: var(--pj-text-small);
+    span { display: grid; }
+    small { color: var(--pj-slate); font-size: var(--pj-text-caption); }
+    strong { white-space: nowrap; }
+    &.total { border-bottom: 0; font-size: var(--pj-text-body); font-weight: var(--pj-weight-bold); padding-top: var(--pj-space-1); }
+  }
+
+  .bpm-stages li {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--pj-space-3); align-items: start;
+    color: var(--pj-slate);
+    > span { display: grid; strong { color: var(--pj-navy); } small { font-size: var(--pj-text-small); } }
+    &.done app-icon { color: var(--pj-done-ink); }
+    &.no app-icon { color: var(--pj-problem-ink); }
+  }
+  .bpm-dev { font-size: var(--pj-text-small); padding: 2px var(--pj-space-2); border-radius: var(--pj-radius-full); background: var(--pj-done-bg); color: var(--pj-done-ink);
+    &.no { background: var(--pj-problem-bg); color: var(--pj-problem-ink); } }
+  .bpm-penalty {
+    display: flex; gap: var(--pj-space-2); align-items: center; margin: var(--pj-space-3) 0 0; padding: var(--pj-space-3);
+    border-radius: var(--pj-radius-sm); background: var(--pj-problem-bg); color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold);
+    &.paid { background: var(--pj-done-bg); color: var(--pj-done-ink); }
+  }
+
+  // ---- apply ---------------------------------------------------------------------------------------------------------------
+  .bpm-why { margin: var(--pj-space-2) 0 0; font-size: var(--pj-text-small); color: var(--pj-slate); }
+  .bpm-sample { margin: var(--pj-space-2) 0 0; font-size: var(--pj-text-caption); color: var(--pj-slate); font-style: italic; }
+  .bpm-selfcert { margin: var(--pj-space-3) 0; padding: var(--pj-space-3); border-radius: var(--pj-radius-sm); background: var(--pj-pending-bg); align-items: flex-start; }
+  .bpm-block-note { display: flex; gap: var(--pj-space-2); align-items: center; color: var(--pj-problem-ink); font-size: var(--pj-text-small); margin: var(--pj-space-3) 0 0; }
+  .fnc-preview-grade strong { display: inline-flex; align-items: center; gap: var(--pj-space-2); }
+  .fnc-preview .fnc-sub { display: flex; align-items: center; gap: var(--pj-space-2); }
+
+  // ---- rules ---------------------------------------------------------------------------------------------------------------
+  .bpm-src {
+    font-size: var(--pj-text-caption); font-weight: var(--pj-weight-bold); padding: 2px var(--pj-space-2); border-radius: var(--pj-radius-full);
+    background: var(--pj-pending-bg); color: var(--pj-pending-ink); white-space: nowrap;
+    &.official { background: var(--pj-done-bg); color: var(--pj-done-ink); }
+    &.reported { background: var(--pj-info-bg); color: var(--pj-info-ink); }
+  }
+  .bpm-src-key { display: inline-flex; flex-wrap: wrap; gap: var(--pj-space-2); align-items: center; font-size: var(--pj-text-small); color: var(--pj-slate); }
+  .bpm-sources {
+    list-style: none; margin: var(--pj-space-3) 0 0; padding: 0; display: grid; gap: var(--pj-space-2);
+    li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--pj-space-3); align-items: start;
+      padding: var(--pj-space-3) 0; border-bottom: 1px solid var(--pj-line-soft); }
+    .bpm-src { justify-self: start; }
+  }
+  .bpm-src-main { display: grid; gap: 2px; font-size: var(--pj-text-small);
+    strong { font-size: var(--pj-text-body); } small { color: var(--pj-slate); } a { color: var(--pj-blue); } }
+  .bpm-route-cards { display: grid; gap: var(--pj-space-3); margin-top: var(--pj-space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+  .bpm-route-card {
+    --r: var(--pj-svc-bpm);
+    display: grid; gap: var(--pj-space-1); align-content: start; padding: var(--pj-space-4); border-radius: var(--pj-radius-md);
+    background: var(--pj-canvas); border-top: 4px solid var(--r);
+    app-icon { color: var(--r); }
+    span { font-size: var(--pj-text-small); font-weight: var(--pj-weight-bold); color: var(--pj-slate); }
+    p { margin: var(--pj-space-1) 0 0; font-size: var(--pj-text-small); }
+    &.r-EXEMPT { --r: var(--pj-done-ink); }
+    &.r-INSTANT { --r: var(--pj-saffron); }
+  }
+  .bpm-mini-table { margin-top: var(--pj-space-3); font-size: var(--pj-text-small); }
+  .bpm-parking li { grid-template-columns: minmax(0, 1fr) auto; }
+
+  .bpm-cert + .bpm-cert { margin-top: var(--pj-space-6); }
+}
+
+@media print {
+  .fnc.bpm .bpm-cert + .bpm-cert { break-before: page; }
+}
