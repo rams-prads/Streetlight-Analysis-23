@@ -842,7 +842,7 @@ class TrlVendDispute(Base):
     about = Column(String(200), nullable=False)
     filed_on = Column(Date, nullable=False)
     status = Column(String(15), nullable=False)
-    case_ref = Column(String(30), nullable=True)
+    case_ref = Column(String(80), nullable=True)  # a court case reference, e.g. "Writ petition 18421 of 2026"
     outcome = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
 

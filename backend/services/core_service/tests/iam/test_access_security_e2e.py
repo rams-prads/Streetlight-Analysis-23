@@ -73,6 +73,8 @@ async def scenario():
             assert (await client.get("/api/v1/tenants/current", headers=h(citizen, "GHMC"))).status_code == 403
             assert (await client.get("/api/v1/tenants/current", headers=h(officer, "GHMC"))).status_code == 403
             assert (await client.get("/api/v1/tenants/current", headers=h(officer, "ghmc"))).status_code == 403  # case does not matter
+            # the code also names folders on disk, so anything that is not a plain code is refused, even for the admin
+            assert (await client.get("/api/v1/tenants/current", headers=h(admin, "../GWMC"))).status_code == 400
             assert (await client.get("/api/v1/tenants/current", headers=h(admin, "GHMC"))).status_code == 200
             listed = (await client.get("/api/v1/tenants", headers=h(officer))).json()
             assert {t["tenantId"] for t in listed} == {"GWMC"}

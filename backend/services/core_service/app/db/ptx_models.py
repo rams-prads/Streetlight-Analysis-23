@@ -572,7 +572,7 @@ class PtxFootprint(Base):
     map_builtup_sqft = Column(AREA, nullable=False)  # footprint area x floors seen on the map / LiDAR
     floors_seen = Column(Integer, nullable=False, default=1)
     property_id = Column(String(36), nullable=True, index=True)  # matched UPIN
-    verification_status = Column(String(20), nullable=False, default="NONE")  # NONE, SENT_FOR_VERIFICATION, VERIFIED, NOT_A_BUILDING
+    verification_status = Column(String(30), nullable=False, default="NONE")  # NONE, SENT_FOR_VERIFICATION, VERIFIED, NOT_A_BUILDING
     source = Column(String(30), nullable=False, default="BASE_MAP")
     created_at = Column(DateTime, default=utcnow, nullable=False)
 

@@ -195,7 +195,7 @@ async def paying_banks(search: Optional[str] = Query(None), skip: int = Query(0,
             .where(FinBankAccount.tenant_id == ctx.tenant_id, FinBankAccount.is_active.is_(True)))
     if _like(search):
         stmt = stmt.where(or_(FinBankAccount.bank_name.ilike(_like(search)), FinAccountHead.name.ilike(_like(search))))
-    rows, total = await paginate(db, stmt.order_by(FinFund.code, FinBankAccount.bank_name), skip, limit)
+    rows, total = await paginate(db, stmt.order_by(FinFund.code, FinBankAccount.bank_name, FinAccountHead.code), skip, limit)
     items = []
     for bank, fund, head in rows:
         p = await bank_position(db, ctx, bank)
