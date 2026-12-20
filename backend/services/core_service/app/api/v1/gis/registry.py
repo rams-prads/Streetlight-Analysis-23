@@ -29,6 +29,10 @@ ACTION_COLOURS = {"WARNING": DUE, "FINE": ARREARS, "SEIZURE": SUSPENDED}
 ROAD_COLOURS = {"NARROW": ARREARS, "MEDIUM": DUE, "WIDE": PAID, "UNKNOWN": NONE}
 USE_COLOURS = {"RESIDENTIAL": "#E9C46A", "COMMERCIAL": "#1565C0", "MIXED": "#80A0AF", "INDUSTRIAL": SUSPENDED, "PUBLIC": "#2A9D8F", "GREEN": PAID}
 OWED_COLOURS = {"HIGH": ARREARS, "MID": DUE, "LOW": "#E9C46A", "NONE": NONE}
+# Fire NOC risk grades (the Fire NOC map's colours) and hydrants
+FIRE_COLOURS = {"LOW": PAID, "MODERATE": DUE, "HIGH": "#C2571A", "SEVERE": ARREARS}
+FIRE_LEGEND = [("Low risk", PAID), ("Moderate", DUE), ("High", "#C2571A"), ("Severe", ARREARS)]
+HYDRANT = "#1565C0"
 
 # who may see a layer
 EVERYONE, STAFF, CITIZEN = "everyone", "staff", "citizen"
@@ -187,6 +191,13 @@ LAYERS: List[LayerDef] = [
               "ring": True},
              _legend([("Being worked on", DUE), ("Past its deadline", ARREARS), ("Closed", "#80A0AF")], "circle"),
              "Complaints you raised about your connections"),
+    LayerDef("fnc-buildings", "Fire NOC buildings by risk", "Fire NOC", "FNC", "point", STAFF, None, p.fnc_buildings,
+             {"type": "circle", "icon": "alert", "by": "grade", "colors": FIRE_COLOURS, "radius": 6, "outline": "#ffffff", "cluster": "#B23A2E"},
+             _legend(FIRE_LEGEND, "circle"), "Buildings with a Fire NOC or an application, coloured by fire risk grade"),
+    LayerDef("fnc-hydrants", "Fire hydrants", "Fire NOC", "FNC", "point", STAFF, None, p.fnc_hydrants,
+             {"type": "circle", "icon": "drop", "color": HYDRANT, "radius": 5, "outline": "#ffffff", "cluster": HYDRANT},
+             _legend([("Hydrant", HYDRANT)], "circle"), "The city's fire hydrants (Fire NOC register; from Water once I-39 is live)",
+             default_on=False),
     LayerDef("my-licences", "My trade licences", "My places", "TRL", "point", CITIZEN, None, p.my_licences,
              {"type": "circle", "icon": "shop", "by": "state", "colors": TRADE_COLOURS, "radius": 7, "outline": "#0B2A5B", "width": 2.5},
              _legend(TRADE_LEGEND, "circle"), "Trades under your trade licence account"),
@@ -210,6 +221,7 @@ VIEWS = [
     ("siting", "Roads and land use", "ri-road-map-line", ["wards", "city-landuse", "city-roads", "city-places"]),
     ("vending", "Street vending", "ri-store-3-line", ["wards", "trl-vend-zones", "trl-vend-spots", "trl-vend-units"]),
     ("gaps", "Unlicensed and expired", "ri-alarm-warning-line", ["wards", "trl-lost-fees", "trl-lapsed", "trl-suspects"]),
+    ("fire", "Fire risk", "ri-fire-line", ["wards", "fnc-buildings", "fnc-hydrants"]),
 ]
 
 

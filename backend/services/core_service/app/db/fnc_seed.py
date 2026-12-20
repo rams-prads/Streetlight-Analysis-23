@@ -1,4 +1,4 @@
-﻿"""
+"""
 Fire NOC seed: the city's rule set (from DEFAULT_SETTINGS), and in development a fire officer account and demo applications
 at every stage, spread over the last six months, with a few certificates close to expiry.
 """
@@ -14,13 +14,64 @@ from app.api.v1.fnc import DEFAULT_SETTINGS, checklist_for, fee_for, grade, utcn
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.fnc_models import FncApplication, FncCounter, FncSetting
-from app.db.models import User
+from app.db.models import ComponentModel, User
 
 logger = logging.getLogger("urban-fnc")
 TENANT = "GWMC"
 OFFICER = ("fire.officer@gwmc.gov.in", "B. Narsimha (District Fire Officer)", "fire_officer")
 DEMO_PASSWORD = "Fire@123"
 SHARED = ["commissioner@gwmc.gov.in", "citizen@gmail.com"]
+
+# SRS v0.35 Module 18: the 17 Fire NOC processes (code, name, kind, screen), for the module catalogue and component permissions
+FNC_COMPONENTS = [
+    ("FNC-N01", "Integrate or full mode", "Workflow", "overview"),
+    ("FNC-N02", "Applicability rules", "Workflow", "overview"),
+    ("FNC-N03", "Provisional NOC at building permission", "Process", "apply"),
+    ("FNC-N04", "Occupancy (final) NOC", "Process", "apply"),
+    ("FNC-N05", "Renewal and periodic inspection", "Process", "applications"),
+    ("FNC-N06", "Fire NOC for establishments", "Process", "apply"),
+    ("FNC-N07", "Inspection with checklist", "Process", "applications"),
+    ("FNC-N08", "Deficiencies and re-inspection", "Process", "applications"),
+    ("FNC-N09", "Third-party fire safety audits", "Process", "applications"),
+    ("FNC-N10", "IoT monitoring of fire systems", "Service", "overview"),
+    ("FNC-N11", "Enforcement on unsafe buildings", "Process", "applications"),
+    ("FNC-N12", "Temporary NOCs for events and festival stalls", "Process", "apply"),
+    ("FNC-N13", "Fees and refunds", "Service", "applications"),
+    ("FNC-N14", "NOC register and verification", "Service", "applications"),
+    ("FNC-N15", "GIS fire-risk map", "Service", "map"),
+    ("FNC-N16", "Fire incidents and review", "Process", "overview"),
+    ("FNC-N17", "Dashboards", "Service", "overview"),
+]
+
+# Development only: the demo city's hydrants (once part of DEFAULT_SETTINGS; a city's real register is entered by its fire cell)
+DEMO_HYDRANTS = [
+    {"id": "H-01", "name": "Hanamkonda chowrasta", "lat": 18.0089, "lng": 79.5627},
+    {"id": "H-02", "name": "Kazipet junction", "lat": 17.9790, "lng": 79.5020},
+    {"id": "H-03", "name": "Warangal fort road", "lat": 17.9580, "lng": 79.6120},
+    {"id": "H-04", "name": "MGM hospital", "lat": 17.9740, "lng": 79.6000},
+    {"id": "H-05", "name": "Subedari", "lat": 18.0020, "lng": 79.5560},
+    {"id": "H-06", "name": "Station road, Warangal", "lat": 17.9690, "lng": 79.5940},
+    {"id": "H-07", "name": "NIT campus gate", "lat": 17.9840, "lng": 79.5310},
+    {"id": "H-08", "name": "Hanamkonda bus stand", "lat": 18.0050, "lng": 79.5710},
+]
+
+
+async def seed_fnc_components(db: AsyncSession) -> None:
+    """Keeps the module catalogue's Fire NOC components in step with the SRS (the first catalogue listed three)."""
+    rows = {c.code: c for c in (await db.execute(select(ComponentModel).where(ComponentModel.parent_module_code == "FNC"))).scalars().all()}
+    for order, (code, name, kind, screen) in enumerate(FNC_COMPONENTS, start=1):
+        row = rows.get(code)
+        route = f"/modules/fnc/{screen}"
+        if row is None:
+            db.add(ComponentModel(parent_module_code="FNC", code=code, name=name, description=f"{name} - Granular RBAC process under FNC",
+                                  component_type=kind, route_path=route, frontend_permission_key=f"{code}:VIEW",
+                                  backend_api_permission_key=f"FNC:{code}:EXECUTE",
+                                  supported_actions=["VIEW", "CREATE", "UPDATE", "DELETE", "APPROVE", "EXPORT", "MANAGE"],
+                                  dependencies=[], status="Published", display_order=order))
+        elif row.name != name or row.route_path != route:
+            row.name, row.component_type, row.route_path, row.display_order = name, kind, route, order
+            row.description = f"{name} - Granular RBAC process under FNC"
+    await db.commit()
 
 # kind, building, address, ward, lat, lng, occupancy, height, floors, built-up, occupants, hazardous, applicant, days ago, stage
 DEMO = [
@@ -56,9 +107,21 @@ async def seed_fnc_data(db: AsyncSession) -> None:
             # the sample fee rule gave way to the department's published one: move the setting over (demo fees follow below)
             row.value_json = json.dumps(value)
             upgrade_fees = True
+        elif key == "checklist":
+            # measures added to the default list later (the fire tower from 24 m) join a city's list once; nothing is removed
+            have = json.loads(row.value_json or "[]")
+            codes = {c.get("code") for c in have}
+            added = [c for c in value if c["code"] not in codes and c.get("fromHeightM")]
+            if added:
+                row.value_json = json.dumps(have + added)
     await db.commit()
+    await seed_fnc_components(db)
     if settings.ENVIRONMENT != "development":
         return
+    hydrants = await db.get(FncSetting, (TENANT, "hydrants"))
+    if hydrants is not None and not json.loads(hydrants.value_json or "[]"):
+        hydrants.value_json = json.dumps(DEMO_HYDRANTS)
+        await db.commit()
     username, name, role = OFFICER
     if await db.scalar(select(User.id).where(User.username == username)) is None:
         db.add(User(tenant_id=TENANT, username=username, email=username, password_hash=hash_password(DEMO_PASSWORD), full_name=name,
@@ -104,7 +167,7 @@ async def seed_fnc_data(db: AsyncSession) -> None:
             a.inspection_at, a.inspector_username, a.inspector_name, a.status = when, username, officer, "INSPECTION"
             ev.append(_ev(created + datetime.timedelta(days=1), officer, "INSPECTION_SET", f"Joint inspection on {when:%d %b %Y, %I:%M %p}"))
         if stage in ("inspected_ok", "inspection_failed", "issued", "issued_soon"):
-            items = checklist_for(s, g)
+            items = checklist_for(s, g, h)
             checks = {c["code"]: True for c in items}
             if stage == "inspection_failed":
                 checks["SPRINKLERS"] = checks.get("SPRINKLERS") and False
@@ -115,6 +178,10 @@ async def seed_fnc_data(db: AsyncSession) -> None:
             a.inspection_remark = "Sprinkler heads missing in the basement; no fire water tank." if missing else "Systems tested and working."
             ev.append(_ev(a.inspected_at, officer, "INSPECTED", "All safety measures in place" if not missing else
                           f"{len(missing)} not in place: " + "; ".join(missing)))
+            if missing:
+                a.deficiency_due_at = a.inspected_at + datetime.timedelta(days=int(s["deficiencyDays"][g]))
+                ev.append(_ev(a.inspected_at, officer, "DEFICIENCY_NOTICE",
+                              f"Put the {len(missing)} missing measures in place by {a.deficiency_due_at:%d %b %Y}"))
         if stage in ("issued", "issued_soon"):
             issued = a.inspected_at + datetime.timedelta(days=2)
             n = i

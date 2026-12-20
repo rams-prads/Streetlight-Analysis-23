@@ -13,6 +13,7 @@ from fastapi import Depends, Header, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.fnc import Ctx as FncContext
 from app.api.v1.ptx.common import ADMIN, PtxContext, ptx_context
 from app.api.v1.trl.common import TrlContext, trl_context
 from app.api.v1.water.common import WaterContext, water_context
@@ -33,6 +34,7 @@ class GisContext:
     ptx: Optional[PtxContext]
     water: Optional[WaterContext]
     trl: Optional[TrlContext] = None
+    fnc: Optional[FncContext] = None
     memo: Dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -45,10 +47,12 @@ class GisContext:
         return bool(self.roles) and self.roles <= CITIZEN_ROLES
 
     def module_ctx(self, module: str):
-        return {"PTX": self.ptx, "WTR": self.water, "TRL": self.trl}.get(module)
+        return {"PTX": self.ptx, "WTR": self.water, "TRL": self.trl, "FNC": self.fnc}.get(module)
 
     def can(self, module: str, permission: Optional[str]) -> bool:
         ctx = self.module_ctx(module)
+        if module == "FNC":  # Fire NOC checks the fire cell's roles, not named permissions
+            return ctx is not None and ctx.staff
         return ctx is not None and (permission is None or ctx.can(permission))
 
     async def once(self, key: str, make: Callable[[], Awaitable[Any]]) -> Any:
@@ -65,7 +69,7 @@ class GisContext:
 async def _user_modules(db: AsyncSession, username: str, roles: Set[str]) -> Set[str]:
     """The modules the user works in: the same list the service switcher shows them (User.assigned_modules)."""
     if roles & ADMIN:
-        return {"PTX", "WTR", "TRL"}
+        return {"PTX", "WTR", "TRL", "FNC"}
     assigned = await db.scalar(select(User.assigned_modules).where(User.username == username))
     if assigned is None:
         from app.api.v1.auth import ROLE_DEFAULT_MODULES  # a token user with no local account: the role's usual modules
@@ -89,5 +93,7 @@ async def gis_context(
     ptx = await ptx_context(request, tenant_id, user, x_sub_tenant_id, db) if "PTX" in modules else None
     water = await water_context(request, tenant_id, user, x_sub_tenant_id, db) if "WTR" in modules else None
     trl = await trl_context(request, tenant_id, user, db) if "TRL" in modules else None
-    return GisContext(tenant_id=tenant_id, sub_tenant_id=(x_sub_tenant_id or "").strip().upper() or None, username=username,
-                      roles=roles, modules=modules, ptx=ptx, water=water, trl=trl)
+    sub = (x_sub_tenant_id or "").strip().upper() or None
+    fnc = FncContext(tenant_id, sub, user) if "FNC" in modules else None
+    return GisContext(tenant_id=tenant_id, sub_tenant_id=sub, username=username,
+                      roles=roles, modules=modules, ptx=ptx, water=water, trl=trl, fnc=fnc)

@@ -25,6 +25,7 @@ from app.core.ptx_calc import DUES_BUCKETS as PTX_BUCKETS, money, payment_status
 from app.core.redis import redis_client
 from app.core.trl_calc import renewal_year
 from app.core.water_calc import payment_status as water_status
+from app.db.fnc_models import FncApplication
 from app.db.gis_models import GisFeature, GisGeometry
 from app.db.ptx_models import PtxFootprint, PtxProperty
 from app.db.trl_models import (TrlApplication, TrlCitizenLink, TrlEstablishment, TrlMobileUnit, TrlPlace, TrlSuspect,
@@ -547,3 +548,26 @@ async def my_complaints(db, gctx) -> List[Feature]:
 
 def bbox_of(features: List[Feature]) -> Optional[geo.BBox]:
     return geo.merge_bbox(geo.bbox(f["geometry"]) for f in features)
+
+
+
+# ---- Fire NOC (FNC-N15): buildings with a NOC or an application, by risk grade, and the city's hydrants -------------------------
+
+async def fnc_buildings(db, gctx) -> List[Feature]:
+    rows = (await db.execute(select(FncApplication).where(FncApplication.tenant_id == gctx.tenant_id, FncApplication.lat.is_not(None),
+                                                          FncApplication.lng.is_not(None), FncApplication.status != "REJECTED"))).scalars().all()
+    now = utcnow()
+    out = []
+    for a in rows:
+        state = "EXPIRED" if a.status == "ISSUED" and a.valid_until and a.valid_until < now else a.status
+        out.append(feature(f"fnc:{a.app_no}", point(a.lng, a.lat), {
+            "appNo": a.app_no, "name": a.building_name, "grade": a.risk_grade, "status": state, "upin": a.property_upin,
+            "validUntil": a.valid_until.isoformat() if a.valid_until else None, "label": a.building_name}))
+    return [f for f in out if f]
+
+
+async def fnc_hydrants(db, gctx) -> List[Feature]:
+    from app.api.v1.fnc import settings_of as fnc_settings
+    hydrants = (await fnc_settings(db, gctx.tenant_id)).get("hydrants") or []
+    return [f for f in (feature(f"hydrant:{h.get('id')}", point(h.get("lng"), h.get("lat")), {"name": h.get("name"), "label": h.get("id")})
+                        for h in hydrants) if f]

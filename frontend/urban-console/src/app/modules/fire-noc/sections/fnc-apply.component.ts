@@ -5,7 +5,10 @@ import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { FncApplication, FncCheck, FncSetup, GRADE_VAR, KINDS, errorText, gradeText, kindText, rupees } from '../fnc-utils';
 
-interface Preview { riskScore: number; riskGrade: string; riskReasons: { text: string; points: number }[]; fee: number; feeBasis?: string; checklist: FncCheck[]; validityYears: number }
+interface Preview {
+  riskScore: number; riskGrade: string; riskReasons: { text: string; points: number }[]; fee: number; feeBasis?: string; checklist: FncCheck[]; validityYears: number;
+  nocRequired?: boolean; applicabilityReason?: string; issuingAuthority?: string;
+}
 
 const KIND_ICON: { [k: string]: string } = {
   PROVISIONAL: 'ri-draft-line', FINAL: 'ri-building-2-line', RENEWAL: 'ri-refresh-line', EVENT: 'ri-tent-line',
@@ -58,6 +61,7 @@ const KIND_SUB: { [k: string]: string } = {
               </pj-field>
               <pj-field label="Address"><input class="pj-input" name="addr" [(ngModel)]="m.address" required minlength="5" /></pj-field>
               <pj-field label="Ward (optional)"><input class="pj-input short" type="number" name="ward" min="1" [(ngModel)]="m.wardNo" /></pj-field>
+              <pj-field label="Property tax number, UPIN (optional)"><input class="pj-input" name="upin" maxlength="40" [(ngModel)]="m.propertyUpin" /></pj-field>
               <pj-field label="Height (m)"><input class="pj-input short" type="number" name="h" min="0" step="any" [(ngModel)]="m.heightM" (ngModelChange)="changed()" required /></pj-field>
               <pj-field label="Floors"><input class="pj-input short" type="number" name="fl" min="1" [(ngModel)]="m.floors" required /></pj-field>
               <pj-field label="Built-up area (sq m)" hint="Total of all floors, parking cellars included"><input class="pj-input short" type="number" name="area" min="1" step="any" [(ngModel)]="m.builtUpSqm" (ngModelChange)="changed()" required /></pj-field>
@@ -98,6 +102,9 @@ const KIND_SUB: { [k: string]: string } = {
                 <div><dt>Fee</dt><dd>{{ rupees(x.fee) }}</dd>@if (x.feeBasis) { <span class="fnc-fee-basis">{{ x.feeBasis }}</span> }</div>
                 <div><dt>Valid for</dt><dd>{{ m.kind === 'EVENT' ? 'the event' : x.validityYears + (x.validityYears === 1 ? ' year' : ' years') }}</dd></div>
               </dl>
+              @if (x.applicabilityReason) {
+                <p class="fnc-fee-basis">{{ x.nocRequired === false ? 'A NOC may not be needed: ' : '' }}{{ x.applicabilityReason }}. Issued by the {{ x.issuingAuthority }}.</p>
+              }
               <h3 class="fnc-sub">The inspector will check</h3>
               <ul class="fnc-checks compact">
                 @for (c of x.checklist; track c.code) { <li><span class="fnc-check-mark" aria-hidden="true">✓</span><span>{{ c.en }}</span></li> }
@@ -135,7 +142,7 @@ export class FncApplyComponent implements OnInit, OnDestroy {
   }
 
   private blank(): any {
-    return { kind: 'FINAL', buildingName: '', occupancy: 'COMMERCIAL', address: '', wardNo: null, heightM: 12, floors: 3, builtUpSqm: 1500,
+    return { kind: 'FINAL', buildingName: '', occupancy: 'COMMERCIAL', address: '', wardNo: null, propertyUpin: '', heightM: 12, floors: 3, builtUpSqm: 1500,
       occupants: 200, hazardousStorage: '', eventFrom: '', eventTo: '', applicantName: '', applicantMobile: '' };
   }
 
@@ -173,7 +180,7 @@ export class FncApplyComponent implements OnInit, OnDestroy {
     const m = this.m;
     return {
       kind: m.kind, buildingName: preview ? m.buildingName || 'Preview' : m.buildingName, address: preview ? m.address || 'Preview' : m.address,
-      wardNo: m.wardNo || null, occupancy: m.occupancy, heightM: Number(m.heightM) || 0, floors: Number(m.floors) || 1,
+      wardNo: m.wardNo || null, propertyUpin: (m.propertyUpin || '').trim() || null, occupancy: m.occupancy, heightM: Number(m.heightM) || 0, floors: Number(m.floors) || 1,
       builtUpSqm: Number(m.builtUpSqm) || 1, occupants: Number(m.occupants) || 0, hazardousStorage: m.hazardousStorage || null,
       eventFrom: m.eventFrom ? new Date(m.eventFrom).toISOString() : null, eventTo: m.eventTo ? new Date(m.eventTo).toISOString() : null,
       applicantName: preview ? m.applicantName || 'Preview' : m.applicantName, applicantMobile: m.applicantMobile || null,

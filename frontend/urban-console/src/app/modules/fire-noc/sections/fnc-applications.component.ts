@@ -113,6 +113,11 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                 <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main fnc-big" [disabled]="!when" (click)="act('SCHEDULE')">Book the inspection</button>
                   <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
               }
+              @case ('reinspect') {
+                <pj-field label="Date and time of the re-inspection"><input class="pj-input" type="datetime-local" [(ngModel)]="when" /></pj-field>
+                <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main fnc-big" [disabled]="!when" (click)="act('REINSPECT')">Book the re-inspection</button>
+                  <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
+              }
               @case ('inspect') {
                 <p class="fnc-next-note">Tick each measure the inspector found in place, in the checklist below.</p>
                 <pj-field label="What the inspector saw (optional)"><textarea class="pj-input" rows="2" [(ngModel)]="remark"></textarea></pj-field>
@@ -125,10 +130,11 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                   <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
               }
               @default {
-                @if (can.pay || can.issue || can.schedule || can.inspect || can.reject || a.status === 'ISSUED') {
+                @if (can.pay || can.issue || can.schedule || can.inspect || can.reinspect || can.reject || a.status === 'ISSUED') {
                   <div class="pj-btn-row">
                     @if (can.pay) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="pay()"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ rupees(a.fee) }}</button> }
                     @if (can.issue) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('ISSUE')"><app-icon name="ri-award-line" [size]="20"></app-icon> Issue the Fire NOC</button> }
+                    @if (can.reinspect) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="mode.set('reinspect')"><app-icon name="ri-calendar-event-line" [size]="20"></app-icon> Book a re-inspection</button> }
                     @if (can.schedule) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="mode.set('schedule')"><app-icon name="ri-calendar-event-line" [size]="20"></app-icon> Book the inspection</button> }
                     @if (can.inspect) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!a.inspectedAt" [class.pj-btn-secondary]="!!a.inspectedAt" (click)="startInspect(a)"><app-icon name="ri-clipboard-line" [size]="20"></app-icon> {{ a.inspectedAt ? 'Inspect again' : 'Record the inspection' }}</button> }
                     @if (a.status === 'ISSUED') { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="certificate.emit(a.appNo)"><app-icon name="ri-file-shield-2-line" [size]="20"></app-icon> View the certificate</button> }
@@ -179,6 +185,8 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
             <li><app-icon name="ri-map-pin-line" [size]="20"></app-icon><div><span>Address</span><strong>{{ a.address }}@if (a.wardNo) { · ward {{ a.wardNo }} }</strong></div></li>
             <li><app-icon name="ri-building-2-line" [size]="20"></app-icon><div><span>{{ a.occupancyEn }}</span><strong>{{ a.heightM }} m · {{ a.floors }} floors · {{ a.builtUpSqm | number: '1.0-0' }} sq m · {{ a.occupants }} people</strong></div></li>
             @if (a.hazardousStorage) { <li class="warn"><app-icon name="ri-alert-line" [size]="20"></app-icon><div><span>Hazardous storage</span><strong>{{ a.hazardousStorage }}</strong></div></li> }
+            @if (a.propertyUpin) { <li><app-icon name="ri-home-5-line" [size]="20"></app-icon><div><span>Property (UPIN)</span><strong>{{ a.propertyUpin }}</strong></div></li> }
+            @if (a.issuingAuthority) { <li><app-icon name="ri-shield-user-line" [size]="20"></app-icon><div><span>Issued by</span><strong>{{ a.issuingAuthority }}</strong>@if (a.applicabilityReason) { <small>{{ a.applicabilityReason }}</small> }</div></li> }
             <li><app-icon name="ri-user-3-line" [size]="20"></app-icon><div><span>Applicant</span><strong>{{ a.applicantName }}@if (a.applicantMobile) { · {{ a.applicantMobile }} }</strong></div></li>
           </ul>
         </section>
@@ -221,7 +229,7 @@ export class FncApplicationsComponent implements OnInit {
   private fnc = inject(FncService);
   readonly notice = signal<PtxOutcome | null>(null);
   readonly open = signal<FncApplication | null>(null);
-  readonly mode = signal<'' | 'schedule' | 'inspect' | 'reject'>('');
+  readonly mode = signal<'' | 'schedule' | 'reinspect' | 'inspect' | 'reject'>('');
   list!: PtxRegister<FncApplication>;
   readonly stages = ['FEE_DUE', 'SCRUTINY', 'INSPECTION', 'ISSUED', 'REJECTED'];
   readonly grades = GRADES;
@@ -292,13 +300,16 @@ export class FncApplicationsComponent implements OnInit {
     const a = this.open();
     if (!a) return;
     const body: any = { action, remark: this.remark };
-    if (action === 'SCHEDULE') body.inspectionAt = new Date(this.when).toISOString();
+    if (action === 'SCHEDULE' || action === 'REINSPECT') body.inspectionAt = new Date(this.when).toISOString();
     if (action === 'INSPECT') body.checklist = this.ticks;
     this.fnc.post<FncApplication>(`/applications/${a.appNo}/actions`, body).subscribe({
       next: (x) => {
         const text: { [k: string]: string } = {
           SCHEDULE: `Joint inspection booked for ${dateTimeText(x.inspectionAt)}.`,
-          INSPECT: x.checklist.every((c) => c.ok) ? 'Inspection saved: every safety measure is in place.' : 'Inspection saved. Some measures are missing.',
+          REINSPECT: `Re-inspection booked for ${dateTimeText(x.inspectionAt)}.`,
+          INSPECT: x.checklist.every((c) => c.ok)
+            ? 'Inspection saved: every safety measure is in place.'
+            : `Inspection saved. Some measures are missing; the owner has to fix them${x.deficiencyDueAt ? ' by ' + dayText(x.deficiencyDueAt) : ''}.`,
           ISSUE: `Fire NOC ${x.certificateNo} issued, valid until ${dayText(x.validUntil)}.`,
           REJECT: 'Application rejected. The applicant is told why.',
         };

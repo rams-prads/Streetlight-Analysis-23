@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.db.fin_seed import FIN_COMPONENTS
 from app.db.trl_seed import TRL_COMPONENTS
+from app.db.fnc_seed import FNC_COMPONENTS
 from app.db.session import engine, Base
 
 logger = logging.getLogger(__name__)
@@ -852,11 +853,7 @@ async def seed_initial_data(db: AsyncSession):
                 "category": "Planning & Regulation", "icon": "ri-fire-line",
                 "description": "Provisional & final Fire NOC application, fire safety equipment checklist inspection, and annual renewal audits.",
                 "display_order": 18, "version": "1.3.0",
-                "components": [
-                    ("FNC-N01", "Provisional fire safety NOC application", "Process", "/fire/provisional-noc"),
-                    ("FNC-N02", "Joint inspection with State Fire Service", "Process", "/fire/inspection"),
-                    ("FNC-N03", "Final Fire NOC grant & annual renewal compliance", "Process", "/fire/final-noc")
-                ]
+                "components": [(code, name, kind, f"/modules/fnc/{screen}") for code, name, kind, screen in FNC_COMPONENTS]
             },
             {
                 "code": "GSC", "name": "Government Schemes Management",

@@ -1,8 +1,11 @@
 """
-Fire NOC (module FNC), first slice:
-  FNC-N02 risk grading, N03 provisional / N04 final / N05 renewal / N06 event applications, N07 safety checklist,
-  N08 inspection, N09 fee (stand-in gateway), N10 certificate with a QR anyone can check, N11 expiry reminders (expiring list),
-  N15 risk map with hydrants, N17 dashboard.
+Fire NOC (module FNC). SRS v0.35 process numbers (FNC-N01 to N17) are used below; the first slice was numbered differently.
+  N02 applicability by occupancy and height (state pack, with effective dates) and issuing authority by height, plus risk grading;
+  N03 provisional / N04 final / N05 renewal / N06 establishment / N12 event applications, linked to the property's UPIN;
+  N07 inspection with checklist (fire tower and command room from 24 m); N08 deficiency notice with a deadline and re-inspection;
+  N13 fee (exact rupees; the gateway is still a stand-in that posts nothing to Finance); N14 register with a QR anyone can check
+  and a status check other modules can call by UPIN; N05 expiry reminders (expiring list); N15 risk map and City Map layers;
+  N17 dashboard. The NOC is issued by a different officer from the one who inspected (a second check).
 
 Occupancy kinds, risk points and bands, fees, validity, the checklist and the hydrant register are data in fnc_settings,
 seeded per city (DEFAULT_SETTINGS below is only the first-run default) and kept by the fire cell.
@@ -10,6 +13,7 @@ seeded per city (DEFAULT_SETTINGS below is only the first-run default) and kept 
 import datetime
 import json
 import secrets
+from decimal import ROUND_HALF_UP, Decimal
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -75,18 +79,31 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         {"code": "WATER_TANK", "en": "Fire water tank and pump", "from": "HIGH"},
         {"code": "PA_SYSTEM", "en": "Public address system", "from": "HIGH"},
         {"code": "REFUGE", "en": "Refuge area and fire lift", "from": "SEVERE"},
+        # Telangana, from 7 Oct 2026: every building 24 m and above needs a fire tower and a fire command centre room (SRS FNC-N02)
+        {"code": "FIRE_TOWER", "en": "Fire tower and fire command centre room", "from": "LOW", "fromHeightM": 24},
     ],
     "reminderDays": 60,
-    "hydrants": [
-        {"id": "H-01", "name": "Hanamkonda chowrasta", "lat": 18.0089, "lng": 79.5627},
-        {"id": "H-02", "name": "Kazipet junction", "lat": 17.9790, "lng": 79.5020},
-        {"id": "H-03", "name": "Warangal fort road", "lat": 17.9580, "lng": 79.6120},
-        {"id": "H-04", "name": "MGM hospital", "lat": 17.9740, "lng": 79.6000},
-        {"id": "H-05", "name": "Subedari", "lat": 18.0020, "lng": 79.5560},
-        {"id": "H-06", "name": "Station road, Warangal", "lat": 17.9690, "lng": 79.5940},
-        {"id": "H-07", "name": "NIT campus gate", "lat": 17.9840, "lng": 79.5310},
-        {"id": "H-08", "name": "Hanamkonda bus stand", "lat": 18.0050, "lng": 79.5710},
-    ],
+    # The city's hydrant register (id, name, lat, lng): kept per city in fnc_settings, never in the code. It stays empty until the
+    # city's hydrants are entered (or arrive from Water, I-39).
+    "hydrants": [],
+    # FNC-N02 (Telangana pack example, SRS v0.35): residential buildings need a NOC from 24 m (from 7 Oct 2026; 18 m before);
+    # notified establishments need one whatever their height (FNC-N06); other buildings above 15 m (as Building Permissions uses);
+    # events always. Thresholds other than the residential one are [confirm] in the SRS.
+    "applicability": {
+        "source": "SRS v0.35 FNC-N02 (Telangana revision of 7 Oct 2026); other thresholds to be confirmed with the state pack",
+        "residential": ["RESIDENTIAL_HIGHRISE"],
+        "residentialFromM": [{"from": "2026-10-07", "heightM": 24}, {"from": "1900-01-01", "heightM": 18}],
+        "always": ["HOSPITAL", "HOTEL", "ASSEMBLY", "EDUCATIONAL", "STORAGE", "INDUSTRIAL", "EVENT"],
+        "otherAboveM": 15,
+    },
+    # who issues the NOC, by height (SRS FNC-N02): above 15 m the Director General, 10 to 15 m the Regional Fire Officer, below 10 m
+    # the District Fire Officer
+    "authority": {"dgAboveM": 15, "rfoFromM": 10, "dg": "Director General, Fire Services", "rfo": "Regional Fire Officer",
+                  "dfo": "District Fire Officer"},
+    # FNC-N08: days the owner has to put missing safety measures in place, by risk grade [configure]
+    "deficiencyDays": {"LOW": 30, "MODERATE": 21, "HIGH": 14, "SEVERE": 7},
+    # a second check: the officer who inspected does not also issue the NOC
+    "separateIssuer": True,
 }
 
 
@@ -177,36 +194,79 @@ def grade(s: Dict[str, Any], occupancy: str, height_m: float, occupants: int, bu
     return score, g, reasons
 
 
-def statutory_fee(s: Dict[str, Any], height_m: float, built_up: float, occupancy: str) -> Tuple[float, str]:
+def rupees(value) -> Decimal:
+    """An exact whole-rupee amount (fees are charged in whole rupees), rounded half up like the other modules' money."""
+    return Decimal(str(value or 0)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+
+def statutory_fee(s: Dict[str, Any], height_m: float, built_up: float, occupancy: str) -> Tuple[Decimal, str]:
     """The fire precaution fee for a building, and how it was worked out, in words."""
     f = s["fees"]
-    if float(height_m or 0) > float(f["highRiseFromM"]):
-        rate = float(f["perSqmHighRise"])
-        return round(rate * float(built_up or 0)), f"Rs {rate:g} per sq m on {float(built_up or 0):,.0f} sq m (above {f['highRiseFromM']} m)"
+    if Decimal(str(height_m or 0)) > Decimal(str(f["highRiseFromM"])):
+        rate = Decimal(str(f["perSqmHighRise"]))
+        area = Decimal(str(built_up or 0))
+        return rupees(rate * area), f"Rs {rate:g} per sq m on {area:,.0f} sq m (above {f['highRiseFromM']} m)"
     size = "medium" if occupancy in f.get("mediumOccupancies", []) else "small"
-    return float(f["flatBelowHighRise"][size]), f"Flat fee for a {size} building up to {f['highRiseFromM']} m"
+    return rupees(f["flatBelowHighRise"][size]), f"Flat fee for a {size} building up to {f['highRiseFromM']} m"
 
 
-def fee_detail(s: Dict[str, Any], kind: str, height_m: float, built_up: float, occupancy: str) -> Tuple[float, str]:
+def fee_detail(s: Dict[str, Any], kind: str, height_m: float, built_up: float, occupancy: str) -> Tuple[Decimal, str]:
     f = s["fees"]
     if kind == "EVENT":
-        return float(f["event"]), "Flat event fee (sample; the department publishes none)"
+        return rupees(f["event"]), "Flat event fee (sample; the department publishes none)"
     base, how = statutory_fee(s, height_m, built_up, occupancy)
     if kind in ("FINAL", "RENEWAL"):
-        share, cap = float(f["inspectionShare"]), float(f["inspectionCap"])
-        amount = min(cap, round(base * share))
+        share, cap = Decimal(str(f["inspectionShare"])), rupees(f["inspectionCap"])
+        amount = min(cap, rupees(base * share))
         word = "Occupancy inspection" if kind == "FINAL" else "Renewal inspection"
         return amount, f"{word}: {share:.0%} of the fire precaution fee ({how}), at most Rs {cap:,.0f}"
     return base, how
 
 
-def fee_for(s: Dict[str, Any], kind: str, height_m: float, built_up: float, occupancy: str) -> float:
+def fee_for(s: Dict[str, Any], kind: str, height_m: float, built_up: float, occupancy: str) -> Decimal:
     return fee_detail(s, kind, height_m, built_up, occupancy)[0]
 
 
-def checklist_for(s: Dict[str, Any], g: str) -> List[Dict[str, Any]]:
+def checklist_for(s: Dict[str, Any], g: str, height_m: float = 0) -> List[Dict[str, Any]]:
+    """The safety measures checked for this grade, plus those that apply from a height (the fire tower from 24 m)."""
     level = GRADES.index(g)
-    return [c for c in s["checklist"] if GRADES.index(c["from"]) <= level]
+    return [c for c in s["checklist"] if GRADES.index(c["from"]) <= level
+            and float(height_m or 0) >= float(c.get("fromHeightM") or 0)]
+
+
+def applicability(s: Dict[str, Any], occupancy: str, height_m: float, on: Optional[datetime.date] = None) -> Tuple[bool, str]:
+    """FNC-N02: whether this building needs a Fire NOC, and why, under the state pack's rules in force on the given day."""
+    rules = s.get("applicability") or {}
+    on = on or utcnow().date()
+    h = float(height_m or 0)
+    if occupancy in rules.get("residential", []):
+        bands = sorted(rules.get("residentialFromM", []), key=lambda r: r["from"], reverse=True)
+        band = next((r for r in bands if r["from"] <= on.isoformat()), None)
+        if band is None:
+            return True, "No residential threshold is set; the fire cell decides"
+        limit = float(band["heightM"])
+        if h >= limit:
+            return True, f"Residential building of {h:g} m: a NOC is needed from {limit:g} m"
+        return False, f"Residential building of {h:g} m: a NOC is needed only from {limit:g} m"
+    if occupancy in rules.get("always", []):
+        return True, "This kind of building needs a Fire NOC whatever its height"
+    above = rules.get("otherAboveM")
+    if above is None:
+        return True, "No threshold is set for this kind of building; the fire cell decides"
+    if h > float(above):
+        return True, f"Building of {h:g} m: a NOC is needed above {float(above):g} m"
+    return False, f"Building of {h:g} m: a NOC is needed only above {float(above):g} m"
+
+
+def issuing_authority(s: Dict[str, Any], height_m: float) -> str:
+    """FNC-N02: who issues the NOC, by the building's height."""
+    a = s.get("authority") or DEFAULT_SETTINGS["authority"]
+    h = float(height_m or 0)
+    if h > float(a["dgAboveM"]):
+        return a["dg"]
+    if h >= float(a["rfoFromM"]):
+        return a["rfo"]
+    return a["dfo"]
 
 
 def add_event(a: FncApplication, by: str, action: str, remark: str) -> None:
@@ -219,11 +279,14 @@ def add_event(a: FncApplication, by: str, action: str, remark: str) -> None:
 def describe(a: FncApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None) -> Dict[str, Any]:
     occ = next((o for o in s["occupancies"] if o["code"] == a.occupancy), {"en": a.occupancy, "te": a.occupancy})
     checks = loads(a.checklist_json, {})
-    items = [{"code": c["code"], "en": c["en"], "ok": checks.get(c["code"])} for c in checklist_for(s, a.risk_grade)]
+    items = [{"code": c["code"], "en": c["en"], "ok": checks.get(c["code"])} for c in checklist_for(s, a.risk_grade, a.height_m)]
     now = utcnow()
+    needed, why = applicability(s, a.occupancy, a.height_m, (a.created_at or now).date())
     out = {
         "id": a.id, "appNo": a.app_no, "kind": a.kind, "buildingName": a.building_name, "address": a.address, "wardNo": a.ward_no,
         "lat": a.lat, "lng": a.lng, "occupancy": a.occupancy, "occupancyEn": occ["en"], "occupancyTe": occ.get("te"),
+        "propertyUpin": a.property_upin, "nocRequired": needed, "applicabilityReason": why,
+        "issuingAuthority": issuing_authority(s, a.height_m), "deficiencyDueAt": iso(a.deficiency_due_at),
         "heightM": a.height_m, "floors": a.floors, "builtUpSqm": a.built_up_sqm, "occupants": a.occupants,
         "hazardousStorage": a.hazardous_storage, "eventFrom": iso(a.event_from), "eventTo": iso(a.event_to),
         "applicantName": a.applicant_name, "applicantMobile": a.applicant_mobile, "channel": a.channel,
@@ -238,13 +301,18 @@ def describe(a: FncApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None) ->
     }
     if ctx is not None:
         allok = bool(items) and all(i["ok"] for i in items)
+        # a second check: whoever recorded the inspection does not also issue the NOC (separateIssuer)
+        second = bool(s.get("separateIssuer", True)) and bool(a.inspector_username) and a.inspector_username == ctx.username
         out["can"] = {
             "pay": a.status == "FEE_DUE",
             "schedule": ctx.staff and a.status in ("SCRUTINY", "INSPECTION") and not a.inspected_at,
             "inspect": ctx.staff and a.status == "INSPECTION",
-            "issue": ctx.staff and a.status == "INSPECTION" and a.inspected_at is not None and allok,
+            "issue": ctx.staff and a.status == "INSPECTION" and a.inspected_at is not None and allok and not second,
             "reject": ctx.staff and a.status in ("SCRUTINY", "INSPECTION"),
+            # failed items fixed: the inspection is booked again (FNC-N08)
+            "reinspect": ctx.staff and a.status == "INSPECTION" and a.inspected_at is not None and not allok,
         }
+        out["issueNeedsAnotherOfficer"] = bool(ctx.staff and a.status == "INSPECTION" and a.inspected_at is not None and allok and second)
     return out
 
 
@@ -263,7 +331,8 @@ async def get_app(db: AsyncSession, ctx: Ctx, no: str) -> FncApplication:
 async def setup(ctx: Ctx = Depends(fnc_ctx), db: AsyncSession = Depends(get_read_db)):
     s = await settings_of(db, ctx.tenant_id)
     return {"occupancies": s["occupancies"], "checklist": s["checklist"], "fees": s["fees"], "riskBands": s["risk.bands"],
-            "validityYears": s["validityYears"], "staff": ctx.staff}
+            "validityYears": s["validityYears"], "staff": ctx.staff, "applicability": s.get("applicability"),
+            "deficiencyDays": s.get("deficiencyDays")}
 
 
 class ApplyIn(CamelModel):
@@ -273,6 +342,7 @@ class ApplyIn(CamelModel):
     ward_no: Optional[int] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
+    property_upin: Optional[str] = Field(None, max_length=40)
     occupancy: str
     height_m: float = Field(ge=0, le=300)
     floors: int = Field(ge=1, le=120)
@@ -290,9 +360,11 @@ async def preview(body: ApplyIn, ctx: Ctx = Depends(fnc_ctx), db: AsyncSession =
     """The grade, fee and checklist the application would get, before it is sent."""
     s = await settings_of(db, ctx.tenant_id)
     score, g, reasons = grade(s, body.occupancy, body.height_m, body.occupants, body.built_up_sqm, bool(body.hazardous_storage))
+    needed, why = applicability(s, body.occupancy, body.height_m)
     return {"riskScore": score, "riskGrade": g, "riskReasons": reasons, "fee": fee_for(s, body.kind, body.height_m, body.built_up_sqm, body.occupancy),
             "feeBasis": fee_detail(s, body.kind, body.height_m, body.built_up_sqm, body.occupancy)[1],
-            "checklist": checklist_for(s, g), "validityYears": s["validityYears"][g]}
+            "checklist": checklist_for(s, g, body.height_m), "validityYears": s["validityYears"][g],
+            "nocRequired": needed, "applicabilityReason": why, "issuingAuthority": issuing_authority(s, body.height_m)}
 
 
 @router.post("/applications")
@@ -308,7 +380,7 @@ async def apply(body: ApplyIn, ctx: Ctx = Depends(fnc_ctx), db: AsyncSession = D
     a = FncApplication(
         tenant_id=ctx.tenant_id, sub_tenant_id=ctx.sub_tenant_id, app_no=f"{ctx.tenant_id}-FNC-{n:07d}", kind=body.kind,
         building_name=body.building_name.strip(), address=body.address.strip(), ward_no=body.ward_no, lat=body.lat, lng=body.lng,
-        occupancy=body.occupancy, height_m=body.height_m, floors=body.floors, built_up_sqm=body.built_up_sqm, occupants=body.occupants,
+        property_upin=(body.property_upin or "").strip().upper() or None, occupancy=body.occupancy, height_m=body.height_m, floors=body.floors, built_up_sqm=body.built_up_sqm, occupants=body.occupants,
         hazardous_storage=(body.hazardous_storage or "").strip() or None, event_from=body.event_from, event_to=body.event_to,
         applicant_name=body.applicant_name.strip(), applicant_mobile=body.applicant_mobile,
         applicant_username=None if ctx.staff else ctx.username, channel="COUNTER" if ctx.staff else "PORTAL",
@@ -346,7 +418,8 @@ async def list_applications(
     if search:
         like = f"%{search.strip()}%"
         q = q.where(or_(FncApplication.app_no.ilike(like), FncApplication.building_name.ilike(like), FncApplication.address.ilike(like),
-                        FncApplication.applicant_name.ilike(like), FncApplication.certificate_no.ilike(like)))
+                        FncApplication.applicant_name.ilike(like), FncApplication.certificate_no.ilike(like),
+                        FncApplication.property_upin.ilike(like)))
     if status_:
         q = q.where(FncApplication.status == status_)
     if grade_:
@@ -368,7 +441,7 @@ async def get_application(no: str, ctx: Ctx = Depends(fnc_ctx), db: AsyncSession
 
 
 class ActionIn(CamelModel):
-    action: str  # SCHEDULE, INSPECT, ISSUE, REJECT
+    action: str  # SCHEDULE, INSPECT, ISSUE, REJECT, REINSPECT
     inspection_at: Optional[datetime.datetime] = None
     checklist: Optional[Dict[str, bool]] = None
     remark: Optional[str] = Field(None, max_length=2000)
@@ -390,19 +463,38 @@ async def act(no: str, body: ActionIn, ctx: Ctx = Depends(fnc_ctx), db: AsyncSes
     elif body.action == "INSPECT":
         if not can["inspect"] or body.checklist is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "The inspection cannot be recorded now.")
-        codes = {c["code"] for c in checklist_for(s, a.risk_grade)}
+        items = checklist_for(s, a.risk_grade, a.height_m)
+        codes = {c["code"] for c in items}
         a.checklist_json = json.dumps({k: bool(v) for k, v in body.checklist.items() if k in codes})
-        missing = [c["en"] for c in checklist_for(s, a.risk_grade) if not body.checklist.get(c["code"])]
+        missing = [c["en"] for c in items if not body.checklist.get(c["code"])]
         a.inspected_at, a.inspection_remark = utcnow(), remark or None
+        a.inspector_username, a.inspector_name = ctx.username, ctx.name  # who actually recorded it (for the second check)
         add_event(a, ctx.name, "INSPECTED", "All safety measures in place" if not missing else f"{len(missing)} not in place: " + "; ".join(missing))
+        if missing:
+            # FNC-N08: a deficiency notice with a deadline by risk grade; the fire cell inspects again once they are fixed
+            days = int((s.get("deficiencyDays") or {}).get(a.risk_grade, 30))
+            a.deficiency_due_at = a.inspected_at + datetime.timedelta(days=days)
+            add_event(a, ctx.name, "DEFICIENCY_NOTICE", f"Put the {len(missing)} missing measures in place by {a.deficiency_due_at:%d %b %Y}")
+        else:
+            a.deficiency_due_at = None
+    elif body.action == "REINSPECT":
+        # FNC-N08 re-inspection: the owner reports the measures fixed; a new inspection is booked (needs a date)
+        if not can["reinspect"] or not body.inspection_at:
+            raise HTTPException(status.HTTP_409_CONFLICT, "A re-inspection can be booked only after an inspection found measures missing.")
+        a.inspection_at = body.inspection_at.replace(tzinfo=None)
+        a.inspected_at = None
+        add_event(a, ctx.name, "REINSPECTION_SET", f"Re-inspection on {a.inspection_at:%d %b %Y, %I:%M %p}" + (f". {remark}" if remark else ""))
     elif body.action == "ISSUE":
         if not can["issue"]:
+            if describe(a, s, ctx).get("issueNeedsAnotherOfficer"):
+                raise HTTPException(status.HTTP_409_CONFLICT, "You recorded this inspection, so another fire officer or the Commissioner issues the NOC.")
             raise HTTPException(status.HTTP_409_CONFLICT, "Every safety measure must be in place before the NOC is issued.")
         n = await next_number(db, ctx.tenant_id, "certificate")
         now = utcnow()
         a.certificate_no = f"{ctx.tenant_id}/FNOC/{now:%Y}/{n:05d}"
         a.verify_code = secrets.token_hex(5).upper()
         a.issued_at, a.issued_by_name, a.status, a.decision_remark = now, ctx.name, "ISSUED", remark or None
+        a.deficiency_due_at = None
         a.valid_until = a.event_to if a.kind == "EVENT" and a.event_to else now + datetime.timedelta(days=365 * s["validityYears"][a.risk_grade])
         add_event(a, ctx.name, "ISSUED", f"Fire NOC {a.certificate_no} issued, valid until {a.valid_until:%d %b %Y}")
     elif body.action == "REJECT":
@@ -441,7 +533,9 @@ async def dashboard(ctx: Ctx = Depends(fnc_ctx), db: AsyncSession = Depends(get_
         "figures": {
             "total": len(rows), "pending": sum(by_status[k] for k in ("FEE_DUE", "SCRUTINY", "INSPECTION")),
             "inspections": by_status["INSPECTION"], "live": len(live), "expiring": len(expiring), "rejected": by_status["REJECTED"],
-            "feesCollected": sum(a.fee for a in rows if a.fee_paid_at), "avgDaysToIssue": round(sum(days) / len(days), 1) if days else None,
+            "feesCollected": float(sum((Decimal(str(a.fee or 0)) for a in rows if a.fee_paid_at), Decimal("0"))),
+            "deficient": sum(1 for a in rows if a.status == "INSPECTION" and a.deficiency_due_at is not None),
+            "deficientOverdue": sum(1 for a in rows if a.status == "INSPECTION" and a.deficiency_due_at is not None and a.deficiency_due_at < now), "avgDaysToIssue": round(sum(days) / len(days), 1) if days else None,
             "highRiskLive": sum(1 for a in live if a.risk_grade in ("HIGH", "SEVERE")),
         },
         "pipeline": [{"status": k, "count": by_status[k]} for k in ("FEE_DUE", "SCRUTINY", "INSPECTION", "ISSUED", "REJECTED")],
@@ -455,6 +549,33 @@ async def dashboard(ctx: Ctx = Depends(fnc_ctx), db: AsyncSession = Depends(get_
                 for a in rows if a.lat and a.lng],
         "hydrants": s["hydrants"],
     }
+
+
+@router.get("/applicability")
+async def check_applicability(occupancy: str = Query(...), height_m: float = Query(0, alias="heightM", ge=0, le=300),
+                              ctx: Ctx = Depends(fnc_ctx), db: AsyncSession = Depends(get_read_db)):
+    """FNC-FR-002: whether a building needs a Fire NOC and who issues it, for applicants, Building Permission and Trade Licences."""
+    s = await settings_of(db, ctx.tenant_id)
+    if not any(o["code"] == occupancy for o in s["occupancies"]):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown kind of building.")
+    needed, why = applicability(s, occupancy, height_m)
+    return {"occupancy": occupancy, "heightM": height_m, "nocRequired": needed, "reason": why,
+            "issuingAuthority": issuing_authority(s, height_m)}
+
+
+@router.get("/register/property/{upin}")
+async def property_noc(upin: str, ctx: Ctx = Depends(fnc_ctx), db: AsyncSession = Depends(get_read_db)):
+    """FNC-FR-006 / FR-014, TRL-T16: the newest Fire NOC on a property (by its UPIN) and whether it is valid today, so Trade
+    Licences and Building Permission can check it. Only what a check needs is returned (the QR check shows the same)."""
+    now = utcnow()
+    a = await db.scalar(select(FncApplication).where(
+        FncApplication.tenant_id == ctx.tenant_id, FncApplication.property_upin == upin.strip().upper(),
+        FncApplication.status == "ISSUED").order_by(FncApplication.valid_until.desc()).limit(1))
+    if a is None:
+        return {"upin": upin.strip().upper(), "valid": False, "noc": None}
+    return {"upin": a.property_upin, "valid": bool(a.valid_until and a.valid_until >= now),
+            "noc": {"certificateNo": a.certificate_no, "buildingName": a.building_name, "kind": a.kind, "occupancy": a.occupancy,
+                    "riskGrade": a.risk_grade, "issuedAt": iso(a.issued_at), "validUntil": iso(a.valid_until)}}
 
 
 @router.get("/verify/{code}")

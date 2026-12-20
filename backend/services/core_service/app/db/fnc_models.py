@@ -7,7 +7,7 @@ data in `fnc_settings` (seeded per city, changed by the fire cell), never code.
 """
 import uuid
 
-from sqlalchemy import Column, DateTime, Float, Index, Integer, String, Text
+from sqlalchemy import Column, DateTime, Float, Index, Integer, Numeric, String, Text
 
 from app.db.session import Base
 
@@ -50,6 +50,8 @@ class FncApplication(Base):
     ward_no = Column(Integer, nullable=True)
     lat = Column(Float, nullable=True)
     lng = Column(Float, nullable=True)
+    # the property the building stands on (Property Tax UPIN), so Building Permission and Trade Licences can find its NOC
+    property_upin = Column(String(40), nullable=True, index=True)
     occupancy = Column(String(40), nullable=False)
     height_m = Column(Float, nullable=False, default=0)
     floors = Column(Integer, nullable=False, default=1)
@@ -67,7 +69,7 @@ class FncApplication(Base):
     risk_score = Column(Integer, nullable=False, default=0)
     risk_grade = Column(String(20), nullable=False)  # LOW, MODERATE, HIGH, SEVERE
     risk_reasons_json = Column(Text, nullable=False, default="[]")
-    fee = Column(Float, nullable=False, default=0)
+    fee = Column(Numeric(14, 2), nullable=False, default=0)  # exact rupees, like every other module's money
     fee_paid_at = Column(DateTime, nullable=True)
     fee_ref = Column(String(60), nullable=True)
     # FEE_DUE, SCRUTINY, INSPECTION, ISSUED, REJECTED
@@ -78,6 +80,8 @@ class FncApplication(Base):
     checklist_json = Column(Text, nullable=False, default="{}")  # item code -> true / false, filled at inspection
     inspection_remark = Column(Text, nullable=True)
     inspected_at = Column(DateTime, nullable=True)
+    # set when an inspection finds safety measures missing: the owner fixes them by this date and the fire cell inspects again
+    deficiency_due_at = Column(DateTime, nullable=True)
     decision_remark = Column(Text, nullable=True)
     certificate_no = Column(String(40), nullable=True, unique=True)
     verify_code = Column(String(20), nullable=True, index=True)

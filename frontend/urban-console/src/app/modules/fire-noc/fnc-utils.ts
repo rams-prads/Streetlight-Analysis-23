@@ -11,7 +11,15 @@ export interface FncApplication {
   inspectedAt: string | null; inspectionRemark: string | null; checklist: FncCheck[]; decisionRemark: string | null;
   certificateNo: string | null; verifyCode: string | null; issuedAt: string | null; issuedByName: string | null; validUntil: string | null;
   expiresInDays: number | null; events: FncEvent[]; createdAt: string;
-  can?: { pay: boolean; schedule: boolean; inspect: boolean; issue: boolean; reject: boolean };
+  /** The property (Property Tax UPIN) the NOC belongs to, so Trade Licences and Building Permission can find it. */
+  propertyUpin?: string | null;
+  /** FNC-N02: whether the state's rules require a NOC for this building, why, and who issues it by height. */
+  nocRequired?: boolean; applicabilityReason?: string; issuingAuthority?: string;
+  /** FNC-N08: the date by which measures found missing at the inspection must be in place. */
+  deficiencyDueAt?: string | null;
+  /** True when this officer recorded the inspection: another officer issues the NOC (a second check). */
+  issueNeedsAnotherOfficer?: boolean;
+  can?: { pay: boolean; schedule: boolean; inspect: boolean; issue: boolean; reject: boolean; reinspect?: boolean };
 }
 export interface FncOccupancy { code: string; en: string; te?: string; points: number }
 export interface FncSetup { occupancies: FncOccupancy[]; checklist: FncCheck[]; fees: any; riskBands: number[]; validityYears: any; staff: boolean }
@@ -53,7 +61,7 @@ export function kindText(k: string): string {
 
 const ACTIONS: { [a: string]: string } = {
   RECEIVED: 'Application received', FEE_PAID: 'Fee paid', INSPECTION_SET: 'Inspection set', INSPECTED: 'Inspection done',
-  ISSUED: 'Fire NOC issued', REJECTED: 'Rejected',
+  DEFICIENCY_NOTICE: 'Told what to fix', REINSPECTION_SET: 'Re-inspection set', ISSUED: 'Fire NOC issued', REJECTED: 'Rejected',
 };
 export function actionText(a: string): string {
   return ACTIONS[a] || a;
@@ -126,8 +134,13 @@ export function fncNext(a: FncApplication, citizen = false): FncNext {
     case 'INSPECTION':
       if (!a.inspectedAt) return { tone: 'info', icon: 'ri-calendar-check-line', title: `Inspection on ${dateTimeText(a.inspectionAt)}`,
         text: citizen ? `Keep the premises open. The team will check ${a.checklist.length} safety measures.` : `Check the ${a.checklist.length} safety measures on site and record what was found.` };
-      if (missing) return { tone: 'problem', icon: 'ri-error-warning-line', title: `${missing} safety ${missing === 1 ? 'measure' : 'measures'} missing`,
-        text: citizen ? 'Put them in place and the fire cell will inspect again.' : 'The NOC can be issued once every measure is in place. Inspect again after the owner fixes them.' };
+      if (missing) {
+        const by = a.deficiencyDueAt ? ` by ${dayText(a.deficiencyDueAt)}` : '';
+        return { tone: 'problem', icon: 'ri-error-warning-line', title: `${missing} safety ${missing === 1 ? 'measure' : 'measures'} missing`,
+          text: citizen ? `Put them in place${by} and the fire cell will inspect again.` : `The owner has to put them in place${by}. Book a re-inspection once they are fixed.` };
+      }
+      if (!citizen && a.issueNeedsAnotherOfficer) return { tone: 'info', icon: 'ri-user-shared-line', title: 'Ready for a second officer',
+        text: 'You recorded this inspection, so another fire officer or the Commissioner issues the NOC.' };
       return { tone: 'done', icon: 'ri-shield-check-line', title: citizen ? 'Inspection passed' : 'Ready to issue',
         text: citizen ? 'Every safety measure was in place. Your NOC will be issued shortly.' : 'Every safety measure was found in place at the inspection.' };
     case 'ISSUED':
