@@ -190,8 +190,9 @@ async def scenario():
             await api.get("/books/ledger", CASHIER, 403, headId=heads["2201201"])
             await api.get("/books/trial-balance", CASHIER, 403)
             await api.get("/vouchers", CASHIER, 403)
-            assert (await api.get("/vouchers", ACCOUNTANT, tenant="GHMC"))["total"] == 0
-            await api.get(f"/vouchers/{made['id']}", ACCOUNTANT, 404, tenant="GHMC")
+            # another city is refused outright (it used to answer with an empty list)
+            await api.get("/vouchers", ACCOUNTANT, 403, tenant="GHMC")
+            await api.get(f"/vouchers/{made['id']}", ACCOUNTANT, 403, tenant="GHMC")
             dashboard = await api.get("/dashboard", OFFICER)
             assert dashboard["setup"]["openingPosted"] and dashboard["work"]["toApprove"] >= 2 and dashboard["money"]["held"] > 0
 

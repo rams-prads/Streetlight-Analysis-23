@@ -129,7 +129,7 @@ async def scenario():
             assert (await api.post(f"/vendors/{made['id']}/verify", "commissioner"))["status"] == "ACTIVE"
             changed = await api.put(f"/vendors/{made['id']}", "accountant", {**new, "accountNumber": "999999999"})
             assert changed["status"] == "PENDING", "a changed bank account is verified again"
-            assert (await api.get("/vendors", "officer", tenant="GHMC"))["total"] == 0
+            await api.get("/vendors", "officer", 403, tenant="GHMC")  # another city is refused outright
 
             # ---- budget in force and where a line stands -----------------------------------------------------------
             year = (await api.get("/budgets", "officer"))["items"][-1]

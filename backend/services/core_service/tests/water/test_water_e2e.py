@@ -69,6 +69,7 @@ FIELD = "water.fieldstaff@gwmc.gov.in"
 CASHIER = "cashier@gwmc.gov.in"
 COMMISSIONER = "commissioner@gwmc.gov.in"
 CSC = "csc.operator@gwmc.gov.in"
+ADMIN = "admin@urban.gov.in"  # platform admin (development seed); stands in where the old no-token shortcut was used
 
 
 def key():
@@ -82,6 +83,7 @@ async def scenario():
             api = Api(client)
             for user in (OFFICER, READER, FIELD, CASHIER, COMMISSIONER, CSC):
                 await api.login(user)
+            await api.login(ADMIN, "Admin@123")
 
             # ---- seed sanity and bill arithmetic (WB-20, WB-24) -------------------------------------
             bills = await api.get("/connections/GWMC-W-0000001/bills", OFFICER)
@@ -234,13 +236,13 @@ async def scenario():
 
             # ---- online payment with lost confirmation, status check, reconciliation (WB-34, WB-35) ---
             due13 = (await api.get("/connections/GWMC-W-0000013/dues", CASHIER))["totalDue"]
-            order = await api.post("/payments/online/initiate", {"consumerNo": "GWMC-W-0000013", "amount": 500})
-            lost = await api.post("/payments/online/stub-gateway", {"orderId": order["orderId"], "outcome": "SUCCESS_NO_CALLBACK"})
+            order = await api.post("/payments/online/initiate", {"consumerNo": "GWMC-W-0000013", "amount": 500}, user=ADMIN)
+            lost = await api.post("/payments/online/stub-gateway", {"orderId": order["orderId"], "outcome": "SUCCESS_NO_CALLBACK"}, user=ADMIN)
             assert lost["callback"] == "LOST"
             assert (await api.get("/connections/GWMC-W-0000013/dues", CASHIER))["totalDue"] == due13
-            check = await api.post("/payments/online/status-check", {})
+            check = await api.post("/payments/online/status-check", {}, user=ADMIN)
             assert len(check["completed"]) == 1
-            dup_cb = await api.post("/payments/online/callback", {"orderId": order["orderId"], "status": "SUCCESS"})
+            dup_cb = await api.post("/payments/online/callback", {"orderId": order["orderId"], "status": "SUCCESS"}, user=ADMIN)
             assert dup_cb["duplicate"] is True
             assert round((await api.get("/connections/GWMC-W-0000013/dues", CASHIER))["totalDue"], 2) == round(due13 - 500, 2)
             stmt = await api.get("/reconciliation/stand-in-statement", CASHIER, date=str(datetime.date.today()))
@@ -278,9 +280,9 @@ async def scenario():
             close = await api.post("/day-close", {"closeDate": str(datetime.date.today()), "declaredCash": 1}, user=CASHIER)
             assert close["systemCash"] > 0
             await api.post(f"/day-close/{close['id']}/verify", {"receivedCash": 1}, user=CASHIER, expect=400)  # own closing
-            verified = await api.post(f"/day-close/{close['id']}/verify", {"receivedCash": close["systemCash"]})
+            verified = await api.post(f"/day-close/{close['id']}/verify", {"receivedCash": close["systemCash"]}, user=ADMIN)
             assert verified["variance"] == 0.0
-            closes = await api.get("/day-close", status="VERIFIED", limit=5)
+            closes = await api.get("/day-close", ADMIN, status="VERIFIED", limit=5)
             assert closes["total"] >= 1 and any(c["id"] == close["id"] for c in closes["items"])
 
             # ---- waiver with approval limits (WB-46) ---------------------------------------------
@@ -370,9 +372,9 @@ async def scenario():
 
             # ---- settings are versioned, never back-dated (WB-NF-50) -------------------------------
             await api.post("/admin/settings", {"key": "penalty", "value": {"percent": 3, "graceDays": 0},
-                                               "effectiveFrom": "2020-01-01", "reason": "test back-dating"}, expect=400)
+                                               "effectiveFrom": "2020-01-01", "reason": "test back-dating"}, expect=400, user=ADMIN)
             await api.post("/admin/settings", {"key": "penalty", "value": {"percent": 3, "graceDays": 0},
-                                               "effectiveFrom": future, "reason": "Council resolution 12"})
+                                               "effectiveFrom": future, "reason": "Council resolution 12"}, user=ADMIN)
 
             # ---- uploads, export, migration, citizen lookup, daily jobs ------------------------------
             up = await client.post(W + "/uploads", headers=api.h(FIELD), files={"file": ("m.png", PNG, "image/png")})
@@ -385,13 +387,13 @@ async def scenario():
                 {"oldConsumerNo": "OLD-X-1", "consumerName": "Migrated One", "address": "Somewhere", "wardNumber": 22,
                  "categoryCode": "DOMESTIC", "pipeSizeMm": 15, "isMetered": False, "openingArrears": 1234.5},
                 {"oldConsumerNo": "OLD-X-2", "consumerName": "Bad Ward", "address": "Nowhere", "wardNumber": 999,
-                 "categoryCode": "DOMESTIC", "pipeSizeMm": 15, "isMetered": False}]})
+                 "categoryCode": "DOMESTIC", "pipeSizeMm": 15, "isMetered": False}]}, user=ADMIN)
             assert len(mig["created"]) == 1 and len(mig["exceptions"]) == 1 and mig["locationPending"] == 1
             found = (await api.get("/connections", OFFICER, search="OLD-X-1"))["items"]
             assert found and found[0]["totalDue"] == 1234.5
-            look = await api.get("/citizen/lookup", None, consumerNo="GWMC-W-0000002", mobile="9000000102")
+            look = await api.get("/citizen/lookup", ADMIN, consumerNo="GWMC-W-0000002", mobile="9000000102")
             assert look["consumerNo"] == "GWMC-W-0000002"
-            await api.get("/citizen/lookup", None, consumerNo="GWMC-W-0000002", mobile="9999999999", expect=404)
+            await api.get("/citizen/lookup", ADMIN, consumerNo="GWMC-W-0000002", mobile="9999999999", expect=404)
             jobs = await api.post("/jobs/daily", {}, user=OFFICER)
             assert "penalty" in jobs and "disconnection" in jobs
 

@@ -107,7 +107,7 @@ async def scenario():
             check = await agrees("after start-up")
             assert check["suspense"] == 0 and {r["accountCode"] for r in check["rows"]} >= {"4311001", "4313001"}
             await api.post("/fin/postings/run", "auditor", expect=403)
-            assert (await api.get("/fin/postings/setup", "officer", tenant="GHMC"))["beginDate"] is None
+            await api.get("/fin/postings/setup", "officer", 403, tenant="GHMC")  # another city is refused outright
 
             # ---- an automatic voucher can be traced, and is corrected only in the module --------------------
             auto = (await api.get("/fin/vouchers", "officer", source="PTX", limit=100))["items"]
