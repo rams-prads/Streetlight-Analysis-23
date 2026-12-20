@@ -1,0 +1,8 @@
+__pycache__
+*.pyc
+*.db
+*.db.old-*
+.dev-jwt-secret
+.pytest_cache
+tests
+storage

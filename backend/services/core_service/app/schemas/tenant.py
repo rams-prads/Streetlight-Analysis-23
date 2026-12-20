@@ -15,6 +15,8 @@ DataT = TypeVar("DataT")
 class ApiResponse(CamelModel, Generic[DataT]):
     success: bool = True
     code: int = 2000
+    # the sentence the console shows after an action (it was passed by 60 endpoints but dropped, as the field was missing)
+    message: Optional[str] = None
     data: DataT
 
 class TenantBase(CamelModel):

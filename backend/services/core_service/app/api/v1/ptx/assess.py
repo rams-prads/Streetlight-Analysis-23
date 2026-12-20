@@ -152,8 +152,11 @@ async def calculate(db: AsyncSession, tenant_id: str, details: Dict, floors: Lis
                     rate_table_id: Optional[str] = None) -> Dict:
     """Tax for a proposed property with the rate table in force on the effective date (PT-10, PT-11)."""
     table = await rate_table_for(db, tenant_id, effective, rate_table_id)
-    ward = await db.get(Ward, details.get("wardId")) if details.get("wardId") else None
-    loc = await db.get(Locality, details.get("localityId")) if details.get("localityId") else None
+    # Only this city's wards and localities: another city's ward would price the property with the wrong zone.
+    ward = (await db.execute(select(Ward).where(Ward.id == details.get("wardId"), Ward.tenant_id == tenant_id))).scalar_one_or_none() \
+        if details.get("wardId") else None
+    loc = (await db.execute(select(Locality).where(Locality.id == details.get("localityId"), Locality.tenant_id == tenant_id))).scalar_one_or_none() \
+        if details.get("localityId") else None
     try:
         result = compute_annual_tax(
             rules=loads(table.rules_json, {}), property_type=details.get("propertyType", "BUILT"),

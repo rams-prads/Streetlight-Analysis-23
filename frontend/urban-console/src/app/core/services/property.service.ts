@@ -15,11 +15,15 @@ export class PropertyService {
 
   private getHeaders(): HttpHeaders {
     const token = this.authService.getToken();
-    const tenantId = this.authService.getTenantId();
+    // Properties, wards and the current tenant belong to the city (ULB), like every module's data: the city is the data tenant
+    // whenever one is chosen. Sending the state code here (as before) found no city, so the dashboard stayed empty.
+    const city = this.authService.getSubTenantId() || sessionStorage.getItem('urban_sub_tenant') || '';
+    const dataTenant = city && city !== 'ALL' ? city : this.authService.getTenantId();
     return new HttpHeaders({
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${token}`,
-      'X-Tenant-ID': tenantId
+      'X-Tenant-ID': dataTenant,
+      'X-Sub-Tenant-ID': city,
     });
   }
 
@@ -32,8 +36,9 @@ export class PropertyService {
   getProperties(search?: string, wardId?: string, taxStatus?: string): Observable<PropertySummary[]> {
     let params = new HttpParams();
     if (search) params = params.set('q', search);
-    if (wardId) params = params.set('ward_id', wardId);
-    if (taxStatus) params = params.set('tax_status', taxStatus);
+    // the API reads wardId and taxStatus (ward_id and tax_status were ignored, so the filters did nothing)
+    if (wardId) params = params.set('wardId', wardId);
+    if (taxStatus) params = params.set('taxStatus', taxStatus);
 
     return this.http.get<PropertySummary[]>(`${this.baseUrl}/properties`, {
       headers: this.getHeaders(),

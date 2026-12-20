@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 from fastapi import Depends, HTTPException, Security, status, Header
@@ -17,6 +18,8 @@ security = HTTPBearer(auto_error=False)
 PLATFORM_ADMIN_ROLES: Set[str] = {"super_admin"}
 # The placeholder city the console sends when a state officer works across the whole state ("Statewide Directorate").
 STATEWIDE = "ALL"
+# A state or city code: letters, digits, '-' and '_' (state tenant ids are UUIDs). The code also names folders on disk.
+_TENANT_CODE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{0,63}$")
 
 _jwks_cache: Optional[Dict] = None
 # When Keycloak is unreachable, skip retrying for this long so requests don't each wait on it.
@@ -260,6 +263,8 @@ async def get_current_tenant(
         user["home_tenant_id"] = home  # the token's own tenant, kept before the line below replaces tenant_id
     if x_tenant_id and x_tenant_id.strip():
         resolved = x_tenant_id.strip().upper()
+        if not _TENANT_CODE.match(resolved):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="X-Tenant-ID is not a valid state or city code.")
         await ensure_tenant_access(db, user, resolved)
         if user is not None:
             user["tenant_id"] = resolved

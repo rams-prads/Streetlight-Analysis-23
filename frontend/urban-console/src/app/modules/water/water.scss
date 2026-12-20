@@ -100,12 +100,12 @@ app-water-shell { display: flex; flex-direction: column; flex: 1; min-height: 0;
 .wtr-drawer {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100vw); background: var(--pj-canvas); z-index: 1301; overflow-y: auto;
   padding: var(--pj-space-5) var(--pj-space-4); box-sizing: border-box; box-shadow: var(--pj-shadow-dialog); display: flex; flex-direction: column;
-  gap: var(--pj-space-4); font-family: var(--font-sans); font-size: var(--pj-text-small); line-height: 1.5; color: var(--pj-ink);
+  gap: var(--pj-space-4); font-family: var(--font-sans); font-size: var(--pj-text-small); line-height: 1.5; color: var(--pj-navy);
   animation: ptx-sheet-up var(--pj-motion-panel) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .wtr-drawer-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--pj-space-3);
   > div { flex: 1 1 16rem; min-width: 0; display: flex; flex-direction: column; gap: var(--pj-space-1); }
-  h2 { margin: 0; font-size: var(--pj-text-heading); color: var(--pj-ink); overflow-wrap: anywhere; }
+  h2 { margin: 0; font-size: var(--pj-text-heading); color: var(--pj-navy); overflow-wrap: anywhere; }
   .pj-cell-sub { margin: 0; } }
 .wtr-drawer-tags { display: flex; flex-wrap: wrap; gap: var(--pj-space-2); }
 @media (prefers-reduced-motion: reduce) { .wtr-drawer, .wtr-drawer-backdrop { animation: none; } }
@@ -150,12 +150,12 @@ app-water-shell { display: flex; flex-direction: column; flex: 1; min-height: 0;
 // the steps of an application, each with its time limit and who did it
 .wtr-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--pj-space-3); }
 .wtr-steps li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pj-space-2); min-width: 0; }
-.wtr-steps li b { color: var(--pj-ink); }
+.wtr-steps li b { color: var(--pj-navy); }
 .wtr-steps .ptx-cell-note { flex-basis: 100%; }
 // facts in the full record: label above, value below, as many across as fit
 .wtr-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--pj-space-4); margin: 0;
   dt { font-size: var(--pj-text-small); color: var(--pj-slate); }
-  dd { margin: var(--pj-space-1) 0 0; color: var(--pj-ink); overflow-wrap: anywhere; } }
+  dd { margin: var(--pj-space-1) 0 0; color: var(--pj-navy); overflow-wrap: anywhere; } }
 .wtr-block-title { margin: 0; font-size: var(--pj-text-body); font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
 // one step of a rate table: the two numbers and a remove button on one line where there is room
 .wtr-slab { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--pj-space-3); min-width: 0; margin-bottom: var(--pj-space-3); }
