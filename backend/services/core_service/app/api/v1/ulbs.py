@@ -17,7 +17,7 @@ from app.schemas.ulb import (
     WardCreate,
     WardResponse,
 )
-from app.core.auth import get_current_user, require_roles
+from app.core.auth import accessible_tenants, ensure_tenant_access, get_current_user, is_platform_admin, require_roles
 
 router = APIRouter(prefix="/ulbs", tags=["ADM-T02 ULB / City Management"])
 
@@ -47,6 +47,11 @@ async def list_ulbs(
         .group_by(Tenant.tenant_id, StateTenant.state_name)
         .order_by(Tenant.name)
     )
+
+    if not is_platform_admin(user):
+        # a state or city officer sees only the cities they may work in
+        allowed = await accessible_tenants(db, user)
+        stmt = stmt.where(func.upper(Tenant.tenant_id).in_(sorted(allowed) or ["__none__"]))
 
     if search:
         search_fmt = f"%{search.strip().lower()}%"
@@ -112,6 +117,7 @@ async def get_ulb(
     db: AsyncSession = Depends(get_read_db),
     user: dict = Depends(get_current_user),
 ):
+    await ensure_tenant_access(db, user, tenant_id)
     stmt = (
         select(
             Tenant,
@@ -170,6 +176,10 @@ async def create_ulb(
     user: dict = Depends(require_roles(["super_admin", "state_director"])),
 ):
     assigned_tenant_id = (payload.tenantId or payload.ulbCode or str(uuid.uuid4())[:8]).strip().upper()
+    # a state director adds cities only to their own state
+    await ensure_tenant_access(db, user, payload.parentStateTenantId or payload.stateCode)
+    if not is_platform_admin(user) and not (payload.parentStateTenantId or payload.stateCode):
+        raise HTTPException(status_code=400, detail="Name the state this city belongs to.")
 
     existing = await db.execute(select(Tenant).where(Tenant.tenant_id == assigned_tenant_id))
     if existing.scalar_one_or_none():
@@ -259,12 +269,16 @@ async def update_ulb(
     db: AsyncSession = Depends(get_write_db),
     user: dict = Depends(require_roles(["super_admin", "state_director"])),
 ):
+    await ensure_tenant_access(db, user, tenant_id)
     result = await db.execute(select(Tenant).where(Tenant.tenant_id == tenant_id))
     tenant_obj = result.scalar_one_or_none()
     if not tenant_obj:
         raise HTTPException(status_code=404, detail=f"ULB with ID '{tenant_id}' not found")
 
     update_data = payload.model_dump(exclude_unset=True)
+    # moving a city to another state needs access to that state too
+    for moved_to in (update_data.get("parentStateTenantId"), update_data.get("stateCode")):
+        await ensure_tenant_access(db, user, moved_to)
     for key, val in update_data.items():
         # Map camelCase model fields to snake_case column names
         column_name = {
@@ -346,6 +360,7 @@ async def activate_ulb(
     db: AsyncSession = Depends(get_write_db),
     user: dict = Depends(require_roles(["super_admin", "state_director"])),
 ):
+    await ensure_tenant_access(db, user, tenant_id)
     result = await db.execute(select(Tenant).where(Tenant.tenant_id == tenant_id))
     tenant_obj = result.scalar_one_or_none()
     if not tenant_obj:
@@ -404,6 +419,7 @@ async def suspend_ulb(
     db: AsyncSession = Depends(get_write_db),
     user: dict = Depends(require_roles(["super_admin", "state_director"])),
 ):
+    await ensure_tenant_access(db, user, tenant_id)
     result = await db.execute(select(Tenant).where(Tenant.tenant_id == tenant_id))
     tenant_obj = result.scalar_one_or_none()
     if not tenant_obj:
@@ -488,6 +504,7 @@ async def list_zones(
     db: AsyncSession = Depends(get_read_db),
     user: dict = Depends(get_current_user),
 ):
+    await ensure_tenant_access(db, user, tenant_id)
     stmt = (
         select(
             Zone.id,
@@ -523,6 +540,7 @@ async def create_zone(
     db: AsyncSession = Depends(get_write_db),
     user: dict = Depends(require_roles(["super_admin", "state_director", "revenue_officer"])),
 ):
+    await ensure_tenant_access(db, user, tenant_id)
     # Verify tenant exists
     t_res = await db.execute(select(Tenant).where(Tenant.tenant_id == tenant_id))
     if not t_res.scalar_one_or_none():
@@ -562,6 +580,7 @@ async def delete_zone(
     db: AsyncSession = Depends(get_write_db),
     user: dict = Depends(require_roles(["super_admin", "state_director", "revenue_officer"])),
 ):
+    await ensure_tenant_access(db, user, tenant_id)
     result = await db.execute(
         select(Zone).where(Zone.id == zone_id, Zone.tenant_id == tenant_id)
     )
@@ -586,6 +605,7 @@ async def list_wards(
     db: AsyncSession = Depends(get_read_db),
     user: dict = Depends(get_current_user),
 ):
+    await ensure_tenant_access(db, user, tenant_id)
     stmt = (
         select(
             Ward.id,
@@ -634,6 +654,7 @@ async def create_ward(
     db: AsyncSession = Depends(get_write_db),
     user: dict = Depends(require_roles(["super_admin", "state_director", "revenue_officer"])),
 ):
+    await ensure_tenant_access(db, user, tenant_id)
     # Verify tenant exists
     t_res = await db.execute(select(Tenant).where(Tenant.tenant_id == tenant_id))
     if not t_res.scalar_one_or_none():
@@ -691,6 +712,7 @@ async def delete_ward(
     db: AsyncSession = Depends(get_write_db),
     user: dict = Depends(require_roles(["super_admin", "state_director", "revenue_officer"])),
 ):
+    await ensure_tenant_access(db, user, tenant_id)
     result = await db.execute(
         select(Ward).where(Ward.id == ward_id, Ward.tenant_id == tenant_id)
     )

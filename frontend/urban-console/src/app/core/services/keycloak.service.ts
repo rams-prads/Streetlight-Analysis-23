@@ -67,7 +67,9 @@ export class KeycloakAuthService {
   public isSuperAdmin = computed(() => {
     const role = this.userProfile()?.role;
     const roles = this.userProfile()?.roles || [];
-    return role === 'super_admin' || role === 'system_admin' || roles.includes('super_admin') || roles.includes('system_admin');
+    // Only the platform administrator works at Level 0. A system_admin is a city's own module administrator (for example the
+    // Property Tax administrator), so they work in their city like any officer; the server refuses them the console too.
+    return role === 'super_admin' || roles.includes('super_admin');
   });
 
   // Multi-Tenant SaaS State
@@ -264,8 +266,9 @@ export class KeycloakAuthService {
       email: payload.email,
       password: payload.password,
       fullName: payload.fullName,
-      role: payload.role || 'citizen',
-      tenantId: payload.tenantId || this.activeTenant(),
+      role: 'citizen',
+      // a citizen belongs to a city: the one chosen in this tab, else the server's default city (never a state code)
+      tenantId: payload.tenantId || (this.activeSubTenant() && this.activeSubTenant() !== 'ALL' ? this.activeSubTenant() : undefined),
       assignedZone: payload.assignedZone,
       assignedWard: payload.assignedWard,
     };
@@ -284,10 +287,11 @@ export class KeycloakAuthService {
             name: res.user.fullName || res.user.full_name,
           });
 
+          // the new citizen's city is the data tenant (the state stays as chosen), as after a sign-in
           const tId = res.user.tenantId || res.user.tenant_id;
           if (tId) {
-            this.activeTenant.set(tId);
-            sessionStorage.setItem('urban_tenant', tId);
+            this.activeSubTenant.set(tId);
+            sessionStorage.setItem('urban_sub_tenant', tId);
           }
 
           this.refreshModules();

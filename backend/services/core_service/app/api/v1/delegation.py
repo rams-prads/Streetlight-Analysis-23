@@ -17,7 +17,7 @@ from app.db.models import (
     UlbComponentRestrictionModel,
     DelegationAuditHistoryModel,
 )
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_platform_admin
 from app.schemas.tenant import ApiResponse
 from app.schemas.delegation import (
     DelegationRuleResponse,
@@ -33,7 +33,7 @@ from app.schemas.delegation import (
     HierarchyVerificationTrace,
 )
 
-router = APIRouter(prefix="/modules/delegation", tags=["ADM-M05 Sub-Tenant Cascade Delegation Guard"])
+router = APIRouter(prefix="/modules/delegation", tags=["ADM-M05 Sub-Tenant Cascade Delegation Guard"], dependencies=[Depends(require_platform_admin)])
 
 
 def _to_naive_utc(dt: Optional[datetime.datetime]) -> Optional[datetime.datetime]:

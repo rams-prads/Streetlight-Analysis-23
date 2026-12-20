@@ -95,7 +95,7 @@ export class AuthComponent {
     email: '',
     username: '',
     password: '',
-    role: 'citizen',
+    role: 'citizen', // only citizens register here; staff accounts come from the administrator
     assignedZone: '',
     assignedWard: '',
   };
@@ -284,6 +284,10 @@ export class AuthComponent {
       !this.signUpData.password?.trim()
     ) {
       this.errorMessage.set('Please complete all required fields.');
+      return;
+    }
+    if (this.signUpData.password.trim().length < 8) {
+      this.errorMessage.set('Choose a password of at least 8 characters.');
       return;
     }
 

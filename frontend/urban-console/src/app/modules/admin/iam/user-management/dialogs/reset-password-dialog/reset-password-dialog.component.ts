@@ -60,8 +60,8 @@ export class ResetPasswordDialogComponent implements OnInit {
 
   onSubmit(): void {
     const pwd = this.newPassword.trim();
-    if (!pwd || pwd.length < 6) {
-      this.dialogs.showToast('Password must be at least 6 characters long', 'warning');
+    if (!pwd || pwd.length < 8) {
+      this.dialogs.showToast('Password must be at least 8 characters long', 'warning');
       return;
     }
 

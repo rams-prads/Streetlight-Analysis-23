@@ -21,7 +21,8 @@ from app.db.models import (
     User,
     Tenant
 )
-from app.core.security import hash_password
+from app.core.config import settings
+from app.core.security import MIN_PASSWORD_LENGTH, hash_password, unusable_password_hash
 from app.api.v1.iam_permissions import all_real_roles
 from app.schemas.iam import (
     SSOConnectionUpdate,
@@ -48,9 +49,9 @@ from app.schemas.iam import (
     ResetUserPasswordPayload,
 )
 from app.schemas.tenant import ApiResponse
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_platform_admin
 
-router = APIRouter(prefix="/iam", tags=["Identity & Access Management"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/iam", tags=["Identity & Access Management"], dependencies=[Depends(require_platform_admin)])
 
 def _to_sso_response(cfg: SSOConfiguration) -> SSOConfigurationResponse:
     discovery = cfg.discovery_url
@@ -1473,17 +1474,20 @@ async def create_user(
     )
     db.add(user)
 
-    # Sync to auth User model for login credentials
-    initial_pwd = (payload.password or "Urban@2026").strip()
+    # Sync to auth User model for login credentials. With no password given the account cannot sign in until an
+    # administrator sets one with Reset password: there is no shared default password anyone could guess.
+    initial_pwd = (payload.password or "").strip()
+    if initial_pwd and len(initial_pwd) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters long")
     auth_user = await db.scalar(
         select(User).where(or_(User.username == user.email, User.email == user.email))
     )
     if not auth_user:
         auth_user = User(
-            tenant_id="GWMC",
+            tenant_id=settings.DEFAULT_TENANT_ID,
             username=user.email,
             email=user.email,
-            password_hash=hash_password(initial_pwd),
+            password_hash=hash_password(initial_pwd) if initial_pwd else unusable_password_hash(),
             full_name=f"{user.first_name} {user.last_name}",
             role="citizen",
             assigned_modules="PTX,WTR,GRV,FIN,DMS,TRL,UCH,BPM,TPL,FNC,SWM,ENG,SLM,PRK,INV,HRM,MPM,LGL,GSC",
@@ -1492,7 +1496,9 @@ async def create_user(
         db.add(auth_user)
         await db.flush()
     else:
-        auth_user.password_hash = hash_password(initial_pwd)
+        # an existing sign-in keeps its own password unless a new one was given on purpose
+        if initial_pwd:
+            auth_user.password_hash = hash_password(initial_pwd)
         auth_user.full_name = f"{user.first_name} {user.last_name}"
         auth_user.is_active = (user.account_status == "Active")
 
@@ -1625,7 +1631,7 @@ async def update_user_scope(
             tenant_id=assigned_tenant_id,
             username=user.email,
             email=user.email,
-            password_hash=hash_password("Urban@2026"),
+            password_hash=unusable_password_hash(),  # set with Reset password before first sign-in
             full_name=f"{user.first_name} {user.last_name}",
             role=resolved_role,
             assigned_modules="PTX,WTR,GRV,FIN,DMS,TRL,UCH,BPM,TPL,FNC,SWM,ENG,SLM,PRK,INV,HRM,MPM,LGL,GSC",
@@ -1664,8 +1670,8 @@ async def reset_user_password(
         raise HTTPException(status_code=404, detail="User not found")
 
     new_pwd = payload.newPassword.strip()
-    if len(new_pwd) < 6:
-        raise HTTPException(status_code=400, detail="Password must be at least 6 characters long")
+    if len(new_pwd) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters long")
 
     # Update or create auth user - via the FK link first, falling back to the email match only
     # for legacy rows that predate it.

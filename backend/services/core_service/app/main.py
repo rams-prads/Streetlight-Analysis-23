@@ -10,7 +10,7 @@ from app.core.redis import redis_client
 from app.db.session import engine, Base, AsyncSessionLocal
 from app.db.dev_schema import ensure_local_schema
 from app.db.brand_rename import rename_legacy_brand
-from app.db.seed import seed_initial_data
+from app.db.seed import seed_bootstrap_admin, seed_initial_data
 from app.api.v1.properties import router as properties_router
 from app.api.v1.boundaries import router as boundaries_router
 from app.api.v1.auth import router as auth_router
@@ -95,6 +95,7 @@ async def lifespan(app: FastAPI):
         # Seed default GWMC data
         async with AsyncSessionLocal() as session:
             await seed_initial_data(session)
+            await seed_bootstrap_admin(session)
     except Exception as e:
         logger.warning(f"Database bootstrap warning: {e}")
 
@@ -178,13 +179,14 @@ async def lifespan(app: FastAPI):
 
     # Late complaints move up their department's chain without anyone pressing a button (GRV-G15)
     grv_jobs = asyncio.create_task(_grievance_jobs()) if os.getenv("GRV_AUTO_JOBS", "1") != "0" else None
-    bpm_jobs = asyncio.create_task(_bpm_jobs())
+    bpm_jobs = asyncio.create_task(_bpm_jobs()) if os.getenv("BPM_AUTO_JOBS", "1") != "0" else None
 
     yield
 
     if grv_jobs:
         grv_jobs.cancel()
-    bpm_jobs.cancel()
+    if bpm_jobs:
+        bpm_jobs.cancel()
 
     # Cleanup
     nightly.cancel()
@@ -201,9 +203,10 @@ app = FastAPI(
 )
 
 # CORS
+# Only the console's own origins (CORS_ORIGINS) may call with a token; "*" with credentials let any site do it.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:4200", "http://localhost:80", "*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

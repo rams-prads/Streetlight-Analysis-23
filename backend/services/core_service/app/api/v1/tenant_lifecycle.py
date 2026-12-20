@@ -13,7 +13,7 @@ from app.db.models import (
     TenantLifecycleEvent,
     TenantMaintenanceConfig
 )
-from app.core.auth import get_current_user, require_roles
+from app.core.auth import ensure_tenant_access, get_current_user, require_platform_admin, require_roles
 from app.schemas.tenant import (
     ApiResponse,
     TenantDirectoryItem,
@@ -38,7 +38,7 @@ async def list_lifecycle_directory(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_read_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_platform_admin),
 ):
     items: List[TenantDirectoryItem] = []
 
@@ -172,6 +172,7 @@ async def update_tenant_status(
     user: dict = Depends(require_roles(["super_admin", "state_director"])),
 ):
     tenant_id = payload.tenantId.strip()
+    await ensure_tenant_access(db, user, tenant_id)
     is_state = payload.tenantLevel.upper() == "STATE"
     operator = user.get("preferred_username") or user.get("email") or "system"
 
@@ -284,7 +285,7 @@ async def update_tenant_status(
 async def get_tenant_maintenance(
     tenant_id: str,
     db: AsyncSession = Depends(get_read_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_platform_admin),
 ):
     res = await db.execute(
         select(TenantMaintenanceConfig).where(TenantMaintenanceConfig.tenant_id == tenant_id)
@@ -330,6 +331,7 @@ async def update_tenant_maintenance(
     user: dict = Depends(require_roles(["super_admin", "state_director"])),
 ):
     tenant_id = payload.tenantId.strip()
+    await ensure_tenant_access(db, user, tenant_id)
     is_state = payload.tenantLevel.upper() == "STATE"
     operator = user.get("preferred_username") or user.get("email") or "system"
 
@@ -433,7 +435,7 @@ async def list_suspension_history(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_read_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_platform_admin),
 ):
     stmt = select(TenantLifecycleEvent).order_by(desc(TenantLifecycleEvent.created_at))
 

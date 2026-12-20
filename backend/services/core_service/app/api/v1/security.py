@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, update, delete, func, desc, or_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_platform_admin
 from app.db.session import get_db
 from app.db.models import RLSPolicyModel, TenantIsolationTestRun, IsolationFindingReport
 from app.schemas.security import (
@@ -28,7 +28,7 @@ from app.schemas.tenant import ApiResponse
 router = APIRouter(
     prefix="/security",
     tags=["Data Security & Tenant Isolation"],
-    dependencies=[Depends(get_current_user)]
+    dependencies=[Depends(require_platform_admin)]
 )
 
 

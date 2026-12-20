@@ -21,11 +21,20 @@ import os
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from app.core.config import settings
+from app.core.security import derived_secret
+
 TWO = Decimal("0.01")
 DUES_BUCKETS = ("PENALTY", "FEE", "ARREAR", "CURRENT")
 
-_DOC_SECRET = os.getenv("PTX_DOCUMENT_SECRET", os.getenv("JWT_SECRET_KEY", "urban-ptx-document-secret"))
-_AADHAAR_SALT = os.getenv("PTX_AADHAAR_SALT", "urban-ptx-aadhaar-salt")
+# The key that signs printed documents: its own setting, else the token key (as before), else one made from the running
+# service's key. There is no key written in the code, so a document's code cannot be forged from the source.
+_DOC_SECRET = os.getenv("PTX_DOCUMENT_SECRET") or os.getenv("JWT_SECRET_KEY") or derived_secret("ptx-documents")
+# Aadhaar numbers are stored only as salted hashes. The salt must be a private setting on a server: with a salt known from the
+# code, every 12-digit number could be tried. Development keeps the old salt so existing demo data still matches.
+_AADHAAR_SALT = os.getenv("PTX_AADHAAR_SALT") or ("urban-ptx-aadhaar-salt" if settings.is_development else "")
+if not _AADHAAR_SALT:
+    raise RuntimeError("PTX_AADHAAR_SALT must be set when ENVIRONMENT is not 'development'.")
 
 
 def money(value) -> Decimal:

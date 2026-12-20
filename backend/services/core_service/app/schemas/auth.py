@@ -24,7 +24,7 @@ class SignUpRequest(CamelModel):
     password: str
     fullName: str
     role: str = "citizen"
-    tenantId: Optional[str] = "GWMC"
+    tenantId: Optional[str] = None  # the city; the server falls back to DEFAULT_TENANT_ID
     assignedZone: Optional[str] = None
     assignedWard: Optional[str] = None
 

@@ -33,6 +33,28 @@ class Settings(BaseSettings):
     # Tenant
     DEFAULT_TENANT_ID: str = os.getenv("DEFAULT_TENANT_ID", "GWMC")
 
+    # Sign-in and browser access (see docs/SECURITY.md)
+    # JWT_SECRET_KEY signs the API's own tokens. It must be set outside development; in development a random key is made once
+    # and kept in a local file that git ignores, so nobody can sign tokens with a key copied from the code.
+    JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "")
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "480"))
+    # Development only, and only when switched on by hand: a call with no token acts as a demo officer, and Keycloak tokens
+    # are read without checking their signature while Keycloak is not running. Never set this on a server.
+    AUTH_DEV_BYPASS: bool = os.getenv("AUTH_DEV_BYPASS", "false").lower() == "true"
+    # Browser origins allowed to call the API with a token, comma separated. "*" is refused because tokens are sent.
+    CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "http://localhost:4200,http://127.0.0.1:4200,http://localhost")
+    # The first platform administrator outside development (development keeps the demo accounts in the README).
+    BOOTSTRAP_ADMIN_EMAIL: str = os.getenv("BOOTSTRAP_ADMIN_EMAIL", "")
+    BOOTSTRAP_ADMIN_PASSWORD: str = os.getenv("BOOTSTRAP_ADMIN_PASSWORD", "")
+
+    @property
+    def is_development(self) -> bool:
+        return self.ENVIRONMENT.strip().lower() == "development"
+
+    @property
+    def cors_origins(self) -> list:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip() and o.strip() != "*"]
+
     # City Map base maps (raster tile URL templates). Defaults are public stand-ins until the state's own GIS base map is
     # connected (PT-IR-10); set these per deployment to point at it.
     # The light map is the default view: quiet, so the city's own data stands out. By default it is the street map drawn muted

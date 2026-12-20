@@ -74,3 +74,6 @@ redis_data/
 backend/services/core_service/local-dev.db
 backend/services/core_service/local-dev.db.old-*
 backend/services/core_service/storage/
+
+# Development-only JWT signing key made on first start (backend/services/core_service/app/core/security.py)
+.dev-jwt-secret

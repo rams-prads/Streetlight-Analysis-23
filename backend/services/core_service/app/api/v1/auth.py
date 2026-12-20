@@ -9,7 +9,7 @@ from app.schemas.auth import (
     SignInRequest, SignUpRequest, AuthResponse, UserProfileResponse, ModuleMetadata,
     AccessibleTenant, AccessibleUlb
 )
-from app.core.security import hash_password, verify_password, create_access_token, decode_access_token
+from app.core.security import hash_password, verify_password, create_access_token, MIN_PASSWORD_LENGTH
 from app.core.auth import get_current_user
 from app.core.config import settings
 
@@ -198,11 +198,54 @@ ROLE_DEFAULT_MODULES: Dict[str, str] = {
     "citizen": "GRV,PTX,WTR,TRL,GSC,DMS"
 }
 
+# Anyone may register, but only as a citizen of a city that exists. Staff accounts (officers, planners, administrators) are made
+# by an administrator in Identity & Access Management, never by signing up: the role sent with a sign-up is not trusted.
+SELF_SIGNUP_ROLE = "citizen"
+
+
+def _directory_scope(gup: Optional[GlobalUserProfile]) -> Optional[str]:
+    """The cities (or, for a state officer, the state) a directory entry gives its user, comma separated: the city wins
+    when both are filled in, because the state there only says which state the city belongs to."""
+    if not gup:
+        return None
+    ulb = (gup.ulb_tenant_id or "").strip()
+    state = (gup.state_tenant_id or "").strip()
+    return ulb or state or None
+
+
+def _token_claims(user: User, modules: List[str], scope: Optional[str]) -> Dict:
+    return {
+        "sub": user.id,
+        "preferred_username": user.username,
+        "email": user.email,
+        "name": user.full_name,
+        "realm_access": {"roles": [user.role]},
+        "tenant_id": user.tenant_id,
+        "tenant_scope": [p.strip().upper() for p in (scope or user.tenant_id or "").split(",") if p.strip()],
+        "assigned_modules": modules,
+    }
+
+
 @router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def signup(payload: SignUpRequest, db: AsyncSession = Depends(get_write_db)):
-    # Check duplicate
+    if (payload.role or SELF_SIGNUP_ROLE).strip().lower() != SELF_SIGNUP_ROLE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only citizens can register here. Staff accounts are created by your administrator."
+        )
+    if len(payload.password or "") < MIN_PASSWORD_LENGTH:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters long."
+        )
+    username = payload.username.strip()
+    email = str(payload.email).lower().strip()
+    if not username or not payload.fullName.strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Name and username are required.")
+
+    # Check duplicate (the username is checked against emails too, because either one signs in)
     existing = await db.scalar(
-        select(User).where(or_(User.username == payload.username, User.email == payload.email))
+        select(User).where(or_(User.username == username, User.email == email, User.email == username.lower()))
     )
     if existing:
         raise HTTPException(
@@ -210,17 +253,23 @@ async def signup(payload: SignUpRequest, db: AsyncSession = Depends(get_write_db
             detail="Username or email already registered"
         )
 
-    # Determine assigned modules
-    modules = ROLE_DEFAULT_MODULES.get(payload.role, ROLE_DEFAULT_MODULES["citizen"])
-
+    # A citizen belongs to a city (ULB) that exists; a state code or an unknown name is refused.
     user_tenant = (payload.tenantId or settings.DEFAULT_TENANT_ID).strip().upper()
+    city = await db.scalar(select(Tenant).where(Tenant.tenant_id == user_tenant))
+    if not city:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"'{user_tenant}' is not a city on this platform. Choose your city and try again."
+        )
+
+    modules = ROLE_DEFAULT_MODULES[SELF_SIGNUP_ROLE]
     user = User(
-        tenant_id=user_tenant,
-        username=payload.username.strip(),
-        email=str(payload.email).lower().strip(),
+        tenant_id=city.tenant_id,
+        username=username,
+        email=email,
         password_hash=hash_password(payload.password),
         full_name=payload.fullName.strip(),
-        role=payload.role,
+        role=SELF_SIGNUP_ROLE,
         assigned_modules=modules,
         assigned_zone=payload.assignedZone,
         assigned_ward=payload.assignedWard
@@ -229,17 +278,8 @@ async def signup(payload: SignUpRequest, db: AsyncSession = Depends(get_write_db
     await db.commit()
     await db.refresh(user)
 
-    # Issue JWT token
-    token_claims = {
-        "sub": user.id,
-        "preferred_username": user.username,
-        "email": user.email,
-        "name": user.full_name,
-        "realm_access": {"roles": [user.role]},
-        "tenant_id": user.tenant_id,
-        "assigned_modules": user.assigned_modules.split(",")
-    }
-    accessToken = create_access_token(token_claims)
+    modules_list = [m for m in user.assigned_modules.split(",") if m]
+    accessToken = create_access_token(_token_claims(user, modules_list, None))
 
     userProfile = UserProfileResponse(
         id=user.id,
@@ -248,19 +288,12 @@ async def signup(payload: SignUpRequest, db: AsyncSession = Depends(get_write_db
         fullName=user.full_name,
         role=user.role,
         tenantId=user.tenant_id,
-        assignedModules=user.assigned_modules.split(","),
+        assignedModules=modules_list,
         assignedZone=user.assigned_zone,
         assignedWard=user.assigned_ward
     )
 
-    effective_tenant = user.tenant_id
-    gup_rec = await db.scalar(select(GlobalUserProfile).where(GlobalUserProfile.email == user.email))
-    if gup_rec:
-        parts = [p.strip() for p in [gup_rec.state_tenant_id, gup_rec.ulb_tenant_id] if p and p.strip()]
-        if parts:
-            effective_tenant = ",".join(parts)
-
-    accessible_tenants = await _get_accessible_tenants(db, user.role, effective_tenant)
+    accessible_tenants = await _get_accessible_tenants(db, user.role, user.tenant_id)
     return AuthResponse(accessToken=accessToken, user=userProfile, accessibleTenants=accessible_tenants)
 
 async def _get_accessible_tenants(
@@ -349,18 +382,11 @@ async def signin(payload: SignInRequest, db: AsyncSession = Depends(get_write_db
             detail="User account is deactivated. Contact Municipal Administrator."
         )
 
-    # Issue SSO JWT Token
+    # Issue SSO JWT Token, carrying the cities (or state) this user may work in
     modulesList = [m.strip() for m in user.assigned_modules.split(",") if m.strip()]
-    token_claims = {
-        "sub": user.id,
-        "preferred_username": user.username,
-        "email": user.email,
-        "name": user.full_name,
-        "realm_access": {"roles": [user.role]},
-        "tenant_id": user.tenant_id,
-        "assigned_modules": modulesList
-    }
-    accessToken = create_access_token(token_claims)
+    gup_rec = await db.scalar(select(GlobalUserProfile).where(GlobalUserProfile.email == user.email))
+    effective_tenant = _directory_scope(gup_rec) or user.tenant_id
+    accessToken = create_access_token(_token_claims(user, modulesList, effective_tenant))
 
     userProfile = UserProfileResponse(
         id=user.id,
@@ -373,13 +399,6 @@ async def signin(payload: SignInRequest, db: AsyncSession = Depends(get_write_db
         assignedZone=user.assigned_zone,
         assignedWard=user.assigned_ward
     )
-
-    effective_tenant = user.tenant_id
-    gup_rec = await db.scalar(select(GlobalUserProfile).where(GlobalUserProfile.email == user.email))
-    if gup_rec:
-        parts = [p.strip() for p in [gup_rec.state_tenant_id, gup_rec.ulb_tenant_id] if p and p.strip()]
-        if parts:
-            effective_tenant = ",".join(parts)
 
     accessible_tenants = await _get_accessible_tenants(db, user.role, effective_tenant)
     return AuthResponse(accessToken=accessToken, user=userProfile, accessibleTenants=accessible_tenants)

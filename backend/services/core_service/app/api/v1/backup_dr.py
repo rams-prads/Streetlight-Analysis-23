@@ -20,7 +20,9 @@ from app.schemas.backup_dr import (
 )
 from app.schemas.tenant import ApiResponse
 
-router = APIRouter(prefix="/fleet/backup-dr", tags=["Platform Fleet & Operations - Backup & DR"])
+from app.core.auth import require_platform_admin
+
+router = APIRouter(prefix="/fleet/backup-dr", tags=["Platform Fleet & Operations - Backup & DR"], dependencies=[Depends(require_platform_admin)])
 
 
 async def _ensure_backup_dr_seeded(db: AsyncSession):

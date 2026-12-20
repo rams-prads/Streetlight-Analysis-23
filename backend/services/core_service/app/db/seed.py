@@ -5,6 +5,7 @@ from app.db.models import (
     Tenant, Zone, Ward, Locality, PropertyParcel, Building, PropertyUnit, Owner, User,
     StateTenant, TenantAuditLog, State, District, City, ModuleModel, ComponentModel
 )
+from app.core.config import settings
 from app.core.security import hash_password
 from app.db.fin_seed import FIN_COMPONENTS
 from app.db.trl_seed import TRL_COMPONENTS
@@ -275,7 +276,10 @@ async def seed_initial_data(db: AsyncSession):
                 assigned_ward="Ward-14"
             )
         ]
-        db.add_all(demo_users)
+        # The demo sign-ins (and their passwords in the README) exist in development only; a server gets its first
+        # platform administrator from BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_PASSWORD instead (see seed_bootstrap_admin).
+        if settings.is_development:
+            db.add_all(demo_users)
 
         await db.commit()
         logger.info("GWMC initial data & SSO users seeded successfully!")
@@ -418,7 +422,8 @@ async def seed_initial_data(db: AsyncSession):
             assigned_zone="Khairatabad Zone",
             assigned_ward="Ward-89"
         )
-        db.add(ghmc_officer)
+        if settings.is_development:
+            db.add(ghmc_officer)
         await db.commit()
         logger.info("GHMC SaaS tenant & demo data seeded successfully!")
 
@@ -905,3 +910,22 @@ async def seed_initial_data(db: AsyncSession):
 
 
 
+
+
+async def seed_bootstrap_admin(db: AsyncSession) -> None:
+    """Outside development: makes the first platform administrator from BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD,
+    once. Remove both settings after the first sign-in and set a new password in Identity & Access Management."""
+    email = (settings.BOOTSTRAP_ADMIN_EMAIL or "").strip().lower()
+    password = settings.BOOTSTRAP_ADMIN_PASSWORD or ""
+    if settings.is_development or not email:
+        return
+    if len(password) < 12:
+        logger.error("BOOTSTRAP_ADMIN_PASSWORD must be at least 12 characters; no administrator was created.")
+        return
+    if await db.scalar(select(User).where((User.email == email) | (User.username == email))):
+        return
+    all_modules = "PTX,WTR,GRV,FIN,DMS,TRL,UCH,BPM,TPL,FNC,SWM,ENG,SLM,PRK,INV,HRM,MPM,LGL,GSC"
+    db.add(User(tenant_id=settings.DEFAULT_TENANT_ID, username=email, email=email, password_hash=hash_password(password),
+                full_name="Platform Administrator", role="super_admin", assigned_modules=all_modules))
+    await db.commit()
+    logger.warning("Created the first platform administrator %s from BOOTSTRAP_ADMIN_EMAIL. Remove BOOTSTRAP_ADMIN_* now.", email)

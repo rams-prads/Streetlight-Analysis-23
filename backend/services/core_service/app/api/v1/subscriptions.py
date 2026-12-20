@@ -12,7 +12,7 @@ from app.db.models import (
     StateModuleSubscription,
     StateSubscriptionHistory
 )
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_platform_admin
 from app.schemas.tenant import ApiResponse
 from app.schemas.subscription import (
     StateSubscriptionResponse,
@@ -23,7 +23,7 @@ from app.schemas.subscription import (
     SubscribedModuleItem
 )
 
-router = APIRouter(prefix="/modules/subscriptions", tags=["ADM-M04 State Module Subscription Allocator"])
+router = APIRouter(prefix="/modules/subscriptions", tags=["ADM-M04 State Module Subscription Allocator"], dependencies=[Depends(require_platform_admin)])
 
 
 def _to_naive_utc(dt: Optional[datetime.datetime]) -> Optional[datetime.datetime]:

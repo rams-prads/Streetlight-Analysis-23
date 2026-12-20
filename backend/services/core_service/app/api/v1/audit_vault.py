@@ -16,7 +16,7 @@ from app.db.models import (
     AuditRetentionPolicyModel,
     AuditExportJobModel,
 )
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_platform_admin
 from app.schemas.tenant import ApiResponse
 from app.schemas.audit_vault import (
     ImmutableAuditEventResponse,
@@ -31,7 +31,7 @@ from app.schemas.audit_vault import (
     AuditExportCreatePayload,
 )
 
-router = APIRouter(prefix="/compliance/audit", tags=["ADM-C06 Immutable Audit Vault"])
+router = APIRouter(prefix="/compliance/audit", tags=["ADM-C06 Immutable Audit Vault"], dependencies=[Depends(require_platform_admin)])
 
 
 def _to_naive_utc(dt: Optional[datetime.datetime]) -> Optional[datetime.datetime]:

@@ -52,13 +52,13 @@
                   name="password"
                   required
                   class="form-input mono"
-                  placeholder="Urban@2026"
+                  placeholder="At least 8 characters"
                 />
                 <button type="button" class="btn-toggle-pwd" (click)="showPassword.set(!showPassword())" title="Toggle visibility">
                   <app-icon [name]="showPassword() ? 'ri-eye-off-line' : 'ri-eye-line'" [size]="15"></app-icon>
                 </button>
               </div>
-              <span class="field-hint">Default is <code>Urban@2026</code>. Officer can change on first login.</span>
+              <span class="field-hint">At least 8 characters. Press Generate for a strong one and share it with the officer privately.</span>
             </div>
             <div class="form-group align-end">
               <button type="button" class="btn-action-outline" (click)="generateRandomPassword()" style="margin-top: 1.5rem;">

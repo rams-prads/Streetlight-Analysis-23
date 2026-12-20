@@ -12,7 +12,7 @@ from app.db.models import (
     WorkerQueueModel,
     DatabaseConnectionPoolModel,
 )
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_platform_admin
 from app.schemas.tenant import ApiResponse
 from app.schemas.fleet import (
     MicroserviceOverviewStats,
@@ -25,7 +25,7 @@ from app.schemas.fleet import (
     DatabaseConnectionPoolResponse,
 )
 
-router = APIRouter(prefix="/fleet/cluster", tags=["ADM-O01 Platform Fleet & Microservice Cluster Health"])
+router = APIRouter(prefix="/fleet/cluster", tags=["ADM-O01 Platform Fleet & Microservice Cluster Health"], dependencies=[Depends(require_platform_admin)])
 
 
 async def _ensure_fleet_seeded(db: AsyncSession):

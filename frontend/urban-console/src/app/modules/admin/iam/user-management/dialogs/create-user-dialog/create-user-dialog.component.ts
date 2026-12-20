@@ -31,7 +31,7 @@ export class CreateUserDialogComponent implements OnInit {
   middleName: string = '';
   lastName: string = '';
   email: string = '';
-  password: string = 'Urban@2026';
+  password: string = '';
   mobileNumber: string = '';
   idpProvider: string = 'Keycloak Purojas';
   externalIdentityId: string = '';
@@ -109,9 +109,11 @@ export class CreateUserDialogComponent implements OnInit {
 
   generateRandomPassword(): void {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+    // the browser's secure random numbers, not Math.random, so a generated password cannot be guessed
+    const picks = crypto.getRandomValues(new Uint32Array(12));
     let res = '';
-    for (let i = 0; i < 10; i++) {
-      res += chars.charAt(Math.floor(Math.random() * chars.length));
+    for (const n of picks) {
+      res += chars.charAt(n % chars.length);
     }
     this.password = res;
     this.showPassword.set(true);
@@ -123,13 +125,17 @@ export class CreateUserDialogComponent implements OnInit {
       this.dialogs.showToast('Please fill all required profile fields (First Name, Last Name, Email)', 'warning');
       return;
     }
+    if ((this.password || '').trim().length < 8) {
+      this.dialogs.showToast('Set an initial password of at least 8 characters, or press Generate for a strong one', 'warning');
+      return;
+    }
 
     const payload: GlobalUserCreatePayload = {
       firstName: this.firstName.trim(),
       middleName: this.middleName.trim() || null,
       lastName: this.lastName.trim(),
       email: this.email.trim().toLowerCase(),
-      password: this.password?.trim() || 'Urban@2026',
+      password: this.password.trim(),
       mobileNumber: this.mobileNumber.trim() || null,
       idpProvider: this.idpProvider,
       externalIdentityId: this.externalIdentityId.trim() || null,

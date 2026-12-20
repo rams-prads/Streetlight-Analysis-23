@@ -13,13 +13,17 @@ import os
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
+from app.core.security import derived_secret
+
 TWO_PLACES = Decimal("0.01")
 THREE_PLACES = Decimal("0.001")
 
 DUES_BUCKETS = ("PENALTY", "FEE", "ARREAR", "CURRENT")
 ALL_BUCKETS = DUES_BUCKETS + ("ADVANCE", "DEPOSIT")
 
-_DOC_SECRET = os.getenv("WATER_DOCUMENT_SECRET", os.getenv("JWT_SECRET_KEY", "urban-water-document-secret"))
+# The key that signs printed documents: its own setting, else the token key (as before), else one made from the running
+# service's key. There is no key written in the code, so a document's code cannot be forged from the source.
+_DOC_SECRET = os.getenv("WATER_DOCUMENT_SECRET") or os.getenv("JWT_SECRET_KEY") or derived_secret("water-documents")
 _AADHAAR_SALT = os.getenv("WATER_AADHAAR_SALT", "urban-water-aadhaar-salt")
 
 

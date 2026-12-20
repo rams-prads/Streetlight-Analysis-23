@@ -103,7 +103,9 @@ docker-compose up -d --build
 
 ## Default SSO Demo Accounts
 
-On the Sign In screen, click any of the 1-click quick login chips:
+These accounts are created **only when `ENVIRONMENT=development`** (the default for local runs and docker-compose). On a server
+none of them exist: set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` once to create the first platform administrator,
+and set `JWT_SECRET_KEY` and `PTX_AADHAAR_SALT` (see docs/SECURITY.md). On the Sign In screen, click any of the 1-click quick login chips:
 
 | Account / Role | Email / Username | Password | Module Access Scope |
 |---|---|---|---|
