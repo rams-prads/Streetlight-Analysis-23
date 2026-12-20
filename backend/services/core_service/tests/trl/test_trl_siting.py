@@ -215,7 +215,7 @@ def test_trl_siting_end_to_end():
     """In its own process and database: this journey loads city files and changes rules, which other tests do without."""
     tmp = tempfile.mkdtemp(prefix="trl-siting-")
     root = Path(__file__).resolve().parents[2]
-    env = {**os.environ, "DATABASE_URL": f"sqlite+aiosqlite:///{tmp}/trl.db", "WATER_STORAGE_DIR": os.path.join(tmp, "storage"),
+    env = {**os.environ, "DATABASE_URL": os.getenv("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{tmp}/trl.db", "WATER_STORAGE_DIR": os.path.join(tmp, "storage"),
            "TRL_STORAGE_DIR": os.path.join(tmp, "trl-storage"), "ENVIRONMENT": "development", "PYTHONPATH": str(root)}
     done = subprocess.run([sys.executable, __file__], cwd=root, env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-6000:]
