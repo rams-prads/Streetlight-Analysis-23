@@ -92,6 +92,8 @@ export const GRV_NAV: GrvNavGroup[] = [
         anyOf: ['settings.manage'], hint: 'Who in each department gets its complaints, and who they move up to' },
       { section: 'kinds', icon: 'ri-node-tree', en: 'Kinds of complaint', te: 'ఫిర్యాదు రకాలు', anyOf: ['settings.manage'],
         hint: 'Sub-categories, time limits, who owns the work, and how each kind is proved' },
+      { section: 'assets', icon: 'ri-qr-code-line', en: 'QR codes', te: 'QR కోడ్‌లు', anyOf: ['asset.manage'],
+        hint: 'Street lights, bins, toilets and other things people can scan to report a problem, and their labels to print' },
       { section: 'admin', view: 'rules', icon: 'ri-equalizer-line', en: 'Rules', te: 'నియమాలు', anyOf: ['settings.manage', 'log.view'],
         hint: 'Priority, repeats, reopening, automatic closing, quality checks and extra time' },
       { section: 'rti-units', icon: 'ri-user-star-line', en: 'RTI officers', te: 'RTI అధికారులు', anyOf: ['rti.units_manage'],

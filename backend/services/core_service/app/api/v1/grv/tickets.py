@@ -13,7 +13,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import geo
-from app.db.grv_models import GrvCategory, GrvDepartment, GrvExtension, GrvOtp, GrvTicket, GrvTicketEvent, GrvTicketTopic, utcnow
+from app.db.grv_models import GrvAsset, GrvCategory, GrvDepartment, GrvExtension, GrvOtp, GrvTicket, GrvTicketAsset, GrvTicketEvent, GrvTicketTopic, utcnow
 from app.db.models import User, Ward
 from app.db.session import get_read_db, get_write_db
 from app.schemas.grv import AuditIn, DecisionIn, ExtensionIn, FeedbackIn, ReopenIn, TicketActionIn, TicketCreate
@@ -26,6 +26,7 @@ from .common import (
 from .guarantee import run_guarantee, settle as settle_guarantee, ticket_guarantee
 from .quality import draw_last_month, record_check
 from .reopening import check_reopen, reopen, window_open as reopen_window
+from .assets import asset_types, find_asset, on_asset
 from .taxonomy import chain_of, choose_sub, kind_rules, request_type_is, set_topic, ticket_hours
 
 router = APIRouter()
@@ -63,17 +64,22 @@ def route(dept: GrvDepartment, ward_number: Optional[int]) -> Optional[str]:
 
 
 async def similar_open(db: AsyncSession, tenant_id: str, *, category_code: str, ward_id: Optional[str], lat: Optional[float],
-                       lng: Optional[float], text: str, exclude_id: Optional[str] = None) -> List[Tuple[GrvTicket, Optional[float], float]]:
+                       lng: Optional[float], text: str, exclude_id: Optional[str] = None,
+                       asset_id: Optional[str] = None) -> List[Tuple[GrvTicket, Optional[float], float]]:
     """Open complaints of the same kind close by, newest first: within the set distance when both have a location, else in the
-    same ward with similar words (GRV-G07). Returns (ticket, metres or None, word similarity 0-1)."""
+    same ward with similar words (GRV-G07). The same scanned thing comes first, whatever the words. Returns (ticket, metres or None, word similarity 0-1)."""
     rule = await get_setting(db, tenant_id, "duplicate")
     since = utcnow() - datetime.timedelta(days=float(rule.get("days", 7)))
     stmt = select(GrvTicket).where(GrvTicket.tenant_id == tenant_id, GrvTicket.category_code == category_code,
                                    GrvTicket.status.in_(OPEN_STATES + ("RESOLVED",)), GrvTicket.created_at >= since)
     if exclude_id:
         stmt = stmt.where(GrvTicket.id != exclude_id)
-    found = []
+    found = [(t, 0.0, 1.0) for t in (await on_asset(db, tenant_id, asset_id, category_code=category_code, since=since) if asset_id else [])
+             if t.id != exclude_id]
+    seen = {t.id for t, _, _ in found}
     for t in (await db.execute(stmt.order_by(GrvTicket.created_at.desc()).limit(200))).scalars().all():
+        if t.id in seen:
+            continue
         sim = SequenceMatcher(None, text.lower(), (t.description or "").lower()).ratio()
         if lat is not None and lng is not None and t.latitude is not None and t.longitude is not None:
             d = geo.distance_m((lng, lat), (t.longitude, t.latitude))
@@ -138,6 +144,21 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
         otp.used_at = utcnow()
         identity, verified = "OTP", True
 
+    # a scanned thing (SRS GRV-FR-007): it says where it is, and limits what can be wrong with it
+    asset = await find_asset(db, ctx.tenant_id, payload.asset_code) if (payload.asset_code or "").strip() else None
+    if asset:
+        sort = (await asset_types(db, ctx.tenant_id)).get(asset.type_code)
+        allowed = [c for c in loads(sort.categories_json, []) if c in cats and cats[c].is_active] if sort else []
+        if payload.category_code and payload.category_code.strip().upper() not in allowed:
+            raise bad_request(f"That is not something to report about {asset.name}. Choose from its list.")
+        if not payload.category_code:
+            cat, _ = classify(payload.description, {c: cats[c] for c in allowed})
+            if cat is None and len(allowed) != 1:
+                raise bad_request(f"Choose what is wrong with {asset.name}.")
+            payload.category_code = cat.code if cat else allowed[0]
+        payload.ward_id, payload.latitude, payload.longitude = asset.ward_id, asset.latitude, asset.longitude
+        payload.address = payload.address or asset.address or asset.name
+
     # what it is about (G03)
     auto = False
     if payload.category_code:
@@ -188,7 +209,7 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
     now = utcnow()
     assignee = route(dept, ward.get("wardNumber"))
     duplicates = await similar_open(db, ctx.tenant_id, category_code=cat.code, ward_id=ward_id, lat=payload.latitude,
-                                    lng=payload.longitude, text=payload.description)
+                                    lng=payload.longitude, text=payload.description, asset_id=asset.id if asset else None)
     t = GrvTicket(
         tenant_id=ctx.tenant_id, sub_tenant_id=ctx.sub_tenant_id, ticket_no=await new_ticket_no(db, ctx.tenant_id),
         channel=channel, category_code=cat.code, department_code=dept.code, auto_classified=auto,
@@ -203,6 +224,8 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
     )
     db.add(t)
     await db.flush()
+    if asset:
+        db.add(GrvTicketAsset(tenant_id=ctx.tenant_id, ticket_id=t.id, asset_id=asset.id))
     await set_topic(db, t, sub, chosen=bool(sub and payload.subcategory_code and not auto))
     add_event(db, ctx, t, "RECEIVED", f"{cat.name_en}{f' ({sub.name_en})' if sub else ''}, through {channel.replace('_', ' ').lower()}", to_status="OPEN")
     if auto:
@@ -251,6 +274,7 @@ async def list_tickets(
     priority: Optional[str] = Query(None), channel: Optional[str] = Query(None), mine: bool = Query(False),
     vip: bool = Query(False), repeats: bool = Query(False), reopened: bool = Query(False, description="Reopened again and again"), audit: Optional[str] = Query(None),
     request_type: Optional[str] = Query(None, alias="requestType"), subcategory_code: Optional[str] = Query(None, alias="subcategoryCode"),
+    asset_code: Optional[str] = Query(None, alias="assetCode", description="Complaints about one thing with a QR code"),
     search: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
     ctx: GrvContext = Depends(grv_context), db: AsyncSession = Depends(get_read_db),
 ):
@@ -274,6 +298,9 @@ async def list_tickets(
     if subcategory_code:
         stmt = stmt.where(GrvTicket.id.in_(select(GrvTicketTopic.ticket_id).where(
             GrvTicketTopic.tenant_id == ctx.tenant_id, GrvTicketTopic.subcategory_code == subcategory_code.upper())))
+    if asset_code:
+        stmt = stmt.where(GrvTicket.id.in_(select(GrvTicketAsset.ticket_id).join(GrvAsset, GrvAsset.id == GrvTicketAsset.asset_id).where(
+            GrvAsset.tenant_id == ctx.tenant_id, GrvAsset.code == asset_code.strip().upper())))
     if request_type:
         stmt = stmt.where(await request_type_is(db, ctx.tenant_id, request_type.upper()))
     if ward_id:
@@ -362,7 +389,8 @@ async def get_ticket(ticket_no: str, ctx: GrvContext = Depends(grv_context), db:
         data["joined"] = [{"ticketNo": j.ticket_no, "complainantName": j.complainant_name, "createdAt": j.created_at} for j in joined]
         if t.status in OPEN_STATES:
             similar = await similar_open(db, ctx.tenant_id, category_code=t.category_code, ward_id=t.ward_id, lat=t.latitude,
-                                         lng=t.longitude, text=t.description, exclude_id=t.id)
+                                         lng=t.longitude, text=t.description, exclude_id=t.id,
+                                         asset_id=await db.scalar(select(GrvTicketAsset.asset_id).where(GrvTicketAsset.ticket_id == t.id)))
             data["similar"] = [{"ticketNo": s.ticket_no, "status": s.status, "distanceM": d, "createdAt": s.created_at,
                                 "description": s.description} for s, d, _ in similar[:5]]
         dept = (await departments(db, ctx.tenant_id)).get(t.department_code)

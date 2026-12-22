@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.grv_models import (
-    GrvCategory, GrvCategoryRule, GrvCounter, GrvDepartment, GrvEvidence, GrvSetting, GrvSubcategory, GrvTicket, GrvTicketEvent, utcnow,
+    GrvAsset, GrvAssetType, GrvCategory, GrvCategoryRule, GrvCounter, GrvDepartment, GrvEvidence, GrvSetting, GrvSubcategory, GrvTicket, GrvTicketEvent, utcnow,
 )
 from app.db.models import User, Ward
 
@@ -171,6 +171,49 @@ async def _seed_taxonomy(db: AsyncSession) -> None:
     if office is not None:
         listed = json.loads(office.value_json)
         office.value_json = json.dumps(listed + [k for k in ("ASK_INFO", "SUGGESTION") if k in have and k not in listed])
+    await db.commit()
+
+
+# (letters on the label, English, Telugu, icon, kinds of complaint about it)
+ASSET_TYPES = [
+    ("SL", "Street light", "వీధి దీపం", "ri-lightbulb-flash-line", ["LIGHT_OUT", "LIGHT_DAY"]),
+    ("BIN", "Public bin", "పబ్లిక్ చెత్త డబ్బా", "ri-delete-bin-line", ["GARBAGE"]),
+    ("PT", "Public toilet", "పబ్లిక్ టాయిలెట్", "ri-hand-sanitizer-line", ["PUBLIC_TOILET", "NO_WATER", "DRAIN_BLOCK"]),
+    ("WM", "Water meter or public tap", "నీటి మీటర్ లేదా పబ్లిక్ కుళాయి", "ri-drop-line", ["NO_WATER", "PIPE_LEAK", "DIRTY_WATER", "LOW_PRESSURE"]),
+    ("PK", "Park", "పార్కు", "ri-plant-line", ["TREES", "GARBAGE", "LIGHT_OUT", "FOOTPATH"]),
+]
+
+
+async def _seed_asset_types(db: AsyncSession) -> None:
+    """The sorts of things that carry a QR code (SRS GRV-FR-007). Once per city."""
+    if await db.scalar(select(GrvAssetType.id).where(GrvAssetType.tenant_id == TENANT)):
+        return
+    have = set((await db.execute(select(GrvCategory.code).where(GrvCategory.tenant_id == TENANT))).scalars().all())
+    for i, (prefix, en, te, icon, kinds) in enumerate(ASSET_TYPES):
+        kinds = [k for k in kinds if k in have]
+        if kinds:
+            db.add(GrvAssetType(tenant_id=TENANT, code=prefix, prefix=prefix, name_en=en, name_te=te, icon=icon, categories_json=json.dumps(kinds),
+                                sort_order=i, updated_by=SEED_ACTOR))
+    await db.commit()
+
+
+async def _seed_demo_assets(db: AsyncSession) -> None:
+    """A few things to scan in the demo wards."""
+    from app.api.v1.grv.common import next_number
+    from app.db.water_seed import WARD_CENTRES
+    if await db.scalar(select(GrvAsset.id).where(GrvAsset.tenant_id == TENANT)):
+        return
+    wards = {w.ward_number: w for w in (await db.execute(select(Ward).where(Ward.tenant_id == TENANT))).scalars().all()}
+    things = [("SL", "Pole 1", 0.0004), ("SL", "Pole 2", 0.0009), ("BIN", "Bin at the main road", 0.0013), ("PT", "Toilet block by the bus stop", 0.0017),
+              ("PK", "Ward park", 0.0022)]
+    for n in DEMO_WARDS:
+        if n not in wards or n not in WARD_CENTRES:
+            continue
+        lat, lng = WARD_CENTRES[n]
+        for prefix, name, off in things:
+            db.add(GrvAsset(tenant_id=TENANT, type_code=prefix, code=f"{prefix}-{await next_number(db, TENANT, 'asset.' + prefix):05d}",
+                            name=f"{name}, ward {n}", ward_id=wards[n].id, address=f"Ward {n}, {wards[n].ward_name}",
+                            latitude=round(lat + off, 6), longitude=round(lng - off / 2, 6), updated_by=SEED_ACTOR))
     await db.commit()
 
 
@@ -415,6 +458,7 @@ async def seed_grv_data(db: AsyncSession) -> None:
         logger.info("Grievance module reference data (departments, complaint kinds, time limits) seeded.")
     await _seed_rules(db)
     await _seed_taxonomy(db)
+    await _seed_asset_types(db)
     if settings.ENVIRONMENT != "development":
         await seed_rti_data(db, development=False)
         return
@@ -422,4 +466,5 @@ async def seed_grv_data(db: AsyncSession) -> None:
     done = await db.scalar(select(GrvCounter.value).where(GrvCounter.tenant_id == TENANT, GrvCounter.name == "seed_done"))
     if not done and created:
         await _seed_demo(db)
+    await _seed_demo_assets(db)
     await seed_rti_data(db, development=True)

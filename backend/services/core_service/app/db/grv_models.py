@@ -134,6 +134,56 @@ class GrvTicketTopic(Base):
     chosen = Column(Boolean, nullable=False, default=False)  # picked by a person, not sorted from the words
 
 
+class GrvAssetType(Base):
+    """A sort of thing that carries a QR code (SRS GRV-FR-007), and the kinds of complaint that can be made about it."""
+    __tablename__ = "grv_asset_types"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_grv_asset_type"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    code = Column(String(40), nullable=False)
+    prefix = Column(String(6), nullable=False)  # the letters every label of this sort starts with
+    name_en = Column(String(120), nullable=False)
+    name_te = Column(String(160), nullable=False)
+    icon = Column(String(60), nullable=True)
+    categories_json = Column(Text, nullable=False, default="[]")
+    sort_order = Column(Integer, nullable=False, default=0)
+    is_active = Column(Boolean, nullable=False, default=True)
+    updated_by = Column(String(150), nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class GrvAsset(Base):
+    """One thing with a QR code on it: a street light, a bin, a toilet, a park (SRS GRV-FR-007)."""
+    __tablename__ = "grv_assets"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_grv_asset"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    type_code = Column(String(40), nullable=False)
+    code = Column(String(20), nullable=False)
+    name = Column(String(150), nullable=False)
+    ward_id = Column(String(50), nullable=False)
+    address = Column(String(500), nullable=True)
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    updated_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class GrvTicketAsset(Base):
+    """The thing a complaint is about, when its code was scanned or typed (SRS GRV-FR-007)."""
+    __tablename__ = "grv_ticket_assets"
+    __table_args__ = (UniqueConstraint("ticket_id", name="uq_grv_ticket_asset"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    ticket_id = Column(String(36), nullable=False)
+    asset_id = Column(String(36), nullable=False, index=True)
+
+
 class GrvTicket(Base):
     """A citizen grievance from any channel, from receipt to closure (GRV-G01..G17)."""
     __tablename__ = "grv_tickets"

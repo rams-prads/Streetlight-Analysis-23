@@ -51,6 +51,42 @@ export interface GrvKind extends GrvCategory {
   movesUpTo: string[];
 }
 
+/** A sort of thing that carries a QR code (SRS GRV-FR-007). */
+export interface GrvAssetType {
+  code: string;
+  prefix: string;
+  nameEn: string;
+  nameTe: string | null;
+  icon: string | null;
+  categoryCodes: string[];
+  isActive: boolean;
+}
+
+export interface GrvAsset {
+  id: string;
+  code: string;
+  name: string;
+  typeCode: string;
+  typeEn: string;
+  typeTe: string | null;
+  icon: string | null;
+  wardId: string;
+  wardNumber: number | null;
+  wardName: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  isActive: boolean;
+  openComplaints: number;
+  allComplaints: number;
+}
+
+/** What a scanned code stands for, with what can be reported about it and what is already known. */
+export interface GrvScan extends GrvAsset {
+  categoryCodes: string[];
+  known: { ticketNo: string; status: string; categoryCode: string; categoryEn: string; categoryTe: string | null; createdAt: string; slaDueAt: string }[];
+}
+
 export interface GrvModule {
   code: string;
   name: string;
@@ -111,6 +147,9 @@ export interface GrvTicket {
   /** The module that owns this kind of work. */
   moduleCode: string | null;
   moduleName: string | null;
+  /** The thing whose QR code was scanned. */
+  assetCode: string | null;
+  assetName: string | null;
   description: string;
   complainantName: string | null;
   mobileVerified: boolean;

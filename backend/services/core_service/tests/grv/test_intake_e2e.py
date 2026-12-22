@@ -117,3 +117,63 @@ def test_kinds_sub_categories_and_their_rules(run):  # GRV-FR-009
         mine = await api.get("/me", CITIZEN)
         assert next(c for d in mine["departments"] for c in d["categories"] if c["code"] == "LOST_AND_FOUND")["subcategories"] == []
     run(steps)
+
+
+def test_a_scanned_code_gives_the_place_and_the_choices(run):  # GRV-FR-007
+    async def steps(api):
+        sorts = {t["code"]: t for t in await api.get("/assets/types", NODAL)}
+        assert {"SL", "BIN", "PT", "WM", "PK"} <= set(sorts) and sorts["SL"]["categoryCodes"] == ["LIGHT_OUT", "LIGHT_DAY"]
+
+        # an engineer adds a street light; the ward is found from the place; another department's things are not theirs
+        body = {"typeCode": "SL", "name": "Pole by the temple", "address": "Temple street", "latitude": LAT, "longitude": LNG}
+        await api.post("/assets", body, SANITARY, 403)
+        await api.post("/assets", {**body, "typeCode": "BIN"}, EE, 403)
+        await api.post("/assets", {"typeCode": "SL", "name": "Pole nowhere"}, EE, 400)
+        pole = await api.post("/assets", body, EE)
+        assert pole["code"].startswith("SL-") and pole["wardNumber"] == 14 and pole["openComplaints"] == 0
+        second = await api.post("/assets", {**body, "name": "Pole opposite the temple"}, EE)
+        assert second["code"] != pole["code"]
+        assert [a["code"] for a in (await api.get("/assets", EE, search="opposite the temple"))["items"]] == [second["code"]]
+
+        # the citizen scans it: its place and only what can go wrong with a light
+        seen = await api.get(f"/assets/scan/{pole['code'].lower()}", CITIZEN)
+        assert seen["name"] == "Pole by the temple" and set(seen["categoryCodes"]) == {"LIGHT_OUT", "LIGHT_DAY"} and seen["known"] == []
+        await api.get("/assets/scan/SL-99999", CITIZEN, 404)
+        await api.get("/assets", CITIZEN, 403)
+        async def report(expect=201, user=CITIZEN, **more):
+            r = await api.c.post(G + "/tickets", headers=api.h(user), json={"assetCode": pole["code"], "description": "It went off two nights ago.", **more})
+            assert r.status_code == expect, r.text
+            return r.json()
+        await report(400, categoryCode="GARBAGE")
+        await report(400)  # the words do not say which of the two
+        first = await report(categoryCode="LIGHT_OUT")
+        assert first["wardNumber"] == 14 and first["latitude"] == LAT and first["address"] == "Temple street" and first["assetCode"] == pole["code"]
+        words = await report(description="The street light at our corner is not working.")
+        assert words["categoryCode"] == "LIGHT_OUT"
+
+        # known by its code, not by distance and words: the pole across the road, a few metres away, is offered after it
+        assert words["possibleDuplicates"][0]["ticketNo"] == first["ticketNo"] and words["possibleDuplicates"][0]["distanceM"] == 0
+        known = (await api.get(f"/assets/scan/{pole['code']}", ANITHA))["known"]
+        assert {k["ticketNo"] for k in known} == {first["ticketNo"], words["ticketNo"]} and "complainantName" not in known[0]
+        listed = await api.get("/tickets", NODAL, assetCode=pole["code"])
+        assert listed["total"] == 2
+        worst = await api.get("/assets", EE, state="complaints", search=pole["code"])
+        assert worst["items"][0]["openComplaints"] == 2
+
+        # taken down: the label no longer opens the form, and the complaints keep the name
+        gone = await api.put(f"/assets/{pole['id']}", {**body, "wardId": pole["wardId"], "isActive": False}, EE)
+        assert not gone["isActive"]
+        await api.get(f"/assets/scan/{pole['code']}", CITIZEN, 400)
+        assert (await api.get(f"/tickets/{first['ticketNo']}", NODAL))["assetName"] == "Pole by the temple"
+
+        # a new sort, only by the grievance cell, with letters no other sort uses
+        sort = {"nameEn": "Drinking water kiosk", "categoryCodes": ["DIRTY_WATER"], "prefix": "wk"}
+        await api.post("/assets/types", sort, EE, 403)
+        await api.post("/assets/types", {**sort, "categoryCodes": ["NOPE"]}, NODAL, 400)
+        assert (await api.post("/assets/types", sort, NODAL))["code"] == "WK"
+        await api.post("/assets/types", {**sort, "nameEn": "Another"}, NODAL, 409)
+        kiosk = await api.post("/assets", {"typeCode": "WK", "name": "Kiosk at the market", "wardId": pole["wardId"]}, NODAL)
+        assert kiosk["code"] == "WK-00001"
+        one = await api.c.post(G + "/tickets", headers=api.h(CITIZEN), json={"assetCode": "WK-00001", "description": "Something is wrong with it today."})
+        assert one.status_code == 201 and one.json()["categoryCode"] == "DIRTY_WATER"  # its only choice
+    run(steps)

@@ -65,6 +65,7 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "guarantee.decide": NODAL | COMMISSIONER,
     "dashboard.view": CITY_WIDE | OFFICER,
     "settings.manage": NODAL,
+    "asset.manage": NODAL | OFFICER,
     "log.view": NODAL | COMMISSIONER,
     "jobs.run": NODAL | COMMISSIONER,
     "citizen.self": CITIZEN,
@@ -525,10 +526,12 @@ async def describe(db: AsyncSession, ctx_tenant: str, tickets: List[GrvTicket], 
     names = await people(db, [x for t in tickets for x in (t.assigned_to, t.escalated_to, t.resolved_by)])
     numbers = await ticket_numbers(db, [x for t in tickets for x in (t.merged_into_id, t.possible_duplicate_of)])
     settings = {k: await get_setting(db, ctx_tenant, k) for k in ("reopen.days", "reopen.flag")}
-    from .taxonomy import add_topics  # taxonomy.py builds on this module
+    from .assets import add_assets  # both build on this module
+    from .taxonomy import add_topics
     items = [ticket_dict(t, depts=depts, cats=cats, wards=wards, names=names, numbers=numbers, public=public, settings=settings)
              for t in tickets]
     await add_topics(db, ctx_tenant, tickets, items)
+    await add_assets(db, ctx_tenant, tickets, items)
     return items
 
 
@@ -538,6 +541,10 @@ def page(items: List[Any], total: int, skip: int, limit: int) -> Dict:
 
 def bad_request(message: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
+
+
+def forbidden(message: str) -> HTTPException:
+    return HTTPException(status_code=403, detail=message)
 
 
 def not_found(message: str) -> HTTPException:

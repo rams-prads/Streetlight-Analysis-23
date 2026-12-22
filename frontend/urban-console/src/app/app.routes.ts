@@ -89,6 +89,8 @@ export function fncPage(segments: UrlSegment[]): UrlMatchResult | null {
 export const routes: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
   { path: 'login', component: AuthComponent },
+  // a QR label on a street light, a bin...: keeps the code, then goes through the usual sign-in
+  { path: 'q/:code', loadComponent: () => import('./modules/grievance/scan-link.component').then((m) => m.GrvScanLinkComponent) },
   // a city's published accounts, open to anyone (FIN-F27)
   { path: 'public/accounts', loadComponent: () => import('./modules/public-accounts/public-accounts.component').then((m) => m.PublicAccountsComponent) },
   // check a trade licence, open to anyone: where the code on a licence leads (TRL-T01)

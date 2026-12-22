@@ -93,6 +93,7 @@ export class GrvTicketsComponent implements OnInit {
       { label: 'Received', value: `${whenText(t.createdAt)}, ${channelText(t.channel).toLowerCase()}` },
       { label: 'With', value: t.assignedToName || 'Not yet given to anyone' },
     ];
+    if (t.assetCode) rows.splice(3, 0, { label: 'Scanned', value: `${t.assetName} (${t.assetCode})` });
     rows.push(t.resolvedAt ? { label: 'Fixed', value: `${whenText(t.resolvedAt)} (${this.due(t).toLowerCase()})` }
       : { label: 'To be fixed by', value: `${whenText(t.slaDueAt)} (${this.due(t).toLowerCase()})` });
     if (t.possibleDuplicateOf) rows.push({ label: 'Looks like', value: t.possibleDuplicateOf, mono: true });

@@ -1,6 +1,6 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { GrvAccess, GrvCategory, GrvSimilar, GrvTicket } from '../../../core/models/grv.model';
+import { GrvAccess, GrvCategory, GrvScan, GrvSimilar, GrvTicket } from '../../../core/models/grv.model';
 import { GrvService } from '../../../core/services/grv.service';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
@@ -8,6 +8,8 @@ import { ErrorSummaryComponent, FieldComponent, PjFormError } from '../../../sha
 import {
   channelText, compressPhoto, currentPosition, dataUrlToBlob, distanceText, grvErrorText, grvTag, whenText,
 } from '../grv-utils';
+
+import { cleanCode, forgetScan, waitingScan } from '../scan-utils';
 
 /** Channels staff log complaints from; the portal and app are the citizen's own. */
 const STAFF_CHANNELS = ['WALK_IN', 'CALL_CENTRE', 'LETTER', 'EMAIL', 'WHATSAPP', 'SOCIAL_MEDIA'];
@@ -23,7 +25,7 @@ const STAFF_CHANNELS = ['WALK_IN', 'CALL_CENTRE', 'LETTER', 'EMAIL', 'WHATSAPP',
   imports: [FormsModule, IconComponent, FieldComponent, ErrorSummaryComponent],
   templateUrl: './grv-report-form.component.html',
 })
-export class GrvReportFormComponent {
+export class GrvReportFormComponent implements OnInit {
   readonly access = input.required<GrvAccess>();
   readonly filed = output<GrvTicket>();
 
@@ -39,10 +41,14 @@ export class GrvReportFormComponent {
   readonly staff = computed(() => !this.access().isCitizen);
   /** Every kind of complaint the city takes, grouped by department. */
   readonly groups = computed(() =>
-    this.access().departments.filter((d) => d.isActive).map((d) => ({ ...d, categories: d.categories.filter((c) => c.isActive) }))
+    this.access().departments.filter((d) => d.isActive)
+      .map((d) => ({ ...d, categories: d.categories.filter((c) => c.isActive && (!this.asset() || this.asset()!.categoryCodes.includes(c.code))) }))
       .filter((d) => d.categories.length),
   );
 
+  /** The thing whose code was scanned or typed: it gives the place and the choices. */
+  readonly asset = signal<GrvScan | null>(null);
+  readonly codeError = signal('');
   f: any = this.blank();
   readonly tried = signal(false);
   readonly busy = signal(false);
@@ -60,8 +66,37 @@ export class GrvReportFormComponent {
     return {
       channel: 'WALK_IN', categoryCode: '', subcategoryCode: '', description: '', complainantName: '', mobile: '', email: '', code: '', verificationToken: '',
       idSeen: false, wardId: '', address: '', landmark: '', latitude: null, longitude: null, photoRef: '', priority: '', isVip: false,
-      vipReference: '',
+      vipReference: '', codeTyped: '',
     };
+  }
+
+  ngOnInit(): void {
+    const code = waitingScan();
+    forgetScan();
+    if (code) this.useCode(code);
+  }
+
+  useCode(typed: string): void {
+    const code = cleanCode(typed);
+    this.f.codeTyped = typed;
+    this.codeError.set(code ? '' : this.L('A code looks like SL-00012. Check the label.', 'కోడ్ SL-00012 లా ఉంటుంది. లేబుల్ చూడండి.'));
+    if (!code) return;
+    this.grv.get<GrvScan>(`/assets/scan/${encodeURIComponent(code)}`).subscribe({
+      next: (a) => {
+        this.asset.set(a);
+        const all = this.groups().flatMap((d) => d.categories);
+        const kept = all.find((c) => c.code === this.f.categoryCode);
+        if (!kept) this.pick(all.length === 1 ? all[0] : null);
+        this.similar.set([]);
+      },
+      error: (e) => this.codeError.set(grvErrorText(e)),
+    });
+  }
+
+  dropCode(): void {
+    this.asset.set(null);
+    this.f.codeTyped = '';
+    this.checkSimilar();
   }
 
   pick(c: GrvCategory | null): void {
@@ -131,7 +166,7 @@ export class GrvReportFormComponent {
   /** Open complaints of the same kind nearby, without anyone's details. */
   checkSimilar(): void {
     const f = this.f;
-    if (!f.categoryCode || (!f.wardId && f.latitude == null)) {
+    if (this.asset() || !f.categoryCode || (!f.wardId && f.latitude == null)) {
       this.similar.set([]);
       return;
     }
@@ -191,7 +226,8 @@ export class GrvReportFormComponent {
     if ((f.description || '').trim().length < 10) {
       list.push({ fieldId: 'grv-desc', text: this.L('Say what the problem is in a sentence (10 letters or more)', 'సమస్యను ఒక వాక్యంలో రాయండి (10 అక్షరాలు లేదా ఎక్కువ)') });
     }
-    if (!f.wardId && f.latitude == null) {
+    if (this.asset() && !f.categoryCode) list.unshift({ fieldId: 'grv-kinds', text: this.L('Choose what is wrong with it', 'దానికి ఏమైందో ఎంచుకోండి') });
+    if (!this.asset() && !f.wardId && f.latitude == null) {
       list.push({ fieldId: 'grv-ward', text: this.L('Share the location, or choose the ward', 'స్థానం పంచుకోండి, లేదా వార్డు ఎంచుకోండి') });
     }
     if (this.staff() && f.isVip && !(f.vipReference || '').trim()) list.push({ fieldId: 'grv-vip', text: 'Say who referred it, for example the ward councillor' });
@@ -212,6 +248,7 @@ export class GrvReportFormComponent {
       categoryCode: f.categoryCode || null, subcategoryCode: f.subcategoryCode || null, description: f.description.trim(), wardId: f.wardId || null, address: f.address.trim() || null,
       landmark: f.landmark.trim() || null, latitude: f.latitude, longitude: f.longitude, photoRef: f.photoRef || null,
     };
+    if (this.asset()) Object.assign(body, { assetCode: this.asset()!.code, wardId: null, address: null, landmark: null, latitude: null, longitude: null });
     if (this.staff()) {
       Object.assign(body, {
         channel: f.channel, complainantName: f.complainantName.trim() || null, mobile: f.mobile.trim() || null, email: f.email.trim() || null,
@@ -235,6 +272,8 @@ export class GrvReportFormComponent {
   }
 
   reset(): void {
+    this.asset.set(null);
+    this.codeError.set('');
     this.f = this.blank();
     this.tried.set(false);
     this.summary.set([]);

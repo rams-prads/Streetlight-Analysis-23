@@ -29,6 +29,7 @@ class TicketCreate(CamelModel):
     channel: Channel = "PORTAL"
     category_code: Optional[str] = Field(None, max_length=40, description="Left empty, the complaint is classified from its words")
     subcategory_code: Optional[str] = Field(None, max_length=40, description="Left empty, the words decide, or none is set")
+    asset_code: Optional[str] = Field(None, max_length=20, description="From a QR code: gives the place, and limits what it can be about")
     description: str = Field(..., min_length=10, max_length=2000)
     complainant_name: Optional[str] = Field(None, max_length=150)
     mobile: Optional[str] = None
@@ -162,6 +163,32 @@ class SubcategoryIn(CamelModel):
     is_active: bool = True
 
     _names = field_validator("name_en", "name_te")(classmethod(lambda cls, v: _squash(v)))
+
+
+class AssetIn(CamelModel):
+    """A thing with a QR code (SRS GRV-FR-007). The sort is given once, when it is added."""
+    type_code: Optional[str] = Field(None, max_length=40)
+    name: str = Field(..., min_length=3, max_length=150)
+    ward_id: Optional[str] = Field(None, max_length=50, description="Left empty, found from the place")
+    address: Optional[str] = Field(None, max_length=500)
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
+    is_active: bool = True
+
+    _names = field_validator("name", "address")(classmethod(lambda cls, v: _squash(v) or None if v is not None else None))
+
+
+class AssetTypeIn(CamelModel):
+    name_en: str = Field(..., min_length=3, max_length=120)
+    name_te: Optional[str] = Field(None, max_length=160)
+    category_codes: List[str] = Field(..., min_length=1, max_length=30)
+    is_active: bool = True
+
+    _names = field_validator("name_en", "name_te")(classmethod(lambda cls, v: _squash(v)))
+
+
+class AssetTypeCreate(AssetTypeIn):
+    prefix: str = Field(..., pattern=r"^\s*[A-Za-z]{2,4}\s*$", description="The letters its codes start with")
 
 
 class DepartmentUpdate(CamelModel):

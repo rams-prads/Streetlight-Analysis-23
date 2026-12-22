@@ -42,7 +42,30 @@
 
   <section class="ptx-home-panel wtr-section" aria-labelledby="grv-f-what">
     <h2 id="grv-f-what" class="wtr-block-title">{{ staff() ? '2. ' : '1. ' }}{{ L('What is the problem?', 'సమస్య ఏమిటి?') }}</h2>
+    @if (asset(); as a) {
+      <div class="grv-scanned">
+        <app-icon [name]="a.icon || 'ri-qr-code-line'" [size]="24"></app-icon>
+        <div><b>{{ a.name }}</b><span class="ptx-cell-note"><span class="pj-mono">{{ a.code }}</span> · {{ a.address || L('ward', 'వార్డు') + ' ' + a.wardNumber }}</span></div>
+        <button type="button" class="pj-btn pj-btn-tertiary" (click)="dropCode()">{{ L('Not this one', 'ఇది కాదు') }}</button>
+      </div>
+      @if (a.known.length) {
+        <div class="pj-citizen-note warn" role="status">
+          <p><b>{{ L('Already reported', 'ఇప్పటికే తెలిపారు') }}</b></p>
+          <ul class="grv-similar">@for (k of a.known; track k.ticketNo) { <li>{{ i18n.L(k.categoryEn, k.categoryTe) }} · {{ tagOf($any(k)).text }} · {{ whenText(k.createdAt) }}</li> }</ul>
+          <p>{{ L('If yours is the same, there is no need to send it again.', 'మీదీ అదే అయితే మళ్లీ పంపాల్సిన అవసరం లేదు.') }}</p>
+        </div>
+      }
+    } @else {
+      <div class="grv-codebox">
+        <pj-field [label]="L('Code on its label', 'లేబుల్‌పై ఉన్న కోడ్')" [optional]="true" [hint]="L('Street lights, bins and toilets may have one, like SL-00012', 'వీధి దీపాలు, చెత్త డబ్బాలపై ఉండవచ్చు, ఉదా. SL-00012')" [error]="codeError()">
+          <input class="pj-input short pj-mono" name="assetCode" maxlength="20" [(ngModel)]="f.codeTyped" (keydown.enter)="$event.preventDefault(); useCode(f.codeTyped)" autocomplete="off" />
+        </pj-field>
+        <button type="button" class="pj-btn pj-btn-secondary" (click)="useCode(f.codeTyped)" [disabled]="!f.codeTyped">{{ L('Use the code', 'కోడ్ ఉపయోగించండి') }}</button>
+      </div>
+    }
     <p class="ptx-muted">{{ L('Choose the closest one. Not sure? Leave it: we sort it from your words.', 'దగ్గరగా ఉన్నది ఎంచుకోండి. తెలియకపోతే వదిలేయండి: మీ మాటల నుండి మేమే వర్గీకరిస్తాం.') }}</p>
+    @if (err('grv-kinds')) { <p class="grv-error" role="alert">{{ err('grv-kinds') }}</p> }
+    <div id="grv-kinds" tabindex="-1" class="grv-form">
     @for (d of groups(); track d.code) {
       <div class="grv-cat-group">
         <h3>{{ i18n.name(d) }}</h3>
@@ -55,6 +78,7 @@
         </div>
       </div>
     }
+    </div>
     @if (f.categoryCode) { <p class="grv-picked">{{ L('Chosen', 'ఎంచుకున్నది') }}: <b>{{ chosenName() }}</b></p> }
     @if (chosen()?.subcategories?.length) {
       <div class="grv-subpick" role="group" [attr.aria-label]="L('Closer still', 'ఇంకా దగ్గరగా')">
@@ -75,6 +99,9 @@
 
   <section class="ptx-home-panel wtr-section" aria-labelledby="grv-f-where">
     <h2 id="grv-f-where" class="wtr-block-title">{{ staff() ? '3. ' : '2. ' }}{{ L('Where is it?', 'ఎక్కడ ఉంది?') }}</h2>
+    @if (asset(); as a) {
+      <p class="grv-ok"><app-icon name="ri-checkbox-circle-fill" [size]="18"></app-icon> {{ L('Known from the code', 'కోడ్ నుండి తెలుసు') }}: {{ a.address || a.name }}, {{ L('ward', 'వార్డు') }} {{ a.wardNumber }} · {{ a.wardName }}</p>
+    } @else {
     <div class="grv-where">
       <button type="button" class="pj-btn pj-btn-secondary" (click)="locate()" [disabled]="locating()">
         <app-icon name="ri-map-pin-line" [size]="18"></app-icon> {{ locating() ? L('Finding you…', 'మీ స్థానం కనుగొంటోంది…') : L('Use my location', 'నా స్థానం ఉపయోగించండి') }}</button>
@@ -97,7 +124,9 @@
       </pj-field>
     </div>
 
-    @if (similar().length) {
+    }
+
+    @if (!asset() && similar().length) {
       <div class="pj-citizen-note warn" role="status">
         <p><b>{{ L('Already reported nearby', 'దగ్గరలో ఇప్పటికే తెలిపారు') }}</b> — {{ L('the team knows about these. You can still send yours: it will be joined to the same work.', 'బృందానికి ఇవి తెలుసు. మీరు ఇంకా పంపవచ్చు: అదే పనితో కలుపుతారు.') }}</p>
         <ul class="grv-similar">

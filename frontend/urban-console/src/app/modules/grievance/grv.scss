@@ -71,6 +71,31 @@ app-grv-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   li { padding: var(--pj-space-2) 0; border-bottom: 1px solid var(--pj-line); }
   .ptx-cell-note { display: block; } }
 
+// a scanned thing on the report form, or the box to type its code
+.grv-scanned { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-3); padding: var(--pj-space-3) var(--pj-space-4); border-radius: var(--pj-radius-md);
+  color: var(--pj-navy); background: var(--pj-selected); border: 1px solid var(--pj-teal-ink);
+  > div { flex: 1 1 12rem; min-width: 0; }
+  .ptx-cell-note { display: block; } }
+.grv-codebox { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--pj-space-3); }
+// labels with QR codes
+.grv-pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-3); padding: var(--pj-space-2) var(--pj-space-4); border-radius: var(--pj-radius-md);
+  color: var(--pj-navy); background: var(--pj-selected);
+  > span { flex: 1 1 10rem; } }
+.grv-tick { width: 3rem; }
+.grv-below { margin-top: var(--pj-space-4); }
+.grv-labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--pj-space-3);
+  &.one { margin: var(--pj-space-5) 0; } }
+.grv-label { display: flex; align-items: center; gap: var(--pj-space-3); margin: 0; padding: var(--pj-space-3); border: 1px solid var(--pj-control-line); border-radius: var(--pj-radius-md);
+  color: var(--pj-navy); background: var(--pj-surface); break-inside: avoid;
+  img, .grv-label-wait { flex: 0 0 132px; width: 132px; height: 132px; }
+  figcaption { display: flex; flex-direction: column; gap: var(--pj-space-1); min-width: 0; font-size: var(--pj-text-small); overflow-wrap: anywhere; } }
+.grv-print-only { display: none; }
+@media print {
+  body.ptx-printing .grv-print-only { display: block; }
+  body.ptx-printing:has(.grv-print-only) :is(.app-layout, .app-body, .app-content, .ptx.grv, .pj-ws, .ptx-main) { position: static; height: auto; min-height: 0; max-height: none; overflow: visible; }
+  .grv-print-only .grv-labels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 // ---- dashboard ----
 .grv-dash-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--pj-space-4); margin-bottom: var(--pj-space-4);
   pj-field { min-width: 14rem; } }

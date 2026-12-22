@@ -18,6 +18,8 @@ import { GrvDashboardComponent } from './sections/grv-dashboard.component';
 import { GrvQualityComponent } from './sections/grv-quality.component';
 import { GrvGuaranteeComponent } from './sections/grv-guarantee.component';
 import { GrvAdminComponent } from './sections/grv-admin.component';
+import { waitingScan } from './scan-utils';
+import { GrvAssetsComponent } from './sections/grv-assets.component';
 import { GrvKindsComponent } from './sections/grv-kinds.component';
 import { GrvCitizenComponent } from './sections/grv-citizen.component';
 import { RtiApplicationsComponent } from './sections/rti-applications.component';
@@ -44,7 +46,7 @@ const PIN_KEY = 'urban_nav_pinned';
   encapsulation: ViewEncapsulation.None,
   imports: [
     IconComponent, PageHeaderComponent, GrvHomeComponent, GrvTicketsComponent, GrvIntakeComponent, GrvExtensionsComponent,
-    GrvDashboardComponent, GrvQualityComponent, GrvGuaranteeComponent, GrvAdminComponent, GrvKindsComponent, GrvCitizenComponent, RtiApplicationsComponent, RtiAppealsComponent, RtiInputsListComponent, RtiPenaltiesListComponent, RtiReturnsComponent, RtiApplyComponent,
+    GrvDashboardComponent, GrvQualityComponent, GrvGuaranteeComponent, GrvAdminComponent, GrvAssetsComponent, GrvKindsComponent, GrvCitizenComponent, RtiApplicationsComponent, RtiAppealsComponent, RtiInputsListComponent, RtiPenaltiesListComponent, RtiReturnsComponent, RtiApplyComponent,
     RtiDisclosuresComponent, RtiDashboardComponent, RtiUnitsComponent, RtiRulesComponent,
   ],
   templateUrl: './grv-shell.component.html',
@@ -155,7 +157,10 @@ export class GrvShellComponent implements OnInit, OnDestroy {
     this.grv.me().subscribe({
       next: (a) => {
         this.access.set(a);
-        this.settleRoute();
+        // a label was scanned before signing in: straight to the form that uses it
+        const form = waitingScan() ? this.items().find((i) => (i.section === 'citizen' && i.view === 'report') || i.section === 'log') : undefined;
+        if (form) this.open(form);
+        else this.settleRoute();
       },
       error: (e) => {
         this.access.set(null);

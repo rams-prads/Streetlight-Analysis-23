@@ -27,6 +27,7 @@
     <dl class="wtr-kv ptx-home-panel wtr-section">
       <div class="grv-kv-wide"><dt>{{ L('What was reported', 'తెలిపిన సమస్య') }}</dt><dd>{{ t.description }}</dd></div>
       <div><dt>{{ L('Where', 'ఎక్కడ') }}</dt><dd>{{ t.address || '–' }}@if (t.landmark) { ({{ t.landmark }}) }@if (t.wardNumber != null && !(t.address || '').includes(t.wardName || '~')) {, {{ L('ward', 'వార్డు') }} {{ t.wardNumber }} · {{ t.wardName }} }</dd></div>
+      @if (t.assetCode) { <div><dt>{{ L('Scanned', 'స్కాన్ చేసినది') }}</dt><dd>{{ t.assetName }}<span class="ptx-cell-note pj-mono">{{ t.assetCode }}</span></dd></div> }
       <div><dt>{{ L('Received', 'అందింది') }}</dt><dd>{{ whenText(t.createdAt) }}, {{ channelText(t.channel) }}</dd></div>
       <div><dt>{{ L('What it is about', 'దేని గురించి') }}</dt><dd>{{ t.subcategoryEn ? i18n.L(t.subcategoryEn, t.subcategoryTe) : i18n.L(t.categoryEn, t.categoryTe) }}<span class="ptx-cell-note">{{ typeText(t.requestType) }}@if (staff() && t.moduleName) { · work owned by {{ t.moduleName }} }</span></dd></div>
       <div><dt>{{ L('Department', 'విభాగం') }}</dt><dd>{{ i18n.L(t.departmentEn, t.departmentTe) }}@if (staff() && t.autoClassified) { <span class="ptx-cell-note">Sorted from the words used</span> }</dd></div>
