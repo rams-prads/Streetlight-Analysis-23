@@ -166,6 +166,8 @@ export interface GrvAbilities {
   reject: boolean;
   merge: boolean;
   note: boolean;
+  /** Correct where the problem is (the officer or the grievance cell). */
+  setPlace: boolean;
   requestExtension: boolean;
   decideExtension: boolean;
   audit: boolean;
@@ -174,8 +176,25 @@ export interface GrvAbilities {
   reopen: boolean;
 }
 
+/** A photo from before or after the work, with when it was taken; staff also see where, how far off and by whom. */
+export interface GrvEvidence {
+  stage: 'BEFORE' | 'AFTER';
+  /** 0 for the first time it was worked on, 1 after the first reopening, and so on. */
+  round: number;
+  photoRef: string;
+  takenAt: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  distanceM?: number | null;
+  addedAt?: string;
+  addedByName?: string;
+}
+
 export interface GrvTicketDetail extends GrvTicket {
   timeline: GrvEvent[];
+  evidence: GrvEvidence[];
+  /** Staff only: what proof this complaint needs. `onSite` is false for the kinds settled at a desk. */
+  proof?: { onSite: boolean; needsBefore: boolean; radiusM: number; wardLatitude: number | null; wardLongitude: number | null };
   extensions?: GrvExtension[];
   joined?: { ticketNo: string; complainantName: string | null; createdAt: string }[];
   similar?: { ticketNo: string; status: string; distanceM: number | null; createdAt: string; description: string }[];

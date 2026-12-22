@@ -6,6 +6,7 @@ Run from backend/services/core_service:
     python -m pytest tests/grv/test_closure_e2e.py -q
 """
 import asyncio
+import datetime
 
 import httpx
 import pytest
@@ -46,6 +47,12 @@ async def file(api, text, user=CITIZEN, **extra):
     return (await api.post("/tickets", {k: v for k, v in body.items() if v is not None}, user))["ticketNo"]
 
 
+async def photo(api, user):
+    r = await api.c.post(G + "/uploads", headers=api.h(user), files={"file": ("p.png", PNG, "image/png")})
+    assert r.status_code == 201, r.text
+    return r.json()["ref"]
+
+
 def step(ticket, action):
     return [e for e in ticket["timeline"] if e["action"] == action]
 
@@ -70,4 +77,65 @@ def test_reassigning_needs_a_reason(run):  # GRV-FR-012
         # sending it to another department and closing it without action need a reason too
         await api.act(no, HEALTH, expect=400, action="TRANSFER", departmentCode="ENGINEERING")
         await api.act(no, NODAL, expect=400, action="REJECT")
+    run(steps)
+
+
+def test_photos_before_and_after_at_the_place(run):  # GRV-FR-016
+    async def steps(api):
+        no = await file(api, "Garbage dumped beside the community hall gate.")
+        before, after = await photo(api, SANITARY), await photo(api, SANITARY)
+        at = {"latitude": LAT + 0.0003, "longitude": LNG}  # about 33 m away
+        far = {"latitude": LAT + 0.0045, "longitude": LNG}  # about 500 m away
+        start = await api.get(f"/tickets/{no}", SANITARY)
+        assert start["proof"]["needsBefore"] and start["can"]["start"] and not start["can"]["resolve"]
+        # nothing can be marked fixed before there is a photo from before the work
+        await api.act(no, SANITARY, expect=400, action="RESOLVE", remark="Heap cleared", photoRef=after, **at)
+        await api.act(no, SANITARY, expect=400, action="START", photoRef=before)  # no location
+        away = await api.act(no, SANITARY, expect=400, action="START", photoRef=before, **far)
+        assert "500 m" in away["detail"] or "501 m" in away["detail"], away
+        old = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)).isoformat()
+        assert "older" in (await api.act(no, SANITARY, expect=400, action="START", photoRef=before, photoTakenAt=old, **at))["detail"]
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        await api.act(no, SANITARY, action="START", photoRef=before, photoTakenAt=now, **at)
+        assert (await api.get(f"/tickets/{no}", SANITARY))["can"]["resolve"]
+        # closing from outside the radius is blocked, for the officer too
+        await api.act(no, SANITARY, expect=400, action="RESOLVE", remark="Heap cleared", photoRef=after, **far)
+        await api.act(no, HEALTH, expect=400, action="RESOLVE", remark="Heap cleared", photoRef=after, **far)
+        assert (await api.get(f"/tickets/{no}", SANITARY))["status"] == "IN_PROGRESS"
+        await api.act(no, SANITARY, action="RESOLVE", remark="Heap cleared", photoRef=after, photoTakenAt=now, **at)
+        done = await api.get(f"/tickets/{no}", NODAL)
+        assert [(e["stage"], e["photoRef"]) for e in done["evidence"]] == [("BEFORE", before), ("AFTER", after)]
+        assert all(30 < e["distanceM"] < 37 and e["takenAt"] and e["addedByName"] == "G. Mallesh" for e in done["evidence"])
+        public = (await api.get(f"/tickets/{no}", CITIZEN))["evidence"]
+        assert len(public) == 2 and "latitude" not in public[0] and "addedByName" not in public[0]
+
+        # the citizen pinned the wrong spot: the officer corrects it, the field person cannot
+        lost = await file(api, "Garbage lying near the old cinema hall road.", latitude=LAT + 0.0045)
+        await api.act(lost, SANITARY, expect=400, action="START", photoRef=before, **at)
+        await api.act(lost, SANITARY, expect=403, action="SET_PLACE", remark="It is by the hall", **at)
+        await api.act(lost, HEALTH, expect=400, action="SET_PLACE", **at)  # why?
+        await api.act(lost, HEALTH, action="SET_PLACE", remark="Citizen says it is by the hall gate", **at)
+        await api.act(lost, SANITARY, action="START", photoRef=before, **at)
+        assert not step(await api.get(f"/tickets/{lost}", CITIZEN), "PLACE_CORRECTED")
+
+        # only a ward was given: the photo after must be taken where the photo before was
+        ward = (await api.get(f"/tickets/{no}", NODAL))["wardId"]
+        phoned = await file(api, "Garbage not lifted from the corner for two days.", CSC, channel="WALK_IN", complainantName="K. Uma",
+                            mobile="9000099011", wardId=ward, latitude=None, longitude=None)
+        await api.act(phoned, SANITARY, action="START", photoRef=before, **at)
+        await api.act(phoned, SANITARY, expect=400, action="RESOLVE", remark="Corner cleared", photoRef=after, **far)
+        await api.act(phoned, SANITARY, action="RESOLVE", remark="Corner cleared", photoRef=after, **at)
+
+        # a wrong tax bill is settled at a desk: the result is attached, with no place to stand at
+        bill = await file(api, "Property tax bill shows double the real area.", categoryCode="TAX_BILL")
+        await api.act(bill, NODAL, action="START")
+        await api.act(bill, NODAL, action="RESOLVE", remark="Bill corrected", photoRef=await photo(api, NODAL))
+        assert (await api.get(f"/tickets/{bill}", NODAL))["status"] == "RESOLVED"
+        # the list of desk kinds and the distance are the grievance cell's to change
+        keys = {s["key"]: s["value"] for s in await api.get("/settings", NODAL)}
+        assert keys["evidence"] == {"radiusM": 100} and "TAX_BILL" in keys["evidence.officeKinds"]
+        await api.put("/settings/evidence", {"value": {"radiusM": 1000}}, NODAL)
+        wide = await file(api, "Garbage bags left at the school wall since Monday.")
+        await api.act(wide, SANITARY, action="START", photoRef=before, **far)
+        await api.put("/settings/evidence", {"value": {"radiusM": 100}}, NODAL)
     run(steps)

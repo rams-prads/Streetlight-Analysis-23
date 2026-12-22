@@ -17,10 +17,11 @@ from app.db.grv_models import GrvCategory, GrvDepartment, GrvExtension, GrvOtp, 
 from app.db.models import User, Ward
 from app.db.session import get_read_db, get_write_db
 from app.schemas.grv import AuditIn, DecisionIn, ExtensionIn, FeedbackIn, ReopenIn, TicketActionIn, TicketCreate
+from . import evidence
 from .common import (
     DONE_STATES, NODAL, OPEN_STATES, PRIORITY_RANK, GrvContext, add_event, bad_request, categories, conflict, departments,
     describe, get_setting, grv_context, is_late, loads, new_ticket_no, not_found, notify, page, people, short_name,
-    sla_hours_for, tell_citizen, tell_staff, ward_at, ward_maps,
+    sla_hours_for, tell_citizen, tell_staff, ward_at, ward_centres, ward_maps,
 )
 
 router = APIRouter()
@@ -299,7 +300,7 @@ async def list_tickets(
     return page(await describe(db, ctx.tenant_id, list(rows), public=ctx.is_citizen_only), total, skip, limit)
 
 
-def abilities(ctx: GrvContext, t: GrvTicket, *, pending_extension: bool, window_open: bool) -> Dict[str, bool]:
+def abilities(ctx: GrvContext, t: GrvTicket, *, pending_extension: bool, window_open: bool, needs_before: bool = False) -> Dict[str, bool]:
     """What this person may do to this ticket now, so the screen shows only those actions."""
     open_ = t.status in OPEN_STATES
     manages = ctx.manages(t.department_code)
@@ -308,8 +309,9 @@ def abilities(ctx: GrvContext, t: GrvTicket, *, pending_extension: bool, window_
     own = t.citizen_username == ctx.username
     return {
         "assign": open_ and ctx.can("ticket.assign") and manages,
-        "start": t.status in ("ASSIGNED", "REOPENED") and ctx.can("ticket.work") and worker,
-        "resolve": open_ and ctx.can("ticket.work") and worker,
+        "start": (t.status in ("ASSIGNED", "REOPENED") or (open_ and needs_before)) and ctx.can("ticket.work") and worker,
+        "resolve": open_ and ctx.can("ticket.work") and worker and not needs_before,
+        "setPlace": open_ and ctx.can("ticket.assign") and manages,
         "transfer": open_ and ctx.can("ticket.transfer") and manages,
         "priority": open_ and ctx.can("ticket.priority") and (manages or ctx.can("ticket.view_all")),
         "reject": open_ and ctx.can("ticket.reject"),
@@ -365,7 +367,16 @@ async def get_ticket(ticket_no: str, ctx: GrvContext = Depends(grv_context), db:
                             for u in dict.fromkeys(x for x in team if x)]
     reopen_days = await get_setting(db, ctx.tenant_id, "reopen.days")
     window_open = bool(t.resolved_at and utcnow() <= t.resolved_at + datetime.timedelta(days=reopen_days))
-    data["can"] = abilities(ctx, t, pending_extension=pending, window_open=window_open)
+    proof = await evidence.photos(db, t)
+    on_site = await evidence.on_site(db, t)
+    data["evidence"] = await evidence.evidence_view(db, proof, public)
+    needs_before = on_site and t.status in OPEN_STATES and evidence.before_photo(proof, t) is None
+    if not public:
+        centre = (await ward_centres(db, ctx.tenant_id)).get(t.ward_id or "") if t.latitude is None else None
+        data["proof"] = {"onSite": on_site, "needsBefore": needs_before,
+                         "radiusM": (await get_setting(db, ctx.tenant_id, "evidence")).get("radiusM", 100),
+                         "wardLatitude": centre[1] if centre else None, "wardLongitude": centre[0] if centre else None}
+    data["can"] = abilities(ctx, t, pending_extension=pending, window_open=window_open, needs_before=needs_before)
     return data
 
 
@@ -450,12 +461,21 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         ctx.require("ticket.work")
         if ctx.username != t.assigned_to and not ctx.manages(t.department_code):
             raise bad_request("Only the person the complaint is given to can start the work.")
-        if t.status not in ("ASSIGNED", "REOPENED", "OPEN"):
+        needs_photo = await evidence.on_site(db, t) and evidence.before_photo(await evidence.photos(db, t), t) is None
+        if t.status not in ("ASSIGNED", "REOPENED", "OPEN") and not needs_photo:
             raise bad_request("The work has already started.")
-        t.status = "IN_PROGRESS"
-        add_event(db, ctx, t, "STARTED", remark or None, from_status=before, to_status="IN_PROGRESS")
-        await tell_citizen(db, t, "STARTED", "the work has started.", "పని ప్రారంభమైంది.")
-        message = "Work started"
+        proof = {}
+        if needs_photo:
+            photo = await evidence.add_photo(db, ctx, t, "BEFORE", payload)
+            proof = {"photoRef": photo.photo_ref, "latitude": photo.latitude, "longitude": photo.longitude, "distanceM": photo.distance_m}
+        if t.status == "IN_PROGRESS":  # begun before photos were asked for: only the photo was missing
+            add_event(db, ctx, t, "PHOTO_BEFORE", remark or None, data=proof, internal=True)
+            message = "Photo from before the work added"
+        else:
+            t.status = "IN_PROGRESS"
+            add_event(db, ctx, t, "STARTED", remark or None, from_status=before, to_status="IN_PROGRESS", data=proof or None)
+            await tell_citizen(db, t, "STARTED", "the work has started.", "పని ప్రారంభమైంది.")
+            message = "Work started"
 
     elif a == "RESOLVE":
         ctx.require("ticket.work")
@@ -464,7 +484,8 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         if len(remark) < 5:
             raise bad_request("Say what was done (5 letters or more). The citizen reads it.")
         if not payload.photo_ref:
-            raise bad_request("Attach a photo of the work done (GRV-G11): it is the proof the citizen and the quality check see.")
+            raise bad_request("Attach a photo of the work done: it is the proof the citizen and the quality check see.")
+        photo = await evidence.add_photo(db, ctx, t, "AFTER", payload)
         now = utcnow()
         t.status = "RESOLVED"
         t.resolution_remark, t.resolution_photo_ref = remark, payload.photo_ref
@@ -480,7 +501,7 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
                 t.audit_status = "DUE"
         add_event(db, ctx, t, "RESOLVED", remark, from_status=before, to_status="RESOLVED",
                   data={"photoRef": payload.photo_ref, "latitude": payload.latitude, "longitude": payload.longitude,
-                        "withinTimeLimit": t.resolved_within_sla})
+                        "distanceM": photo.distance_m, "withinTimeLimit": t.resolved_within_sla})
         days = await get_setting(db, ctx.tenant_id, "reopen.days")
         await tell_citizen(db, t, "RESOLVED", f"marked fixed: {remark}. Rate the work, or reopen it within {days} days if it is not fixed.",
                            f"పరిష్కరించబడింది: {remark}. {days} రోజుల్లో రేటింగ్ ఇవ్వండి, లేదా పరిష్కారం కాకపోతే మళ్లీ తెరవండి.")
@@ -488,6 +509,26 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
             await tell_citizen(db, j, "RESOLVED_JOINED", f"the problem (taken up as {t.ticket_no}) is fixed: {remark}.",
                                f"సమస్య ({t.ticket_no}) పరిష్కరించబడింది: {remark}.")
         message = "Marked fixed"
+
+    elif a == "SET_PLACE":  # the citizen pinned the wrong spot, or gave only a ward: without this the photo check could never pass
+        ctx.require("ticket.assign")
+        if not ctx.manages(t.department_code):
+            raise bad_request("Only the department's officer or the grievance cell can correct the place.")
+        if payload.latitude is None or payload.longitude is None:
+            raise bad_request("Mark the right place on the map.")
+        if len(remark) < 5:
+            raise bad_request("Say why the place is changed (5 letters or more).")
+        old = {"latitude": t.latitude, "longitude": t.longitude, "wardId": t.ward_id}
+        t.latitude, t.longitude = payload.latitude, payload.longitude
+        ward_id, source = await ward_at(db, ctx.tenant_id, payload.latitude, payload.longitude)
+        if ward_id and ward_id != t.ward_id:
+            t.ward_id, t.ward_source = ward_id, source
+            t.zone_id = (await ward_maps(db, ctx.tenant_id)).get(ward_id, {}).get("zoneId")
+        add_event(db, ctx, t, "PLACE_CORRECTED", remark, internal=True,
+                  data={"from": old, "to": {"latitude": t.latitude, "longitude": t.longitude, "wardId": t.ward_id}})
+        if t.assigned_to != ctx.username:
+            await tell_staff(db, t, t.assigned_to, "PLACE_CORRECTED", f"its place was corrected: {remark}")
+        message = "Place corrected"
 
     elif a == "TRANSFER":
         ctx.require("ticket.transfer")

@@ -1,4 +1,5 @@
 """Module 3 (GRV) request schemas. JSON keys are camelCase via CamelModel (AGENTS.md 3.1)."""
+import datetime
 from typing import Dict, List, Literal, Optional
 
 from pydantic import Field, field_validator
@@ -8,7 +9,7 @@ from app.schemas.property import CamelModel
 Channel = Literal["PORTAL", "APP", "WALK_IN", "CALL_CENTRE", "WHATSAPP", "EMAIL", "LETTER", "SOCIAL_MEDIA"]
 Priority = Literal["NORMAL", "HIGH", "URGENT"]
 IdentityMethod = Literal["ACCOUNT", "OTP", "ID_SEEN", "NONE"]
-TicketAction = Literal["ASSIGN", "START", "RESOLVE", "TRANSFER", "SET_PRIORITY", "REJECT", "MERGE", "NOTE", "REOPEN"]
+TicketAction = Literal["ASSIGN", "START", "RESOLVE", "TRANSFER", "SET_PRIORITY", "REJECT", "MERGE", "NOTE", "REOPEN", "SET_PLACE"]
 
 
 def clean_mobile(value: Optional[str]) -> Optional[str]:
@@ -68,6 +69,7 @@ class TicketActionIn(CamelModel):
     photo_ref: Optional[str] = Field(None, max_length=80)
     latitude: Optional[float] = Field(None, ge=-90, le=90)
     longitude: Optional[float] = Field(None, ge=-180, le=180)
+    photo_taken_at: Optional[datetime.datetime] = Field(None, description="When the photo was taken, by the device's clock")
 
 
 class ExtensionIn(CamelModel):

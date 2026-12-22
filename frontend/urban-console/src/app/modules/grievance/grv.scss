@@ -20,6 +20,8 @@ app-grv-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   img { display: block; width: 100%; max-height: 18rem; object-fit: cover; }
   &:focus-visible { outline: var(--pj-focus-ring); outline-offset: var(--pj-focus-offset); } }
 .grv-photo-wait { height: 10rem; }
+.grv-fit { align-self: flex-start; }
+.grv-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--pj-space-1) var(--pj-space-4); }
 .grv-choices { display: flex; flex-wrap: wrap; gap: var(--pj-space-2); }
 .grv-similar { margin: 0; padding-left: var(--pj-space-5); display: flex; flex-direction: column; gap: var(--pj-space-1); }
 .grv-timeline { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column;

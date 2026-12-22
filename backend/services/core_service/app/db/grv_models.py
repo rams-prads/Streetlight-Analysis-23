@@ -192,6 +192,25 @@ class GrvExtension(Base):
     decision_remark = Column(Text, nullable=True)
 
 
+class GrvEvidence(Base):
+    """A photo of the place before or after the work, with where and when it was taken (SRS GRV-FR-016). A reopened complaint
+    needs its own pair, so each row carries the round of work it belongs to (the ticket's reopen count at the time)."""
+    __tablename__ = "grv_evidence"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    ticket_id = Column(String(36), nullable=False, index=True)
+    work_round = Column(Integer, nullable=False, default=0)
+    stage = Column(String(6), nullable=False)  # BEFORE, AFTER
+    photo_ref = Column(String(80), nullable=False)
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    distance_m = Column(Float, nullable=True)  # from the complaint's place, or from the photo before the work
+    taken_at = Column(DateTime, nullable=True)  # by the device's clock
+    added_by = Column(String(150), nullable=False)
+    added_at = Column(DateTime, default=utcnow, nullable=False)  # by the server's clock
+
+
 class GrvOtp(Base):
     """One-time codes that confirm a complainant's mobile number (GRV-G02). Only a hash of the code is kept."""
     __tablename__ = "grv_otps"

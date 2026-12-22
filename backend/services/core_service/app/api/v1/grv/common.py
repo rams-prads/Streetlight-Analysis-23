@@ -203,6 +203,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "reopen.days": 7,
     "autoClose.days": 7,
     "audit": {"lowRating": 2, "sampleEvery": 5},
+    "evidence": {"radiusM": 100},
+    "evidence.officeKinds": [],
     "extension": {"maxHours": 168, "maxCount": 2},
     "otp": {"minutes": 10, "maxPerHour": 5, "maxAttempts": 5},
     # Right to Information Act 2005 and the state's RTI fee rules
@@ -233,6 +235,8 @@ SETTING_DESCRIPTIONS: Dict[str, str] = {
     "reopen.days": "Days after a complaint is resolved during which the citizen may reopen it",
     "autoClose.days": "A resolved complaint the citizen has not rated is closed after this many days",
     "audit": "Quality checks: every complaint rated this low or lower, and every Nth resolved complaint, is checked",
+    "evidence": "The photos before and after the work must be taken within this distance of the complaint's place",
+    "evidence.officeKinds": "Kinds of complaint settled at a desk, not on the spot: only the result is attached, with no photo before the work and no distance check",
     "extension": "Most extra time one request may ask for, and how many extensions a complaint may have",
     "otp": "One-time code validity, codes per mobile per hour, and wrong tries allowed",
     "rti.fees": "RTI fees in rupees: the application fee, the fee per page copied, and whether people below the poverty line pay nothing",

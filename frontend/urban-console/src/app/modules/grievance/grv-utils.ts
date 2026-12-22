@@ -99,6 +99,7 @@ const ACTIONS: { [a: string]: [string, string] } = {
   REASSIGNED: ['Given to someone else in the team', 'బృందంలో మరొకరికి ఇచ్చారు'],
   STARTED: ['Work started', 'పని ప్రారంభమైంది'], RESOLVED: ['Marked fixed', 'పరిష్కరించారు'], TRANSFERRED: ['Sent to another department', 'మరో విభాగానికి పంపారు'],
   PRIORITY: ['Priority changed', 'ప్రాధాన్యత మార్చారు'], REJECTED: ['Closed without action', 'చర్య లేకుండా మూసివేశారు'],
+  PHOTO_BEFORE: ['Photo from before the work added', 'పనికి ముందు ఫోటో జత చేశారు'], PLACE_CORRECTED: ['Place corrected', 'స్థలం సరిచేశారు'],
   MERGED: ['Joined to another complaint', 'మరో ఫిర్యాదుతో కలిపారు'], JOINED: ['Another complaint joined', 'మరో ఫిర్యాదు కలిపారు'],
   NOTE: ['Note', 'గమనిక'], REOPENED: ['Reopened', 'మళ్లీ తెరిచారు'], ESCALATED: ['Moved up to a senior officer', 'ఉన్నతాధికారికి పంపారు'],
   MORE_TIME_ASKED: ['More time asked', 'అదనపు సమయం కోరారు'], MORE_TIME_GIVEN: ['More time given', 'అదనపు సమయం ఇచ్చారు'],
@@ -116,6 +117,13 @@ export function actionText(a: string, lang: Lang = 'en'): string {
 export function distanceText(m: number | null | undefined): string {
   if (m === null || m === undefined) return '';
   return m < 1000 ? `${Math.round(m)} m away` : `${(m / 1000).toFixed(1)} km away`;
+}
+
+/** Metres between two points on the ground, as the server measures it closely enough to warn before sending. */
+export function metresBetween(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const rad = Math.PI / 180;
+  const h = Math.sin(((bLat - aLat) * rad) / 2) ** 2 + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(((bLng - aLng) * rad) / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
 }
 
 export { duration, plural };

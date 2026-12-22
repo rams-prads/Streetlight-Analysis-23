@@ -11,7 +11,8 @@ import { grvErrorText, whenText } from '../grv-utils';
 /** Plain names for the rules the grievance cell may change, and for the parts of each. */
 const RULE_NAMES: { [key: string]: string } = {
   'priority.slaFactor': 'Time limit by priority', 'vip.priority': 'Priority for VIP references', duplicate: 'Possible repeats',
-  'reopen.days': 'Reopening', 'autoClose.days': 'Closing when not rated', audit: 'Quality checks', extension: 'More time', otp: 'One-time codes',
+  'reopen.days': 'Reopening', 'autoClose.days': 'Closing when not rated', audit: 'Quality checks',
+  evidence: 'Photos at the place', 'evidence.officeKinds': 'Settled at a desk', extension: 'More time', otp: 'One-time codes',
 };
 const PART_NAMES: { [key: string]: string } = {
   NORMAL: 'Normal (times the limit)', HIGH: 'High (times the limit)', URGENT: 'Urgent (times the limit)', radiusM: 'Within metres',
@@ -130,7 +131,7 @@ export class GrvAdminComponent implements OnInit {
       next: (list) => {
         list = list.filter((s) => !s.key.startsWith('rti.')); // RTI rules have their own page
         this.rules.set(list);
-        for (const s of list) this.values[s.key] = typeof s.value === 'object' && s.value ? { ...s.value } : s.value;
+        for (const s of list) this.values[s.key] = Array.isArray(s.value) ? [...s.value] : typeof s.value === 'object' && s.value ? { ...s.value } : s.value;
       },
       error: () => this.failed.set(true),
     });
@@ -144,6 +145,16 @@ export class GrvAdminComponent implements OnInit {
     return PART_NAMES[key] || key;
   }
 
+  /** Every kind of complaint in use, for the rules that name kinds. */
+  kinds(): GrvCategory[] {
+    return this.access.departments.flatMap((d) => d.categories).filter((c) => c.isActive);
+  }
+
+  toggleKind(key: string, code: string): void {
+    const on: string[] = this.values[key];
+    this.values[key] = on.includes(code) ? on.filter((x) => x !== code) : [...on, code];
+  }
+
   isObject(v: any): boolean {
     return typeof v === 'object' && v !== null;
   }
@@ -154,7 +165,9 @@ export class GrvAdminComponent implements OnInit {
 
   saveRule(s: GrvSetting): void {
     let value = this.values[s.key];
-    if (this.isObject(value)) {
+    if (Array.isArray(value)) {
+      // a list of kinds is saved as it stands
+    } else if (this.isObject(value)) {
       value = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, typeof s.value[k] === 'number' ? Number(v) : v]));
       if (Object.values(value).some((v) => typeof v === 'number' && !(v >= 0))) {
         this.notice.set({ tone: 'error', text: `${this.ruleName(s.key)}: every number must be 0 or more.` });

@@ -168,7 +168,8 @@ async def scenario():
             assert r.status_code == 201, r.text
             photo = r.json()["ref"]
             await api.act(no, AE_ELEC, expect=404, action="START")
-            await api.act(no, SANITARY, action="START", remark="On the way")
+            await api.act(no, SANITARY, expect=400, action="START", remark="At the spot")  # no photo from before the work
+            await api.act(no, SANITARY, action="START", remark="At the spot", photoRef=photo, latitude=lat, longitude=lng)
             await api.act(no, SANITARY, expect=400, action="RESOLVE", remark="Heap cleared")
             await api.act(no, SANITARY, action="RESOLVE", remark="Heap cleared and area swept", photoRef=photo, latitude=lat, longitude=lng)
             done = await api.get(f"/tickets/{no}", CITIZEN)
@@ -190,10 +191,12 @@ async def scenario():
             assert back["auditStatus"] == "FAILED" and back["rating"] is None and back["hoursLeft"] > 0
 
             # ---- the citizen reopens within the window, then is happy (G14) ---------------------------------------
-            await api.act(no, SANITARY, action="RESOLVE", remark="Rest of the heap removed", photoRef=photo)
+            await api.act(no, SANITARY, action="START", photoRef=photo, latitude=lat, longitude=lng)
+            await api.act(no, SANITARY, action="RESOLVE", remark="Rest of the heap removed", photoRef=photo, latitude=lat, longitude=lng)
             await api.post(f"/tickets/{no}/reopen", {"reason": "They left the bags at the corner"}, CITIZEN)
             assert (await api.get(f"/tickets/{no}", CITIZEN))["reopenCount"] == 2
-            await api.act(no, SANITARY, action="RESOLVE", remark="Bags taken away", photoRef=photo)
+            await api.act(no, SANITARY, action="START", photoRef=photo, latitude=lat, longitude=lng)
+            await api.act(no, SANITARY, action="RESOLVE", remark="Bags taken away", photoRef=photo, latitude=lat, longitude=lng)
             await api.post(f"/tickets/{no}/feedback", {"rating": 5}, CITIZEN)
             assert (await api.get(f"/tickets/{no}", CITIZEN))["status"] == "CLOSED"
             await api.post(f"/tickets/{no}/feedback", {"rating": 4}, CITIZEN, expect=400)
@@ -240,7 +243,8 @@ async def scenario():
             assert again["escalated"] == 0
             # escalated tickets are visible to the person they went to
             assert esc["ticketNo"] in [t["ticketNo"] for t in (await api.get("/tickets", COMMISSIONER, view="late", limit=100))["items"]]
-            await api.act(wrong["ticketNo"], AE_ROADS, action="RESOLVE", remark="Slab replaced", photoRef=photo)
+            await api.act(wrong["ticketNo"], AE_ROADS, action="START", photoRef=photo, latitude=lat, longitude=lng)
+            await api.act(wrong["ticketNo"], AE_ROADS, action="RESOLVE", remark="Slab replaced", photoRef=photo, latitude=lat, longitude=lng)
             await backdate(wrong["ticketNo"], resolved_at=now - datetime.timedelta(days=10))
             await api.post("/jobs/run", {}, COMMISSIONER)
             closed = await api.get(f"/tickets/{wrong['ticketNo']}", NODAL)

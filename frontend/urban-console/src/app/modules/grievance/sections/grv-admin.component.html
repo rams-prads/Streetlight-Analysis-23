@@ -66,7 +66,14 @@
         <section class="ptx-home-panel wtr-section" [attr.aria-labelledby]="'grv-rule-' + $index">
           <h2 class="wtr-block-title" [id]="'grv-rule-' + $index">{{ ruleName(s.key) }}</h2>
           <p class="ptx-muted">{{ s.description }}</p>
-          @if (isObject(values[s.key])) {
+          @if (s.key === 'evidence.officeKinds') {
+            <fieldset class="pj-choices grv-kinds">
+              <legend class="pj-sr-only">{{ ruleName(s.key) }}</legend>
+              @for (c of kinds(); track c.code) {
+                <label class="pj-choice"><input type="checkbox" [checked]="values[s.key].includes(c.code)" (change)="toggleKind(s.key, c.code)" [disabled]="!canManage" /><span>{{ i18n.name(c) }}</span></label>
+              }
+            </fieldset>
+          } @else if (isObject(values[s.key])) {
             <div class="wtr-form-grid">
               @for (k of keys(values[s.key]); track k) {
                 <pj-field [label]="partName(k)">

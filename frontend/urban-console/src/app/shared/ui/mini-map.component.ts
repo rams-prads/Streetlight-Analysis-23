@@ -40,7 +40,7 @@ let basemaps: Promise<GisBasemap[]> | null = null;
     <div class="pj-mini-map" [class.picking]="picking()" [class.failed]="failed()">
       <div #mapEl class="pj-mini-map-canvas" role="img" [attr.aria-label]="label()"></div>
       @if (failed()) { <p class="pj-mini-map-note">The map could not load. The position is still kept with the record.</p> }
-      @else if (picking()) { <p class="pj-mini-map-hint" aria-live="polite">Click the map where the trade stands.</p> }
+      @else if (picking()) { <p class="pj-mini-map-hint" aria-live="polite">{{ pickHint() }}</p> }
     </div>
   `,
   styles: [`
@@ -75,6 +75,7 @@ export class MiniMapComponent implements AfterViewInit, OnDestroy {
   readonly approximate = input(false);
   readonly picking = input(false);
   readonly label = input('Map of where the trade stands');
+  readonly pickHint = input('Click the map where the trade stands.');
   readonly picked = output<{ lng: number; lat: number }>();
 
   readonly failed = signal(false);

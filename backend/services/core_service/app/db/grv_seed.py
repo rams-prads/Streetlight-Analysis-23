@@ -12,6 +12,8 @@ through the module's own functions so the dashboard shows real numbers.
 import datetime
 import json
 import logging
+import struct
+import zlib
 from typing import Dict, List, Optional
 
 from sqlalchemy import or_, select
@@ -19,7 +21,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import hash_password
-from app.db.grv_models import GrvCategory, GrvCounter, GrvDepartment, GrvTicket, GrvTicketEvent, utcnow
+from app.db.grv_models import (
+    GrvCategory, GrvCounter, GrvDepartment, GrvEvidence, GrvSetting, GrvTicket, GrvTicketEvent, utcnow,
+)
 from app.db.models import User, Ward
 
 logger = logging.getLogger(__name__)
@@ -86,6 +90,16 @@ CATEGORIES = [
     ("OTHER", "GENERAL", "Something else", "ఇతర సమస్య", 168, "NORMAL", [], "ri-question-line"),
 ]
 
+# Kinds settled at a desk: a photo of the result is enough (changed on the Rules screen)
+OFFICE_KINDS = ["TAX_BILL", "PAYMENT_MISSING", "OTHER"]
+
+
+async def _seed_rules(db: AsyncSession) -> None:
+    """Rules whose starting value names this city's own kinds of complaint. Never changes one that is already set."""
+    if await db.scalar(select(GrvSetting.id).where(GrvSetting.tenant_id == TENANT, GrvSetting.key == "evidence.officeKinds")) is None:
+        db.add(GrvSetting(tenant_id=TENANT, key="evidence.officeKinds", value_json=json.dumps(OFFICE_KINDS), updated_by=SEED_ACTOR))
+        await db.commit()
+
 
 async def _seed_reference(db: AsyncSession) -> bool:
     if await db.scalar(select(GrvDepartment.id).where(GrvDepartment.tenant_id == TENANT)):
@@ -149,6 +163,45 @@ DEMO = [
 ]
 
 
+# Drawn stand-ins for the demo's photos, so a sample complaint shows a picture before and after the work
+DEMO_BEFORE, DEMO_AFTER = "0000000000000000000000000000de01.png", "0000000000000000000000000000de02.png"
+
+
+def _demo_photo(done: bool) -> bytes:
+    """A plain street scene as a PNG: a heap on the road before the work, a clear road after."""
+    w, h = 480, 320
+    rows = bytearray()
+    for y in range(h):
+        rows.append(0)
+        for x in range(w):
+            if y < 130:
+                c = (203, 222, 235)  # sky
+                if (40 < x < 190 and y > 50) or (270 < x < 430 and y > 30):
+                    c = (226, 206, 178) if (x // 24 + y // 24) % 3 else (120, 140, 156)  # houses and windows
+            elif y < 160:
+                c = (170, 176, 170)  # footpath
+            else:
+                c = (238, 238, 230) if 232 < y < 240 and x % 80 < 44 else (92, 96, 102)  # road
+            if not done:
+                dx, dy = (x - 250) / 95, (y - 205) / 55
+                if dx * dx + dy * dy < 1 and y < 225:
+                    c = ((96, 74, 52), (126, 104, 60), (70, 92, 66), (150, 140, 128))[(x * 7 // 13 + y * 5 // 11) % 4]  # the heap
+            rows += bytes(c)
+
+    def part(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(bytes(rows))) + part(b"IEND", b"")
+
+
+def _store_demo_photos() -> None:
+    from app.api.v1.grv.admin import STORAGE_DIR
+    folder = STORAGE_DIR / TENANT
+    folder.mkdir(parents=True, exist_ok=True)
+    for ref, done in ((DEMO_BEFORE, False), (DEMO_AFTER, True)):
+        if not (folder / ref).exists():
+            (folder / ref).write_bytes(_demo_photo(done))
+
+
 def _ctx_for(username: str, roles: set, depts: Dict[str, GrvDepartment]):
     from app.api.v1.grv.common import GrvContext
     ctx = GrvContext(tenant_id=TENANT, sub_tenant_id=None, user={}, username=username, roles=roles, ip="127.0.0.1")
@@ -175,6 +228,8 @@ async def _age(db: AsyncSession, t: GrvTicket, created: datetime.datetime, fix_h
     if t.feedback_at:
         t.feedback_at = t.closed_at
     events = (await db.execute(select(GrvTicketEvent).where(GrvTicketEvent.ticket_id == t.id).order_by(GrvTicketEvent.at))).scalars().all()
+    for p in (await db.execute(select(GrvEvidence).where(GrvEvidence.ticket_id == t.id))).scalars().all():
+        p.added_at = resolved if p.stage == "AFTER" and resolved else created + datetime.timedelta(hours=(fix_hours or 6) / 3)
     for e in events:
         if e.action in ("RESOLVED",) and resolved:
             e.at = resolved
@@ -201,6 +256,7 @@ async def _seed_demo(db: AsyncSession) -> None:
         logger.warning("Grievance demo seed skipped: GWMC wards 14, 22, 35, 48, 56 not found.")
         return
     depts = await departments(db, TENANT)
+    _store_demo_photos()
     now = utcnow()
     nodal = _ctx_for(NODAL, {"grievance_officer"}, depts)
     repeat_of: Optional[str] = None
@@ -227,9 +283,10 @@ async def _seed_demo(db: AsyncSession) -> None:
         worker = _ctx_for(t.assigned_to, set(), depts) if t.assigned_to else manager
         fix = extra.get("fix")
         if outcome in ("started", "resolved", "rated", "reopened", "noresponse"):
-            await act_on_ticket(no, TicketActionIn(action="START", remark="Team on the way"), ctx=worker, db=db)
+            await act_on_ticket(no, TicketActionIn(action="START", remark="Team at the spot", photo_ref=DEMO_BEFORE, latitude=lat, longitude=lng),
+                                ctx=worker, db=db)
         if outcome in ("resolved", "rated", "reopened", "noresponse"):
-            await act_on_ticket(no, TicketActionIn(action="RESOLVE", remark="Fixed and checked on site", photo_ref="demo-proof.jpg",
+            await act_on_ticket(no, TicketActionIn(action="RESOLVE", remark="Fixed and checked on site", photo_ref=DEMO_AFTER,
                                                    latitude=lat, longitude=lng), ctx=worker, db=db)
         if outcome == "rated":
             await give_feedback(no, FeedbackIn(rating=extra["rating"], comment="Thank you" if extra["rating"] >= 4 else "Not happy with the work"),
@@ -265,6 +322,7 @@ async def seed_grv_data(db: AsyncSession) -> None:
     created = await _seed_reference(db)
     if created:
         logger.info("Grievance module reference data (departments, complaint kinds, time limits) seeded.")
+    await _seed_rules(db)
     if settings.ENVIRONMENT != "development":
         await seed_rti_data(db, development=False)
         return

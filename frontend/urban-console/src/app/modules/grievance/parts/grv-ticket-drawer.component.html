@@ -43,12 +43,16 @@
       @if (staff() && t.auditStatus) { <div><dt>Quality check</dt><dd>{{ t.auditStatus === 'DUE' ? 'To be checked' : t.auditStatus === 'PASSED' ? 'Passed' : 'Failed' }}@if (t.auditRemark) {: {{ t.auditRemark }} }</dd></div> }
     </dl>
 
-    @if (t.photoRef || t.resolutionPhotoRef) {
+    @if (t.photoRef || t.resolutionPhotoRef || t.evidence.length) {
       <section class="ptx-home-panel wtr-section" aria-labelledby="grv-photos">
         <h3 id="grv-photos" class="wtr-block-title">{{ L('Photos', 'ఫోటోలు') }}</h3>
         <div class="grv-photos">
           @if (t.photoRef) { <figure><app-grv-photo [ref]="t.photoRef" [alt]="L('The problem, as reported', 'తెలిపిన సమస్య')" /><figcaption>{{ L('The problem', 'సమస్య') }}</figcaption></figure> }
-          @if (t.resolutionPhotoRef) { <figure><app-grv-photo [ref]="t.resolutionPhotoRef" [alt]="L('The work done', 'చేసిన పని')" /><figcaption>{{ L('After the work', 'పని తర్వాత') }}</figcaption></figure> }
+          @for (e of t.evidence; track $index) {
+            <figure><app-grv-photo [ref]="e.photoRef" [alt]="stageText(e)" />
+              <figcaption>{{ stageText(e) }}<span class="ptx-cell-note">{{ whenText(e.takenAt) }}@if (e.addedByName) { · {{ e.addedByName }} }@if (e.distanceM != null) { · {{ metres(e.distanceM) }} from the place }</span></figcaption></figure>
+          }
+          @if (t.resolutionPhotoRef && !t.evidence.length) { <figure><app-grv-photo [ref]="t.resolutionPhotoRef" [alt]="L('The work done', 'చేసిన పని')" /><figcaption>{{ L('After the work', 'పని తర్వాత') }}</figcaption></figure> }
         </div>
       </section>
     }
@@ -67,15 +71,25 @@
 
         @if (chosen()) {
           <div class="wtr-inline-form">
+            @if (asksPhoto()) {
+              <pj-field [label]="chosen() === 'START' ? 'Photo of the problem, before the work' : t.proof?.onSite ? 'Photo of the work done' : 'Photo or scan of the result'"
+                [hint]="uploading() ? 'Adding the photo…' : f.photoRef ? 'Photo added' : t.proof?.onSite ? 'Take it now, at the spot' : 'The citizen and the checker see it'" [error]="err('photo')">
+                <input class="pj-input" type="file" [accept]="t.proof?.onSite ? 'image/*' : 'image/*,application/pdf'" [attr.capture]="t.proof?.onSite ? 'environment' : null" (change)="attach($event)" />
+              </pj-field>
+              @if (t.proof?.onSite) {
+                <pj-field label="Where you are" [hint]="placeHint()" [error]="err('place')">
+                  <button type="button" class="pj-btn pj-btn-secondary" (click)="locate()" [disabled]="locating()" [attr.aria-busy]="locating()">
+                    <app-icon name="ri-map-pin-line" [size]="18"></app-icon> {{ locating() ? 'Finding you…' : f.latitude != null ? 'Find me again' : 'Use this device’s location' }}</button>
+                </pj-field>
+              }
+            }
             @switch (chosen()) {
-              @case ('RESOLVE') {
-                <pj-field label="Photo of the work done" [hint]="uploading() ? 'Adding the photo…' : f.photoRef ? 'Photo added' : 'Needed: the citizen and the checker see it'"
-                  [error]="err('photo')">
-                  <input class="pj-input" type="file" accept="image/*" capture="environment" (change)="attach($event)" />
+              @case ('SET_PLACE') {
+                <pj-field label="The right place" [hint]="f.latitude != null ? 'Marked. Save to use it for the photo check.' : 'Click the map, or use this device’s location if you are there'" [error]="err('place')">
+                  <pj-mini-map #placeMap [lat]="t.latitude ?? t.proof?.wardLatitude ?? null" [lng]="t.longitude ?? t.proof?.wardLongitude ?? null" [approximate]="t.latitude == null"
+                    [picking]="true" label="Map of where the problem is" pickHint="Click the map where the problem is." (picked)="f.latitude = round6($event.lat); f.longitude = round6($event.lng)" />
                 </pj-field>
-                <pj-field label="Where the work was done" [optional]="true" [hint]="f.latitude != null ? f.latitude + ', ' + f.longitude : 'Shows the work was done at the spot'">
-                  <button type="button" class="pj-btn pj-btn-secondary" (click)="locate()"><app-icon name="ri-map-pin-line" [size]="18"></app-icon> Use this device's location</button>
-                </pj-field>
+                <button type="button" class="pj-btn pj-btn-secondary grv-fit" (click)="locate(placeMap)" [disabled]="locating()"><app-icon name="ri-map-pin-line" [size]="18"></app-icon> {{ locating() ? 'Finding you…' : 'Use this device’s location' }}</button>
               }
               @case ('ASSIGN') {
                 <pj-field label="Give it to" [error]="err('who')">

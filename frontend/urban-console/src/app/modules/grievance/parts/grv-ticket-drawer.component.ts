@@ -1,20 +1,20 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { GrvAccess, GrvExtension, GrvTicketDetail } from '../../../core/models/grv.model';
+import { GrvAccess, GrvEvidence, GrvExtension, GrvTicketDetail } from '../../../core/models/grv.model';
 import { GrvService } from '../../../core/services/grv.service';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
-import { FieldComponent, TagComponent } from '../../../shared/ui';
+import { FieldComponent, MiniMapComponent, TagComponent } from '../../../shared/ui';
 import { PtxOutcome, PtxOutcomeComponent } from '../../property-tax/shared/ptx-register';
 import {
-  actionText, channelText, compressPhoto, currentPosition, dataUrlToBlob, distanceText, dueText, grvErrorText, grvTag, priorityText,
-  whenText,
+  actionText, channelText, compressPhoto, currentPosition, dataUrlToBlob, distanceText, dueText, grvErrorText, grvTag, metresBetween,
+  priorityText, whenText,
 } from '../grv-utils';
 import { GrvPhotoComponent } from './grv-photo.component';
 
 /** One thing the person can do to the complaint now. */
 type Kind =
-  | 'START' | 'RESOLVE' | 'ASSIGN' | 'TRANSFER' | 'SET_PRIORITY' | 'MERGE' | 'REJECT' | 'NOTE' | 'REOPEN'
+  | 'START' | 'RESOLVE' | 'ASSIGN' | 'TRANSFER' | 'SET_PRIORITY' | 'MERGE' | 'REJECT' | 'NOTE' | 'REOPEN' | 'SET_PLACE'
   | 'EXTEND' | 'DECIDE' | 'AUDIT' | 'RATE' | 'CITIZEN_REOPEN';
 
 interface Choice {
@@ -33,7 +33,7 @@ interface Choice {
 @Component({
   selector: 'app-grv-ticket-drawer',
   standalone: true,
-  imports: [FormsModule, IconComponent, FieldComponent, TagComponent, PtxOutcomeComponent, GrvPhotoComponent],
+  imports: [FormsModule, IconComponent, FieldComponent, MiniMapComponent, TagComponent, PtxOutcomeComponent, GrvPhotoComponent],
   templateUrl: './grv-ticket-drawer.component.html',
 })
 export class GrvTicketDrawerComponent implements OnInit {
@@ -58,6 +58,7 @@ export class GrvTicketDrawerComponent implements OnInit {
   readonly busy = signal(false);
   readonly chosen = signal<Kind | ''>('');
   readonly uploading = signal(false);
+  readonly locating = signal(false);
   f: any = {};
 
   readonly tag = computed(() => (this.t() ? grvTag(this.t()!, this.i18n.lang()) : null));
@@ -72,7 +73,11 @@ export class GrvTicketDrawerComponent implements OnInit {
     if (!c) return [];
     const list: Choice[] = [];
     if (c.resolve) list.push({ kind: 'RESOLVE', en: 'Mark it fixed', te: 'పరిష్కరించినట్లు గుర్తించండి', icon: 'ri-checkbox-circle-line', main: true });
-    if (c.start) list.push({ kind: 'START', en: 'Start the work', te: 'పని ప్రారంభించండి', icon: 'ri-play-circle-line' });
+    if (c.start) {
+      list.push(this.t()!.status === 'IN_PROGRESS'
+        ? { kind: 'START', en: 'Add the photo from before the work', te: 'పనికి ముందు ఫోటో జత చేయండి', icon: 'ri-camera-line', main: true }
+        : { kind: 'START', en: 'Start the work', te: 'పని ప్రారంభించండి', icon: 'ri-play-circle-line', main: !c.resolve });
+    }
     if (c.assign) list.push({ kind: 'ASSIGN', en: 'Give it to someone', te: 'ఒకరికి ఇవ్వండి', icon: 'ri-user-shared-line' });
     if (c.requestExtension) list.push({ kind: 'EXTEND', en: 'Ask for more time', te: 'అదనపు సమయం కోరండి', icon: 'ri-time-line' });
     if (c.decideExtension) list.push({ kind: 'DECIDE', en: 'Decide on more time', te: 'అదనపు సమయంపై నిర్ణయం', icon: 'ri-scales-3-line', main: true });
@@ -81,6 +86,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     if (c.reopen) list.push({ kind: 'CITIZEN_REOPEN', en: 'It is not fixed: reopen', te: 'పరిష్కారం కాలేదు: మళ్లీ తెరవండి', icon: 'ri-restart-line' });
     if (c.transfer) list.push({ kind: 'TRANSFER', en: 'Send to another department', te: 'మరో విభాగానికి పంపండి', icon: 'ri-arrow-left-right-line' });
     if (c.priority) list.push({ kind: 'SET_PRIORITY', en: 'Priority or VIP', te: 'ప్రాధాన్యత / VIP', icon: 'ri-flag-line' });
+    if (c.setPlace) list.push({ kind: 'SET_PLACE', en: 'Correct the place', te: 'స్థలం సరిచేయండి', icon: 'ri-map-pin-line' });
     if (c.merge) list.push({ kind: 'MERGE', en: 'Join to a repeat', te: 'పునరావృతంతో కలపండి', icon: 'ri-git-merge-line' });
     if (c.reopenAsStaff) list.push({ kind: 'REOPEN', en: 'Reopen', te: 'మళ్లీ తెరవండి', icon: 'ri-restart-line' });
     if (c.reject) list.push({ kind: 'REJECT', en: 'Close without action', te: 'చర్య లేకుండా మూసివేయండి', icon: 'ri-close-circle-line' });
@@ -109,7 +115,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     const t = this.t();
     this.chosen.set(kind);
     this.f = {
-      remark: '', photoRef: '', latitude: null, longitude: null, assignTo: '', departmentCode: t?.departmentCode || '',
+      remark: '', photoRef: '', photoTakenAt: null, latitude: null, longitude: null, assignTo: '', departmentCode: t?.departmentCode || '',
       categoryCode: '', priority: t?.priority || 'NORMAL', isVip: !!t?.isVip, vipReference: t?.vipReference || '', intoTicketNo: '',
       hours: 24, decision: 'APPROVE', result: 'PASSED', rating: 0, tried: false,
     };
@@ -125,7 +131,13 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'RESOLVE':
         if (r.length < 5) return no('remark', this.L('Say what was done (5 letters or more). The citizen reads it.', 'ఏమి చేశారో రాయండి (5 అక్షరాలు లేదా ఎక్కువ).'));
         if (!f.photoRef) return no('photo', this.L('Attach a photo of the work done. It is the proof the citizen and the checker see.', 'చేసిన పని ఫోటో జత చేయండి.'));
-        return null;
+        return this.placeProblem();
+      case 'START':
+        if (this.asksPhoto() && !f.photoRef) return no('photo', 'Take a photo of the problem before the work starts.');
+        return this.asksPhoto() ? this.placeProblem() : null;
+      case 'SET_PLACE':
+        if (f.latitude == null) return no('place', 'Mark the right place on the map.');
+        return r.length < 5 ? no('remark', 'Say why the place is changed (5 letters or more).') : null;
       case 'ASSIGN':
         if (!f.assignTo) return no('who', 'Choose who to give it to.');
         return this.t()?.assignedTo && r.length < 5 ? no('remark', 'Say why it moves to someone else (5 letters or more).') : null;
@@ -150,6 +162,51 @@ export class GrvTicketDrawerComponent implements OnInit {
     }
   }
 
+  /** Does the chosen action need a photo as proof? */
+  asksPhoto(): boolean {
+    return this.chosen() === 'RESOLVE' || (this.chosen() === 'START' && !!this.t()?.proof?.needsBefore);
+  }
+
+  /** Metres from the complaint's place (or, when it has none, from the photo before the work); null when there is nothing to compare. */
+  private offBy(): number | null {
+    const t = this.t();
+    if (!t || this.f.latitude == null) return null;
+    const before = this.chosen() === 'RESOLVE' ? t.evidence.find((e) => e.stage === 'BEFORE' && e.round === t.reopenCount) : undefined;
+    const at = t.latitude != null && t.longitude != null ? t : before;
+    return at?.latitude != null && at.longitude != null ? metresBetween(this.f.latitude, this.f.longitude, at.latitude, at.longitude) : null;
+  }
+
+  private placeProblem(): { field: string; text: string } | null {
+    const p = this.t()?.proof;
+    if (!p?.onSite) return null;
+    if (this.f.latitude == null) return { field: 'place', text: 'Share this device’s location, so the photo shows where it was taken.' };
+    const d = this.offBy();
+    return d != null && d > p.radiusM
+      ? { field: 'place', text: `You are ${this.metres(d)} from the complaint’s place. Go within ${p.radiusM} m of it, or ask the officer to correct the place.` }
+      : null;
+  }
+
+  /** Under the location button: how far this device is from the complaint's place. */
+  placeHint(): string {
+    const p = this.t()?.proof;
+    if (this.f.latitude == null) return `Needed: within ${p?.radiusM} m of the complaint’s place`;
+    const d = this.offBy();
+    return d == null ? 'Location added. This complaint has no place on the map to compare it with.' : `${this.metres(d)} from the complaint’s place`;
+  }
+
+  metres(m: number): string {
+    return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
+  }
+
+  readonly round6 = (v: number) => Math.round(v * 1e6) / 1e6;
+
+  /** "Before the work", and for a complaint that came back, which attempt it was. */
+  stageText(e: GrvEvidence): string {
+    const text = e.stage === 'BEFORE' ? this.L('Before the work', 'పనికి ముందు') : this.L('After the work', 'పని తర్వాత');
+    const latest = this.t()?.evidence[0]?.round ?? 0;
+    return latest && e.round < latest ? `${text} (${this.L('earlier attempt', 'మునుపటి ప్రయత్నం')})` : text;
+  }
+
   /** The error to show under one field, once the person has tried to send. */
   err(field: string): string {
     const p = this.f.tried ? this.problem() : null;
@@ -164,6 +221,7 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'EXTEND': return 'Why more time is needed';
       case 'RESOLVE': return 'What was done';
       case 'NOTE': return 'Note (staff only)';
+      case 'SET_PLACE': return 'Why the place is changed (staff only)';
       case 'REJECT': return 'Why the city cannot act on it';
       case 'AUDIT': return 'What you found';
       case 'ASSIGN': return this.t()?.assignedTo ? 'Why it moves to someone else (staff only)' : 'Note';
@@ -186,7 +244,9 @@ export class GrvTicketDrawerComponent implements OnInit {
       this.grv.upload(blob, file.type.startsWith('image/') ? 'photo.jpg' : file.name).subscribe({
         next: (r) => {
           this.f.photoRef = r.ref;
+          this.f.photoTakenAt = new Date(file.lastModified).toISOString();
           this.uploading.set(false);
+          if (this.t()?.proof?.onSite && this.f.latitude == null) this.locate(); // the photo and the place go together
         },
         error: (e) => {
           this.uploading.set(false);
@@ -200,13 +260,17 @@ export class GrvTicketDrawerComponent implements OnInit {
     }
   }
 
-  async locate(): Promise<void> {
+  async locate(map?: MiniMapComponent): Promise<void> {
+    this.locating.set(true);
     try {
       const p = await currentPosition();
       this.f.latitude = p.lat;
       this.f.longitude = p.lng;
+      map?.placeDraft(p.lng, p.lat);
     } catch (e: any) {
       this.notice.set({ tone: 'warn', text: e?.message || 'The location could not be read.' });
+    } finally {
+      this.locating.set(false);
     }
   }
 
@@ -230,7 +294,7 @@ export class GrvTicketDrawerComponent implements OnInit {
           action: kind, remark, assignTo: f.assignTo || null, departmentCode: kind === 'TRANSFER' ? f.departmentCode : null,
           categoryCode: kind === 'TRANSFER' ? f.categoryCode || null : null, priority: kind === 'SET_PRIORITY' ? f.priority : null,
           isVip: kind === 'SET_PRIORITY' ? f.isVip : null, vipReference: f.isVip ? (f.vipReference || '').trim() || null : null,
-          intoTicketNo: kind === 'MERGE' ? f.intoTicketNo.trim().toUpperCase() : null, photoRef: f.photoRef || null,
+          intoTicketNo: kind === 'MERGE' ? f.intoTicketNo.trim().toUpperCase() : null, photoRef: f.photoRef || null, photoTakenAt: f.photoRef ? f.photoTakenAt : null,
           latitude: f.latitude, longitude: f.longitude,
         });
     }
@@ -252,7 +316,8 @@ export class GrvTicketDrawerComponent implements OnInit {
   private doneText(kind: Kind, r: any): string {
     switch (kind) {
       case 'RESOLVE': return 'Marked fixed. The citizen is told and asked to rate the work.';
-      case 'START': return 'Work started. The citizen is told.';
+      case 'START': return r?.message === 'Work started' ? 'Work started. The citizen is told.' : 'Photo added. Mark it fixed when the work is done.';
+      case 'SET_PLACE': return 'Place corrected. The photo check now uses it.';
       case 'ASSIGN': return `${r?.message || 'Given'}. They are told by SMS.`;
       case 'TRANSFER': return `${r?.message || 'Sent'}. The new team and the citizen are told; the time limit is now theirs.`;
       case 'EXTEND': return 'More time asked. The grievance cell decides.';
