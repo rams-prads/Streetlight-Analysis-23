@@ -1,10 +1,10 @@
 # Module gap map
 
-What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 22 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 and 2 (GRV-FR-012 and 015 to 024) have been built since and are counted here.
+What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 22 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 3 (GRV-FR-003, 007 to 009, 012 and 015 to 024) have been built since and are counted here.
 
 ## 1. Summary
 
-Of the 401 requirements checked, 74 are built, 88 are partly built and 239 are missing. Document Management (31 requirements) is left out, as agreed.
+Of the 401 requirements checked, 78 are built, 85 are partly built and 238 are missing. Document Management (31 requirements) is left out, as agreed.
 
 How to read the marks:
 
@@ -20,7 +20,7 @@ The marks come from reading the code, tables, screens and tests. Building Permis
 |---|---|---|---|---|---|---|---|
 | PTX Property Tax | 1 | 2026-11-30 to 2027-04-19 | 453 | 38 | 14 | 21 | 3 |
 | WTR Water, Sewerage and Utility Billing | 1 | 2026-11-30 to 2027-04-19 | 398 | 35 | 6 | 17 | 12 |
-| GRV Grievance and RTI | 1 | 2026-11-30 to 2027-04-19 | 333 | 30 | 10 | 9 | 11 |
+| GRV Grievance and RTI | 1 | 2026-11-30 to 2027-04-19 | 333 | 30 | 14 | 6 | 10 |
 | FIN Finance and Accounting | 1 | 2026-11-30 to 2027-04-19 | 313 | 30 | 24 | 6 | 0 |
 | DMS Document Management | 1 | 2026-11-30 to 2027-04-19 | 330 | 31 | left out |  |  |
 | TRL Trade Licences | 2 | 2027-03-04 to 2027-08-17 | 314 | 26 | 16 | 10 | 0 |
@@ -37,7 +37,7 @@ The marks come from reading the code, tables, screens and tests. Building Permis
 | MPM Municipal Property | 4 | 2027-11-05 to 2028-04-19 | 171 | 15 | 0 | 0 | 15 |
 | LGL Legal Cases | 4 | 2027-11-05 to 2028-04-19 | 161 | 17 | 0 | 0 | 17 |
 | GSC Government Schemes | 4 | 2027-11-05 to 2028-04-19 | 166 | 14 | 0 | 0 | 14 |
-| **Total** | | | | **432** | **74** | **88** | **239** |
+| **Total** | | | | **432** | **78** | **85** | **238** |
 
 ## 2. What to know before choosing the order
 
@@ -65,7 +65,7 @@ The code is mixed too. Grievance comments use the PHASE.md numbers; Finance, Tra
 | G05 | Swachhata and state platforms | GRV-FR-005, GRV-FR-006 | Missing |
 | G18 | Call centre console and IVRS | GRV-FR-002 | Partly: staff can log a call |
 | G19 | Bulk notices and ward broadcasts | Not a requirement in the SRS | Not counted |
-| G27 | Ward committee and councillor review | Closest is GRV-FR-008 (referrals) | Partly |
+| G27 | Ward committee and councillor review | Closest is GRV-FR-008 (referrals) | Built: referrals and status letters |
 | G28 | Time-limit report for the Commissioner | GRV-FR-029 | Partly |
 | G29 | Repeat-problem hotspots | GRV-FR-028 | Missing |
 | G30 | Citizen happiness index | GRV-FR-030 | Missing |
@@ -183,23 +183,19 @@ Tests: two files. Billing and collection are complete. Operations (network, qual
 
 Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
 
-10 built, 9 partly built, 11 missing.
+14 built, 6 partly built, 10 missing.
 
-Tests: four files: grievances, closing a complaint, RTI, and deadlines with RTI duties. The complaint and RTI paths both work from start to finish; most of what is left is new ways in, and insight for the Commissioner.
+Tests: five files: grievances, taking a complaint in, closing one, RTI, and deadlines with RTI duties. The complaint and RTI paths both work from start to finish; most of what is left is outside connections, links to other modules, and insight for the Commissioner.
 
-**Built:** 010 Duplicates and clubbing (by category, distance and days. By asset once assets have codes); 012 Transfer, reassign, reject with reason; 015 Time limits and escalation (reminders before a deadline, and services-guarantee limits and penalties once a law is set); 016 Resolution with evidence (before and after photos with place and time; closing is blocked outside the set distance); 017 Citizen confirmation and rating (three levels); 018 Reopening (goes to a higher level; repeats are flagged); 019 Verification audits (a random sample each month, by call or visit, scored by officer, ward and kind of complaint); 020 RTI application (applications from the state portal are typed in by staff with their portal number; there is no live connection); 021 RTI routing and third-party notice; 024 Disclosures and RTI returns.
+**Built:** 003 Walk-in and grievance day (written petitions with the scan, hearings by turn, and action-taken reports a senior officer accepts or sends back. Scans are kept in this module, not yet in Document Management); 007 QR codes on assets (things are added by hand until their own modules exist); 008 Referrals from public representatives (a register, a separate list and status letters. Letters are printed or sent by staff); 009 Categories and rules (sub-categories, sort of request, owning module, time limit, escalation and proof for each kind); 010 Duplicates and clubbing (by category, distance and days, and by the thing whose code was scanned); 012 Transfer, reassign, reject with reason; 015 Time limits and escalation (reminders before a deadline, and services-guarantee limits and penalties once a law is set); 016 Resolution with evidence (before and after photos with place and time; closing is blocked outside the set distance); 017 Citizen confirmation and rating (three levels); 018 Reopening (goes to a higher level; repeats are flagged); 019 Verification audits (a random sample each month, by call or visit, scored by officer, ward and kind of complaint); 020 RTI application (applications from the state portal are typed in by staff with their portal number; there is no live connection); 021 RTI routing and third-party notice; 024 Disclosures and RTI returns.
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
 | GRV-FR-001 | Portal, app and WhatsApp chatbot | Partly | Must | Large | Portal with category, photo, GPS, English and Telugu. No chatbot or asset number. | needs DMS*; outside access (2.5) |
 | GRV-FR-002 | Call centre and IVRS | Partly | Must | Large | Staff can log a phone complaint. No agent screen with the caller's tickets, dues and applications; no recording or call-backs. | needs all modules; outside access (2.5) |
-| GRV-FR-003 | Walk-in and grievance day | Partly | Must | Medium | Counter complaints work. No grievance-day hearings or action-taken reports. | needs DMS* |
 | GRV-FR-004 | Social media | Missing | Must | Large | Only a channel label. Needs a listening tool. | outside access (2.5) |
 | GRV-FR-005 | Swachhata app | Missing | Must | Large | Needs central government access. | outside access (2.5) |
 | GRV-FR-006 | State and national portals (Prajavani, CPGRAMS) | Missing | Should | Medium | Needs their access. | outside access (2.5) |
-| GRV-FR-007 | QR codes on assets | Missing | Should | Medium | Assets arrive with later modules; the code and register can start now. | nothing else |
-| GRV-FR-008 | Referrals from public representatives | Partly | Should | Small | A VIP flag and reference exist. No separate list, tracking or status letter. | nothing else |
-| GRV-FR-009 | Categories and rules | Partly | Must | Medium | Department, category, time limit and escalation. No sub-category, request type, owning module or evidence rule. | nothing else |
 | GRV-FR-011 | Automatic routing | Partly | Must | Medium | By category and ward to a person. No hand-off to a module's own work queue. | needs the owning modules, TPL* |
 | GRV-FR-013 | Solid Waste linkage | Missing | Must | Medium | Nothing yet. | needs SWM* |
 | GRV-FR-014 | Utility call-for-service and area incidents | Missing | Must | Medium | Water complaints live separately. | needs the owning modules |
@@ -658,7 +654,7 @@ The order follows the plan's phases, and finishes partly built modules before st
 |---|---|---|---|
 | 1 (built) | Grievance: closing a complaint properly | GRV-FR-012, 016, 017, 018, 019 | Small, needs nothing else, and gives the scores that batch 4 uses |
 | 2 (built) | Grievance: deadlines and RTI | GRV-FR-015, 020, 021, 022, 023, 024 | Legal deadlines. The rest of 022 waits for Document Management, and of 023 for Legal Cases (Stage E) |
-| 3 | Grievance: intake and categories | GRV-FR-003, 007, 008, 009 | Referrals, grievance day, sub-categories and QR codes |
+| 3 (built) | Grievance: intake and categories | GRV-FR-003, 007, 008, 009 | Referrals, grievance day, sub-categories and QR codes |
 | 4 | Grievance: insight for the Commissioner | GRV-FR-025, 026, 027, 028, 029, 030 | The happiness index needs the ratings, audits and surveys |
 | 5 | Grievance to Water and Property Tax | GRV-FR-011, 014; WTR-FR-028, 029, 030; PTX-FR-031 | One complaint, one place; area incidents |
 | 6 | Water operations | WTR-FR-001, 022, 023, 024, 025, 026, 027, 031, 034 | Zones first: schedules, incidents and NRW all rest on them |
@@ -699,4 +695,4 @@ PTX-FR-033, WTR-FR-032 and the last part of GRV-FR-022 wait for the Document Man
 
 ### Next pick
 
-Batches 1 and 2 are built. Next is batch 3: referrals, grievance day, sub-categories and QR codes (GRV-FR-003, 007, 008 and 009). It needs no outside access.
+Batches 1, 2 and 3 are built. Next is batch 4: hotspots, surveys, the knowledge base and the happiness index (GRV-FR-025 to 030). It needs no outside access.
