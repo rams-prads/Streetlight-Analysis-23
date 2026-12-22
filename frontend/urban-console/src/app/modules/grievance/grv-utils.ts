@@ -96,6 +96,7 @@ export function priorityText(p: string, lang: Lang = 'en'): string {
 /** What happened at a step of the timeline, in plain words. */
 const ACTIONS: { [a: string]: [string, string] } = {
   RECEIVED: ['Received', 'అందింది'], CLASSIFIED: ['Sorted', 'వర్గీకరించారు'], ASSIGNED: ['Given to the team', 'బృందానికి ఇచ్చారు'],
+  REASSIGNED: ['Given to someone else in the team', 'బృందంలో మరొకరికి ఇచ్చారు'],
   STARTED: ['Work started', 'పని ప్రారంభమైంది'], RESOLVED: ['Marked fixed', 'పరిష్కరించారు'], TRANSFERRED: ['Sent to another department', 'మరో విభాగానికి పంపారు'],
   PRIORITY: ['Priority changed', 'ప్రాధాన్యత మార్చారు'], REJECTED: ['Closed without action', 'చర్య లేకుండా మూసివేశారు'],
   MERGED: ['Joined to another complaint', 'మరో ఫిర్యాదుతో కలిపారు'], JOINED: ['Another complaint joined', 'మరో ఫిర్యాదు కలిపారు'],

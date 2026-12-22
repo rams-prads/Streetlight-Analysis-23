@@ -109,7 +109,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     const t = this.t();
     this.chosen.set(kind);
     this.f = {
-      remark: '', photoRef: '', latitude: null, longitude: null, assignTo: t?.assignedTo || '', departmentCode: t?.departmentCode || '',
+      remark: '', photoRef: '', latitude: null, longitude: null, assignTo: '', departmentCode: t?.departmentCode || '',
       categoryCode: '', priority: t?.priority || 'NORMAL', isVip: !!t?.isVip, vipReference: t?.vipReference || '', intoTicketNo: '',
       hours: 24, decision: 'APPROVE', result: 'PASSED', rating: 0, tried: false,
     };
@@ -126,7 +126,9 @@ export class GrvTicketDrawerComponent implements OnInit {
         if (r.length < 5) return no('remark', this.L('Say what was done (5 letters or more). The citizen reads it.', 'ఏమి చేశారో రాయండి (5 అక్షరాలు లేదా ఎక్కువ).'));
         if (!f.photoRef) return no('photo', this.L('Attach a photo of the work done. It is the proof the citizen and the checker see.', 'చేసిన పని ఫోటో జత చేయండి.'));
         return null;
-      case 'ASSIGN': return f.assignTo ? null : no('who', 'Choose who to give it to.');
+      case 'ASSIGN':
+        if (!f.assignTo) return no('who', 'Choose who to give it to.');
+        return this.t()?.assignedTo && r.length < 5 ? no('remark', 'Say why it moves to someone else (5 letters or more).') : null;
       case 'TRANSFER':
         if (!f.departmentCode || (f.departmentCode === this.t()?.departmentCode && !f.categoryCode)) return no('dept', 'Choose another department, or another kind of complaint.');
         return r.length < 5 ? no('remark', 'Say why it belongs there (5 letters or more).') : null;
@@ -164,12 +166,14 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'NOTE': return 'Note (staff only)';
       case 'REJECT': return 'Why the city cannot act on it';
       case 'AUDIT': return 'What you found';
+      case 'ASSIGN': return this.t()?.assignedTo ? 'Why it moves to someone else (staff only)' : 'Note';
       default: return 'Note';
     }
   }
 
   remarkOptional(): boolean {
-    return ['RATE', 'ASSIGN', 'SET_PRIORITY', 'MERGE', 'DECIDE', 'START'].includes(this.chosen());
+    if (this.chosen() === 'ASSIGN') return !this.t()?.assignedTo;
+    return ['RATE', 'SET_PRIORITY', 'MERGE', 'DECIDE', 'START'].includes(this.chosen());
   }
 
   async attach(ev: Event): Promise<void> {

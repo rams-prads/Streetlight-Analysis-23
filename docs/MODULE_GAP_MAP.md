@@ -1,0 +1,711 @@
+# Module gap map
+
+What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 22 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170).
+
+## 1. Summary
+
+Of the 401 requirements checked, 65 are built, 97 are partly built and 239 are missing. Document Management (31 requirements) is left out, as agreed.
+
+How to read the marks:
+
+- **Built:** the process works from start to finish in the code. Outside services that are not connected yet (payment gateway, SMS, eSign, DigiLocker, and the document store) run as stand-ins and do not count against it.
+- **Partly:** the main path works, but something the SRS asks for is absent.
+- **Missing:** no working code. A label or an empty field does not count.
+- **Size of what is left:** small is a few endpoints and a change to a screen; medium is a full process with its own tables and screens; large is several linked processes or an outside system.
+- **Depends on:** taken from the SRS interface list. An asterisk (*) marks a module with no code yet.
+
+The marks come from reading the code, tables, screens and tests. The test suites were not run for this map. Building Permissions has no automated test at all.
+
+| Module | Phase | Build dates in the plan | Planned effort (person-days) | Requirements | Built | Partly | Missing |
+|---|---|---|---|---|---|---|---|
+| PTX Property Tax | 1 | 2026-11-30 to 2027-04-19 | 453 | 38 | 14 | 21 | 3 |
+| WTR Water, Sewerage and Utility Billing | 1 | 2026-11-30 to 2027-04-19 | 398 | 35 | 6 | 17 | 12 |
+| GRV Grievance and RTI | 1 | 2026-11-30 to 2027-04-19 | 333 | 30 | 1 | 18 | 11 |
+| FIN Finance and Accounting | 1 | 2026-11-30 to 2027-04-19 | 313 | 30 | 24 | 6 | 0 |
+| DMS Document Management | 1 | 2026-11-30 to 2027-04-19 | 330 | 31 | left out |  |  |
+| TRL Trade Licences | 2 | 2027-03-04 to 2027-08-17 | 314 | 26 | 16 | 10 | 0 |
+| UCH User Charges | 2 | 2027-03-04 to 2027-08-17 | 274 | 22 | 0 | 0 | 22 |
+| BPM Building Permissions | 2 | 2027-03-04 to 2027-08-17 | 335 | 25 | 1 | 15 | 9 |
+| TPL Town Planning | 2 | 2027-03-04 to 2027-08-17 | 288 | 24 | 0 | 0 | 24 |
+| FNC Fire NOC | 2 | 2027-03-04 to 2027-08-17 | 212 | 18 | 3 | 10 | 5 |
+| SWM Solid Waste | 3 | 2027-07-06 to 2027-12-17 | 203 | 19 | 0 | 0 | 19 |
+| ENG Engineering Projects | 3 | 2027-07-06 to 2027-12-17 | 213 | 21 | 0 | 0 | 21 |
+| SLM Street Lights | 3 | 2027-07-06 to 2027-12-17 | 137 | 13 | 0 | 0 | 13 |
+| PRK Parks and Horticulture | 3 | 2027-07-06 to 2027-12-17 | 190 | 18 | 0 | 0 | 18 |
+| INV Inventory and Stores | 3 | 2027-07-06 to 2027-12-17 | 147 | 17 | 0 | 0 | 17 |
+| HRM Payroll and HR | 4 | 2027-11-05 to 2028-04-19 | 201 | 19 | 0 | 0 | 19 |
+| MPM Municipal Property | 4 | 2027-11-05 to 2028-04-19 | 171 | 15 | 0 | 0 | 15 |
+| LGL Legal Cases | 4 | 2027-11-05 to 2028-04-19 | 161 | 17 | 0 | 0 | 17 |
+| GSC Government Schemes | 4 | 2027-11-05 to 2028-04-19 | 166 | 14 | 0 | 0 | 14 |
+| **Total** | | | | **432** | **65** | **97** | **239** |
+
+## 2. What to know before choosing the order
+
+### 2.1 Process names differ between documents
+
+The four documents list the same process codes with different meanings.
+
+| Document | Compared with the SRS |
+|---|---|
+| `docs/MODULE_COMPONENTS_CATALOGUE.md` | All 415 process names match the SRS. It can be used as it is. |
+| `docs/PHASE.md` | Only 39 of 415 match. Its 28 extra entries are platform administration, which the SRS does not number this way. |
+| `Urban Phase Wise Roadmap.pdf` | Same names as `docs/PHASE.md`, so the same differences. |
+
+Names that differ from the SRS in `docs/PHASE.md` and the roadmap: PTX 3 of 33, WTR 24 of 32, BPM 21 of 22, and all of GRV, FIN, TRL, UCH, SWM, HRM, DMS, ENG, SLM, TPL, PRK, MPM, LGL, INV, FNC and GSC.
+
+The code is mixed too. Grievance comments use the PHASE.md numbers; Finance, Trade Licences and Fire NOC use the SRS numbers; Property Tax and Water use older numbers (PT-xx and WB-xx). This map uses SRS numbers only.
+
+### 2.2 The Grievance list in the brief, translated
+
+"G04, G05, G18, G19 and G27 to G30 are missing" is right in PHASE.md numbers. In SRS numbers it means this:
+
+| Code | Name in PHASE.md | Where the SRS has it | State |
+|---|---|---|---|
+| G04 | WhatsApp assistant | GRV-FR-001 | Partly: the portal is built, the chatbot is not |
+| G05 | Swachhata and state platforms | GRV-FR-005, GRV-FR-006 | Missing |
+| G18 | Call centre console and IVRS | GRV-FR-002 | Partly: staff can log a call |
+| G19 | Bulk notices and ward broadcasts | Not a requirement in the SRS | Not counted |
+| G27 | Ward committee and councillor review | Closest is GRV-FR-008 (referrals) | Partly |
+| G28 | Time-limit report for the Commissioner | GRV-FR-029 | Partly |
+| G29 | Repeat-problem hotspots | GRV-FR-028 | Missing |
+| G30 | Citizen happiness index | GRV-FR-030 | Missing |
+
+The SRS also asks for things that list does not show: grievance day, QR codes, scored audits, status queries, a knowledge base, surveys, third-party notices and RTI returns.
+
+### 2.3 Water items in the brief that the SRS places elsewhere
+
+- **Rainwater harvesting** is BPM-FR-020 in Building Permissions. Water only receives the result.
+- **Sewage treatment plants (STP)** and **pipeline maintenance** are PHASE.md names. The SRS has no separate Water requirement for a plant. The closest are WTR-FR-023 (leaks on the network), WTR-FR-027 (desludging and disposal) and WTR-FR-029 (field repair).
+
+### 2.4 Waiting for a later module is allowed
+
+The SRS says what to do until a later module exists, so most gaps do not have to wait:
+
+- **Legal (Phase 4):** petitions, show-cause notices and hearings are tracked inside each module and moved to Legal later.
+- **HR (Phase 4):** duty rosters are loaded from Excel each week.
+- **Town Planning (Phase 2) and the road register (Phase 3):** ward boundaries and road lines are loaded into the city map directly.
+- **Parks (Phase 3):** park availability is kept in the User Charges booking calendar.
+- **Government Schemes (Phase 4):** concessions are entered by hand with proof.
+
+### 2.5 Needs access or a contract from outside
+
+These can be built only as far as a stand-in until someone provides access: WhatsApp and call centre telephony (GRV-FR-001, 002), a social media listening tool (GRV-FR-004), Swachhata (GRV-FR-005), Prajavani and CPGRAMS (GRV-FR-006), the state property, water and building systems (PTX-FR-003, WTR-FR-033, BPM-FR-001), PFMS and digital signatures (FIN-FR-013), the e-invoice portal (FIN-FR-019), and a platform elevation service (PTX-FR-038, WTR-FR-035, BPM-FR-023, FNC-FR-018, TPL-FR-024).
+
+### 2.6 Would need a change to an existing table
+
+No existing table will be changed without your agreement.
+
+- **RTI fees and Building Permission fees and penalties are stored as floating-point numbers** (`grv_rti_applications`, `bpm_applications`). Correcting that means changing the column type. New work will use exact decimals, but these columns stay as they are until you decide.
+- Everything in batches 1 to 5 below looks possible with new tables only.
+
+## 3. Module by module
+
+### 3.1 PTX Property Tax
+
+Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
+
+14 built, 21 partly built, 3 missing.
+
+Tests: one end-to-end file. The billing, collection and recovery core is complete. What is left is mostly notices, links to other modules, and the map-based parts.
+
+**Built:** 004 Survey footprints against assessments (tax-gap map, footprint checks and field surveys); 005 Correct non-tax data (with history and audit); 007 New assessment with special notice; 010 Vacant land tax; 017 Mutation by application; 019 Demolition and closing; 020 Demand each half-year (posts to Finance); 021 Bill corrections with approval; 023 Collection and early-payment rebate (gateway and BBPS are stand-ins); 024 Cheque bounce, cancellation, refund; 025 Daily reconciliation; 028 One-time settlement and waivers; 029 Write-off and remission; 030 No-dues and assessment certificates (eSign and DigiLocker wait for outside services).
+
+| ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
+|---|---|---|---|---|---|---|
+| PTX-FR-001 | Parcel, building and unit IDs | Partly | Must | Medium | Properties have a city number (UPIN), complex and unit numbers and old numbers. No ULPIN, no parcel-building-unit hierarchy, no provisional parcel IDs. | feeds WTR, TRL, UCH*, SWM*, BPM, MPM*, FNC, GSC* |
+| PTX-FR-002 | Start assessment from an occupancy certificate | Missing | Must | Medium | The certificate number can be typed in; nothing arrives from Building Permissions. | needs BPM |
+| PTX-FR-003 | State property tax platform sync | Partly | Must | Large | Import and export run against a stand-in. No DCB reconciliation before cut-over, no live state connection. | outside access (2.5) |
+| PTX-FR-006 | Tax calculation | Partly | Must | Medium | Annual rental value works in full. Unit area and capital value methods are not there (Telangana does not need them). | nothing else |
+| PTX-FR-008 | Self-assessment | Partly | Must | Small | Works to payment and verification. No show-cause notice before an under-declaration penalty. | needs TPL* |
+| PTX-FR-009 | Apartments | Partly | Must | Small | Units and shared areas are worked out. Units are not split as sale deeds arrive. | nothing else |
+| PTX-FR-011 | Reassessment | Partly | Must | Small | Works. A trade licence on a home does not trigger one. | needs TRL, TPL* |
+| PTX-FR-012 | General revision of rates | Partly | Must | Small | Runs ward by ward. No cap on increase or floor on decrease. | nothing else |
+| PTX-FR-013 | Back-assessment | Partly | Must | Small | Works to the year limit. No show-cause notice first. | nothing else |
+| PTX-FR-014 | Setback deviation penalty | Partly | Must | Medium | Penalty is charged from typed measurements. No show-cause notice, referral to Town Planning or road-widening surrender. | needs TPL* |
+| PTX-FR-015 | Exemptions and concessions | Partly | Should | Small | Works. No renewal reminders; nothing arrives from Government Schemes. | needs GSC* |
+| PTX-FR-016 | Mutation from registration deeds | Partly | Must | Small | Deeds arrive through a stand-in and an officer opens the case. A certain match is not mutated automatically. | feeds WTR, TRL, UCH*, SWM*, BPM, MPM*, FNC, GSC* |
+| PTX-FR-018 | Split and merge properties | Partly | Must | Medium | Records, parent links and arrears work. The parcel shape on the map is not split or merged. | needs TPL* |
+| PTX-FR-022 | Bills and reminders by SMS, WhatsApp, email | Partly | Must | Small | Messages and delivery log work through a stand-in sender. The citizen's preferred language is not used. | nothing else |
+| PTX-FR-026 | Objection, revision petition, appeal | Partly | Must | Medium | Heard inside Property Tax. Not registered as Legal cases; disputed amounts are not held out of recovery. | needs DMS*, LGL* |
+| PTX-FR-027 | Interest, arrears and recovery ladder | Partly | Must | Medium | Interest, ageing and six recovery steps work. No show-cause notice and hearing before a penalty, distraint or attachment. | needs LGL* |
+| PTX-FR-031 | Complaints from Grievance | Partly | Should | Small | Property Tax takes its own complaints. The two are not connected. | needs GRV |
+| PTX-FR-032 | DCB, efficiency and heat maps | Partly | Must | Small | All there except the 15th Finance Commission growth report. | nothing else |
+| PTX-FR-033 | Property dossier in Document Management | Partly | Must | Large | Documents are kept in the module. Waits for the DMS upgrade. | needs DMS* |
+| PTX-FR-034 | Usage segments within a unit | Partly | Must | Large | Part of a floor can be taxed differently. No segment with its own dates and trade licence, no towers or hoardings, no ending when a licence lapses. | needs TRL, DMS* |
+| PTX-FR-035 | Road and location factors from the map | Partly | Must | Large | Road class is typed and priced. Width, corner and frontage are not derived from the map; no list of parcels to revise. | needs ENG*, TPL* |
+| PTX-FR-036 | Self-declared PG, hostel and homestay use | Missing | Must | Medium | Nothing yet. | needs TRL; feeds WTR, UCH*, SWM*, BPM, MPM*, FNC, GSC* |
+| PTX-FR-037 | Rainwater harvesting rebate or penalty | Missing | Could | Small | Nothing yet. | needs BPM |
+| PTX-FR-038 | Floors detected from elevation data | Partly | Should | Medium | Floors seen can be loaded and compared. No platform elevation service to compute them. | needs TPL*; outside access (2.5) |
+
+### 3.2 WTR Water, Sewerage and Utility Billing
+
+Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
+
+6 built, 17 partly built, 12 missing.
+
+Tests: two files. Billing and collection are complete. Operations (network, quality, supply, tankers, incidents) and sewerage are not started.
+
+**Built:** 002 New connection; 004 Regularise unauthorised connections; 015 Bill generation (posts to Finance); 016 Bill corrections with approval; 018 Collection (gateway and BBPS are stand-ins); 020 Permanent closure and deposit refund.
+
+| ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
+|---|---|---|---|---|---|---|
+| WTR-FR-001 | Connection register | Partly | Must | Medium | Water connections are complete. No sewer connections, pressure zone or DMA. | needs PTX, TPL* |
+| WTR-FR-003 | Sewerage (UGD) connections and charges | Missing | Must | Large | Nothing yet. | nothing else |
+| WTR-FR-005 | Bulk apartment connections with sub-meters | Missing | Should | Medium | Nothing yet. | nothing else |
+| WTR-FR-006 | Temporary connections with expiry | Missing | Should | Small | Nothing yet. | nothing else |
+| WTR-FR-007 | Holder change from Property Tax | Partly | Must | Small | Done by application. A mutation in Property Tax does not reach Water. | needs PTX |
+| WTR-FR-008 | Category change | Partly | Must | Small | Works for the whole connection. No commercial part-area. | needs PTX |
+| WTR-FR-009 | Pipe size, shifting, conversion, temporary disconnection | Partly | Must | Medium | Pipe size and temporary disconnection work. No shifting, additional connection, or metered to non-metered conversion. | nothing else |
+| WTR-FR-010 | Road-cutting permission | Partly | Must | Small | The charge is estimated. No permission or restoration with Engineering. | feeds ENG* |
+| WTR-FR-011 | Meter register | Partly | Must | Small | Make, serial and seal are kept. No private ownership or warranty. | nothing else |
+| WTR-FR-012 | Meter reading in the field | Partly | Must | Medium | Routes, photo, GPS, checks and automatic readings work. No spot bill or payment at the door. | nothing else |
+| WTR-FR-013 | Faulty, stopped or tampered meters | Partly | Must | Small | Average billing works. No tampering case with show-cause notice. | needs LGL* |
+| WTR-FR-014 | Tariffs | Partly | Must | Small | Slabs, minimum charge, free quantity and cess work. No sewer charge or BPL concession. | nothing else |
+| WTR-FR-017 | Bills and reminders | Partly | Should | Small | Sent through a stand-in sender. No combined bill with property tax (optional in the SRS). | nothing else |
+| WTR-FR-019 | Disconnection for arrears | Partly | Must | Small | Notice, order, disconnection and reconnection work. No show-cause hearing. | needs LGL* |
+| WTR-FR-021 | Settlement, write-off, refund | Partly | Should | Small | Waivers, write-offs and refunds work. No one-time settlement scheme. | feeds FIN |
+| WTR-FR-022 | Water balance and NRW by zone and DMA | Missing | Must | Large | Nothing yet. | needs TPL* |
+| WTR-FR-023 | Leaks, bursts and illegal connections | Partly | Must | Medium | Complaints and illegal cases work. Not logged on a pipe network. | needs GRV, TPL* |
+| WTR-FR-024 | Water quality samples | Missing | Should | Medium | Nothing yet. | nothing else |
+| WTR-FR-025 | Supply schedules and planned shutdowns | Missing | Should | Medium | Nothing yet. | nothing else |
+| WTR-FR-026 | Tanker bookings | Missing | Should | Medium | Nothing yet. | nothing else |
+| WTR-FR-027 | Septic tank desludging and sewer jetting | Missing | Should | Medium | Nothing yet. | nothing else |
+| WTR-FR-028 | Service requests from Grievance | Partly | Must | Medium | Water has its own intake with time limits. No connection to Grievance; no priority or emergency flag. | needs GRV |
+| WTR-FR-029 | Dispatch to the crew on duty | Partly | Must | Medium | Assigned to the area's staff and closed with a photo. No duty roster, skill, material or citizen confirmation. | needs HRM*; feeds INV*, ENG* |
+| WTR-FR-030 | Area incidents with updates to consumers | Missing | Must | Medium | Nothing yet. | nothing else |
+| WTR-FR-031 | Dashboards | Partly | Must | Medium | DCB, metering, complaints and efficiency are there. NRW by DMA and connection time limits are not. | nothing else |
+| WTR-FR-032 | Documents in Document Management | Partly | Must | Medium | Kept in the module. Waits for the DMS upgrade. | needs DMS* |
+| WTR-FR-033 | State water platform sync | Missing | Should | Large | Nothing yet. | outside access (2.5) |
+| WTR-FR-034 | Fire hydrant register for Fire NOC | Missing | Should | Small | Nothing yet. | feeds FNC |
+| WTR-FR-035 | Elevation for network design | Missing | Should | Large | Needs a platform elevation service. | outside access (2.5) |
+
+### 3.3 GRV Grievance and RTI
+
+Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
+
+1 built, 18 partly built, 11 missing.
+
+Tests: two files, one for grievances and one for RTI. The complaint and RTI paths both work from start to finish; most gaps are rules around them.
+
+**Built:** 010 Duplicates and clubbing (by category, distance and days. By asset once assets have codes).
+
+| ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
+|---|---|---|---|---|---|---|
+| GRV-FR-001 | Portal, app and WhatsApp chatbot | Partly | Must | Large | Portal with category, photo, GPS, English and Telugu. No chatbot or asset number. | needs DMS*; outside access (2.5) |
+| GRV-FR-002 | Call centre and IVRS | Partly | Must | Large | Staff can log a phone complaint. No agent screen with the caller's tickets, dues and applications; no recording or call-backs. | needs all modules; outside access (2.5) |
+| GRV-FR-003 | Walk-in and grievance day | Partly | Must | Medium | Counter complaints work. No grievance-day hearings or action-taken reports. | needs DMS* |
+| GRV-FR-004 | Social media | Missing | Must | Large | Only a channel label. Needs a listening tool. | outside access (2.5) |
+| GRV-FR-005 | Swachhata app | Missing | Must | Large | Needs central government access. | outside access (2.5) |
+| GRV-FR-006 | State and national portals (Prajavani, CPGRAMS) | Missing | Should | Medium | Needs their access. | outside access (2.5) |
+| GRV-FR-007 | QR codes on assets | Missing | Should | Medium | Assets arrive with later modules; the code and register can start now. | nothing else |
+| GRV-FR-008 | Referrals from public representatives | Partly | Should | Small | A VIP flag and reference exist. No separate list, tracking or status letter. | nothing else |
+| GRV-FR-009 | Categories and rules | Partly | Must | Medium | Department, category, time limit and escalation. No sub-category, request type, owning module or evidence rule. | nothing else |
+| GRV-FR-011 | Automatic routing | Partly | Must | Medium | By category and ward to a person. No hand-off to a module's own work queue. | needs the owning modules, TPL* |
+| GRV-FR-012 | Transfer, reassign, reject with reason | Partly | Must | Small | Works. The reason is optional when reassigning. | nothing else |
+| GRV-FR-013 | Solid Waste linkage | Missing | Must | Medium | Nothing yet. | needs SWM* |
+| GRV-FR-014 | Utility call-for-service and area incidents | Missing | Must | Medium | Water complaints live separately. | needs the owning modules |
+| GRV-FR-015 | Time limits and escalation | Partly | Must | Medium | Both work. No reminder before a deadline; no services-guarantee deadlines and penalties. | nothing else |
+| GRV-FR-016 | Resolution with evidence | Partly | Must | Small | After-photo required. Before-photo and the distance check are missing. | nothing else |
+| GRV-FR-017 | Citizen confirmation and rating | Partly | Must | Small | Five stars and auto-close without feedback work. The SRS asks for three happiness levels. | nothing else |
+| GRV-FR-018 | Reopening | Partly | Must | Small | Works within the window. Goes back to the same person at the lowest level, and repeats are counted but not flagged. | nothing else |
+| GRV-FR-019 | Verification audits | Partly | Should | Medium | Every Nth closure plus low ratings are checked. No random sample, call or visit record, or score by officer and ward. | nothing else |
+| GRV-FR-020 | RTI application | Partly | Must | Small | Online, counter, post and e-mail; fees, BPL, 48 hours and assistant PIO days work. No 40-day third-party clock or state portal. | needs DMS* |
+| GRV-FR-021 | RTI routing and third-party notice | Partly | Must | Small | Routing and transfer work. No third-party notice. | nothing else |
+| GRV-FR-022 | RTI reply | Partly | Must | Medium | Reply, grounds for refusal, copy fee and deemed refusal work. No request to a department for its part of the answer. | needs all modules, DMS* |
+| GRV-FR-023 | RTI appeals | Partly | Must | Small | First and second appeals work. Penalties are not recorded. | needs LGL* |
+| GRV-FR-024 | Disclosures and RTI returns | Partly | Should | Small | The disclosure register works. No quarterly or annual return. | nothing else |
+| GRV-FR-025 | Status queries across modules | Missing | Must | Medium | Nothing yet. | needs all modules |
+| GRV-FR-026 | Knowledge base, FAQs and chatbot | Missing | Should | Medium | Nothing yet. | nothing else |
+| GRV-FR-027 | Suggestions and surveys | Missing | Should | Medium | Nothing yet. | nothing else |
+| GRV-FR-028 | Hotspots and preventive work | Missing | Should | Medium | Only a ward heat map. | needs the owning modules, TPL* |
+| GRV-FR-029 | Good governance dashboard | Partly | Must | Medium | A dashboard by ward, category, department and channel. No indicator scores, league tables or committee report. | needs all modules |
+| GRV-FR-030 | Citizen Happiness Index | Missing | Must | Medium | Nothing yet. | needs all modules |
+
+### 3.4 FIN Finance and Accounting
+
+Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
+
+24 built, 6 partly built, 0 missing.
+
+Tests: seven files. This is the most complete module. What is left is mainly outside connections.
+
+**Built:** 002 Funds and bank accounts; 003 Vendor master; 004 Budget; 005 Budget control and commitments; 006 Grants and utilisation certificates; 007 Automatic journals from modules (property Tax, Water and Trade Licences. Building Permission and Fire NOC fees are counted under those modules); 008 Receipt realisation; 009 Deposits; 010 Daily remittance; 011 Bills and pre-audit; 012 Statutory deductions; 014 Advances and imprest; 016 Fixed assets (the link to Municipal Property waits for that module); 017 Borrowings and investments; 018 Stock value (receipts and issues arrive as a file until Stores is built); 020 GST TDS; 021 GST returns (exported as files); 022 Bank reconciliation (statements are loaded from a file); 023 Month end; 025 Financial statements; 026 Audit; 028 Credit rating pack; 029 Municipal bonds; 030 Dashboards and Financial Health Index.
+
+| ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
+|---|---|---|---|---|---|---|
+| FIN-FR-001 | Chart of accounts | Partly | Must | Medium | Account, function and fund. No functionary or field codes; wards are tags, not accounting units. | feeds PTX, WTR, TRL, UCH*, MPM* |
+| FIN-FR-013 | Payments | Partly | Must | Large | Two-person approval and a bank file work. No digital signature or PFMS. | outside access (2.5) |
+| FIN-FR-015 | Payroll posting | Partly | Must | Medium | Payroll arrives as a file and is posted and paid. No pension or leave liability. | needs HRM* |
+| FIN-FR-019 | GST set-up and invoices | Partly | Must | Medium | Invoices and tax posting work. No e-invoice portal. | needs PTX, WTR, TRL, UCH*, SWM*, MPM*, BPM, TPL*, FNC; outside access (2.5) |
+| FIN-FR-024 | Year end | Partly | Must | Small | Works. No elimination between accounting units (needs FIN-FR-001). | nothing else |
+| FIN-FR-027 | Publication of accounts | Partly | Must | Small | Public page works. The national platform is not connected. | nothing else |
+
+### 3.5 TRL Trade Licences
+
+Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
+
+16 built, 10 partly built, 0 missing.
+
+Tests: thirteen files. What is left is mainly telling other modules about a licence.
+
+**Built:** 001 New trade licence; 003 Temporary licence; 004 PG, hostel and homestay licence; 005 Fee matrix; 006 Rebates and penalties; 008 Change of trade, area or owner; 010 Suspend or cancel after a hearing (heard inside the module until Legal exists); 012 Monthly verification drive; 013 Unlicensed trades; 014 Risk-based inspections; 015 Revision petitions (heard inside the module until Legal exists); 017 Food, pollution and shop registrations; 022 Vending zones and lottery; 024 Food trucks and night markets; 025 Fines, seizures and disputes; 026 Dashboards.
+
+| ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
+|---|---|---|---|---|---|---|
+| TRL-FR-002 | Part-of-a-building licence | Partly | Must | Small | Works. Property Tax is not told (needs PTX-FR-034). | needs PTX; feeds UCH*, SWM*, FNC |
+| TRL-FR-007 | Renewal | Partly | Must | Small | Notices and renewal work. Automatic renewal is only a switch; no multi-year licence. | nothing else |
+| TRL-FR-009 | Moving premises | Partly | Must | Small | Works. Property Tax is not told. | feeds PTX, UCH*, SWM*, FNC |
+| TRL-FR-011 | Closing a licence | Partly | Must | Small | Works. Property Tax and User Charges are not told. | feeds PTX, UCH*, SWM*, FNC |
+| TRL-FR-016 | Fire NOC check | Partly | Must | Small | The number is typed in. It is not checked against the Fire NOC module, which already has the lookup. | needs FNC |
+| TRL-FR-018 | Establishment register for other modules | Partly | Must | Small | The register is there. No other module except Finance reads it. | feeds PTX, UCH*, SWM*, FNC |
+| TRL-FR-019 | Fee collection | Partly | Must | Small | Works and posts to Finance. No GST on fees where it applies. | needs FIN |
+| TRL-FR-020 | Industries, MSMEs and startups | Partly | Must | Medium | Concession and Udyam number format. No recognition check, state single window or hazardous waste record. | feeds PTX, UCH*, SWM*, FNC |
+| TRL-FR-021 | Vendor survey and Vending Committee | Partly | Must | Small | Survey, members and zone decisions work. Meetings and social audits are only dates, with no record. | nothing else |
+| TRL-FR-023 | Certificates of vending | Partly | Must | Small | Certificates and ID cards work. No nominee, and no paid renewal. | needs DMS* |
+
+### 3.6 UCH User Charges
+
+Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
+
+0 built, 0 partly built, 22 missing.
+
+No code. Property Tax, Trade Licences and Finance, which it needs most, are already there, so it can start without waiting.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| UCH-FR-001 | Users created from Property Tax and Trade Licences | Must | Medium | needs PTX, TRL |
+| UCH-FR-002 | Bulk waste generators | Must | Small | nothing else |
+| UCH-FR-003 | Categories and rates | Must | Medium | nothing else |
+| UCH-FR-004 | Charge set-up | Must | Medium | nothing else |
+| UCH-FR-005 | Billing linked to waste collection | Should | Medium | needs SWM* |
+| UCH-FR-006 | Demand and posting to Finance | Must | Medium | feeds FIN |
+| UCH-FR-007 | Combined bill | Should | Small | nothing else |
+| UCH-FR-008 | Collection | Must | Medium | needs FIN |
+| UCH-FR-009 | Spot fines | Must | Medium | nothing else |
+| UCH-FR-010 | Event and construction waste charges | Should | Medium | needs SWM* |
+| UCH-FR-011 | Reminders and recovery | Must | Medium | feeds LGL* |
+| UCH-FR-012 | Exemptions | Should | Small | nothing else |
+| UCH-FR-013 | Disputes | Must | Small | needs GRV; feeds LGL* |
+| UCH-FR-014 | Write-off and refund | Must | Small | feeds FIN |
+| UCH-FR-015 | PG and hostel categories from self-declarations | Must | Small | needs PTX |
+| UCH-FR-016 | Street vending fees | Must | Medium | feeds FIN |
+| UCH-FR-017 | Booking of parks and grounds | Must | Large | needs PRK*, MPM*, SWM*; feeds FIN |
+| UCH-FR-018 | Parking | Must | Large | needs ENG*, PRK*, MPM*; feeds FIN |
+| UCH-FR-019 | Processions and use of roads | Must | Large | feeds WTR, SWM*, ENG*, SLM*, FIN |
+| UCH-FR-020 | Documents, deposits and legal cases | Must | Medium | needs DMS*, LGL*; feeds FIN |
+| UCH-FR-021 | Industrial and commercial waste | Should | Small | nothing else |
+| UCH-FR-022 | Dashboards | Must | Medium | feeds GRV |
+
+### 3.7 SWM Solid Waste
+
+Phase 3. Plan: build 2027-07-06 to 2027-12-17, go-live 2027-12-22.
+
+0 built, 0 partly built, 19 missing.
+
+No code. Trade and property registers it needs already exist; vehicles and rosters need outside data.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| SWM-FR-001 | Generator register | Must | Medium | needs PTX, TRL |
+| SWM-FR-002 | Segregation record | Must | Medium | feeds UCH* |
+| SWM-FR-003 | Door-to-door collection | Must | Large | feeds UCH* |
+| SWM-FR-004 | Transfer stations, bins and dumping points | Must | Medium | needs TPL* |
+| SWM-FR-005 | Street sweeping beats | Must | Medium | needs HRM* |
+| SWM-FR-006 | Vehicles and routes | Must | Large | needs HRM*, ENG* |
+| SWM-FR-007 | Processing plants | Must | Medium | feeds FIN |
+| SWM-FR-008 | Landfill and old dumpsites | Must | Medium | nothing else |
+| SWM-FR-009 | Construction waste | Must | Medium | needs ENG*, BPM |
+| SWM-FR-010 | Special waste | Should | Medium | needs UCH* |
+| SWM-FR-011 | Public toilets | Must | Medium | nothing else |
+| SWM-FR-012 | Sanitation service requests | Must | Medium | needs GRV; feeds UCH* |
+| SWM-FR-013 | Worker safety | Must | Medium | needs HRM*; feeds INV* |
+| SWM-FR-014 | Fines and enforcement | Must | Medium | needs LGL* |
+| SWM-FR-015 | Swachh Survekshan reporting | Must | Large | needs GRV |
+| SWM-FR-016 | Awareness campaigns | Should | Small | nothing else |
+| SWM-FR-017 | Dashboards | Must | Medium | feeds GRV |
+| SWM-FR-018 | Complaints from Grievance | Must | Small | needs GRV |
+| SWM-FR-019 | Material requests to Stores | Should | Small | feeds INV* |
+
+### 3.8 HRM Payroll and HR
+
+Phase 4. Plan: build 2027-11-05 to 2028-04-19, go-live 2028-04-24.
+
+0 built, 0 partly built, 19 missing.
+
+No code. Other modules load rosters from Excel until it exists.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| HRM-FR-001 | Organisation and posts | Must | Medium | nothing else |
+| HRM-FR-002 | Employee master and service register | Must | Large | needs DMS* |
+| HRM-FR-003 | Recruitment | Should | Medium | needs DMS* |
+| HRM-FR-004 | Outsourced staff | Must | Medium | feeds FIN |
+| HRM-FR-005 | Attendance and rosters | Must | Large | feeds WTR, SWM*, SLM*, PRK*, INV* |
+| HRM-FR-006 | Leave | Must | Medium | nothing else |
+| HRM-FR-007 | Transfers and postings | Must | Medium | nothing else |
+| HRM-FR-008 | Pay structure | Must | Medium | nothing else |
+| HRM-FR-009 | Payroll | Must | Large | feeds FIN |
+| HRM-FR-010 | Treasury bills | Should | Medium | feeds FIN |
+| HRM-FR-011 | Statutory returns | Must | Large | feeds FIN |
+| HRM-FR-012 | Loans | Should | Medium | feeds FIN |
+| HRM-FR-013 | Promotions and appraisals | Should | Medium | nothing else |
+| HRM-FR-014 | Discipline | Must | Medium | needs LGL* |
+| HRM-FR-015 | Training | Could | Small | nothing else |
+| HRM-FR-016 | Retirement and pension | Must | Large | feeds FIN |
+| HRM-FR-017 | Employee self-service | Must | Medium | nothing else |
+| HRM-FR-018 | Welfare | Should | Small | feeds WTR, SWM*, SLM*, PRK*, INV* |
+| HRM-FR-019 | Dashboards | Must | Medium | feeds GRV |
+
+### 3.9 DMS Document Management
+
+Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
+
+Left out of this work: it is a later upgrade. Its 31 requirements are not assessed. Until it exists, each module keeps its own uploads, which is why PTX-FR-033 and WTR-FR-032 stay partly built.
+
+### 3.10 ENG Engineering Projects
+
+Phase 3. Plan: build 2027-07-06 to 2027-12-17, go-live 2027-12-22.
+
+0 built, 0 partly built, 21 missing.
+
+No code. The road register (ENG-FR-016) is used by nine other modules.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| ENG-FR-001 | Works demand and programme | Must | Large | needs TPL*; feeds FIN |
+| ENG-FR-002 | Estimates from the schedule of rates | Must | Large | needs DMS* |
+| ENG-FR-003 | Approval and sanction | Must | Medium | feeds FIN |
+| ENG-FR-004 | Technical sanction | Must | Medium | nothing else |
+| ENG-FR-005 | Tenders | Must | Large | nothing else |
+| ENG-FR-006 | Agreement and site handover | Must | Medium | needs DMS* |
+| ENG-FR-007 | Progress with photos | Must | Medium | needs DMS* |
+| ENG-FR-008 | Measurement book | Must | Large | nothing else |
+| ENG-FR-009 | Quality tests | Must | Medium | needs DMS* |
+| ENG-FR-010 | Safety and environment | Should | Small | nothing else |
+| ENG-FR-011 | Road-cutting permission | Must | Medium | needs WTR |
+| ENG-FR-012 | Running bills | Must | Large | feeds FIN, INV* |
+| ENG-FR-013 | Price variation | Should | Medium | feeds FIN |
+| ENG-FR-014 | Completion and defect period | Must | Medium | feeds MPM*, PTX, WTR, TRL, UCH*, SWM*, BPM, SLM*, TPL*, FNC, FIN |
+| ENG-FR-015 | Contractor rating | Should | Medium | nothing else |
+| ENG-FR-016 | Road register | Must | Large | feeds PTX, WTR, TRL, UCH*, SWM*, BPM, SLM*, TPL*, FNC |
+| ENG-FR-017 | Storm water drains | Must | Large | needs GRV |
+| ENG-FR-018 | Road and drain service requests | Must | Medium | needs GRV |
+| ENG-FR-019 | Scheme progress | Must | Medium | feeds FIN |
+| ENG-FR-020 | Dashboards | Must | Medium | feeds GRV |
+| ENG-FR-021 | Construction waste reporting | Should | Small | feeds SWM* |
+
+### 3.11 BPM Building Permissions
+
+Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
+
+1 built, 15 partly built, 9 missing.
+
+Tests: none. It is a first slice: the main path works, but it does not talk to Town Planning, Fire NOC, Finance or Property Tax.
+
+**Built:** 003 Route by size, height and use.
+
+| ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
+|---|---|---|---|---|---|---|
+| BPM-FR-001 | State system or full workflow | Partly | Must | Large | A full workflow in TS-bPASS style. No exchange with the state system. | outside access (2.5) |
+| BPM-FR-002 | Check before applying | Partly | Must | Medium | Rules, route and fees are previewed from typed values. No map or plot lookup. | needs TPL*, PTX |
+| BPM-FR-004 | Owner, documents and professional | Partly | Must | Medium | Checked by hand on a list. No link to Property Tax, layout status or professional register. | needs DMS*, PTX |
+| BPM-FR-005 | Automatic plan scrutiny | Partly | Must | Large | Rule-by-rule check of typed dimensions. Does not read DWG or DXF drawings. | needs TPL* |
+| BPM-FR-006 | NOCs from other departments | Partly | Must | Medium | Works out which are needed and records the number. Does not request them, chase delays or read the Fire NOC module. | feeds FNC |
+| BPM-FR-007 | RERA | Missing | Should | Small | Nothing yet. | nothing else |
+| BPM-FR-008 | Site inspection | Partly | Must | Small | Checklist and officer. No position or distance check. | needs DMS* |
+| BPM-FR-009 | Fees, cess and mortgage | Partly | Must | Medium | Fees and cess are worked out. Nothing posts to Finance; no mortgage or TDR. | needs TPL*, DMS*; feeds FIN |
+| BPM-FR-010 | Permit and deemed approval | Partly | Must | Medium | Permit, QR, deemed approval, later check and cancellation work. No public objections or referral to Town Planning. | needs DMS* |
+| BPM-FR-011 | Shortfall, rejection, appeal | Partly | Must | Medium | Rejection with a reason. No shortfall query with a paused clock, no appeal. | feeds LGL* |
+| BPM-FR-012 | Commencement and stages | Partly | Must | Small | Plinth and roof checks. No photos with position. | needs DMS* |
+| BPM-FR-013 | Deviation during construction | Partly | Must | Medium | Worked out from the measured area. No imagery, no referral. | feeds TPL* |
+| BPM-FR-014 | Revision, revalidation, transfer | Missing | Should | Medium | Nothing yet. | needs DMS* |
+| BPM-FR-015 | Occupancy certificate | Partly | Must | Medium | Issued after stages, penalty and NOCs. Nothing goes to Property Tax; no as-built drawings or final Fire NOC check. | feeds PTX, FNC, FIN, TPL* |
+| BPM-FR-016 | Partial occupancy certificate | Missing | Should | Small | Nothing yet. | feeds PTX |
+| BPM-FR-017 | Green building incentives | Missing | Should | Small | Nothing yet. | nothing else |
+| BPM-FR-018 | Public map and objections | Partly | Must | Medium | Anyone can check a permit's QR. No public map or objections. | needs TPL* |
+| BPM-FR-019 | Dashboards | Partly | Must | Small | There, except delay by agency and collections. | feeds GRV |
+| BPM-FR-020 | Rainwater harvesting certificate | Missing | Must | Medium | Nothing yet. | needs DMS*; feeds PTX, WTR |
+| BPM-FR-021 | Buffer and restricted zones | Partly | Must | Large | One yes/no for a nearby water body. No zone catalogue. | needs TPL* |
+| BPM-FR-022 | Tree survey and groundwater NOC | Missing | Should | Medium | Nothing yet. | needs DMS* |
+| BPM-FR-023 | Height from elevation data | Missing | Must | Large | Needs a platform elevation service. | feeds TPL*; outside access (2.5) |
+| BPM-FR-024 | Construction waste plan | Missing | Should | Small | Nothing yet. | feeds SWM* |
+| BPM-FR-025 | Scheme housing permissions | Missing | Should | Small | Nothing yet. | needs GSC* |
+
+### 3.12 SLM Street Lights
+
+Phase 3. Plan: build 2027-07-06 to 2027-12-17, go-live 2027-12-22.
+
+0 built, 0 partly built, 13 missing.
+
+No code.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| SLM-FR-001 | Pole and panel register | Must | Medium | needs TPL*; feeds MPM* |
+| SLM-FR-002 | Lighting standards | Should | Medium | needs ENG* |
+| SLM-FR-003 | Fault tickets | Must | Medium | needs GRV, HRM* |
+| SLM-FR-004 | Repair with photo at the pole | Must | Small | needs DMS*; feeds INV* |
+| SLM-FR-005 | Planned maintenance | Must | Medium | nothing else |
+| SLM-FR-006 | Controllers (CCMS) | Should | Large | nothing else |
+| SLM-FR-007 | Burning hours and dark spots | Must | Medium | nothing else |
+| SLM-FR-008 | Energy check | Must | Medium | feeds FIN |
+| SLM-FR-009 | Maintenance contracts | Must | Medium | nothing else |
+| SLM-FR-010 | New light requests | Should | Small | nothing else |
+| SLM-FR-011 | Shock and leakage emergencies | Must | Small | needs GRV |
+| SLM-FR-012 | Dashboards | Must | Medium | feeds GRV |
+| SLM-FR-013 | Service requests | Must | Small | needs GRV |
+
+### 3.13 TPL Town Planning
+
+Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
+
+0 built, 0 partly built, 24 missing.
+
+No code. Building Permissions needs its zoning rules and buffer zones, so those come first.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| TPL-FR-001 | Master plan and zoning layers | Must | Large | feeds PTX, WTR, GRV, TRL, UCH*, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC |
+| TPL-FR-002 | Development control rules | Must | Large | feeds BPM |
+| TPL-FR-003 | Zoning check and land-use certificate | Must | Medium | needs DMS*; feeds BPM |
+| TPL-FR-004 | Change of land use | Must | Medium | needs DMS* |
+| TPL-FR-005 | Road widening | Must | Large | needs ENG* |
+| TPL-FR-006 | Planning analytics | Should | Medium | feeds PTX, WTR, GRV, TRL, UCH*, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC |
+| TPL-FR-007 | Layout permission | Must | Large | needs DMS*; feeds FIN |
+| TPL-FR-008 | Layout works and mortgage release | Must | Medium | needs DMS* |
+| TPL-FR-009 | Open spaces to the city | Must | Medium | needs DMS*; feeds PRK*, MPM* |
+| TPL-FR-010 | Plots, streets and doors to Property Tax | Must | Medium | feeds PTX |
+| TPL-FR-011 | Layout regularisation (LRS) | Must | Large | needs DMS*; feeds FIN |
+| TPL-FR-012 | Building regularisation | Must | Medium | needs BPM, PTX; feeds FIN |
+| TPL-FR-013 | Unauthorised construction | Must | Large | needs BPM, PTX, GRV, LGL* |
+| TPL-FR-014 | Encroachments | Must | Medium | needs GRV; feeds LGL* |
+| TPL-FR-015 | Transferable development rights | Must | Large | needs DMS*; feeds BPM |
+| TPL-FR-016 | Development charges | Must | Medium | feeds FIN |
+| TPL-FR-017 | Advertisements and hoardings | Must | Medium | feeds FIN |
+| TPL-FR-018 | Telecom towers | Should | Medium | feeds FIN, PTX |
+| TPL-FR-019 | Heritage and monuments | Must | Medium | feeds BPM |
+| TPL-FR-020 | Street naming and door numbers | Should | Medium | needs ENG*; feeds PTX |
+| TPL-FR-021 | Public planning portal | Must | Medium | feeds PTX, WTR, GRV, TRL, UCH*, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC |
+| TPL-FR-022 | Dashboards | Must | Medium | feeds GRV |
+| TPL-FR-023 | Restricted and buffer zone catalogue | Must | Large | feeds BPM, PTX, WTR, GRV, TRL, UCH*, SWM*, DMS*, ENG*, SLM*, PRK*, MPM*, FNC |
+| TPL-FR-024 | Elevation, slope and flood zones | Must | Large | feeds PTX, WTR, GRV, TRL, UCH*, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC; outside access (2.5) |
+
+### 3.14 PRK Parks and Horticulture
+
+Phase 3. Plan: build 2027-07-06 to 2027-12-17, go-live 2027-12-22.
+
+0 built, 0 partly built, 18 missing.
+
+No code.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| PRK-FR-001 | Park register | Must | Medium | needs TPL* |
+| PRK-FR-002 | Tree census | Must | Medium | needs TPL* |
+| PRK-FR-003 | Green cover from satellite | Should | Large | needs TPL* |
+| PRK-FR-004 | Plantation drives | Must | Medium | nothing else |
+| PRK-FR-005 | Nursery stock | Should | Medium | nothing else |
+| PRK-FR-006 | Avenue and forest projects | Should | Medium | nothing else |
+| PRK-FR-007 | Green budget | Must | Medium | nothing else |
+| PRK-FR-008 | Maintenance | Must | Medium | needs HRM*; feeds INV* |
+| PRK-FR-009 | Play equipment checks | Should | Small | nothing else |
+| PRK-FR-010 | Availability, tickets and feedback | Must | Medium | feeds UCH* |
+| PRK-FR-011 | Park adoption | Should | Small | needs DMS* |
+| PRK-FR-012 | Tree service requests | Must | Medium | needs GRV, HRM* |
+| PRK-FR-013 | Tree cutting on private land | Must | Medium | nothing else |
+| PRK-FR-014 | Pre-monsoon tree survey | Should | Small | nothing else |
+| PRK-FR-015 | Compensatory plantation | Must | Medium | nothing else |
+| PRK-FR-016 | Green waste and timber | Should | Small | feeds INV* |
+| PRK-FR-017 | Encroachments | Should | Small | needs GRV |
+| PRK-FR-018 | Dashboards | Must | Medium | feeds GRV |
+
+### 3.15 MPM Municipal Property
+
+Phase 4. Plan: build 2027-11-05 to 2028-04-19, go-live 2028-04-24.
+
+0 built, 0 partly built, 15 missing.
+
+No code.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| MPM-FR-001 | Immovable asset register | Must | Medium | needs TPL*, PTX, DMS* |
+| MPM-FR-002 | Movable asset register | Must | Medium | nothing else |
+| MPM-FR-003 | New assets and capitalisation | Must | Medium | needs ENG*, SLM*, TPL*; feeds FIN |
+| MPM-FR-004 | Land parcels | Must | Medium | needs LGL* |
+| MPM-FR-005 | Yearly verification | Must | Medium | needs DMS* |
+| MPM-FR-006 | Leases and auctions | Must | Large | needs DMS* |
+| MPM-FR-007 | Rent | Must | Medium | needs FIN, LGL* |
+| MPM-FR-008 | Halls and crematoria | Should | Medium | needs GRV; feeds UCH* |
+| MPM-FR-009 | Tower, hoarding and parking licences | Should | Small | feeds FIN |
+| MPM-FR-010 | Monetisation and PPP | Could | Medium | nothing else |
+| MPM-FR-011 | Encroachments | Must | Medium | needs GRV; feeds LGL* |
+| MPM-FR-012 | Repairs and insurance | Should | Small | nothing else |
+| MPM-FR-013 | Disposal | Must | Medium | feeds FIN |
+| MPM-FR-014 | Land acquired | Should | Small | nothing else |
+| MPM-FR-015 | Dashboards | Must | Medium | feeds GRV |
+
+### 3.16 LGL Legal Cases
+
+Phase 4. Plan: build 2027-11-05 to 2028-04-19, go-live 2028-04-24.
+
+0 built, 0 partly built, 17 missing.
+
+No code. Eleven modules send it cases, so it should be first in Phase 4.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| LGL-FR-001 | Case register | Must | Medium | needs PTX, WTR, GRV, TRL, UCH*, SWM*, HRM*, BPM, TPL*, MPM*, FNC, DMS* |
+| LGL-FR-002 | eCourts sync | Must | Large | nothing else |
+| LGL-FR-003 | Notices and opinions | Should | Small | needs DMS* |
+| LGL-FR-004 | Counsel panel | Must | Medium | nothing else |
+| LGL-FR-005 | Counters and remarks | Must | Medium | nothing else |
+| LGL-FR-006 | Hearing calendar | Must | Medium | nothing else |
+| LGL-FR-007 | Limitation clock | Must | Medium | nothing else |
+| LGL-FR-008 | Orders and results to modules | Must | Medium | needs DMS*; feeds PTX, WTR, GRV, TRL, UCH*, SWM*, HRM*, BPM, TPL*, MPM*, FNC |
+| LGL-FR-009 | Compliance and contempt | Must | Medium | nothing else |
+| LGL-FR-010 | Appeal decisions | Must | Medium | nothing else |
+| LGL-FR-011 | Stays | Must | Medium | feeds PTX, WTR, GRV, TRL, UCH*, SWM*, HRM*, DMS*, BPM, TPL*, MPM*, FNC |
+| LGL-FR-012 | Advocate fees | Must | Medium | feeds FIN |
+| LGL-FR-013 | Court payments | Must | Medium | feeds FIN |
+| LGL-FR-014 | Settlement | Should | Small | nothing else |
+| LGL-FR-015 | Prosecutions | Should | Small | nothing else |
+| LGL-FR-016 | Dashboards | Must | Medium | feeds GRV |
+| LGL-FR-017 | Commissioner's calendar | Must | Medium | needs DMS* |
+
+### 3.17 INV Inventory and Stores
+
+Phase 3. Plan: build 2027-07-06 to 2027-12-17, go-live 2027-12-22.
+
+0 built, 0 partly built, 17 missing.
+
+No code. Five field modules draw material from it, so it should be first in Phase 3.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| INV-FR-001 | Item catalogue | Must | Medium | nothing else |
+| INV-FR-002 | Stores and labels | Must | Medium | nothing else |
+| INV-FR-003 | Stock levels and purchase plan | Should | Medium | nothing else |
+| INV-FR-004 | Requests from modules | Must | Medium | needs WTR, SWM*, ENG*, SLM*, PRK* |
+| INV-FR-005 | Purchase route and GeM | Must | Large | needs DMS* |
+| INV-FR-006 | Purchase orders | Must | Medium | nothing else |
+| INV-FR-007 | Goods receipt | Must | Medium | feeds FIN |
+| INV-FR-008 | Issue and return | Must | Medium | needs WTR, SWM*, ENG*, SLM*, PRK* |
+| INV-FR-009 | Transfers | Should | Small | nothing else |
+| INV-FR-010 | Stock value | Must | Medium | feeds FIN |
+| INV-FR-011 | Fuel | Should | Medium | nothing else |
+| INV-FR-012 | PPE and uniforms | Must | Small | nothing else |
+| INV-FR-013 | Stock checks | Must | Medium | feeds FIN |
+| INV-FR-014 | Expiry | Should | Small | nothing else |
+| INV-FR-015 | Disposal | Must | Medium | feeds FIN |
+| INV-FR-016 | Tools | Should | Small | nothing else |
+| INV-FR-017 | Dashboards | Must | Medium | feeds GRV |
+
+### 3.18 FNC Fire NOC
+
+Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
+
+3 built, 10 partly built, 5 missing.
+
+Tests: one end-to-end file. The NOC path works. Audits, enforcement and incidents are not started.
+
+**Built:** 002 When a NOC is needed, and who issues it; 012 Event NOCs (the link to bookings waits for User Charges); 014 NOC register with QR.
+
+| ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
+|---|---|---|---|---|---|---|
+| FNC-FR-001 | State portal or full workflow | Partly | Must | Large | Full workflow only. | outside access (2.5) |
+| FNC-FR-003 | Provisional NOC | Partly | Must | Large | Works with a checklist. No automatic check against NBC Part 4, one NOC for several blocks, or request from Building Permissions. | needs BPM, PTX, TPL* |
+| FNC-FR-004 | Final NOC | Partly | Must | Medium | Works with fire tower and command room checks. The decision does not go back to Building Permissions. | needs BPM, PTX |
+| FNC-FR-005 | Renewal | Partly | Must | Small | Renewal and an expiring list. No reminders sent, no periodic inspections. | nothing else |
+| FNC-FR-006 | NOC for establishments | Partly | Must | Medium | Trades can look up a property's NOC. No application of this kind and no link used by Trade Licences. | needs TRL |
+| FNC-FR-007 | Inspection | Partly | Must | Small | Checklist works. No photos, measurements or position. | needs DMS* |
+| FNC-FR-008 | Deficiencies | Partly | Must | Small | Notice, deadline and re-inspection work. No evidence upload; the risk rating is not updated. | nothing else |
+| FNC-FR-009 | Third-party audits | Missing | Should | Medium | Nothing yet. | needs DMS* |
+| FNC-FR-010 | Fire systems monitoring (optional) | Missing | Could | Large | Nothing yet. | nothing else |
+| FNC-FR-011 | Action on unsafe buildings | Missing | Must | Medium | Nothing yet. | needs LGL* |
+| FNC-FR-013 | Fees and refunds | Partly | Must | Small | Fees are exact. Nothing posts to Finance; no refunds. | feeds FIN |
+| FNC-FR-015 | Fire-risk map | Partly | Must | Small | Buildings and hydrants. No water pressure, fire stations or response areas. | needs WTR, ENG*, TPL* |
+| FNC-FR-016 | Fire incidents | Missing | Should | Medium | Nothing yet. | needs PTX |
+| FNC-FR-017 | Dashboards | Partly | Must | Small | There, except audits and non-compliant buildings, which come with 009 and 011. | feeds GRV |
+| FNC-FR-018 | Height and access from elevation data | Missing | Should | Large | Needs a platform elevation service. | outside access (2.5) |
+
+### 3.19 GSC Government Schemes
+
+Phase 4. Plan: build 2027-11-05 to 2028-04-19, go-live 2028-04-24.
+
+0 built, 0 partly built, 14 missing.
+
+No code.
+
+| ID | Requirement | Priority | Size | Depends on |
+|---|---|---|---|---|
+| GSC-FR-001 | Scheme catalogue | Must | Medium | nothing else |
+| GSC-FR-002 | Person and household register | Must | Large | needs PTX |
+| GSC-FR-003 | Surveys | Should | Medium | nothing else |
+| GSC-FR-004 | Applications and eligibility | Must | Medium | needs PTX, DMS* |
+| GSC-FR-005 | Verification and lists | Must | Medium | needs DMS* |
+| GSC-FR-006 | Housing | Must | Large | needs PTX; feeds BPM |
+| GSC-FR-007 | Self-help groups and livelihoods | Should | Medium | nothing else |
+| GSC-FR-008 | Household toilets | Should | Small | nothing else |
+| GSC-FR-009 | Concessions to Property Tax and Water | Should | Small | feeds PTX, WTR |
+| GSC-FR-010 | Direct benefit payments | Must | Large | feeds FIN |
+| GSC-FR-011 | Fund tracking | Must | Medium | feeds FIN |
+| GSC-FR-012 | Grievances and public lists | Must | Small | needs GRV |
+| GSC-FR-013 | Household view | Should | Medium | nothing else |
+| GSC-FR-014 | Dashboards | Must | Medium | feeds GRV |
+
+## 4. Recommended build order
+
+The order follows the plan's phases, and finishes partly built modules before starting new ones. Two things shape it:
+
+- Phase 1 has the nearest date: build ends 2027-04-19 and go-live is 2027-04-22. Grievance and Water have the most Phase 1 work left.
+- Work that needs outside access (section 2.5) is left to the end of its phase, so it does not hold up the rest.
+
+### Stage A: finish Phase 1 (build ends 2027-04-19)
+
+| Batch | Work | Requirements | Why here |
+|---|---|---|---|
+| 1 | Grievance: closing a complaint properly | GRV-FR-012, 016, 017, 018, 019 | Small, needs nothing else, and gives the scores that batch 4 uses |
+| 2 | Grievance: deadlines and RTI | GRV-FR-015, 020, 021, 022, 023, 024 | Legal deadlines; needs nothing else |
+| 3 | Grievance: intake and categories | GRV-FR-003, 007, 008, 009 | Referrals, grievance day, sub-categories and QR codes |
+| 4 | Grievance: insight for the Commissioner | GRV-FR-025, 026, 027, 028, 029, 030 | The happiness index needs the ratings, audits and surveys |
+| 5 | Grievance to Water and Property Tax | GRV-FR-011, 014; WTR-FR-028, 029, 030; PTX-FR-031 | One complaint, one place; area incidents |
+| 6 | Water operations | WTR-FR-001, 022, 023, 024, 025, 026, 027, 031, 034 | Zones first: schedules, incidents and NRW all rest on them |
+| 7 | Water connections and sewerage | WTR-FR-003, 005, 006, 007, 008, 009, 010, 011, 012, 013, 014, 017, 019, 021 | Sewerage first |
+| 8 | Property Tax notices and rules | PTX-FR-008, 009, 011, 012, 013, 014, 015, 016, 022, 026, 027, 032 | Mostly small, and most are legal safeguards |
+| 9 | Property Tax structure and map | PTX-FR-001, 018, 034, 035, 036 | Large; Trade Licences and User Charges use the result |
+| 10 | Finance remainder | FIN-FR-001, 015, 024, 027 | Small gaps in the most complete module |
+| 11 | Outside connections, as access arrives | GRV-FR-001, 002, 004, 005, 006; PTX-FR-003, 006, 038; WTR-FR-033, 035; FIN-FR-013, 019 | Waits for section 2.5 |
+
+### Stage B: finish the partly built Phase 2 modules (build ends 2027-08-17)
+
+| Batch | Work | Requirements | Why here |
+|---|---|---|---|
+| 12 | Building Permissions: tests and links | BPM-FR-006, 009, 010, 011, 015, 016; PTX-FR-002; FNC-FR-003, 004, 013 | Starts with an end-to-end test, as there is none. Then Fire NOC, Finance and Property Tax |
+| 13 | Building Permissions: the rest that stands alone | BPM-FR-004, 007, 008, 012, 014, 017, 018, 019, 020, 022, 024; PTX-FR-037 | No Town Planning needed |
+| 14 | Fire NOC: inspections, audits and enforcement | FNC-FR-005, 006, 007, 008, 009, 011, 015, 016, 017 | Needs hydrants from batch 6 |
+| 15 | Trade Licences: links and small gaps | TRL-FR-002, 007, 009, 011, 016, 018, 019, 020, 021, 023 | Needs segments from batch 9 |
+
+### Stage C: new Phase 2 modules (build ends 2027-08-17)
+
+| Batch | Work | Why here |
+|---|---|---|
+| 16 | User Charges (UCH), all 22 requirements | Its main sources already exist |
+| 17 | Town Planning (TPL): zoning rules, layers, zone check and buffer zones (001, 002, 003, 023) | Building Permissions waits for these |
+| 18 | Building Permissions parts that need Town Planning: BPM-FR-002, 005, 013, 021 | Straight after batch 17 |
+| 19 | Rest of Town Planning | |
+| 20 | Outside connections: BPM-FR-001, 023, 025; FNC-FR-001, 010, 018 | Waits for access. BPM-FR-025 waits for Government Schemes |
+
+### Stage D: Phase 3 (build 2027-07-06 to 2027-12-17)
+
+Inventory, then Engineering (road register first), Street Lights, Solid Waste, Parks. GRV-FR-013 (Solid Waste linkage) is built with Solid Waste.
+
+### Stage E: Phase 4 (build 2027-11-05 to 2028-04-19)
+
+Legal, then Payroll and HR, Municipal Property, Government Schemes.
+
+PTX-FR-033 and WTR-FR-032 wait for the Document Management upgrade.
+
+### First pick
+
+Start with batch 1. It agrees with the brief's choice of Grievance, but not with its list: the eight processes named there are mostly outside connections or depend on scores that do not exist yet. Batch 1 is five requirements that can be finished and tested now.

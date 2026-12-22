@@ -336,6 +336,8 @@ async def get_ticket(ticket_no: str, ctx: GrvContext = Depends(grv_context), db:
         # escalation remarks name the officer it moved to: staff see who, the citizen only that it moved up
         if public and e.action == "ESCALATED":
             return "Past its time limit; taken up with a senior officer"
+        if public and e.action == "REASSIGNED":  # why it changed hands is between staff
+            return None
         return e.remark
 
     data["timeline"] = [{"action": e.action, "remark": shown_remark(e), "fromStatus": e.from_status, "toStatus": e.to_status, "at": e.at,
@@ -426,10 +428,21 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
             raise bad_request(f"{who} does not work in this department.")
         if not await db.scalar(select(User.id).where(User.username == who, User.is_active.is_(True))):
             raise bad_request(f"No active account {who} was found.")
+        had = t.assigned_to
+        if who == had:
+            raise bad_request("They already have this complaint. Choose someone else.")
+        if had and len(remark) < 5:  # GRV-FR-012: a reason for every reassignment
+            raise bad_request("Say why it moves to someone else (5 letters or more).")
         t.assigned_to, t.assigned_at = who, utcnow()
         t.status = "ASSIGNED" if t.status in ("OPEN", "ASSIGNED") else t.status
-        name = short_name((await people(db, [who])).get(who)) or who
-        add_event(db, ctx, t, "ASSIGNED", remark or f"Given to {name}", from_status=before, to_status=t.status, data={"assignedTo": who})
+        names = await people(db, [who, had])
+        name = short_name(names.get(who)) or who
+        if had:
+            add_event(db, ctx, t, "REASSIGNED", f"From {short_name(names.get(had)) or had} to {name}: {remark}", from_status=before,
+                      to_status=t.status, data={"from": had, "assignedTo": who, "reason": remark})
+            await tell_staff(db, t, had, "REASSIGNED", f"given to {name} instead: {remark}")
+        else:
+            add_event(db, ctx, t, "ASSIGNED", remark or f"Given to {name}", from_status=before, to_status=t.status, data={"assignedTo": who})
         await tell_staff(db, t, who, "ASSIGNED", f"given to you, to be fixed by {ist_text(t.sla_due_at)}.")
         message = f"Given to {name}"
 

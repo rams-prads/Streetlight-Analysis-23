@@ -81,7 +81,7 @@
                 <pj-field label="Give it to" [error]="err('who')">
                   <select class="pj-input" [(ngModel)]="f.assignTo">
                     <option value="">Choose a person</option>
-                    @for (p of t.team || []; track p.username) { <option [value]="p.username">{{ p.name }}{{ p.isOfficer ? ' (officer)' : '' }}</option> }
+                    @for (p of t.team || []; track p.username) { <option [value]="p.username" [disabled]="p.username === t.assignedTo">{{ p.name }}{{ p.isOfficer ? ' (officer)' : '' }}{{ p.username === t.assignedTo ? ' – has it now' : '' }}</option> }
                   </select>
                 </pj-field>
               }
