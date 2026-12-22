@@ -12,13 +12,14 @@ import { grvErrorText, whenText } from '../grv-utils';
 const RULE_NAMES: { [key: string]: string } = {
   'priority.slaFactor': 'Time limit by priority', 'vip.priority': 'Priority for VIP references', duplicate: 'Possible repeats',
   'reopen.days': 'Reopening', 'reopen.flag': 'Reopened again and again', 'autoClose.days': 'Closing without feedback', audit: 'Quality checks',
-  evidence: 'Photos at the place', 'evidence.officeKinds': 'Settled at a desk', extension: 'More time', otp: 'One-time codes', reminder: 'Reminder before the time limit', referral: 'Status letters to representatives',
+  evidence: 'Photos at the place', 'evidence.officeKinds': 'Settled at a desk', extension: 'More time', otp: 'One-time codes', reminder: 'Reminder before the time limit', referral: 'Status letters to representatives', petition: 'Petitions and grievance days',
 };
 const PART_NAMES: { [key: string]: string } = {
   NORMAL: 'Normal (times the limit)', HIGH: 'High (times the limit)', URGENT: 'Urgent (times the limit)', radiusM: 'Within metres',
   days: 'Within days', ticketTimes: 'Times one complaint', officerTimes: 'Times for one person', categoryTimes: 'Times for one kind', textSimilarity: 'Words alike (0 to 1)', samplePercent: 'Share picked, in percent', sampleMinimum: 'Never fewer than',
   maxHours: 'Most hours one request may ask', maxCount: 'Most extensions per complaint', minutes: 'Code works for minutes',
   sharePercent: 'When this percent of the time is left', hoursBefore: 'But no earlier than this many hours before',
+  letterDays: 'Days between letters', reportDays: 'Days for an action-taken report', seats: 'People on a grievance day', minutesEach: 'Minutes for each person',
   maxPerHour: 'Codes per mobile per hour', maxAttempts: 'Wrong tries allowed',
 };
 

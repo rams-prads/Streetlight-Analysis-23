@@ -109,6 +109,9 @@ const ACTIONS: { [a: string]: [string, string] } = {
   CHECKED: ['Quality check', 'నాణ్యత తనిఖీ'], CLOSED: ['Closed', 'మూసివేశారు'],
   PAST_LAW: ['Past the law’s limit', 'చట్టపరమైన గడువు దాటింది'], LAW_PENALTY: ['Penalty under the law', 'చట్టం ప్రకారం జరిమానా'],
   SORTED: ['Described more closely', 'మరింత స్పష్టంగా వర్గీకరించారు'],
+  PETITION: ['Petition', 'అర్జీ'], HEARING_SET: ['Hearing set', 'విచారణ తేదీ ఇచ్చారు'], HEARING_CANCELLED: ['Hearing cancelled', 'విచారణ రద్దయింది'],
+  HEARD: ['Heard', 'విన్నారు'], NOT_HEARD: ['Not heard', 'విచారణకు రాలేదు'], REPORT_ASKED: ['Report asked for', 'నివేదిక కోరారు'], REPORT_SENT: ['Report sent', 'నివేదిక పంపారు'],
+  REPORT_RETURNED: ['Report sent back', 'నివేదిక తిప్పి పంపారు'], REPORT_ACCEPTED: ['Report accepted', 'నివేదిక ఆమోదించారు'],
   POSSIBLE_REPEAT: ['Looks like a repeat', 'పునరావృతంలా ఉంది'],
 };
 

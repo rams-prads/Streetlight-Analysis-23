@@ -27,6 +27,7 @@ from .guarantee import run_guarantee, settle as settle_guarantee, ticket_guarant
 from .quality import draw_last_month, record_check
 from .reopening import check_reopen, reopen, window_open as reopen_window
 from .assets import asset_types, find_asset, on_asset
+from .petitions import register as register_petition, remind as remind_petitions, ticket_petition
 from .referrals import check_letter_date, find_representative, refer, remind as remind_letters, ticket_referral, unrefer
 from .taxonomy import chain_of, choose_sub, kind_rules, request_type_is, set_topic, ticket_hours
 
@@ -231,6 +232,9 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
     )
     db.add(t)
     await db.flush()
+    if staff and payload.petition:
+        ctx.require("petition.register")
+        await register_petition(db, ctx, t, payload.petition)
     if rep:
         await refer(db, ctx.tenant_id, t, rep, payload.referral, ctx.username)
     if asset:
@@ -250,6 +254,8 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
                        f"{dept.name_te}కు నమోదైంది. పరిష్కార గడువు {ist_text(t.sla_due_at)}.")
     await db.commit()
     data = (await describe(db, ctx.tenant_id, [t], public=not staff))[0]
+    if staff and payload.petition:
+        data["petition"] = await ticket_petition(db, ctx, t, False)
     data["possibleDuplicates"] = [{"ticketNo": d.ticket_no, "status": d.status, "distanceM": m, "createdAt": d.created_at}
                                   for d, m, _ in duplicates[:5]]
     return data
@@ -421,6 +427,8 @@ async def get_ticket(ticket_no: str, ctx: GrvContext = Depends(grv_context), db:
     if ctx.can("audit.do") and t.audit_status == "DUE" and t.status in ("RESOLVED", "CLOSED"):
         data["checkMobile"] = t.mobile  # the person checking has to be able to ring; shown to no one else, and only until it is done
     data["guarantee"] = await ticket_guarantee(db, t, public)
+    data["petition"] = await ticket_petition(db, ctx, t, public)
+    data["canPetition"] = data["petition"] is None and ctx.can("petition.register") and t.status in OPEN_STATES
     if not public:
         data["referral"] = await ticket_referral(db, t)
         data["canRefer"] = ctx.can("referral.manage") and t.status in OPEN_STATES
@@ -909,9 +917,10 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
         closed += 1
     sampled = await draw_last_month(db, tenant_id, actor)
     letters = await remind_letters(db, tenant_id)
+    hearings = await remind_petitions(db, tenant_id)
     await db.commit()
     from .rti import run_rti_jobs  # RTI deadlines run on the same timer
-    return {"escalated": escalated, "closed": closed, "sampled": sampled, "reminded": reminded, "pastLaw": past_law, "lettersDue": letters, **(await run_rti_jobs(db, tenant_id, actor))}
+    return {"escalated": escalated, "closed": closed, "sampled": sampled, "reminded": reminded, "pastLaw": past_law, "lettersDue": letters, "petitionReminders": hearings, **(await run_rti_jobs(db, tenant_id, actor))}
 
 
 @router.post("/jobs/run")

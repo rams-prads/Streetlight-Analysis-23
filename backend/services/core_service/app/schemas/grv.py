@@ -3,7 +3,7 @@ import datetime
 from decimal import Decimal
 from typing import Dict, List, Literal, Optional
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.schemas.property import CamelModel
 
@@ -45,6 +45,7 @@ class TicketCreate(CamelModel):
     priority: Optional[Priority] = None
     is_vip: bool = False
     vip_reference: Optional[str] = Field(None, max_length=200)
+    petition: Optional["PetitionIn"] = Field(None, description="Came as a written petition, with its scanned letter")
     referral: Optional["ReferralIn"] = Field(None, description="Sent by a representative in the register, with their letter")
 
     @field_validator("mobile")
@@ -95,6 +96,69 @@ class ReferralIn(CamelModel):
 class LetterIn(CamelModel):
     sent_by: Literal["HAND", "POST", "EMAIL"]
     note: Optional[str] = Field(None, max_length=1000)
+
+
+class PetitionIn(CamelModel):
+    letter_ref: str = Field(..., min_length=5, max_length=80, description="The scanned petition, from /uploads")
+    letter_date: Optional[datetime.date] = None
+    day_id: Optional[str] = Field(None, description="A grievance day to be heard on")
+
+
+class ScheduleIn(CamelModel):
+    day_id: str
+
+
+class GrievanceDayIn(CamelModel):
+    held_on: datetime.date
+    starts_at: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    place: str = Field(..., min_length=3, max_length=200)
+    presiding: str = Field(..., min_length=1, max_length=150)
+    seats: int = Field(..., ge=1, le=100)
+    minutes_each: int = Field(..., ge=2, le=60)
+    note: Optional[str] = Field(None, max_length=500)
+
+    @field_validator("place")
+    @classmethod
+    def _place(cls, v: str) -> str:
+        return _squash(v)
+
+
+class CancelDayIn(CamelModel):
+    reason: str = Field(..., min_length=5, max_length=500)
+
+
+class HearingIn(CamelModel):
+    result: Literal["HEARD", "ABSENT"]
+    direction: Optional[str] = Field(None, max_length=2000)
+    report_wanted: bool = True
+    report_due: Optional[datetime.date] = None
+
+    @model_validator(mode="after")
+    def _said(self):
+        if self.result == "HEARD" and len((self.direction or "").strip()) < 5:
+            raise ValueError("Write what is to be done (5 letters or more).")
+        return self
+
+
+class AskReportIn(CamelModel):
+    direction: str = Field(..., min_length=5, max_length=2000)
+    report_due: Optional[datetime.date] = None
+
+
+class ReportIn(CamelModel):
+    report: str = Field(..., min_length=10, max_length=5000)
+    file_ref: Optional[str] = Field(None, max_length=80)
+
+
+class ReportReviewIn(CamelModel):
+    result: Literal["ACCEPTED", "RETURNED"]
+    note: Optional[str] = Field(None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _why(self):
+        if self.result == "RETURNED" and len((self.note or "").strip()) < 5:
+            raise ValueError("Say what is missing (5 letters or more).")
+        return self
 
 
 class TicketActionIn(CamelModel):

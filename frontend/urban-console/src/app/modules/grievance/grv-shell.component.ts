@@ -20,6 +20,7 @@ import { GrvGuaranteeComponent } from './sections/grv-guarantee.component';
 import { GrvAdminComponent } from './sections/grv-admin.component';
 import { waitingScan } from './scan-utils';
 import { GrvAssetsComponent } from './sections/grv-assets.component';
+import { GrvPetitionsComponent } from './sections/grv-petitions.component';
 import { GrvReferralsComponent } from './sections/grv-referrals.component';
 import { GrvKindsComponent } from './sections/grv-kinds.component';
 import { GrvCitizenComponent } from './sections/grv-citizen.component';
@@ -47,7 +48,7 @@ const PIN_KEY = 'urban_nav_pinned';
   encapsulation: ViewEncapsulation.None,
   imports: [
     IconComponent, PageHeaderComponent, GrvHomeComponent, GrvTicketsComponent, GrvIntakeComponent, GrvExtensionsComponent,
-    GrvDashboardComponent, GrvQualityComponent, GrvGuaranteeComponent, GrvAdminComponent, GrvAssetsComponent, GrvKindsComponent, GrvReferralsComponent, GrvCitizenComponent, RtiApplicationsComponent, RtiAppealsComponent, RtiInputsListComponent, RtiPenaltiesListComponent, RtiReturnsComponent, RtiApplyComponent,
+    GrvDashboardComponent, GrvQualityComponent, GrvGuaranteeComponent, GrvAdminComponent, GrvAssetsComponent, GrvKindsComponent, GrvPetitionsComponent, GrvReferralsComponent, GrvCitizenComponent, RtiApplicationsComponent, RtiAppealsComponent, RtiInputsListComponent, RtiPenaltiesListComponent, RtiReturnsComponent, RtiApplyComponent,
     RtiDisclosuresComponent, RtiDashboardComponent, RtiUnitsComponent, RtiRulesComponent,
   ],
   templateUrl: './grv-shell.component.html',

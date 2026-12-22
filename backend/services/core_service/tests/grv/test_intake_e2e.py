@@ -276,3 +276,109 @@ async def age_letters(rep_id: str, days: int) -> None:
     async with AsyncSessionLocal() as db:
         await db.execute(update(GrvStatusLetter).where(GrvStatusLetter.representative_id == rep_id).values(issued_at=utc_now() - datetime.timedelta(days=days)))
         await db.commit()
+
+
+def test_petitions_hearings_and_action_taken_reports(run):  # GRV-FR-003
+    P = "/petitions"
+
+    async def steps(api):
+        now = utc_now() + datetime.timedelta(hours=5, minutes=30)
+        day = lambda n: f"{now + datetime.timedelta(days=n):%Y-%m-%d}"  # noqa: E731
+        plan = {"heldOn": day(0), "startsAt": "10:30", "place": "Council  hall", "presiding": COMMISSIONER, "seats": 2, "minutesEach": 15}
+        await api.post(f"{P}/days", plan, CSC, 403)
+        await api.post(f"{P}/days", {**plan, "heldOn": day(-1)}, NODAL, 400)
+        await api.post(f"{P}/days", {**plan, "presiding": SANITARY}, NODAL, 400)  # not a senior officer
+        assert COMMISSIONER in {o["username"] for o in await api.get(f"{P}/officers", NODAL)}
+        today_ = await api.post(f"{P}/days", plan, NODAL)
+        await api.post(f"{P}/days", {**plan, "place": "council hall"}, NODAL, 409)
+        later = await api.post(f"{P}/days", {**plan, "heldOn": day(1)}, NODAL)
+
+        # the counter registers petitions with the scanned letter; each gets a number and a turn
+        letter = await photo(api, CSC)
+        who = {"channel": "WALK_IN", "complainantName": "P. Lakshmi", "mobile": "9848022222"}
+        def petition(**more):
+            return {"letterRef": letter, "letterDate": day(-1), **more}
+        for bad in ({"petition": {"letterDate": day(-1)}}, {"petition": petition(letterDate=day(2))}):
+            r = await api.c.post(G + "/tickets", headers=api.h(CSC), json={"categoryCode": "GARBAGE", "description": "Garbage at our lane", **AT, **who, **bad})
+            assert r.status_code in (400, 422), r.text
+        r = await api.c.post(G + "/tickets", headers=api.h(CSC), json={"categoryCode": "GARBAGE", "description": "Garbage not lifted in our lane", **AT, **who, "petition": petition(dayId=today_["id"])})
+        assert r.status_code == 201, r.text
+        first = r.json()
+        one, p1 = first["ticketNo"], first["petition"]["petitionNo"]
+        assert first["assignedTo"] and first["petition"]["day"]["token"] == 1 and first["petition"]["day"]["time"] == "10:30 am"  # routed as any other
+        two = await file(api, "Garbage by the well", user=CSC, **who, petition=petition(dayId=today_["id"]))
+        p2 = (await api.get(f"/tickets/{two}", NODAL))["petition"]
+        assert p2["day"]["time"] == "10:45 am"
+        r = await api.c.post(G + "/tickets", headers=api.h(CSC), json={"categoryCode": "GARBAGE", "description": "Garbage by the pond", **AT, **who, "petition": petition(dayId=today_["id"])})
+        assert r.status_code == 409  # both turns taken; nothing half-saved
+        assert (await api.get("/tickets", NODAL, search="by the pond"))["total"] == 0
+
+        # someone who complained online brings a letter; they see their hearing, not the staff's side
+        three = await file(api, "Garbage beside the bus shelter")
+        await api.post(f"{P}/tickets/{three}", petition(), CITIZEN, 403)
+        await api.post(f"{P}/tickets/{three}", petition(), NODAL)
+        await api.post(f"{P}/tickets/{three}", petition(), NODAL, 409)
+        p3 = (await api.get(P, NODAL, view="unscheduled"))["items"][0]["petition"]["petitionNo"]
+        await api.post(f"{P}/{p3}/schedule", {"dayId": later["id"]}, NODAL)
+        mine = (await api.get(f"/tickets/{three}", CITIZEN))["petition"]
+        assert mine["day"]["heldOn"] == day(1) and "letterRef" not in mine and "reports" not in mine
+        await api.get(P, CITIZEN, 403)
+        await api.post(f"{P}/{p3}/hearing", {"result": "ABSENT"}, NODAL, 400)  # not yet
+        assert (await api.post("/jobs/run", {}, NODAL))["petitionReminders"] == 1  # told the day before
+        assert (await api.post("/jobs/run", {}, NODAL))["petitionReminders"] == 0
+
+        # the day is cancelled: the petition waits for another
+        gone = await api.post(f"{P}/days/{later['id']}/cancel", {"reason": "The hall is not free"}, NODAL)
+        assert gone["cancelled"] and gone["freed"] == 1
+        assert (await api.get(f"/tickets/{three}", CITIZEN))["petition"]["day"] is None
+        await api.post(f"{P}/{p3}/schedule", {"dayId": later["id"]}, NODAL, 400)
+        await api.put(f"{P}/days/{today_['id']}", {**plan, "seats": 1}, NODAL, 400)
+
+        # the hearing: one is heard and a report asked for, the other did not come and can have another day
+        await api.post(f"{P}/{p1}/hearing", {"result": "HEARD", "direction": "Lift it daily"}, HEALTH, 403)
+        await api.post(f"{P}/{p1}/hearing", {"result": "HEARD"}, COMMISSIONER, 422)
+        heard = await api.post(f"{P}/{p1}/hearing", {"result": "HEARD", "direction": "Lift it daily for a month and report"}, COMMISSIONER)
+        assert heard["petition"]["reportStatus"] == "DUE" and heard["petition"]["reportDue"] == day(7) and heard["petition"]["can"]["report"] is False
+        await api.post(f"{P}/{p1}/hearing", {"result": "ABSENT"}, COMMISSIONER, 400)
+        absent = await api.post(f"{P}/{p2['petitionNo']}/hearing", {"result": "ABSENT"}, COMMISSIONER)
+        assert absent["petition"]["hearing"] == "ABSENT" and absent["petition"]["reportStatus"] is None
+        assert (await api.get(f"{P}/{p2['petitionNo']}", NODAL))["petition"]["can"]["schedule"]
+
+        # the report: written by whoever has the work, returned once, then accepted by someone senior
+        worker = heard["assignedTo"]
+        assert (await api.get("/dashboard/work", worker))["petitionReports"]["count"] == 1
+        await api.post(f"{P}/{p1}/report", {"report": "Lifted every day since."}, EE, (403, 404))
+        await api.post(f"{P}/{p1}/report", {"report": "Lifted every day since."}, worker)
+        assert (await api.get("/dashboard/work", COMMISSIONER))["petitionReviews"]["count"] == 1
+        await api.post(f"{P}/{p1}/review", {"result": "ACCEPTED"}, worker, 403)
+        await api.post(f"{P}/{p1}/review", {"result": "RETURNED"}, COMMISSIONER, 422)
+        back = await api.post(f"{P}/{p1}/review", {"result": "RETURNED", "note": "Attach the vehicle log"}, COMMISSIONER)
+        assert back["petition"]["reportStatus"] == "RETURNED"
+        await api.post(f"{P}/{p1}/report", {"report": "Lifted every day; log attached.", "fileRef": letter}, worker)
+        done = await api.post(f"{P}/{p1}/review", {"result": "ACCEPTED"}, COMMISSIONER)
+        assert [r["result"] for r in done["petition"]["reports"]] == ["RETURNED", "ACCEPTED"] and (await api.get(P, NODAL, view="accepted"))["total"] == 1
+        steps_seen = {e["action"] for e in (await api.get(f"/tickets/{one}", NODAL))["timeline"]}
+        assert {"PETITION", "HEARD", "REPORT_SENT", "REPORT_RETURNED", "REPORT_ACCEPTED"} <= steps_seen
+
+        # a report can be asked for without a hearing, nobody reviews their own, and a late one is chased once
+        asked = await api.post(f"{P}/{p3}/ask-report", {"direction": "Say what was done", "reportDue": day(0)}, NODAL)
+        assert asked["petition"]["reportStatus"] == "DUE"
+        await age_report(p3, days=2)
+        assert (await api.get(P, NODAL, view="report_due"))["items"][0]["petition"]["reportLate"]
+        assert (await api.post("/jobs/run", {}, NODAL))["petitionReminders"] == 2  # whoever has it, and the grievance cell
+        assert (await api.post("/jobs/run", {}, NODAL))["petitionReminders"] == 0
+        await api.post(f"{P}/{p3}/report", {"report": "Written by the grievance cell."}, NODAL)
+        await api.post(f"{P}/{p3}/review", {"result": "ACCEPTED"}, NODAL, 403)
+        await api.post(f"{P}/{p3}/review", {"result": "ACCEPTED"}, COMMISSIONER)
+        assert (await api.get(P, NODAL, dayId=today_["id"]))["total"] == 2 and (await api.get(P, NODAL, search=p1))["total"] == 1
+    run(steps)
+
+
+async def age_report(petition_no: str, days: int) -> None:
+    from sqlalchemy import update
+    from app.db.grv_models import GrvPetition
+    from app.db.session import AsyncSessionLocal
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(GrvPetition).where(GrvPetition.petition_no == petition_no)
+                         .values(report_due=(utc_now() - datetime.timedelta(days=days)).date()))
+        await db.commit()

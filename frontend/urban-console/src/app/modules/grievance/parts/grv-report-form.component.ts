@@ -8,6 +8,7 @@ import { ErrorSummaryComponent, FieldComponent, PjFormError } from '../../../sha
 import {
   channelText, compressPhoto, currentPosition, dataUrlToBlob, distanceText, grvErrorText, grvTag, whenText,
 } from '../grv-utils';
+import { GrvPetitionFieldsComponent, noPetition, petitionBody } from './grv-petition-fields.component';
 import { GrvReferFieldsComponent, noReferral, referBody } from './grv-refer-fields.component';
 import { cleanCode, forgetScan, waitingScan } from '../scan-utils';
 
@@ -22,7 +23,7 @@ const STAFF_CHANNELS = ['WALK_IN', 'CALL_CENTRE', 'LETTER', 'EMAIL', 'WHATSAPP',
 @Component({
   selector: 'app-grv-report-form',
   standalone: true,
-  imports: [FormsModule, IconComponent, FieldComponent, ErrorSummaryComponent, GrvReferFieldsComponent],
+  imports: [FormsModule, IconComponent, FieldComponent, ErrorSummaryComponent, GrvReferFieldsComponent, GrvPetitionFieldsComponent],
   templateUrl: './grv-report-form.component.html',
 })
 export class GrvReportFormComponent implements OnInit {
@@ -66,7 +67,7 @@ export class GrvReportFormComponent implements OnInit {
     return {
       channel: 'WALK_IN', categoryCode: '', subcategoryCode: '', description: '', complainantName: '', mobile: '', email: '', code: '', verificationToken: '',
       idSeen: false, wardId: '', address: '', landmark: '', latitude: null, longitude: null, photoRef: '', priority: '', isVip: false,
-      vipReference: '', codeTyped: '', refer: noReferral(),
+      vipReference: '', codeTyped: '', refer: noReferral(), isPetition: false, petition: noPetition(),
     };
   }
 
@@ -223,6 +224,7 @@ export class GrvReportFormComponent implements OnInit {
       if (['WALK_IN', 'CALL_CENTRE', 'WHATSAPP'].includes(f.channel) && !f.mobile) list.push({ fieldId: 'grv-mobile', text: 'Enter their mobile number, so they are told how it goes' });
       else if (f.mobile && !this.mobileOk()) list.push({ fieldId: 'grv-mobile', text: 'Enter a 10-digit mobile number that starts with 6, 7, 8 or 9' });
     }
+    if (this.staff() && f.isPetition && !f.petition.letterRef) list.push({ fieldId: 'grv-letter', text: 'Add the scanned petition' });
     if ((f.description || '').trim().length < 10) {
       list.push({ fieldId: 'grv-desc', text: this.L('Say what the problem is in a sentence (10 letters or more)', 'సమస్యను ఒక వాక్యంలో రాయండి (10 అక్షరాలు లేదా ఎక్కువ)') });
     }
@@ -254,6 +256,7 @@ export class GrvReportFormComponent implements OnInit {
         channel: f.channel, complainantName: f.complainantName.trim() || null, mobile: f.mobile.trim() || null, email: f.email.trim() || null,
         verificationToken: f.verificationToken || null, idSeen: f.idSeen, priority: f.priority || null, isVip: f.isVip,
         vipReference: f.isVip && !f.refer.representativeId ? f.vipReference.trim() : null,
+        petition: f.isPetition ? petitionBody(f.petition) : null,
         referral: f.isVip && f.refer.representativeId ? referBody(f.refer) : null,
       });
     } else {

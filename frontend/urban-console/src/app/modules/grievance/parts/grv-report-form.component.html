@@ -37,6 +37,10 @@
         @if (otpNote()) { <p class="ptx-muted" role="status">{{ otpNote() }}</p> }
         <label class="pj-choice"><input type="checkbox" name="idSeen" [(ngModel)]="f.idSeen" /><span>I have seen an identity document</span></label>
       </div>
+      @if (access().permissions.includes('petition.register')) {
+        <label class="pj-choice"><input type="checkbox" name="isPetition" [(ngModel)]="f.isPetition" /><span>They brought a written petition</span></label>
+        @if (f.isPetition) { <app-grv-petition-fields [(value)]="f.petition" [error]="err('grv-letter')" (working)="uploading.set($event)" /> }
+      }
     </section>
   }
 

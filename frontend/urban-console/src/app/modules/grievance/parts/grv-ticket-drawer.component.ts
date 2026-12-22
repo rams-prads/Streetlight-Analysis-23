@@ -13,13 +13,15 @@ import {
 import { rupees } from '../rti-utils';
 import { limitText, requestTypeText } from '../kind-utils';
 import { GrvPhotoComponent } from './grv-photo.component';
+import { GrvPetitionFieldsComponent, noPetition, petitionBody } from './grv-petition-fields.component';
+import { hearingText, petitionTag } from '../petition-utils';
 import { GrvReferFieldsComponent, noReferral, referBody } from './grv-refer-fields.component';
 import { downloadStored } from './grv-scan-file.component';
 
 /** One thing the person can do to the complaint now. */
 type Kind =
   | 'START' | 'RESOLVE' | 'ASSIGN' | 'TRANSFER' | 'SET_PRIORITY' | 'MERGE' | 'REJECT' | 'NOTE' | 'REOPEN' | 'SET_PLACE' | 'SET_TOPIC'
-  | 'REFER' | 'EXTEND' | 'DECIDE' | 'AUDIT' | 'RATE' | 'CITIZEN_REOPEN';
+  | 'REFER' | 'PETITION' | 'EXTEND' | 'DECIDE' | 'AUDIT' | 'RATE' | 'CITIZEN_REOPEN';
 
 interface Choice {
   kind: Kind;
@@ -37,7 +39,7 @@ interface Choice {
 @Component({
   selector: 'app-grv-ticket-drawer',
   standalone: true,
-  imports: [FormsModule, IconComponent, FieldComponent, MiniMapComponent, TagComponent, PtxOutcomeComponent, GrvPhotoComponent, GrvReferFieldsComponent],
+  imports: [FormsModule, IconComponent, FieldComponent, MiniMapComponent, TagComponent, PtxOutcomeComponent, GrvPhotoComponent, GrvReferFieldsComponent, GrvPetitionFieldsComponent],
   templateUrl: './grv-ticket-drawer.component.html',
 })
 export class GrvTicketDrawerComponent implements OnInit {
@@ -53,6 +55,8 @@ export class GrvTicketDrawerComponent implements OnInit {
   readonly whenText = whenText;
   readonly dayText = dayText;
   readonly plural = plural;
+  readonly hearingText = hearingText;
+  readonly petitionTag = petitionTag;
   readonly rupees = rupees;
   readonly limitText = limitText;
   readonly typeText = (v: string) => requestTypeText(v, this.i18n.lang());
@@ -112,6 +116,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     if (c.setTopic && this.subs(this.t()!.categoryCode).length) list.push({ kind: 'SET_TOPIC', en: 'Say what it is, more closely', te: 'మరింత స్పష్టంగా వర్గీకరించండి', icon: 'ri-node-tree' });
     if (c.priority) list.push({ kind: 'SET_PRIORITY', en: 'Priority or VIP', te: 'ప్రాధాన్యత / VIP', icon: 'ri-flag-line' });
     if (this.t()!.canRefer) list.push({ kind: 'REFER', en: this.t()!.referral ? 'Change who sent it' : 'Sent by a councillor, MLA or MP', te: 'ప్రజాప్రతినిధి పంపినది', icon: 'ri-user-star-line' });
+    if (this.t()!.canPetition) list.push({ kind: 'PETITION', en: 'They brought a petition', te: 'అర్జీ తెచ్చారు', icon: 'ri-file-text-line' });
     if (c.setPlace) list.push({ kind: 'SET_PLACE', en: 'Correct the place', te: 'స్థలం సరిచేయండి', icon: 'ri-map-pin-line' });
     if (c.merge) list.push({ kind: 'MERGE', en: 'Join to a repeat', te: 'పునరావృతంతో కలపండి', icon: 'ri-git-merge-line' });
     if (c.reopenAsStaff && !c.reopen) list.push({ kind: 'REOPEN', en: 'Reopen', te: 'మళ్లీ తెరవండి', icon: 'ri-restart-line' });
@@ -143,7 +148,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     this.f = {
       remark: '', photoRef: '', photoTakenAt: null, latitude: null, longitude: null, assignTo: '', departmentCode: t?.departmentCode || '',
       categoryCode: '', subcategoryCode: '', priority: t?.priority || 'NORMAL', isVip: !!t?.isVip, vipReference: t?.vipReference || '', intoTicketNo: '',
-      hours: 24, decision: 'APPROVE', result: '', method: '', level: '', tried: false, refer: noReferral(),
+      hours: 24, decision: 'APPROVE', result: '', method: '', level: '', tried: false, refer: noReferral(), petition: noPetition(),
     };
     if (kind === 'REFER' && t?.referral) {
       const r = t.referral;
@@ -177,6 +182,7 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'SET_TOPIC': return f.subcategoryCode ? null : no('sub', 'Choose one from the list.');
       case 'SET_PRIORITY': return f.isVip && !(f.vipReference || '').trim() ? no('vip', 'Say who referred it, for example the ward councillor.') : null;
       case 'REFER': return f.refer.representativeId ? null : no('rep', 'Choose who sent it. Add them under “Sent by representatives” if they are not listed.');
+      case 'PETITION': return f.petition.letterRef ? null : no('letter', 'Add the scanned petition.');
       case 'MERGE': return (f.intoTicketNo || '').trim() ? null : no('into', 'Enter the number of the complaint about the same problem.');
       case 'REJECT': return r.length < 10 ? no('remark', 'Say why the city cannot act on it (10 letters or more). The citizen reads it.') : null;
       case 'NOTE': return r.length < 3 ? no('remark', 'Write the note (3 letters or more).') : null;
@@ -272,7 +278,7 @@ export class GrvTicketDrawerComponent implements OnInit {
   remarkOptional(): boolean {
     if (this.chosen() === 'ASSIGN') return !this.t()?.assignedTo;
     if (this.chosen() === 'AUDIT') return this.f.result === 'NO_ANSWER';
-    return ['RATE', 'REFER', 'SET_TOPIC', 'SET_PRIORITY', 'MERGE', 'DECIDE', 'START'].includes(this.chosen());
+    return ['RATE', 'REFER', 'PETITION', 'SET_TOPIC', 'SET_PRIORITY', 'MERGE', 'DECIDE', 'START'].includes(this.chosen());
   }
 
   async attach(ev: Event): Promise<void> {
@@ -327,6 +333,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     switch (kind) {
       case 'EXTEND': call = this.grv.post(`/tickets/${no}/extensions`, { hours: Number(f.hours), reason: remark }); break;
       case 'REFER': call = this.grv.post(`/referrals/tickets/${no}`, referBody(f.refer)); break;
+      case 'PETITION': call = this.grv.post(`/petitions/tickets/${no}`, petitionBody(f.petition)); break;
       case 'DECIDE': call = this.grv.post(`/extensions/${this.pendingExtension()!.id}/decide`, { decision: f.decision, remark }); break;
       case 'AUDIT': call = this.grv.post(`/tickets/${no}/audit`, { method: f.method, result: f.result, remark }); break;
       case 'RATE': call = this.grv.post(`/tickets/${no}/feedback`, { level: f.level, comment: remark }); break;
@@ -368,6 +375,7 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'AUDIT': return r?.message ? `${r.message}.` : 'Check recorded.';
       case 'RATE': return this.L('Thank you for telling us. The complaint is closed.', 'చెప్పినందుకు ధన్యవాదాలు. ఫిర్యాదు మూసివేయబడింది.');
       case 'CITIZEN_REOPEN': return this.L('Reopened. It is now with a senior officer, with a new time limit.', 'మళ్లీ తెరవబడింది. కొత్త గడువుతో సీనియర్ అధికారికి వెళ్లింది.');
+      case 'PETITION': return `Petition ${r.petition.petitionNo} registered.${r.petition.day ? ` To be heard on ${hearingText(r.petition)}. They are told by SMS.` : ''}`;
       default: return r?.message ? `${r.message}.` : 'Saved.';
     }
   }

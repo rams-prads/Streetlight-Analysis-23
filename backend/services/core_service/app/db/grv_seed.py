@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.grv_models import (
-    GrvAsset, GrvAssetType, GrvCategory, GrvCategoryRule, GrvCounter, GrvDepartment, GrvEvidence, GrvSetting, GrvSubcategory, GrvRepresentative, GrvTicket, GrvTicketEvent, utcnow,
+    GrvAsset, GrvAssetType, GrvCategory, GrvCategoryRule, GrvCounter, GrvDepartment, GrvEvidence, GrvGrievanceDay, GrvSetting, GrvSubcategory, GrvRepresentative, GrvTicket, GrvTicketEvent, utcnow,
 )
 from app.db.models import User, Ward
 
@@ -227,6 +227,17 @@ async def _seed_demo_representatives(db: AsyncSession) -> None:
         db.add(GrvRepresentative(tenant_id=TENANT, name=name, office=office, area=f"Ward {ward}" if ward else None,
                                  ward_id=wards[ward].id if ward in wards else None, updated_by=SEED_ACTOR))
     await db.commit()
+
+
+async def _seed_demo_day(db: AsyncSession) -> None:
+    """One grievance day to come, so the demo has somewhere to book a petition."""
+    if await db.scalar(select(GrvGrievanceDay.id).where(GrvGrievanceDay.tenant_id == TENANT)):
+        return
+    chief = await db.scalar(select(User.username).where(User.tenant_id == TENANT, User.role == "commissioner", User.is_active.is_(True)))
+    if chief:
+        db.add(GrvGrievanceDay(tenant_id=TENANT, held_on=(utcnow() + datetime.timedelta(days=5)).date(), starts_at="10:30", place="Council hall (sample)",
+                               presiding=chief, seats=40, minutes_each=10, created_by=SEED_ACTOR))
+        await db.commit()
 
 
 async def _seed_rules(db: AsyncSession) -> None:
@@ -480,4 +491,5 @@ async def seed_grv_data(db: AsyncSession) -> None:
         await _seed_demo(db)
     await _seed_demo_assets(db)
     await _seed_demo_representatives(db)
+    await _seed_demo_day(db)
     await seed_rti_data(db, development=True)

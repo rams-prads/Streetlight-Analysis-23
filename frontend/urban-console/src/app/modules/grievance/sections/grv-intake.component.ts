@@ -3,6 +3,7 @@ import { GrvAccess, GrvTicket } from '../../../core/models/grv.model';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { PJ_UI } from '../../../shared/ui';
 import { whenText } from '../grv-utils';
+import { hearingText } from '../petition-utils';
 import { GrvReportFormComponent } from '../parts/grv-report-form.component';
 import { GrvTicketDrawerComponent } from '../parts/grv-ticket-drawer.component';
 
@@ -23,6 +24,7 @@ import { GrvTicketDrawerComponent } from '../parts/grv-ticket-drawer.component';
         @if (t.possibleDuplicates?.length) {
           <p class="pj-citizen-note warn">It looks like {{ t.possibleDuplicates![0].ticketNo }}, which is still open. The department can join them.</p>
         }
+        @if (t.petition; as p) { <p>Petition <b class="pj-mono">{{ p.petitionNo }}</b>{{ p.day ? ': to be heard on ' + hearingText(p) + '. They are told by SMS.' : '.' }}</p> }
         <div class="pj-btn-row">
           <button type="button" class="pj-btn pj-btn-main" (click)="another()">Log another complaint</button>
           <button type="button" class="pj-btn pj-btn-secondary" (click)="opened.set(t.ticketNo)">Open the complaint</button>
@@ -39,6 +41,7 @@ export class GrvIntakeComponent {
   readonly navigate = output<string>();
   i18n = inject(GrvI18nService);
   readonly whenText = whenText;
+  readonly hearingText = hearingText;
   readonly done = signal<GrvTicket | null>(null);
   readonly opened = signal('');
   private form = viewChild(GrvReportFormComponent);

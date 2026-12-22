@@ -87,6 +87,7 @@ async def my_grievance_access(ctx: GrvContext = Depends(grv_context), db: AsyncS
         "wards": wards, "channels": CHANNELS,
         "reopenDays": await get_setting(db, ctx.tenant_id, "reopen.days"),
         "extension": await get_setting(db, ctx.tenant_id, "extension"),
+        "petition": await get_setting(db, ctx.tenant_id, "petition"),
     }
 
 

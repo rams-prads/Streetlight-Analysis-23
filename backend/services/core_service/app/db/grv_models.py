@@ -235,6 +235,65 @@ class GrvStatusLetter(Base):
     issued_at = Column(DateTime, default=utcnow, nullable=False)
 
 
+class GrvGrievanceDay(Base):
+    """A day a senior officer hears people in person (SRS GRV-FR-003)."""
+    __tablename__ = "grv_grievance_days"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    held_on = Column(Date, nullable=False, index=True)
+    starts_at = Column(String(5), nullable=False)  # 24-hour clock, Indian time
+    place = Column(String(200), nullable=False)
+    presiding = Column(String(150), nullable=False)
+    seats = Column(Integer, nullable=False)
+    minutes_each = Column(Integer, nullable=False)
+    note = Column(String(500), nullable=True)
+    cancelled_at = Column(DateTime, nullable=True)
+    cancel_reason = Column(String(500), nullable=True)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class GrvPetition(Base):
+    """A complaint that came as a written petition: its scanned letter, its hearing and its action-taken report (SRS GRV-FR-003)."""
+    __tablename__ = "grv_petitions"
+    __table_args__ = (UniqueConstraint("tenant_id", "petition_no", name="uq_grv_petition_no"), UniqueConstraint("ticket_id", name="uq_grv_petition_ticket"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    petition_no = Column(String(40), nullable=False)
+    ticket_id = Column(String(36), nullable=False)
+    letter_ref = Column(String(80), nullable=False)
+    letter_date = Column(Date, nullable=True)
+    day_id = Column(String(36), nullable=True, index=True)
+    token = Column(Integer, nullable=True)  # the turn on that day
+    hearing = Column(String(10), nullable=True)  # HEARD, ABSENT
+    heard_by = Column(String(150), nullable=True)
+    heard_at = Column(DateTime, nullable=True)
+    direction = Column(Text, nullable=True)  # what the senior officer said is to be done
+    report_status = Column(String(12), nullable=True)  # DUE, SUBMITTED, RETURNED, ACCEPTED
+    report_due = Column(Date, nullable=True)
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class GrvActionReport(Base):
+    """An action-taken report on a petition, and what the senior officer who read it decided (SRS GRV-FR-003)."""
+    __tablename__ = "grv_action_reports"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    petition_id = Column(String(36), nullable=False, index=True)
+    report = Column(Text, nullable=False)
+    file_ref = Column(String(80), nullable=True)
+    submitted_by = Column(String(150), nullable=False)
+    submitted_at = Column(DateTime, default=utcnow, nullable=False)
+    result = Column(String(10), nullable=True)  # ACCEPTED, RETURNED
+    review_note = Column(Text, nullable=True)
+    reviewed_by = Column(String(150), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+
+
 class GrvTicket(Base):
     """A citizen grievance from any channel, from receipt to closure (GRV-G01..G17)."""
     __tablename__ = "grv_tickets"

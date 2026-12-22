@@ -51,6 +51,45 @@ export interface GrvKind extends GrvCategory {
   movesUpTo: string[];
 }
 
+/** A day a senior officer hears people in person (SRS GRV-FR-003). */
+export interface GrvGrievanceDay {
+  id: string;
+  heldOn: string;
+  startsAt: string;
+  place: string;
+  presiding: string;
+  presidingName: string;
+  seats: number;
+  minutesEach: number;
+  note: string | null;
+  booked: number;
+  left: number;
+  cancelled: boolean;
+  cancelReason: string | null;
+  past: boolean;
+}
+
+/** A complaint that came on paper. The citizen gets only the first part. */
+export interface GrvPetition {
+  petitionNo: string;
+  letterDate: string | null;
+  hearing: 'HEARD' | 'ABSENT' | null;
+  heardAt: string | null;
+  direction: string | null;
+  day: { id: string; heldOn: string; place: string; time: string; token: number; presidingName: string } | null;
+  letterRef?: string;
+  heardByName?: string | null;
+  reportStatus?: 'DUE' | 'SUBMITTED' | 'RETURNED' | 'ACCEPTED' | null;
+  reportDue?: string | null;
+  reportLate?: boolean;
+  reports?: { report: string; fileRef: string | null; byName: string; at: string; result: string | null; note: string | null; reviewedByName: string | null; reviewedAt: string | null }[];
+  can?: { schedule: boolean; hear: boolean; ask: boolean; report: boolean; review: boolean };
+}
+
+export interface GrvPetitionTicket extends GrvTicket {
+  petition: GrvPetition;
+}
+
 /** A councillor, MLA, MP... who sends people's complaints to the city (SRS GRV-FR-008). */
 export interface GrvRepresentative {
   id: string;
@@ -190,9 +229,11 @@ export interface GrvAccess {
   channels: string[];
   reopenDays: number;
   extension: { maxHours: number; maxCount: number };
+  petition: { reportDays: number; seats: number; minutesEach: number };
 }
 
 export interface GrvTicket {
+  petition?: GrvPetition | null;
   id: string;
   ticketNo: string;
   channel: string;
@@ -442,6 +483,7 @@ export interface GrvTicketDetail extends GrvTicket {
   /** Which representative sent it, with their letter (staff only). */
   referral?: GrvReferral | null;
   canRefer?: boolean;
+  canPetition?: boolean;
   guarantee?: GrvTicketGuarantee | null;
   timeline: GrvEvent[];
   evidence: GrvEvidence[];

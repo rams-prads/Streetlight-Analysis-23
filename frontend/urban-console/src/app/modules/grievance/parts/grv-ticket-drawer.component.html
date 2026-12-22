@@ -47,6 +47,13 @@
           @if (t.referral?.letterRef; as ref) { <button type="button" class="pj-link" (click)="openLetter(ref)">Open their letter</button> }</dd></div> }
         @if (t.extensionHours) { <div><dt>Extra time given</dt><dd>{{ t.extensionHours }} hours</dd></div> }
       }
+      @if (t.petition; as p) {
+        @if (p.day || staff()) {
+          <div><dt>{{ L('Hearing', 'విచారణ') }}</dt><dd>{{ hearingText(p) }}@if (p.hearing) { <span class="ptx-cell-note">{{ p.hearing === 'HEARD' ? L('Heard', 'విన్నారు') : L('Did not come', 'రాలేదు') }}@if (p.direction) {: {{ p.direction }} }</span> }</dd></div>
+        }
+        <div><dt>{{ L('Petition', 'అర్జీ') }}</dt><dd><span class="pj-mono">{{ p.petitionNo }}</span>@if (p.reportStatus) { <span class="ptx-cell-note" [class.grv-late]="p.reportLate">{{ petitionTag(p).text }}@if (p.reportStatus !== 'ACCEPTED' && p.reportDue) {, due {{ dayText(p.reportDue) }} }</span> }
+          @if (p.letterRef; as ref) { &ngsp;<button type="button" class="pj-link" (click)="openLetter(ref)">Open the scan</button> }</dd></div>
+      }
       @if (t.resolutionRemark) { <div class="grv-kv-wide"><dt>{{ L('What was done', 'చేసిన పని') }}</dt><dd>{{ t.resolutionRemark }}@if (staff() && t.resolvedByName) { <span class="ptx-cell-note">by {{ t.resolvedByName }}</span> }</dd></div> }
       @if (t.happiness) { <div><dt>{{ L('How the citizen feels', 'పౌరుడి అభిప్రాయం') }}</dt><dd><span class="grv-mood" [class]="t.happiness.toLowerCase()"><app-icon [name]="moodIcon(t.happiness)" [size]="20"></app-icon> {{ happinessText(t.happiness, i18n.lang()) }}</span>@if (t.feedback) { “{{ t.feedback }}” }</dd></div> }
       @if (staff() && t.auditStatus) { <div><dt>Quality check</dt><dd>{{ t.auditStatus === 'DUE' ? 'To be checked' : t.auditStatus === 'PASSED' ? 'Passed' : 'Failed' }}@if (t.auditRemark) {: {{ t.auditRemark }} }</dd></div> }
@@ -151,6 +158,7 @@
                 }
               }
               @case ('REFER') { <app-grv-refer-fields [(value)]="f.refer" [error]="err('rep')" (working)="uploading.set($event)" /> }
+              @case ('PETITION') { <app-grv-petition-fields [(value)]="f.petition" [error]="err('letter')" (working)="uploading.set($event)" /> }
               @case ('MERGE') {
                 <pj-field label="Complaint about the same problem" hint="This one closes; its citizen is told when that one is fixed" [error]="err('into')">
                   <input class="pj-input short pj-mono" [(ngModel)]="f.intoTicketNo" autocomplete="off" />
@@ -207,7 +215,7 @@
               }
             }
 
-            @if (chosen() !== 'REFER') {
+            @if (chosen() !== 'REFER' && chosen() !== 'PETITION') {
               <pj-field [label]="remarkLabel()" [optional]="remarkOptional()" [error]="err('remark')"
                 [hint]="chosen() === 'RESOLVE' || chosen() === 'REJECT' || chosen() === 'START' ? 'The citizen reads it' : ''">
                 <textarea class="pj-input" rows="2" [(ngModel)]="f.remark"></textarea>
