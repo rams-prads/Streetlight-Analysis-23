@@ -259,3 +259,100 @@ def test_reopening_goes_to_a_higher_level(run):  # GRV-FR-018
         assert not (await api.get(f"/tickets/{old}", CITIZEN))["can"]["reopen"]
         assert "within 7 days" in (await api.post(f"/tickets/{old}/reopen", {"reason": "It is dirty again"}, CITIZEN, expect=400))["detail"]
     run(steps)
+
+
+def test_random_sample_is_checked_and_scored(run):  # GRV-FR-019
+    async def steps(api):
+        from app.api.v1.grv.quality import draw_last_month, month_start
+        from app.db.grv_models import GrvAuditDraw
+        from app.db.session import AsyncSessionLocal
+        from sqlalchemy import delete, select
+
+        # nine complaints closed last month in ward 14, all the sanitary inspector's work; one with an unhappy citizen
+        now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+        last_month = month_start(now, 1) + datetime.timedelta(days=10)
+        closed = []
+        for i in range(9):
+            no = await file(api, f"Garbage heap number {i} on the sampling round, ward fourteen.")
+            await fix(api, no)
+            await api.post(f"/tickets/{no}/feedback", {"level": "UNHAPPY" if i == 0 else "HAPPY"}, CITIZEN)
+            await backdate(no, closed_at=last_month)
+            closed.append(no)
+        assert (await api.get(f"/tickets/{closed[1]}", NODAL))["auditStatus"] is None  # fixing alone calls for no check
+        await api.put("/settings/audit", {"value": {"samplePercent": 40, "sampleMinimum": 2}}, NODAL)
+        async with AsyncSessionLocal() as s:  # the demo data drew last month's already; this test draws its own
+            await s.execute(delete(GrvAuditDraw))
+            await s.commit()
+        ran = await api.post("/jobs/run", {}, NODAL)
+        assert ran["sampled"] >= 4  # 40% of at least nine, rounded up
+        assert (await api.post("/jobs/run", {}, NODAL))["sampled"] == 0  # once a month only
+        async with AsyncSessionLocal() as s:
+            assert await draw_last_month(s, "GWMC", "test") == 0
+            draw = (await s.execute(select(GrvAuditDraw))).scalar_one()
+            assert draw.month == last_month.strftime("%Y-%m") and draw.population >= 9
+        due = [t["ticketNo"] for t in (await api.get("/tickets", NODAL, audit="DUE", limit=100))["items"]]
+        assert closed[0] in due  # the unhappy one is checked whether picked or not
+
+        # make the picks known, so the scores can be worked out by hand: four of ours, the unhappy one not among them
+        import json
+        async with AsyncSessionLocal() as s:
+            from app.db.grv_models import GrvTicket
+            ids = {t.ticket_no: t.id for t in (await s.execute(select(GrvTicket).where(GrvTicket.ticket_no.in_(closed)))).scalars()}
+            draw = (await s.execute(select(GrvAuditDraw))).scalar_one()
+            draw.picked_json = json.dumps([ids[n] for n in closed[1:5]])
+            await s.commit()
+        for no in closed:
+            await backdate(no, audit_status="DUE" if no in closed[:5] else None)
+
+        async def scores(by, key=None, user=NODAL, **q):
+            rows = (await api.get("/quality/scores", user, by=by, limit=100, **q))["items"]
+            return next((r for r in rows if r["key"] == key), None) if key else rows
+
+        ward = (await api.get(f"/tickets/{closed[0]}", NODAL))["wardId"]
+        was = {"officer": await scores("officer", SANITARY), "ward": await scores("ward", ward), "category": await scores("category", "GARBAGE")}
+
+        # the checker can see the number to ring, only while the check is due; the field team never can
+        asked = await api.get(f"/tickets/{closed[1]}", NODAL)
+        assert "checkMobile" in asked and "checkMobile" not in await api.get(f"/tickets/{closed[1]}", SANITARY)
+        await api.post(f"/tickets/{closed[1]}/audit", {"method": "CALL", "result": "PASSED", "remark": "Clean"}, SANITARY, expect=403)
+        await api.post(f"/tickets/{closed[1]}/audit", {"method": "VISIT", "result": "NO_ANSWER"}, NODAL, expect=400)
+        await api.post(f"/tickets/{closed[1]}/audit", {"method": "CALL", "result": "PASSED"}, NODAL, expect=400)  # what was found?
+        await api.post(f"/tickets/{closed[1]}/audit", {"method": "CALL", "result": "NO_ANSWER"}, NODAL)
+        assert (await api.get(f"/tickets/{closed[1]}", NODAL))["auditStatus"] == "DUE"  # tried again later
+        await api.post(f"/tickets/{closed[1]}/audit", {"method": "CALL", "result": "PASSED", "remark": "Caller says it is clean"}, NODAL)
+        assert "checkMobile" not in await api.get(f"/tickets/{closed[1]}", NODAL)
+        for no in closed[2:4]:
+            await api.post(f"/tickets/{no}/audit", {"method": "VISIT", "result": "PASSED", "remark": "Seen clean"}, COMMISSIONER)
+        await api.post(f"/tickets/{closed[4]}/audit", {"method": "VISIT", "result": "FAILED", "remark": "Heap still there"}, COMMISSIONER)
+        await api.post(f"/tickets/{closed[0]}/audit", {"method": "CALL", "result": "FAILED", "remark": "Citizen says never cleared"}, NODAL)
+        failed = await api.get(f"/tickets/{closed[4]}", NODAL)
+        assert (failed["status"], failed["auditStatus"], failed["assignedTo"]) == ("REOPENED", "FAILED", HEALTH)
+
+        # the random sample is scored: 3 of 4 good; the unhappy citizen's check is counted apart
+        for by, key in (("officer", SANITARY), ("ward", ward), ("category", "GARBAGE")):
+            r, w = await scores(by, key), was[by] or {}
+            gain = {k: r[k] - w.get(k, 0) for k in ("sampleChecked", "samplePassed", "otherChecked", "otherPassed", "reopened")}
+            assert gain == {"sampleChecked": 4, "samplePassed": 3, "otherChecked": 1, "otherPassed": 0, "reopened": 2}, (by, gain)
+            assert r["score"] == round(100 * r["samplePassed"] / r["sampleChecked"])
+        officer = await scores("officer", SANITARY)
+        assert officer["flagged"] and officer["nameEn"] == "G. Mallesh"  # three or more of theirs came back in this file's tests
+        summary = await api.get("/quality/summary", NODAL)
+        assert (summary["latest"]["picked"], summary["latest"]["checked"]) == (4, 4) and summary["noAnswer"] >= 1
+
+        # work that failed is checked again once fixed, and that check is not part of the sample
+        await fix(api, closed[4], HEALTH)
+        assert (await api.get(f"/tickets/{closed[4]}", NODAL))["auditStatus"] == "DUE"
+        await api.post(f"/tickets/{closed[4]}/audit", {"method": "VISIT", "result": "PASSED", "remark": "Now clean"}, NODAL)
+        health = await scores("officer", HEALTH)
+        assert health["otherPassed"] >= 1
+
+        # search, paging, and who may look
+        assert [r["key"] for r in await scores("officer", search="mallesh")] == [SANITARY]
+        first = await api.get("/quality/scores", NODAL, by="category", limit=1)
+        assert len(first["items"]) == 1 and first["total"] >= 1
+        ee = await scores("category", user=EE)
+        assert all(r["key"] != "GARBAGE" for r in ee)  # an officer sees their own departments only
+        await api.get("/quality/scores", SANITARY, expect=403, by="officer")
+        await api.get("/quality/scores", CITIZEN, expect=403, by="officer")
+        await api.put("/settings/audit", {"value": {"samplePercent": 10, "sampleMinimum": 5}}, NODAL)
+    run(steps)

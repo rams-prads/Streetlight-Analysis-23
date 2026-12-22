@@ -92,8 +92,9 @@ class ReopenIn(CamelModel):
 
 
 class AuditIn(CamelModel):
-    result: Literal["PASSED", "FAILED"]
-    remark: str = Field(..., min_length=3, max_length=1000)
+    method: Literal["CALL", "VISIT"]
+    result: Literal["PASSED", "FAILED", "NO_ANSWER"]
+    remark: Optional[str] = Field(None, max_length=1000)
 
 
 class OtpSend(CamelModel):

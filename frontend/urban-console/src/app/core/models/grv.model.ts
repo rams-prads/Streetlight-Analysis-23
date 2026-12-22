@@ -179,6 +179,36 @@ export interface GrvAbilities {
   reopen: boolean;
 }
 
+/** One officer, ward or kind of complaint in the quality scores. The score counts the random sample only. */
+export interface GrvScore {
+  key: string;
+  nameEn: string;
+  nameTe: string | null;
+  note: string | null;
+  fixed: number;
+  sampleChecked: number;
+  samplePassed: number;
+  otherChecked: number;
+  otherPassed: number;
+  score: number | null;
+  reopened: number;
+  /** Comes back as often as the rules flag. */
+  flagged: boolean;
+}
+
+export interface GrvQuality {
+  days: number;
+  latest: { month: string; population: number; picked: number; checked: number; drawnAt: string } | null;
+  due: number;
+  score: number | null;
+  sampleChecked: number;
+  checked: number;
+  failed: number;
+  byCall: number;
+  byVisit: number;
+  noAnswer: number;
+}
+
 /** The three-level happiness scale (SRS GRV-FR-017). */
 export type GrvHappiness = 'HAPPY' | 'NEUTRAL' | 'UNHAPPY';
 
@@ -199,6 +229,8 @@ export interface GrvEvidence {
 export interface GrvTicketDetail extends GrvTicket {
   timeline: GrvEvent[];
   evidence: GrvEvidence[];
+  /** Only for the person checking the work, while the check is due: the number to ring. */
+  checkMobile?: string | null;
   /** Staff only: what proof this complaint needs. `onSite` is false for the kinds settled at a desk. */
   proof?: { onSite: boolean; needsBefore: boolean; radiusM: number; wardLatitude: number | null; wardLongitude: number | null };
   extensions?: GrvExtension[];

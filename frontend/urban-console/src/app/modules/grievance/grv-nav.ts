@@ -38,7 +38,7 @@ export const GRV_NAV: GrvNavGroup[] = [
       { section: 'complaints', view: 'late', icon: 'ri-alarm-warning-line', en: 'Past the time limit', te: 'గడువు దాటినవి', anyOf: ['ticket.view'],
         hint: 'Open complaints whose time limit has passed; each is moved up to a senior officer' },
       { section: 'complaints', view: 'checks', icon: 'ri-shield-check-line', en: 'Quality checks', te: 'నాణ్యత తనిఖీలు', anyOf: ['audit.do'],
-        hint: 'Fixed complaints to check: every unhappy citizen, and a sample of the rest' },
+        hint: 'Fixed complaints to check by a call or a visit: a random sample each month, and every unhappy citizen' },
       { section: 'complaints', view: 'all', icon: 'ri-file-list-3-line', en: 'All complaints', te: 'అన్ని ఫిర్యాదులు', anyOf: ['ticket.view'],
         hint: 'Every complaint, open or closed, with search and filters' },
       { section: 'extensions', icon: 'ri-time-line', en: 'More time asked', te: 'అదనపు సమయం', anyOf: ['extension.decide', 'extension.request'],
@@ -71,6 +71,8 @@ export const GRV_NAV: GrvNavGroup[] = [
     items: [
       { section: 'dashboard', icon: 'ri-bar-chart-box-line', en: 'Dashboard', te: 'డాష్‌బోర్డ్', anyOf: ['dashboard.view'],
         hint: 'Open and late complaints, how fast each department fixes them, where they come from and what citizens think' },
+      { section: 'quality', icon: 'ri-medal-line', en: 'Quality scores', te: 'నాణ్యత స్కోర్లు', anyOf: ['dashboard.view'],
+        hint: 'How each officer, ward and kind of complaint does when closed work is checked again at random' },
       { section: 'rti-dashboard', icon: 'ri-pie-chart-2-line', en: 'RTI dashboard', te: 'RTI డాష్‌బోర్డ్', anyOf: ['rti.view'],
         hint: 'Applications received and answered in time, unit by unit, decisions, appeals and fees' },
     ],

@@ -311,6 +311,17 @@ async def _seed_demo(db: AsyncSession) -> None:
             await reopen_ticket(no, ReopenIn(reason="Water came for one day only, stopped again"), ctx=_ctx_for(NODAL, {"grievance_officer"}, depts), db=db)
         await db.commit()
         repeat_of = no if outcome == "late" and cat == "DRAIN_BLOCK" else repeat_of
+    # last month's draw, stretched to today so the demo has a sample to look at, with some of it already checked
+    from app.api.v1.grv.quality import draw_sample, month_start
+    from app.api.v1.grv.tickets import audit_ticket
+    from app.schemas.grv import AuditIn
+    await draw_sample(db, TENANT, SEED_ACTOR, month_start(now, 1), now + datetime.timedelta(minutes=1))
+    await db.commit()
+    due = (await db.execute(select(GrvTicket.ticket_no).where(GrvTicket.tenant_id == TENANT, GrvTicket.audit_status == "DUE", GrvTicket.resolved_by != NODAL)
+                            .order_by(GrvTicket.ticket_no))).scalars().all()
+    for no, (method, result, remark) in zip(due, [("CALL", "PASSED", "Caller says it was cleared the same day"), ("VISIT", "PASSED", "Seen on the spot; the work is good"),
+                                                  ("CALL", "NO_ANSWER", None)]):
+        await audit_ticket(no, AuditIn(method=method, result=result, remark=remark), ctx=nodal, db=db)
     await run_jobs(db, TENANT)
     db.add(GrvCounter(tenant_id=TENANT, name="seed_done", value=1))
     await db.commit()

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, afterRenderEffect, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { GrvAccess, GrvEvidence, GrvExtension, GrvTicketDetail } from '../../../core/models/grv.model';
 import { GrvService } from '../../../core/services/grv.service';
@@ -55,6 +55,11 @@ export class GrvTicketDrawerComponent implements OnInit {
   readonly t = signal<GrvTicketDetail | null>(null);
   readonly failed = signal('');
   readonly notice = signal<PtxOutcome | null>(null);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** The buttons sit far below the top of the panel, so the result is brought into view when it appears. */
+  private showNotice = afterRenderEffect(() => {
+    if (this.notice()) this.host.nativeElement.querySelector('app-ptx-outcome')?.scrollIntoView({ block: 'center' });
+  });
   readonly busy = signal(false);
   readonly chosen = signal<Kind | ''>('');
   readonly uploading = signal(false);
@@ -127,7 +132,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     this.f = {
       remark: '', photoRef: '', photoTakenAt: null, latitude: null, longitude: null, assignTo: '', departmentCode: t?.departmentCode || '',
       categoryCode: '', priority: t?.priority || 'NORMAL', isVip: !!t?.isVip, vipReference: t?.vipReference || '', intoTicketNo: '',
-      hours: 24, decision: 'APPROVE', result: 'PASSED', level: '', tried: false,
+      hours: 24, decision: 'APPROVE', result: '', method: '', level: '', tried: false,
     };
     if (kind === 'MERGE' && t?.possibleDuplicateOf) this.f.intoTicketNo = t.possibleDuplicateOf;
   }
@@ -165,7 +170,10 @@ export class GrvTicketDrawerComponent implements OnInit {
         return r.length < 5 ? no('remark', 'Say why more time is needed (5 letters or more).') : null;
       }
       case 'DECIDE': return f.decision === 'REJECT' && r.length < 3 ? no('remark', 'Say why the extra time is not given.') : null;
-      case 'AUDIT': return r.length < 3 ? no('remark', 'Write what you found (3 letters or more).') : null;
+      case 'AUDIT':
+        if (!f.method) return no('method', 'Say how you checked.');
+        if (!f.result) return no('result', 'Choose one.');
+        return f.result !== 'NO_ANSWER' && r.length < 3 ? no('remark', 'Write what you found (3 letters or more).') : null;
       case 'RATE': return f.level ? null : no('level', this.L('Choose one of the three.', 'మూడింటిలో ఒకటి ఎంచుకోండి.'));
       case 'CITIZEN_REOPEN': return r.length < 5 ? no('remark', this.L('Say what is still wrong (5 letters or more).', 'ఇంకా ఏమి సరిగా లేదో రాయండి (5 అక్షరాలు లేదా ఎక్కువ).')) : null;
       default: return null;
@@ -241,6 +249,7 @@ export class GrvTicketDrawerComponent implements OnInit {
 
   remarkOptional(): boolean {
     if (this.chosen() === 'ASSIGN') return !this.t()?.assignedTo;
+    if (this.chosen() === 'AUDIT') return this.f.result === 'NO_ANSWER';
     return ['RATE', 'SET_PRIORITY', 'MERGE', 'DECIDE', 'START'].includes(this.chosen());
   }
 
@@ -296,7 +305,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     switch (kind) {
       case 'EXTEND': call = this.grv.post(`/tickets/${no}/extensions`, { hours: Number(f.hours), reason: remark }); break;
       case 'DECIDE': call = this.grv.post(`/extensions/${this.pendingExtension()!.id}/decide`, { decision: f.decision, remark }); break;
-      case 'AUDIT': call = this.grv.post(`/tickets/${no}/audit`, { result: f.result, remark }); break;
+      case 'AUDIT': call = this.grv.post(`/tickets/${no}/audit`, { method: f.method, result: f.result, remark }); break;
       case 'RATE': call = this.grv.post(`/tickets/${no}/feedback`, { level: f.level, comment: remark }); break;
       case 'CITIZEN_REOPEN': call = this.grv.post(`/tickets/${no}/reopen`, { reason: remark }); break;
       default:
@@ -332,7 +341,7 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'TRANSFER': return `${r?.message || 'Sent'}. The new team and the citizen are told; the time limit is now theirs.`;
       case 'EXTEND': return 'More time asked. The grievance cell decides.';
       case 'DECIDE': return r?.status === 'APPROVED' ? `More time given: now due ${whenText(r.slaDueAt)}. The citizen is told.` : 'More time refused.';
-      case 'AUDIT': return r?.message || 'Check recorded.';
+      case 'AUDIT': return r?.message ? `${r.message}.` : 'Check recorded.';
       case 'RATE': return this.L('Thank you for telling us. The complaint is closed.', 'చెప్పినందుకు ధన్యవాదాలు. ఫిర్యాదు మూసివేయబడింది.');
       case 'CITIZEN_REOPEN': return this.L('Reopened. It is now with a senior officer, with a new time limit.', 'మళ్లీ తెరవబడింది. కొత్త గడువుతో సీనియర్ అధికారికి వెళ్లింది.');
       default: return r?.message ? `${r.message}.` : 'Saved.';

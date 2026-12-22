@@ -231,6 +231,41 @@ class GrvReopen(Base):
     ward_id = Column(String(36), nullable=True)
 
 
+class GrvAudit(Base):
+    """One quality check of a complaint marked fixed, by phone or on the spot (SRS GRV-FR-019). Keeps whose work and which ward it
+    was at the time, so results are scored fairly even if the complaint is reopened and fixed by someone else later."""
+    __tablename__ = "grv_audits"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    ticket_id = Column(String(36), nullable=False, index=True)
+    work_round = Column(Integer, nullable=False, default=0)
+    source = Column(String(10), nullable=False)  # SAMPLE (picked at random), UNHAPPY, RECHECK (failed before), CHOSEN
+    method = Column(String(5), nullable=False)  # CALL, VISIT
+    result = Column(String(10), nullable=False)  # PASSED, FAILED, NO_ANSWER (tried again later; never scored)
+    remark = Column(Text, nullable=True)
+    officer = Column(String(150), nullable=True, index=True)  # who had marked it fixed
+    department_code = Column(String(30), nullable=False)
+    category_code = Column(String(40), nullable=False)
+    ward_id = Column(String(36), nullable=True, index=True)
+    audited_by = Column(String(150), nullable=False)
+    at = Column(DateTime, default=utcnow, nullable=False, index=True)
+
+
+class GrvAuditDraw(Base):
+    """The random sample drawn for one month's closed complaints: how many there were, and which were picked."""
+    __tablename__ = "grv_audit_draws"
+    __table_args__ = (UniqueConstraint("tenant_id", "month", name="uq_grv_audit_draw_month"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    month = Column(String(7), nullable=False)  # 2026-12, of the closing
+    population = Column(Integer, nullable=False)
+    picked_json = Column(Text, nullable=False, default="[]")
+    drawn_at = Column(DateTime, default=utcnow, nullable=False)
+    drawn_by = Column(String(150), nullable=False)
+
+
 class GrvOtp(Base):
     """One-time codes that confirm a complainant's mobile number (GRV-G02). Only a hash of the code is kept."""
     __tablename__ = "grv_otps"

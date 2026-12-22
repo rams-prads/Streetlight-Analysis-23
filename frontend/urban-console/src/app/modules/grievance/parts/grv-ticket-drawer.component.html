@@ -155,9 +155,17 @@
               }
               @case ('AUDIT') {
                 <fieldset class="pj-choices">
+                  <legend>How did you check?</legend>
+                  <label class="pj-choice"><input type="radio" name="grv-method" value="CALL" [(ngModel)]="f.method" /><span>Phone call@if (t.checkMobile) { to <a class="pj-link pj-mono" [href]="'tel:' + t.checkMobile">{{ t.checkMobile }}</a> }</span></label>
+                  <label class="pj-choice"><input type="radio" name="grv-method" value="VISIT" [(ngModel)]="f.method" (ngModelChange)="f.result = f.result === 'NO_ANSWER' ? '' : f.result" /><span>Visit to the place</span></label>
+                  @if (err('method')) { <p class="grv-error" role="alert">{{ err('method') }}</p> }
+                </fieldset>
+                <fieldset class="pj-choices">
                   <legend>Is it really fixed?</legend>
                   <label class="pj-choice"><input type="radio" name="grv-audit" value="PASSED" [(ngModel)]="f.result" /><span>Yes, the work is good</span></label>
-                  <label class="pj-choice"><input type="radio" name="grv-audit" value="FAILED" [(ngModel)]="f.result" /><span>No: reopen it</span></label>
+                  <label class="pj-choice"><input type="radio" name="grv-audit" value="FAILED" [(ngModel)]="f.result" /><span>No: reopen it at a higher level</span></label>
+                  @if (f.method === 'CALL') { <label class="pj-choice"><input type="radio" name="grv-audit" value="NO_ANSWER" [(ngModel)]="f.result" /><span>No answer: try again later</span></label> }
+                  @if (err('result')) { <p class="grv-error" role="alert">{{ err('result') }}</p> }
                 </fieldset>
               }
               @case ('RATE') {

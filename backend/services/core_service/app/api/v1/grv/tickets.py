@@ -23,6 +23,7 @@ from .common import (
     describe, get_setting, grv_context, ist_text, loads, new_ticket_no, not_found, notify, page, people, short_name,
     sla_hours_for, tell_citizen, tell_staff, ward_at, ward_centres, ward_maps,
 )
+from .quality import draw_last_month, record_check
 from .reopening import check_reopen, reopen, window_open as reopen_window
 
 router = APIRouter()
@@ -369,6 +370,8 @@ async def get_ticket(ticket_no: str, ctx: GrvContext = Depends(grv_context), db:
         data["proof"] = {"onSite": on_site, "needsBefore": needs_before,
                          "radiusM": (await get_setting(db, ctx.tenant_id, "evidence")).get("radiusM", 100),
                          "wardLatitude": centre[1] if centre else None, "wardLongitude": centre[0] if centre else None}
+    if ctx.can("audit.do") and t.audit_status == "DUE" and t.status in ("RESOLVED", "CLOSED"):
+        data["checkMobile"] = t.mobile  # the person checking has to be able to ring; shown to no one else, and only until it is done
     data["can"] = abilities(ctx, t, pending_extension=pending, window_open=window_open, needs_before=needs_before)
     return data
 
@@ -463,13 +466,7 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         t.resolution_latitude, t.resolution_longitude = payload.latitude, payload.longitude
         t.resolved_at, t.resolved_by = now, ctx.username
         t.resolved_within_sla = now <= t.sla_due_at
-        audit_rule = await get_setting(db, ctx.tenant_id, "audit")
-        every = int(audit_rule.get("sampleEvery") or 0)
-        if every > 0:
-            resolved_count = await db.scalar(select(func.count()).select_from(GrvTicket).where(
-                GrvTicket.tenant_id == ctx.tenant_id, GrvTicket.resolved_at.is_not(None))) or 0
-            if (resolved_count + 1) % every == 0:
-                t.audit_status = "DUE"
+        t.audit_status = "DUE" if t.audit_status == "FAILED" else None  # work that failed a check is checked again
         add_event(db, ctx, t, "RESOLVED", remark, from_status=before, to_status="RESOLVED",
                   data={"photoRef": payload.photo_ref, "latitude": payload.latitude, "longitude": payload.longitude,
                         "distanceM": photo.distance_m, "withinTimeLimit": t.resolved_within_sla})
@@ -747,10 +744,23 @@ async def audit_ticket(ticket_no: str, payload: AuditIn, ctx: GrvContext = Depen
         raise bad_request("Only a fixed complaint that has not been checked can be checked.")
     if t.resolved_by == ctx.username:
         raise bad_request("Someone other than the person who fixed it must check the work.")
-    t.audit_status, t.audit_remark, t.audited_by, t.audited_at = payload.result, payload.remark.strip(), ctx.username, utcnow()
-    add_event(db, ctx, t, "CHECKED", f"{'Passed' if payload.result == 'PASSED' else 'Failed'}: {payload.remark.strip()}", internal=True)
+    remark = (payload.remark or "").strip()
+    how = "phone call" if payload.method == "CALL" else "visit"
+    if payload.result == "NO_ANSWER":
+        if payload.method != "CALL":
+            raise bad_request("\u201cNo answer\u201d is for a phone call. After a visit, say whether the work is good.")
+        await record_check(db, ctx, t, payload.method, payload.result, remark or None)
+        t.audit_status = "DUE"
+        add_event(db, ctx, t, "CHECKED", "No answer to the phone call" + (f": {remark}" if remark else ""), internal=True)
+        await db.commit()
+        return {"message": "No answer recorded; the check stays on the list", "ticketNo": t.ticket_no, "status": t.status}
+    if len(remark) < 3:
+        raise bad_request("Say what you found (3 letters or more).")
+    await record_check(db, ctx, t, payload.method, payload.result, remark)
+    t.audit_status, t.audit_remark, t.audited_by, t.audited_at = payload.result, remark, ctx.username, utcnow()
+    add_event(db, ctx, t, "CHECKED", f"{'Passed' if payload.result == 'PASSED' else 'Failed'}, by {how}: {remark}", internal=True)
     if payload.result == "FAILED":
-        await reopen(db, ctx, t, f"Quality check found it not fixed: {payload.remark.strip()}", "CHECK")
+        await reopen(db, ctx, t, f"Quality check found it not fixed: {remark}", "CHECK")
         t.audit_status = "FAILED"
     await db.commit()
     return {"message": "Check recorded" if payload.result == "PASSED" else "Check failed; the complaint is reopened",
@@ -763,7 +773,7 @@ async def audit_ticket(ticket_no: str, payload: AuditIn, ctx: GrvContext = Depen
 
 async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> Dict[str, int]:
     """Late complaints move up their department's chain, one level each further time limit; a fixed complaint the citizen has
-    not rated is closed after the set days. Safe to run as often as wanted."""
+    not answered about is closed after the set days; last month's random sample for quality checks is drawn once. Safe to run as often as wanted."""
     now = utcnow()
     depts = await departments(db, tenant_id)
     escalated = 0
@@ -796,9 +806,10 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
         t.status, t.closed_at, t.close_reason = "CLOSED", now, "NO_RESPONSE"
         add_event(db, actor, t, "CLOSED", f"Closed without feedback: no answer within {days} days of being fixed", from_status="RESOLVED", to_status="CLOSED")
         closed += 1
+    sampled = await draw_last_month(db, tenant_id, actor)
     await db.commit()
     from .rti import run_rti_jobs  # RTI deadlines run on the same timer
-    return {"escalated": escalated, "closed": closed, **(await run_rti_jobs(db, tenant_id, actor))}
+    return {"escalated": escalated, "closed": closed, "sampled": sampled, **(await run_rti_jobs(db, tenant_id, actor))}
 
 
 @router.post("/jobs/run")

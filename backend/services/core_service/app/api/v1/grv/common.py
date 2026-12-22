@@ -203,7 +203,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "reopen.days": 7,
     "reopen.flag": {"ticketTimes": 2, "officerTimes": 3, "categoryTimes": 5, "days": 90},
     "autoClose.days": 7,
-    "audit": {"lowRating": 2, "sampleEvery": 5},
+    "audit": {"samplePercent": 10, "sampleMinimum": 5},
     "evidence": {"radiusM": 100},
     "evidence.officeKinds": [],
     "extension": {"maxHours": 168, "maxCount": 2},
@@ -236,7 +236,7 @@ SETTING_DESCRIPTIONS: Dict[str, str] = {
     "reopen.days": "Days after a complaint is fixed or turned down during which the citizen may reopen it; it then goes to a higher level",
     "reopen.flag": "Flag a complaint reopened this many times, and the people and kinds of complaint reopened this often within the days given",
     "autoClose.days": "A fixed complaint the citizen has not answered about is closed after this many days, and marked closed without feedback",
-    "audit": "Quality checks: every complaint rated this low or lower, and every Nth resolved complaint, is checked",
+    "audit": "Quality checks: each month this share of the complaints closed the month before is picked at random, and never fewer than the smallest number. Complaints with an unhappy citizen are always checked as well",
     "evidence": "The photos before and after the work must be taken within this distance of the complaint's place",
     "evidence.officeKinds": "Kinds of complaint settled at a desk, not on the spot: only the result is attached, with no photo before the work and no distance check",
     "extension": "Most extra time one request may ask for, and how many extensions a complaint may have",
@@ -250,11 +250,15 @@ SETTING_DESCRIPTIONS: Dict[str, str] = {
 
 async def get_setting(db: AsyncSession, tenant_id: str, key: str) -> Any:
     row = await db.scalar(select(GrvSetting).where(GrvSetting.tenant_id == tenant_id, GrvSetting.key == key))
-    if row is not None:
-        return json.loads(row.value_json)
     if key not in DEFAULT_SETTINGS:
         raise KeyError(key)
-    return json.loads(json.dumps(DEFAULT_SETTINGS[key]))
+    default = json.loads(json.dumps(DEFAULT_SETTINGS[key]))
+    if row is None:
+        return default
+    saved = json.loads(row.value_json)
+    if isinstance(default, dict) and isinstance(saved, dict):  # saved before a rule gained or lost a field
+        return {k: saved.get(k, v) for k, v in default.items()}
+    return saved
 
 
 # ------------------------------------------------------------------------------------------------

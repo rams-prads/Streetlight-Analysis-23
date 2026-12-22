@@ -184,8 +184,8 @@ async def scenario():
             await api.post(f"/tickets/{no}/feedback", {"level": "UNHAPPY", "comment": "Only half cleared"}, CITIZEN)
             rated = await api.get(f"/tickets/{no}", NODAL)
             assert rated["status"] == "CLOSED" and rated["auditStatus"] == "DUE" and rated["can"]["audit"]
-            await api.post(f"/tickets/{no}/audit", {"result": "FAILED", "remark": "Half the heap still there"}, SANITARY, expect=403)
-            await api.post(f"/tickets/{no}/audit", {"result": "FAILED", "remark": "Half the heap still there"}, NODAL)
+            await api.post(f"/tickets/{no}/audit", {"method": "VISIT", "result": "FAILED", "remark": "Half the heap still there"}, SANITARY, expect=403)
+            await api.post(f"/tickets/{no}/audit", {"method": "VISIT", "result": "FAILED", "remark": "Half the heap still there"}, NODAL)
             back = await api.get(f"/tickets/{no}", NODAL)
             assert back["status"] == "REOPENED" and back["assignedTo"] == HEALTH and back["reopenCount"] == 1  # one level up
             assert back["auditStatus"] == "FAILED" and back["happiness"] is None and back["hoursLeft"] > 0

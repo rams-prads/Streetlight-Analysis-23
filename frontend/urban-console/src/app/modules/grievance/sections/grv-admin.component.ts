@@ -16,7 +16,7 @@ const RULE_NAMES: { [key: string]: string } = {
 };
 const PART_NAMES: { [key: string]: string } = {
   NORMAL: 'Normal (times the limit)', HIGH: 'High (times the limit)', URGENT: 'Urgent (times the limit)', radiusM: 'Within metres',
-  days: 'Within days', ticketTimes: 'Times one complaint', officerTimes: 'Times for one person', categoryTimes: 'Times for one kind', textSimilarity: 'Words alike (0 to 1)', lowRating: 'Check every rating at or below', sampleEvery: 'Also check every Nth fixed',
+  days: 'Within days', ticketTimes: 'Times one complaint', officerTimes: 'Times for one person', categoryTimes: 'Times for one kind', textSimilarity: 'Words alike (0 to 1)', samplePercent: 'Share picked, in percent', sampleMinimum: 'Never fewer than',
   maxHours: 'Most hours one request may ask', maxCount: 'Most extensions per complaint', minutes: 'Code works for minutes',
   maxPerHour: 'Codes per mobile per hour', maxAttempts: 'Wrong tries allowed',
 };

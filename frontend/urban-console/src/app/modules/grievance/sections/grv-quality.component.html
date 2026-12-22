@@ -1,0 +1,68 @@
+@let r = list;
+<div class="grv-dash-bar">
+  <div class="wtr-dash-switch" role="group" aria-label="Period">
+    @for (n of periods; track n) {
+      <button type="button" [attr.aria-pressed]="days() === n" (click)="setDays(n)">{{ n === 365 ? 'Year' : 'Last ' + n + ' days' }}</button>
+    }
+  </div>
+</div>
+
+@if (summaryFailed()) {
+  <pj-error-state heading="We could not load the figures" (retry)="loadSummary()" />
+} @else if (summary(); as s) {
+  <div class="pj-figures grv-quality-figures">
+    <pj-figure label="Score in random checks" [value]="pct(s.score)" [context]="s.sampleChecked ? 'good work in ' + plural(s.sampleChecked, 'random check') : 'no random check done yet'" />
+    <pj-figure label="Checked in the period" [value]="'' + s.checked" [context]="s.byCall + ' by phone · ' + s.byVisit + ' by visit · ' + s.failed + ' failed'" />
+    <pj-figure label="Still to check" [value]="'' + s.due" [context]="s.noAnswer ? plural(s.noAnswer, 'call') + ' not answered' : 'the sample and unhappy citizens'" />
+  </div>
+  <div class="grv-quality-note">
+    <p>{{ answer() }}</p>
+    @if (can('audit.do') && s.due) { <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit('complaints/checks')">Open the checks</button> }
+  </div>
+} @else {
+  <div class="pj-figures" aria-hidden="true">@for (n of [1, 2, 3]; track n) { <div class="ptx-home-panel"><pj-skeleton width="60%" /><pj-skeleton width="40%" height="2rem" /></div> }</div>
+}
+
+<section class="ptx-register" aria-label="Quality scores">
+  <div class="ptx-subtabs" role="group" aria-label="Scores by">
+    @for (t of tabs; track t.by) { <button type="button" [class.active]="by() === t.by" [attr.aria-pressed]="by() === t.by" (click)="setBy(t.by)">{{ i18n.L(t.en, t.te) }}</button> }
+  </div>
+  <div class="ptx-register-bar">
+    <pj-filter-bar [searchLabel]="'Search ' + tab().many" placeholder="Name" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" [updatedAt]="r.loadedAt()" (refresh)="load()" />
+  </div>
+  @if (r.failed()) {
+    <pj-error-state heading="We could not load the scores" (retry)="r.load()" />
+  } @else {
+    <div class="pj-table-wrap">
+      <table class="pj-table" [attr.aria-busy]="r.loading()">
+        <caption class="pj-sr-only">Quality scores, {{ r.total() }} found</caption>
+        <thead><tr>
+          <th scope="col">{{ tab().column }}</th><th scope="col">Score</th><th scope="col" class="pj-num">Random checks</th>
+          <th scope="col" class="pj-num pj-col-md">Other checks</th><th scope="col" class="pj-num pj-col-md">Fixed</th><th scope="col" class="pj-num">Reopened</th>
+        </tr></thead>
+        @if (r.loading()) {
+          <tbody pjSkeletonRows [rows]="5" [columns]="6" [hideFrom]="{ md: [3, 4], lg: [] }"></tbody>
+        } @else {
+          <tbody>
+            @for (x of r.rows(); track x.key) {
+              <tr>
+                <td>{{ i18n.name(x) }}@if (x.flagged) { <pj-tag tone="problem">Often reopened</pj-tag> }@if (x.note) { <span class="ptx-cell-note">{{ x.note }}</span> }</td>
+                <td>@if (x.score === null) { <span class="ptx-muted">Not checked yet</span> } @else { <pj-progress [value]="x.score" [lowBelow]="80" /> }</td>
+                <td class="pj-num">@if (x.sampleChecked) { {{ x.samplePassed }} of {{ x.sampleChecked }} good } @else { – }</td>
+                <td class="pj-num pj-col-md">@if (x.otherChecked) { {{ x.otherPassed }} of {{ x.otherChecked }} good } @else { – }</td>
+                <td class="pj-num pj-col-md">{{ x.fixed }}</td>
+                <td class="pj-num" [class.grv-late]="x.flagged">{{ x.reopened }}</td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      @if (!r.loading() && !r.rows().length) {
+        <pj-empty-state icon="ri-medal-line" [heading]="r.narrowed() ? 'No ' + tab().many + ' match' : 'Nothing fixed in this period'" />
+      }
+      <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" [one]="tab().one" [many]="tab().many"
+        (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+    </div>
+    <p class="ptx-muted">The score counts only the random checks, so it is fair to everyone. Other checks are for unhappy citizens and work that failed before.</p>
+  }
+</section>
