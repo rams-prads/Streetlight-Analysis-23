@@ -542,6 +542,23 @@ class GrvRtiPenalty(Base):
     recorded_at = Column(DateTime, default=utcnow, nullable=False)
 
 
+class GrvRtiReturn(Base):
+    """An RTI return sent to the State Information Commission or the government (Section 25, SRS GRV-FR-024), for a quarter or a
+    year, with its figures as they were when it was filed. Until then the figures are worked out from the register."""
+    __tablename__ = "grv_rti_returns"
+    __table_args__ = (UniqueConstraint("tenant_id", "period", name="uq_grv_rti_return"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    period = Column(String(12), nullable=False)  # "2026-27-Q3", or "2026-27" for the year
+    figures_json = Column(Text, nullable=False)
+    filed_on = Column(Date, nullable=False)
+    reference = Column(String(120), nullable=False)
+    remarks = Column(Text, nullable=True)
+    filed_by = Column(String(150), nullable=False)
+    filed_at = Column(DateTime, default=utcnow, nullable=False)
+
+
 class GrvRtiEvent(Base):
     """Append-only history of an RTI application and its appeals."""
     __tablename__ = "grv_rti_events"

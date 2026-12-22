@@ -374,3 +374,73 @@ def test_rti_commission_hearing_and_penalty(run):  # GRV-FR-023
         assert (done["status"], done["statusRef"], done["canUpdate"]) == ("RECOVERED", "Challan 77", False)
         await api.post(change, {"status": "SET_ASIDE", "on": day(0), "reference": "WP 1123/2026"}, NODAL, expect=409)
     run(steps)
+
+
+def test_rti_returns(run):  # GRV-FR-024
+    async def steps(api):
+        await api.login(APPELLATE)
+
+        async def long_ago(no, days):
+            """Puts an application, with all that happened to it, that many days back."""
+            app = await api.get(f"{R}/{no}", NODAL)
+            await move_back("GrvRtiApplication", days, "created_at", "received_at", "due_at", "fee_paid_at", "replied_at", rti_no=no)
+            await move_back("GrvRtiEvent", days, "at", application_id=app["id"])
+            await move_back("GrvRtiAppeal", days, "filed_at", "due_at", "decided_at", application_id=app["id"])
+
+        # ---- one quarter, more than a year ago: part given then appealed, refused, transferred, and one still open ----
+        part = (await ask(api, isBpl=True, bplCardNo="W-9", feeMode=None))["rtiNo"]
+        await act_rti(api, part, HEALTH, action="REPLY", decision="PARTLY", remark="The rest is personal information.", grounds=["8(1)(j)"])
+        ap = (await api.post(f"{R}/{part}/appeals", {"level": 1, "grounds": "None of it is personal."}, CSC))["openAppealNo"]
+        await api.post(f"/rti/appeals/{ap}/actions", {"action": "DECIDE", "decision": "ALLOWED", "remark": "Give the rest within 15 days."}, APPELLATE)
+        await act_rti(api, part, HEALTH, action="REPLY", decision="GRANTED", remark="The rest of it is attached.")  # not a second decision
+        refused = (await ask(api, lifeLiberty=True))["rtiNo"]
+        await act_rti(api, refused, HEALTH, action="REPLY", decision="REFUSED", remark="It would endanger a witness.", grounds=["8(1)(g)", "8(1)(j)"])
+        sent = (await ask(api))["rtiNo"]
+        await act_rti(api, sent, NODAL, action="TRANSFER_OUT", transferTo="Telangana Pollution Control Board")
+        waits = (await ask(api))["rtiNo"]
+        for no in (part, refused, sent, waits):
+            await long_ago(no, 400)
+
+        listed = await api.get("/rti/returns", NODAL, limit=100)
+        then = day(400)
+        quarter = next(p for p in listed["items"] if p["kind"] == "QUARTER" and p["from"] <= then <= p["to"])
+        year = next(p for p in listed["items"] if p["kind"] == "YEAR" and p["from"] <= then <= p["to"])
+        after = [p for p in listed["items"] if p["kind"] == "QUARTER" and p["from"] > quarter["to"]][-1]
+        assert quarter["status"] == "TO_FILE" and quarter["late"]
+        assert listed["items"][0]["status"] == "RUNNING"
+        assert (await api.get("/rti/returns", NODAL, search=quarter["label"]))["total"] == 1
+        await api.get("/rti/returns", HEALTH, expect=403)
+
+        r = await api.get(f"/rti/returns/{quarter['period']}", COMMISSIONER)
+        f = r["figures"]
+        want = {"opening": 0, "received": 4, "transferred": 1, "granted": 0, "partly": 1, "refused": 1, "closing": 1, "late": 0, "bpl": 1, "lifeLiberty": 1}
+        assert {k: f["applications"][k] for k in want} == want
+        assert f["grounds"] == [{"code": "8(1)(j)", "count": 2}, {"code": "8(1)(g)", "count": 1}]
+        assert (f["appeals"]["first"]["received"], f["appeals"]["first"]["allowed"], f["appeals"]["second"]["received"]) == (1, 1, 0)
+        assert f["charges"]["application"] == 30  # three at Rs 10; the fourth paid nothing
+        assert [u["code"] for u in f["units"]] == ["HEALTH"] and not r["canFile"]
+        nxt = (await api.get(f"/rti/returns/{after['period']}", NODAL))["figures"]["applications"]
+        assert (nxt["opening"], nxt["received"], nxt["closing"]) == (1, 0, 1)  # carried forward
+
+        # ---- the cell is told, files it once, and the figures stay as they were sent ----
+        await api.post("/jobs/run", {}, NODAL)
+        assert (await api.get("/dashboard/work", NODAL))["rtiReturns"]["late"] >= 1
+        url = f"/rti/returns/{quarter['period']}/file"
+        body = {"on": day(0), "reference": "GWMC/RTI/2026/41"}
+        await api.post(url, body, COMMISSIONER, expect=403)
+        await api.post(url, {**body, "on": day(-1)}, NODAL, expect=400)
+        await api.post(url, {**body, "on": then}, NODAL, expect=400)  # before the quarter ended
+        await api.post(f"/rti/returns/{listed['items'][0]['period']}/file", body, NODAL, expect=409)  # still running
+        await api.post("/rti/returns/1999-00/file", body, NODAL, expect=404)
+        done = await api.post(url, body, NODAL)
+        assert (done["status"], done["reference"], done["canFile"]) == ("FILED", "GWMC/RTI/2026/41", False)
+        await api.post(url, body, NODAL, expect=409)
+        await act_rti(api, waits, HEALTH, action="REPLY", decision="GRANTED", remark="Given at last, a year late.")
+        late = await api.get(f"{R}/{waits}", NODAL)
+        await move_back("GrvRtiEvent", 400, "at", application_id=late["id"], action="REPLIED")
+        kept = (await api.get(f"/rti/returns/{quarter['period']}", NODAL))["figures"]
+        assert kept == f
+        live = (await api.get(f"/rti/returns/{year['period']}", NODAL))["figures"]["applications"]
+        assert (live["received"], live["granted"], live["closing"]) == (4, 1, 0)  # not filed yet, so it follows the register
+        assert (await api.get("/rti/returns", NODAL, view="filed"))["total"] == 1
+    run(steps)

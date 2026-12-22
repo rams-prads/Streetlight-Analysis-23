@@ -117,3 +117,31 @@ app-grv-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 @media (min-width: 1024px) {
   .grv .grv-figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+// RTI returns (GRV-FR-024): one return, laid out as it is sent
+.rti-return-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pj-space-3); margin-bottom: var(--pj-space-3); }
+.rti-return-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--pj-space-3);
+  h2, p { margin: 0; } }
+.rti-return-body { font-weight: 600; }
+.rti-return-parts { columns: 3 18rem; column-gap: var(--pj-space-6);
+  > section { break-inside: avoid; padding-bottom: var(--pj-space-5); }
+  h3 { margin: 0 0 var(--pj-space-2); } }
+.rti-return-lines { margin: 0;
+  > div { display: flex; justify-content: space-between; gap: var(--pj-space-3); padding: var(--pj-space-2) 0; border-bottom: 1px solid var(--pj-line); }
+  dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .nil dd { font-weight: 400; } }
+// A form under a record's details in a side panel
+pj-summary-list + app-rti-penalty-status, pj-summary-list + app-rti-input-answer { display: block; margin-top: var(--pj-space-5); }
+// A return can run over a page: while it prints, the app's fixed-height frame must not cut it off
+@media print {
+  body.ptx-printing:has(.rti-return) :is(.app-layout, .app-body, .app-content, .ptx.grv, .pj-ws, .ptx-main) { position: static; height: auto; min-height: 0; max-height: none; overflow: visible; }
+  .rti-return { padding: 0; font-size: var(--pj-text-small);
+    .rti-return-parts { columns: 2; > section { padding-bottom: var(--pj-space-3); } }
+    .rti-return-lines > div { padding: var(--pj-space-1) 0; }
+    .pj-table-wrap { overflow: visible; }
+    .pj-table { min-width: 0; font-size: var(--pj-text-small); }
+    .pj-table :is(th, td) { padding: var(--pj-space-1) var(--pj-space-2); height: auto; white-space: normal; vertical-align: middle; font-size: inherit; }
+    tr { break-inside: avoid; } }
+}
+// Sections of an application that have nothing to show take no space
+:is(app-rti-penalties, app-rti-inputs, app-rti-third-parties):empty { display: none; }

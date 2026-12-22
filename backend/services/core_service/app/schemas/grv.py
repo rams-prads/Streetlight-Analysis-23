@@ -242,6 +242,12 @@ class RtiPenaltyStatusIn(CamelModel):
     reference: str = Field(..., min_length=2, max_length=120, description="Challan or order number")
 
 
+class RtiReturnFileIn(CamelModel):
+    on: datetime.date
+    reference: str = Field(..., min_length=2, max_length=120, description="The letter or acknowledgement number")
+    remarks: Optional[str] = Field(None, max_length=2000)
+
+
 class RtiInputIn(CamelModel):
     department_code: str = Field(..., max_length=30)
     question: str = Field(..., min_length=10, max_length=2000)

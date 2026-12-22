@@ -133,7 +133,7 @@ export function rtiChannelText(c: string, lang: Lang = 'en'): string {
 /** "Rs 10" or "Rs 2.50". */
 export function rupees(n: number | null | undefined): string {
   if (n == null) return '–';
-  return `Rs ${Number.isInteger(n) ? n : n.toFixed(2)}`;
+  return `Rs ${n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
 /** The fee line: "Rs 10, paid online (SIM-PG-…)" or "None: below the poverty line". */

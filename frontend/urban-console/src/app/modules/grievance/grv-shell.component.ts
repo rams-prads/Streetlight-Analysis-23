@@ -22,6 +22,7 @@ import { GrvCitizenComponent } from './sections/grv-citizen.component';
 import { RtiApplicationsComponent } from './sections/rti-applications.component';
 import { RtiInputsListComponent } from './sections/rti-inputs-list.component';
 import { RtiPenaltiesListComponent } from './sections/rti-penalties-list.component';
+import { RtiReturnsComponent } from './sections/rti-returns.component';
 import { RtiAppealsComponent } from './sections/rti-appeals.component';
 import { RtiApplyComponent } from './sections/rti-apply.component';
 import { RtiDisclosuresComponent } from './sections/rti-disclosures.component';
@@ -42,7 +43,7 @@ const PIN_KEY = 'urban_nav_pinned';
   encapsulation: ViewEncapsulation.None,
   imports: [
     IconComponent, PageHeaderComponent, GrvHomeComponent, GrvTicketsComponent, GrvIntakeComponent, GrvExtensionsComponent,
-    GrvDashboardComponent, GrvQualityComponent, GrvGuaranteeComponent, GrvAdminComponent, GrvCitizenComponent, RtiApplicationsComponent, RtiAppealsComponent, RtiInputsListComponent, RtiPenaltiesListComponent, RtiApplyComponent,
+    GrvDashboardComponent, GrvQualityComponent, GrvGuaranteeComponent, GrvAdminComponent, GrvCitizenComponent, RtiApplicationsComponent, RtiAppealsComponent, RtiInputsListComponent, RtiPenaltiesListComponent, RtiReturnsComponent, RtiApplyComponent,
     RtiDisclosuresComponent, RtiDashboardComponent, RtiUnitsComponent, RtiRulesComponent,
   ],
   templateUrl: './grv-shell.component.html',

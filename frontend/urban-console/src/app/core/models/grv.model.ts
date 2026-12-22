@@ -623,6 +623,38 @@ export interface RtiDisclosure {
   updatedByName?: string | null;
 }
 
+/** A quarterly or annual RTI return (Section 25). */
+export interface RtiReturn {
+  period: string;
+  kind: 'QUARTER' | 'YEAR';
+  label: string;
+  from: string;
+  to: string;
+  status: 'RUNNING' | 'TO_FILE' | 'FILED';
+  dueOn: string;
+  late: boolean;
+  filedOn: string | null;
+  reference: string | null;
+  remarks: string | null;
+  filedByName: string | null;
+}
+export interface RtiReturnCounts {
+  opening: number; received: number; transferred: number; granted: number; partly: number; refused: number; late: number; closing: number;
+}
+interface RtiReturnAppeals { opening: number; received: number; allowed: number; partly: number; dismissed: number; closing: number }
+export interface RtiReturnFigures {
+  applications: RtiReturnCounts & { deemedRefusals: number; lifeLiberty: number; bpl: number; thirdPartyNotices: number };
+  grounds: { code: string; count: number }[];
+  appeals: { first: RtiReturnAppeals; second: RtiReturnAppeals };
+  charges: { application: number; copies: number };
+  penalties: { count: number; amount: number; recovered: number; disciplinary: number };
+  units: (RtiReturnCounts & { code: string; nameEn: string; nameTe: string | null })[];
+}
+export interface RtiReturnDetail extends RtiReturn {
+  canFile: boolean;
+  figures: RtiReturnFigures;
+}
+
 export interface RtiDashboard {
   days: number;
   scope: 'city' | 'units';

@@ -102,7 +102,8 @@ export class RtiThirdPartiesComponent {
 
   timeNote(): string {
     if (this.app().lifeLiberty) return 'The 48-hour limit does not change: it concerns life or liberty.';
-    return `The reply is then due within ${this.days('thirdPartyReplyDays', 40)} days of receipt instead of ${this.days('replyDays', 30)}. The applicant is told of the new date, not who was asked.`;
+    const more = this.app().receivedByApio ? this.days('apioExtraDays', 5) : 0;
+    return `The reply is then due within ${this.days('thirdPartyReplyDays', 40) + more} days of receipt instead of ${this.days('replyDays', 30) + more}. The applicant is told of the new date, not who was asked.`;
   }
 
   startNotice(): void {

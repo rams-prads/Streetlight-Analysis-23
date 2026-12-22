@@ -40,7 +40,7 @@ from .common import (
 
 router = APIRouter(prefix="/rti")
 
-from . import rti_inputs as inputs, rti_penalties as penalties, rti_third_party as third_party  # noqa: E402  (they use the helpers below)
+from . import rti_inputs as inputs, rti_penalties as penalties, rti_returns as returns, rti_third_party as third_party  # noqa: E402  (they use the helpers below)
 
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 OPEN = ("FEE_DUE", "WITH_PIO", "COPY_FEE_DUE")
@@ -652,7 +652,8 @@ async def act_on_application(rti_no: str, payload: RtiActionIn, ctx: GrvContext 
         add_event(db, ctx, a, "REPLIED", f"{DECISION_TEXT[payload.decision]}"
                   + (f" under {', '.join(grounds)}" if payload.decision != "GRANTED" else "")
                   + (f"; {len(docs)} document{'s' if len(docs) != 1 else ''}" if docs else ""),
-                  data={"decision": payload.decision, "inTime": a.replied_in_time})
+                  data={"decision": payload.decision, "inTime": a.replied_in_time,
+                        "grounds": grounds if payload.decision != "GRANTED" else []})
         unit = units.get(a.unit_code or "")
         names = await people(db, [unit.appellate_username if unit else None])
         appellate = short_name(names.get(unit.appellate_username or "")) if unit else None
@@ -932,6 +933,8 @@ async def rti_work(db: AsyncSession, ctx: GrvContext) -> Dict[str, Dict[str, int
     if ctx.can("rti.sic_record"):
         work["rtiSic"] = {"count": await db.scalar(select(func.count()).select_from(P).where(
             P.tenant_id == ctx.tenant_id, P.status == "WITH_SIC")) or 0, "late": 0}
+    if ctx.can("rti.returns_file"):
+        work["rtiReturns"] = await returns.waiting(db, ctx.tenant_id)
     if ctx.can("rti.disclosure_manage"):
         D = GrvRtiDisclosure
         conds = [D.tenant_id == ctx.tenant_id, D.review_due_at < now]
@@ -1020,6 +1023,7 @@ async def run_rti_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") 
     A, P = GrvRtiApplication, GrvRtiAppeal
     out = {"deemedRefusals": 0, "reminders": 0, "lateAppeals": 0, "disclosureReviews": 0}
     out["thirdPartySilent"] = await third_party.remind_pios(db, tenant_id, now)
+    out["returnReminders"] = await returns.remind(db, tenant_id)
     out["hearingReminders"] = await penalties.remind_hearings(db, tenant_id, now)
     out["inputsLate"] = await inputs.remind_departments(db, tenant_id, now)
     rows = (await db.execute(select(A).where(A.tenant_id == tenant_id, A.status == "WITH_PIO"))).scalars().all()

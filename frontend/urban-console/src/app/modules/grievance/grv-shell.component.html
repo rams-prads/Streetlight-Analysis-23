@@ -77,6 +77,7 @@
               @case ('rti-appeals') { <app-rti-appeals [access]="a" /> }
               @case ('rti-take') { <app-rti-apply [access]="a" (navigate)="go($event)" /> }
               @case ('rti-register') { <app-rti-disclosures [access]="a" /> }
+              @case ('rti-returns') { <app-rti-returns /> }
               @case ('rti-dashboard') { <app-rti-dashboard [access]="a" (navigate)="go($event)" /> }
               @case ('rti-units') { <app-rti-units [access]="a" /> }
               @case ('rti-rules') { <app-rti-rules [access]="a" /> }

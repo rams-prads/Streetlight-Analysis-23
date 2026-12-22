@@ -24,6 +24,7 @@ const TASKS: { key: string; en: string; te: string; go: string }[] = [
   { key: 'rtiLate', en: 'RTI applications past the time limit', te: 'గడువు దాటిన RTI దరఖాస్తులు', go: 'rti/late' },
   { key: 'rtiAppeals', en: 'RTI appeals to decide', te: 'నిర్ణయించాల్సిన RTI అప్పీళ్లు', go: 'rti-appeals' },
   { key: 'rtiSic', en: 'Second appeals with the Information Commission', te: 'సమాచార కమిషన్ వద్ద రెండవ అప్పీళ్లు', go: 'rti-appeals' },
+  { key: 'rtiReturns', en: 'RTI returns to file', te: 'దాఖలు చేయాల్సిన RTI నివేదికలు', go: 'rti-returns' },
   { key: 'rtiDisclosure', en: 'Section 4 items due for their yearly review', te: 'సమీక్షకు వచ్చిన సెక్షన్ 4 అంశాలు', go: 'rti-register' },
 ];
 
