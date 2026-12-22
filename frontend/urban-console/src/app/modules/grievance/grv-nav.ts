@@ -43,6 +43,8 @@ export const GRV_NAV: GrvNavGroup[] = [
         hint: 'Every complaint, open or closed, with search and filters' },
       { section: 'extensions', icon: 'ri-time-line', en: 'More time asked', te: 'అదనపు సమయం', anyOf: ['extension.decide', 'extension.request'],
         hint: 'Requests for more time on a complaint; a second person decides' },
+      { section: 'guarantee', icon: 'ri-government-line', en: 'Services guarantee', te: 'సేవల హామీ చట్టం', anyOf: ['guarantee.view'],
+        hint: 'Complaints past the time limit in the state’s services guarantee law, and the penalties for them' },
       { section: 'log', icon: 'ri-add-circle-line', en: 'Log a complaint', te: 'ఫిర్యాదు నమోదు', anyOf: ['ticket.create'], hideWith: ['citizen.self'],
         hint: 'For a walk-in, a phone call, a letter or a message: the mobile is checked by a one-time code' },
     ],

@@ -23,6 +23,7 @@ from .common import (
     describe, get_setting, grv_context, ist_text, loads, new_ticket_no, not_found, notify, page, people, short_name,
     sla_hours_for, tell_citizen, tell_staff, ward_at, ward_centres, ward_maps,
 )
+from .guarantee import run_guarantee, settle as settle_guarantee, ticket_guarantee
 from .quality import draw_last_month, record_check
 from .reopening import check_reopen, reopen, window_open as reopen_window
 
@@ -372,6 +373,7 @@ async def get_ticket(ticket_no: str, ctx: GrvContext = Depends(grv_context), db:
                          "wardLatitude": centre[1] if centre else None, "wardLongitude": centre[0] if centre else None}
     if ctx.can("audit.do") and t.audit_status == "DUE" and t.status in ("RESOLVED", "CLOSED"):
         data["checkMobile"] = t.mobile  # the person checking has to be able to ring; shown to no one else, and only until it is done
+    data["guarantee"] = await ticket_guarantee(db, t, public)
     data["can"] = abilities(ctx, t, pending_extension=pending, window_open=window_open, needs_before=needs_before)
     return data
 
@@ -605,6 +607,8 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         await reopen(db, ctx, t, remark, "STAFF")
         message = "Reopened"
 
+    if a in ("RESOLVE", "REJECT", "MERGE"):
+        await settle_guarantee(db, ctx, t)
     await db.commit()
     return {"message": message, "ticketNo": t.ticket_no, "status": t.status}
 
@@ -771,8 +775,31 @@ async def audit_ticket(ticket_no: str, payload: AuditIn, ctx: GrvContext = Depen
 # Escalation and automatic closing (G15)
 # ------------------------------------------------------------------------------------------------
 
+async def remind_before_limit(db: AsyncSession, tenant_id: str, depts: Dict[str, GrvDepartment], now: datetime.datetime) -> int:
+    """GRV-FR-015: one reminder to whoever has the complaint (else the department's officer) shortly before its time limit; one more
+    if the limit is moved by extra time, a new priority or a reopening."""
+    rule = await get_setting(db, tenant_id, "reminder")
+    most = float(rule["hoursBefore"])
+    soon = (await db.execute(select(GrvTicket).where(GrvTicket.tenant_id == tenant_id, GrvTicket.status.in_(OPEN_STATES),
+                                                     GrvTicket.sla_due_at >= now,
+                                                     GrvTicket.sla_due_at <= now + datetime.timedelta(hours=most)))).scalars().all()
+    sent = 0
+    for t in soon:
+        before = min(float(t.sla_hours or 0) * float(rule["sharePercent"]) / 100, most)
+        if t.sla_due_at - now > datetime.timedelta(hours=before):
+            continue
+        dept = depts.get(t.department_code)
+        who = t.assigned_to or (dept.officer_username if dept else None)
+        if who and await notify(db, tenant_id, recipient=who, template="DUE_SOON", ticket_no=t.ticket_no, channel="IN_APP",
+                                message_en=f"Complaint {t.ticket_no}: to be fixed by {ist_text(t.sla_due_at)}, soon.",
+                                dedupe_key=f"grv-soon:{t.id}:{t.sla_due_at:%Y%m%d%H%M}"):
+            sent += 1
+    return sent
+
+
 async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> Dict[str, int]:
-    """Late complaints move up their department's chain, one level each further time limit; a fixed complaint the citizen has
+    """Whoever has a complaint is reminded before its time limit; late ones move up their department's chain, one level each further
+    time limit; ones past the services guarantee law's limit are recorded with their penalty; a fixed complaint the citizen has
     not answered about is closed after the set days; last month's random sample for quality checks is drawn once. Safe to run as often as wanted."""
     now = utcnow()
     depts = await departments(db, tenant_id)
@@ -798,6 +825,8 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
                 await tell_citizen(db, t, "ESCALATED", "is late and has been taken up with a senior officer.",
                                    "గడువు దాటింది, సీనియర్ అధికారికి పంపబడింది.")
             escalated += 1
+    reminded = await remind_before_limit(db, tenant_id, depts, now)
+    past_law = await run_guarantee(db, tenant_id, actor)
     days = await get_setting(db, tenant_id, "autoClose.days")
     cutoff = now - datetime.timedelta(days=float(days))
     closed = 0
@@ -809,7 +838,7 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
     sampled = await draw_last_month(db, tenant_id, actor)
     await db.commit()
     from .rti import run_rti_jobs  # RTI deadlines run on the same timer
-    return {"escalated": escalated, "closed": closed, "sampled": sampled, **(await run_rti_jobs(db, tenant_id, actor))}
+    return {"escalated": escalated, "closed": closed, "sampled": sampled, "reminded": reminded, "pastLaw": past_law, **(await run_rti_jobs(db, tenant_id, actor))}
 
 
 @router.post("/jobs/run")

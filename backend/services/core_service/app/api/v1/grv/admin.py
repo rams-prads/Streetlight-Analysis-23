@@ -25,6 +25,7 @@ from .common import (
     CHANNELS, DEFAULT_SETTINGS, PERMISSIONS, SETTING_DESCRIPTIONS, GrvContext, bad_request, departments, dumps, get_setting,
     grv_context, loads, notify, not_found, page, people, short_name, ward_maps,
 )
+from .guarantee import check_law, law_in_force
 
 router = APIRouter()
 
@@ -70,9 +71,12 @@ async def my_grievance_access(ctx: GrvContext = Depends(grv_context), db: AsyncS
     """What the signed-in person may do in Grievances, and the code lists the screens need."""
     wards = sorted((await ward_maps(db, ctx.tenant_id)).values(), key=lambda w: w["wardNumber"])
     full = await db.scalar(select(User.full_name).where(User.username == ctx.username))
+    permissions = {p for p in PERMISSIONS if ctx.can(p)}
+    if not ctx.can("settings.manage") and await law_in_force(db, ctx.tenant_id) is None:
+        permissions.discard("guarantee.view")  # no law here: officers are not shown an empty page for it
     return {
         "username": ctx.username, "name": short_name(full) or ctx.username, "roles": sorted(ctx.roles), "tenantId": ctx.tenant_id,
-        "permissions": sorted(p for p in PERMISSIONS if ctx.can(p)), "officerOf": sorted(ctx.officer_of),
+        "permissions": sorted(permissions), "officerOf": sorted(ctx.officer_of),
         "fieldOf": sorted(ctx.field_of), "cityWide": ctx.city_wide, "isCitizen": ctx.is_citizen_only,
         "departments": await department_list(db, ctx.tenant_id, with_people=not ctx.is_citizen_only),
         "wards": wards, "channels": CHANNELS,
@@ -167,6 +171,8 @@ async def save_setting(key: str, value: Any = Body(..., embed=True), ctx: GrvCon
         raise not_found("Unknown setting.")
     if not _same_shape(DEFAULT_SETTINGS[key], value):
         raise bad_request("That value is not the right kind for this setting: keep every field, with numbers where numbers are.")
+    if key == "guarantee":
+        check_law(value)
     row = await db.scalar(select(GrvSetting).where(GrvSetting.tenant_id == ctx.tenant_id, GrvSetting.key == key))
     if row is None:
         db.add(GrvSetting(tenant_id=ctx.tenant_id, key=key, value_json=dumps(value), updated_by=ctx.username))

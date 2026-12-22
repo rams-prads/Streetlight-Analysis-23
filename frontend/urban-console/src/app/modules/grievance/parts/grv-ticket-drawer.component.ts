@@ -8,8 +8,9 @@ import { FieldComponent, MiniMapComponent, TagComponent } from '../../../shared/
 import { PtxOutcome, PtxOutcomeComponent } from '../../property-tax/shared/ptx-register';
 import {
   actionText, channelText, compressPhoto, currentPosition, dataUrlToBlob, distanceText, dueText, grvErrorText, grvTag, HAPPINESS, happinessText, metresBetween,
-  priorityText, whenText,
+  priorityText, whenText, plural,
 } from '../grv-utils';
+import { rupees } from '../rti-utils';
 import { GrvPhotoComponent } from './grv-photo.component';
 
 /** One thing the person can do to the complaint now. */
@@ -47,6 +48,8 @@ export class GrvTicketDrawerComponent implements OnInit {
   i18n = inject(GrvI18nService);
   readonly L = (en: string, te?: string) => this.i18n.L(en, te);
   readonly whenText = whenText;
+  readonly plural = plural;
+  readonly rupees = rupees;
   readonly distanceText = distanceText;
   readonly actionText = (a: string) => actionText(a, this.i18n.lang());
   readonly channelText = (c: string) => channelText(c, this.i18n.lang());

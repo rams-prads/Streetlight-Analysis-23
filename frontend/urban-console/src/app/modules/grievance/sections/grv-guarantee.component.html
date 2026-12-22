@@ -1,0 +1,132 @@
+<app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+
+@if (summaryFailed()) {
+  <pj-error-state heading="We could not load the services guarantee" (retry)="load()" />
+} @else if (summary(); as s) {
+  @if (s.law.inForce || s.running || s.toDecide) {
+    <div class="pj-figures grv-quality-figures">
+      <pj-figure label="Past the limit, still open" [value]="'' + s.running" [context]="s.running ? rupees(s.runningPenalty) + ' in penalties so far' : 'none right now'" />
+      <pj-figure label="Penalties to decide" [value]="'' + s.toDecide" [context]="s.toDecide ? rupees(s.toDecidePenalty) + ' under the law' : 'none waiting'" />
+      <pj-figure label="Imposed" [value]="rupees(s.imposedAmount)" [context]="plural(s.imposed, 'penalty', 'penalties') + ', ' + s.waived + ' waived'" />
+    </div>
+  } @else {
+    <p class="pj-citizen-note">No services guarantee law is set for this city, so nothing is tracked. @if (can('settings.manage')) { Name the law and the complaints it covers under “What the law covers”. }</p>
+  }
+
+  <div class="ptx-subtabs" role="group" aria-label="Show">
+    <button type="button" [class.active]="tab() === 'cases'" [attr.aria-pressed]="tab() === 'cases'" (click)="tab.set('cases')">Past the law’s limit</button>
+    <button type="button" [class.active]="tab() === 'services'" [attr.aria-pressed]="tab() === 'services'" (click)="tab.set('services')">What the law covers</button>
+  </div>
+
+  @if (tab() === 'cases') {
+    @let r = cases;
+    <section class="ptx-register" aria-label="Complaints past the law's limit">
+      <div class="ptx-register-bar">
+        <pj-filter-bar searchLabel="Search cases" placeholder="Complaint number, kind, place or officer" [(query)]="r.search" (search)="r.reload()"
+          [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="load()" />
+      </div>
+      @if (r.filtersOpen()) {
+        <div class="ptx-filter-panel" role="group" aria-label="Filters">
+          <pj-field label="Show">
+            <select class="pj-input" (change)="r.setFilter('view', $any($event.target).value === 'all' ? '' : $any($event.target).value)">
+              @for (o of views; track o.value) { <option [value]="o.value" [selected]="(r.filters()['view'] || 'all') === o.value">{{ o.label }}</option> }
+            </select>
+          </pj-field>
+          <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+        </div>
+      }
+      @if (r.failed()) {
+        <pj-error-state heading="We could not load the cases" (retry)="r.load()" />
+      } @else {
+        <div class="pj-table-wrap">
+          <table class="pj-table" [attr.aria-busy]="r.loading()">
+            <caption class="pj-sr-only">Complaints past the law's limit, {{ r.total() }} found</caption>
+            <thead><tr><th scope="col">Complaint</th><th scope="col" class="pj-col-md">With</th><th scope="col" class="pj-col-lg">Limit under the law</th>
+              <th scope="col">Late</th><th scope="col" class="pj-num">Penalty</th><th scope="col">Status</th></tr></thead>
+            @if (r.loading()) {
+              <tbody pjSkeletonRows [rows]="6" [columns]="6" [hideFrom]="{ md: [1], lg: [2] }"></tbody>
+            } @else {
+              <tbody>
+                @for (c of r.rows(); track c.id) {
+                  <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === c.id">
+                    <td><button type="button" class="pj-row-link" (click)="openCase(c)">{{ i18n.L(c.categoryEn, c.categoryTe) }}</button><span class="pj-cell-sub pj-mono">{{ c.ticketNo }}</span></td>
+                    <td class="pj-col-md">{{ c.officerName || 'No one yet' }}<span class="ptx-cell-note">{{ c.departmentEn }}</span></td>
+                    <td class="pj-col-lg">{{ dayText(c.dueAt) }}</td>
+                    <td [class.grv-late]="c.status === 'RUNNING'">{{ plural(c.daysLate, 'day') }}</td>
+                    <td class="pj-num">{{ rupees(c.status === 'IMPOSED' ? c.decidedAmount : c.penalty) }}</td>
+                    <td><pj-tag [tone]="tag(c).tone">{{ tag(c).text }}</pj-tag></td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (!r.loading() && !r.rows().length) {
+            <pj-empty-state icon="ri-checkbox-circle-line" [heading]="r.narrowed() ? 'No cases match' : 'No complaint is past the law’s limit'">
+              @if (r.narrowed()) { <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Clear the search and filters</button> }
+            </pj-empty-state>
+          }
+          <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="case" many="cases" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+        </div>
+      }
+    </section>
+  } @else {
+    <app-grv-guarantee-law [law]="s.law" [canManage]="can('settings.manage')" (saved)="lawSaved($event)" />
+    @let k = services;
+    <section class="ptx-register" aria-label="Kinds of complaint and the law">
+      <div class="ptx-register-bar">
+        <pj-filter-bar searchLabel="Search kinds of complaint" placeholder="Name" [(query)]="k.search" (search)="k.reload()" [showFilters]="false" [updatedAt]="k.loadedAt()" (refresh)="k.load()" />
+      </div>
+      @if (k.failed()) {
+        <pj-error-state heading="We could not load the kinds of complaint" (retry)="k.load()" />
+      } @else {
+        <div class="pj-table-wrap">
+          <table class="pj-table" [attr.aria-busy]="k.loading()">
+            <caption class="pj-sr-only">Kinds of complaint, {{ k.total() }} found</caption>
+            <thead><tr><th scope="col">Kind of complaint</th><th scope="col" class="pj-num pj-col-md">City’s own limit</th><th scope="col" class="pj-num">Limit under the law</th>
+              <th scope="col" class="pj-num">For each day late</th><th scope="col" class="pj-num pj-col-md">At most</th></tr></thead>
+            @if (k.loading()) {
+              <tbody pjSkeletonRows [rows]="8" [columns]="5" [hideFrom]="{ md: [1, 4], lg: [] }"></tbody>
+            } @else {
+              <tbody>
+                @for (x of k.rows(); track x.categoryCode) {
+                  <tr [class.pj-row]="can('settings.manage')">
+                    <td>@if (can('settings.manage')) { <button type="button" class="pj-row-link" (click)="k.open(x)">{{ i18n.name(x) }}</button> } @else { {{ i18n.name(x) }} }<span class="ptx-cell-note">{{ x.departmentEn }}</span></td>
+                    <td class="pj-num pj-col-md">{{ x.slaHours }} hours</td>
+                    <td class="pj-num">@if (x.covered) { {{ plural(x.days!, 'day') }} } @else { <span class="ptx-muted">Not covered</span> }</td>
+                    <td class="pj-num">{{ x.covered ? rupees(x.penaltyPerDay) : '–' }}</td>
+                    <td class="pj-num pj-col-md">{{ x.covered ? rupees(x.penaltyMax) : '–' }}</td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (!k.loading() && !k.rows().length) { <pj-empty-state icon="ri-scales-line" heading="No kinds match" /> }
+          <pj-pagination [loading]="k.loading()" [total]="k.total()" [skip]="k.skip()" [limit]="k.limit()" one="kind of complaint" many="kinds of complaint" (skipChange)="k.setSkip($event)" (limitChange)="k.setLimit($event)" />
+        </div>
+      }
+    </section>
+  }
+} @else {
+  <div class="pj-figures" aria-hidden="true">@for (n of [1, 2, 3]; track n) { <div class="ptx-home-panel"><pj-skeleton width="60%" /><pj-skeleton width="40%" height="2rem" /></div> }</div>
+}
+
+<pj-side-panel [open]="cases.panelOpen()" [heading]="cases.panelRow()?.categoryEn || ''" (closed)="cases.closePanel()">
+  @if (cases.panelRow(); as c) { <pj-tag pjPanelTag [tone]="tag(c).tone">{{ tag(c).text }}</pj-tag> }
+  <pj-summary-list [rows]="facts()" />
+  @if (cases.panelRow(); as c) {
+    @if (deciding()) { <app-grv-guarantee-decide [case]="c" (saved)="decided($event)" /> }
+    @else if (c.status === 'RUNNING') { <p class="ptx-muted">The penalty is decided when the complaint is dealt with.</p> }
+  }
+  <div pjPanelFoot class="pj-btn-row">
+    @if (cases.panelRow(); as c) {
+      @if (c.canDecide && !deciding()) { <button type="button" class="pj-btn pj-btn-main" (click)="deciding.set(true)">Decide the penalty</button> }
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="openTicket(c.ticketNo)">Open the complaint</button>
+    }
+  </div>
+</pj-side-panel>
+
+<pj-side-panel [open]="services.panelOpen()" [heading]="services.panelRow()?.nameEn || ''" (closed)="services.closePanel()">
+  @if (services.panelRow(); as x) { <app-grv-guarantee-service-edit [service]="x" (saved)="serviceSaved($event)" /> }
+</pj-side-panel>
+
+@if (ticket()) { <app-grv-ticket-drawer [ticketNo]="ticket()" [access]="access" (closed)="ticket.set('')" (changed)="load()" /> }

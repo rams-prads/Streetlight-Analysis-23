@@ -226,7 +226,76 @@ export interface GrvEvidence {
   addedByName?: string;
 }
 
+/** The state's services guarantee law on one complaint; null where no law covers it. Penalty and status are for staff only. */
+export interface GrvTicketGuarantee {
+  law: string;
+  dueAt: string;
+  late: boolean;
+  daysLate: number;
+  status?: GrvGuaranteeStatus;
+  penalty?: number;
+  decidedAmount?: number | null;
+  reason?: string | null;
+}
+
+export type GrvGuaranteeStatus = 'RUNNING' | 'TO_DECIDE' | 'IMPOSED' | 'WAIVED' | 'WITHDRAWN';
+
+export interface GrvGuaranteeLaw {
+  inForce: boolean;
+  law: string;
+  fromDate: string;
+}
+
+export interface GrvGuaranteeSummary {
+  law: GrvGuaranteeLaw;
+  services: number;
+  running: number;
+  runningPenalty: number;
+  toDecide: number;
+  toDecidePenalty: number;
+  imposed: number;
+  imposedAmount: number;
+  waived: number;
+}
+
+export interface GrvGuaranteeService {
+  categoryCode: string;
+  nameEn: string;
+  nameTe: string;
+  departmentEn: string;
+  slaHours: number;
+  covered: boolean;
+  days: number | null;
+  penaltyPerDay: number | null;
+  penaltyMax: number | null;
+}
+
+export interface GrvGuaranteeCase {
+  id: string;
+  ticketNo: string;
+  categoryEn: string;
+  categoryTe: string | null;
+  departmentEn: string;
+  address: string | null;
+  officerName: string | null;
+  startedAt: string;
+  dueAt: string;
+  finishedAt: string | null;
+  daysLate: number;
+  penaltyPerDay: number;
+  penaltyMax: number;
+  penalty: number;
+  status: GrvGuaranteeStatus;
+  decidedAmount: number | null;
+  reason: string | null;
+  orderRef: string | null;
+  decidedAt: string | null;
+  decidedByName: string | null;
+  canDecide: boolean;
+}
+
 export interface GrvTicketDetail extends GrvTicket {
+  guarantee?: GrvTicketGuarantee | null;
   timeline: GrvEvent[];
   evidence: GrvEvidence[];
   /** Only for the person checking the work, while the check is due: the number to ring. */

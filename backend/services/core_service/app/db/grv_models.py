@@ -8,7 +8,7 @@ changed by the grievance cell), never code. The ticket's history (grv_ticket_eve
 import datetime
 import uuid
 
-from sqlalchemy import Boolean, Column, DateTime, Float, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, DateTime, Float, Index, Integer, Numeric, String, Text, UniqueConstraint
 
 from app.db.session import Base
 
@@ -264,6 +264,53 @@ class GrvAuditDraw(Base):
     picked_json = Column(Text, nullable=False, default="[]")
     drawn_at = Column(DateTime, default=utcnow, nullable=False)
     drawn_by = Column(String(150), nullable=False)
+
+
+class GrvGuaranteeService(Base):
+    """A kind of complaint covered by the state's services guarantee law (SRS GRV-FR-015): the law's own time limit in days, and
+    the penalty for each day late, up to a limit. The law itself (its name, from when) is the `guarantee` setting."""
+    __tablename__ = "grv_guarantee_services"
+    __table_args__ = (UniqueConstraint("tenant_id", "category_code", name="uq_grv_guarantee_service"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    category_code = Column(String(40), nullable=False)
+    days = Column(Integer, nullable=False)
+    penalty_per_day = Column(Numeric(12, 2), nullable=False, default=0)
+    penalty_max = Column(Numeric(12, 2), nullable=False, default=0)
+    is_active = Column(Boolean, nullable=False, default=True)
+    updated_by = Column(String(150), nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class GrvGuaranteeCase(Base):
+    """A complaint that went past the law's time limit (SRS GRV-FR-015). The days late and the penalty grow until the complaint is
+    dealt with; then the penalty is imposed or waived. One for each time the complaint was open; it keeps the law's terms of the day."""
+    __tablename__ = "grv_guarantee_cases"
+    __table_args__ = (UniqueConstraint("tenant_id", "ticket_id", "work_round", name="uq_grv_guarantee_case"),
+                      Index("ix_grv_guarantee_case_status", "tenant_id", "status"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    ticket_id = Column(String(36), nullable=False, index=True)
+    work_round = Column(Integer, nullable=False, default=0)  # the ticket's reopen_count at the time
+    category_code = Column(String(40), nullable=False)
+    department_code = Column(String(30), nullable=False)
+    officer = Column(String(150), nullable=True, index=True)  # who has, or had, the complaint
+    started_at = Column(DateTime, nullable=False)
+    due_at = Column(DateTime, nullable=False)
+    finished_at = Column(DateTime, nullable=True)
+    days_late = Column(Integer, nullable=False, default=1)
+    penalty_per_day = Column(Numeric(12, 2), nullable=False)
+    penalty_max = Column(Numeric(12, 2), nullable=False)
+    penalty = Column(Numeric(12, 2), nullable=False, default=0)  # worked out from the days late
+    status = Column(String(10), nullable=False, default="RUNNING")  # RUNNING, TO_DECIDE, IMPOSED, WAIVED, WITHDRAWN (joined to another)
+    decided_amount = Column(Numeric(12, 2), nullable=True)
+    reason = Column(Text, nullable=True)
+    order_ref = Column(String(80), nullable=True)
+    decided_by = Column(String(150), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
 
 
 class GrvOtp(Base):

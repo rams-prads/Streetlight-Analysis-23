@@ -107,6 +107,7 @@ const ACTIONS: { [a: string]: [string, string] } = {
   MORE_TIME_ASKED: ['More time asked', 'అదనపు సమయం కోరారు'], MORE_TIME_GIVEN: ['More time given', 'అదనపు సమయం ఇచ్చారు'],
   MORE_TIME_REFUSED: ['More time refused', 'అదనపు సమయం నిరాకరించారు'], RATED: ['Citizen confirmed it is fixed', 'పరిష్కారమైందని పౌరుడు నిర్ధారించారు'],
   CHECKED: ['Quality check', 'నాణ్యత తనిఖీ'], CLOSED: ['Closed', 'మూసివేశారు'],
+  PAST_LAW: ['Past the law’s limit', 'చట్టపరమైన గడువు దాటింది'], LAW_PENALTY: ['Penalty under the law', 'చట్టం ప్రకారం జరిమానా'],
   POSSIBLE_REPEAT: ['Looks like a repeat', 'పునరావృతంలా ఉంది'],
 };
 

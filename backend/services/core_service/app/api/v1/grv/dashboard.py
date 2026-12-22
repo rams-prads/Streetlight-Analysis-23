@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.grv_models import GrvExtension, GrvTicket, utcnow
+from app.db.grv_models import GrvExtension, GrvGuaranteeCase, GrvTicket, utcnow
 from app.db.session import get_read_db
 from .common import (
     HAPPINESS, IST, OPEN_STATES, GrvContext, categories, departments, get_setting, grv_context, happiness, ward_centres, ward_maps,
@@ -56,6 +56,9 @@ async def my_work(ctx: GrvContext = Depends(grv_context), db: AsyncSession = Dep
         work["checks"] = {"count": await count(GrvTicket.audit_status == "DUE"), "late": 0}
     if not ctx.is_citizen_only:
         work["waitingRating"] = {"count": await count(GrvTicket.status == "RESOLVED"), "late": 0}
+    if ctx.can("guarantee.decide"):
+        work["guarantee"] = {"count": await db.scalar(select(func.count()).select_from(GrvGuaranteeCase).where(
+            GrvGuaranteeCase.tenant_id == ctx.tenant_id, GrvGuaranteeCase.status == "TO_DECIDE")) or 0, "late": 0}
     from .rti import rti_work
     work.update(await rti_work(db, ctx))
     return work

@@ -1,5 +1,6 @@
 """Module 3 (GRV) request schemas. JSON keys are camelCase via CamelModel (AGENTS.md 3.1)."""
 import datetime
+from decimal import Decimal
 from typing import Dict, List, Literal, Optional
 
 from pydantic import Field, field_validator
@@ -134,6 +135,21 @@ class DepartmentUpdate(CamelModel):
 
 
 # ---- Right to Information (GRV-G20..G25) ----
+class GuaranteeServiceIn(CamelModel):
+    """One kind of complaint under the services guarantee law: its time limit and the penalty for each day late."""
+    days: int = Field(..., ge=1, le=3650)
+    penalty_per_day: Decimal = Field(..., ge=0, max_digits=12, decimal_places=2)
+    penalty_max: Decimal = Field(..., ge=0, max_digits=12, decimal_places=2)
+    is_active: bool = True
+
+
+class GuaranteeDecisionIn(CamelModel):
+    decision: Literal["IMPOSED", "WAIVED"]
+    amount: Optional[Decimal] = Field(None, gt=0, max_digits=12, decimal_places=2, description="Left empty, the penalty worked out from the days late")
+    reason: Optional[str] = Field(None, max_length=2000)
+    order_ref: Optional[str] = Field(None, max_length=80)
+
+
 RtiChannel = Literal["PORTAL", "WALK_IN", "POST", "EMAIL"]
 RtiAction = Literal["ROUTE", "TRANSFER_OUT", "ASK_COPY_FEE", "REPLY", "NOTE"]
 FeeMode = Literal["ONLINE", "CASH", "DEMAND_DRAFT", "POSTAL_ORDER", "COURT_FEE_STAMP"]

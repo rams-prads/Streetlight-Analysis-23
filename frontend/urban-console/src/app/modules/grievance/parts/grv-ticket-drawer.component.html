@@ -32,6 +32,11 @@
       <div><dt>{{ L('With', 'ఎవరి వద్ద') }}</dt><dd>{{ t.assignedToName || L('Not yet given to anyone', 'ఇంకా ఎవరికీ ఇవ్వలేదు') }}@if (staff() && t.escalatedToName) { <span class="ptx-cell-note">Moved up to {{ t.escalatedToName }}</span> }</dd></div>
       <div><dt>{{ t.resolvedAt ? L('Fixed', 'పరిష్కరించారు') : L('To be fixed by', 'పరిష్కార గడువు') }}</dt>
         <dd>{{ whenText(t.resolvedAt || t.slaDueAt) }} <span class="ptx-cell-note" [class.grv-late]="t.late && !t.resolvedAt">{{ due() }}</span></dd></div>
+      @if (t.guarantee; as g) {
+        <div><dt>{{ L('Limit under the law', 'చట్టపరమైన గడువు') }}</dt><dd>{{ whenText(g.dueAt) }}
+          <span class="ptx-cell-note" [class.grv-late]="g.late">{{ g.late ? i18n.L(plural(g.daysLate, 'day') + ' late', g.daysLate + ' రోజులు ఆలస్యం') : g.law }}</span>
+          @if (g.status) { <span class="ptx-cell-note">{{ g.law }}: {{ g.status === 'IMPOSED' ? rupees(g.decidedAmount) + ' penalty imposed' : g.status === 'WAIVED' ? 'penalty waived' : rupees(g.penalty) + ' penalty' + (g.status === 'RUNNING' ? ' so far' : ' to decide') }}</span> }</dd></div>
+      }
       @if (t.reopenCount) { <div><dt>{{ L('Reopened', 'మళ్లీ తెరిచారు') }}</dt><dd [class.grv-late]="staff() && t.reopenedOften">{{ i18n.L(t.reopenCount === 1 ? 'Once' : t.reopenCount + ' times', t.reopenCount + ' సార్లు') }}</dd></div> }
       @if (staff()) {
         <div><dt>From</dt><dd>{{ t.complainantName || 'Name not given' }}@if (t.mobileMasked) { · <span class="pj-mono">{{ t.mobileMasked }}</span> }
