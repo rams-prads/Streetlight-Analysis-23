@@ -30,26 +30,7 @@
         }
         @if (canManage) { <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" (click)="saveDept(d)">Save the people</button></div> }
 
-        <div class="pj-table-wrap">
-          <table class="pj-table">
-            <caption class="pj-sr-only">Kinds of complaint {{ d.nameEn }} takes</caption>
-            <thead><tr><th scope="col">Kind of complaint</th><th scope="col">Time limit (hours)</th><th scope="col" class="pj-col-md">Usual priority</th>
-              <th scope="col" class="pj-col-lg">Words that point to it</th><th scope="col">In use</th>@if (canManage) { <th scope="col"><span class="pj-sr-only">Save</span></th> }</tr></thead>
-            <tbody>
-              @for (c of d.categories; track c.code) {
-                <tr>
-                  <td>{{ i18n.name(c) }}<span class="pj-cell-sub pj-mono">{{ c.code }}</span></td>
-                  <td><input class="pj-input grv-num" type="number" min="1" [(ngModel)]="cats[c.code].slaHours" [disabled]="!canManage" [attr.aria-label]="'Time limit for ' + c.nameEn" /></td>
-                  <td class="pj-col-md"><select class="pj-input" [(ngModel)]="cats[c.code].defaultPriority" [disabled]="!canManage" [attr.aria-label]="'Usual priority for ' + c.nameEn">
-                    <option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></select></td>
-                  <td class="pj-col-lg"><input class="pj-input" [(ngModel)]="cats[c.code].keywords" [disabled]="!canManage" [attr.aria-label]="'Words for ' + c.nameEn" /></td>
-                  <td><input type="checkbox" class="grv-check" [(ngModel)]="cats[c.code].isActive" [disabled]="!canManage" [attr.aria-label]="c.nameEn + ' in use'" /></td>
-                  @if (canManage) { <td><button type="button" class="pj-btn pj-btn-tertiary" (click)="saveCat(c)">Save</button></td> }
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+        <p class="ptx-muted">Takes {{ kindNames(d) || 'no kinds of complaint yet' }}.</p>
       </section>
     }
   } @else {

@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.grv_models import (
-    GrvCategory, GrvCounter, GrvDepartment, GrvEvidence, GrvSetting, GrvTicket, GrvTicketEvent, utcnow,
+    GrvCategory, GrvCategoryRule, GrvCounter, GrvDepartment, GrvEvidence, GrvSetting, GrvSubcategory, GrvTicket, GrvTicketEvent, utcnow,
 )
 from app.db.models import User, Ward
 
@@ -92,6 +92,86 @@ CATEGORIES = [
 
 # Kinds settled at a desk: a photo of the result is enough (changed on the Rules screen)
 OFFICE_KINDS = ["TAX_BILL", "PAYMENT_MISSING", "OTHER"]
+
+
+# Kinds added with the call-for-service list (SRS module 3, "Call-for-service catalogue"); same columns as CATEGORIES
+SERVICE_KINDS = [
+    ("PUBLIC_TOILET", "SANITATION", "Public toilet dirty or broken", "పబ్లిక్ టాయిలెట్ మురికిగా లేదా పాడై ఉంది", 24, "NORMAL", ["toilet", "urinal", "washroom"], "ri-hand-sanitizer-line"),
+    ("TREES", "ENGINEERING", "Trees and branches", "చెట్లు, కొమ్మలు", 168, "NORMAL", ["fallen tree", "tree fell", "a tree", "trees", "branches", "sapling"], "ri-plant-line"),
+    ("FIRE_RISK", "GENERAL", "Fire risk in a building", "భవనంలో అగ్ని ప్రమాద ముప్పు", 72, "HIGH", ["fire hazard", "fire risk", "fire exit", "fire extinguisher"], "ri-fire-line"),
+    ("ASK_INFO", "GENERAL", "A question about a service", "సేవ గురించి ప్రశ్న", 72, "NORMAL", ["i want to know", "please tell me", "what are the timings"], "ri-information-line"),
+    ("SUGGESTION", "GENERAL", "A suggestion for the city", "నగరానికి ఒక సూచన", 360, "NORMAL", ["suggest", "suggestion"], "ri-chat-smile-2-line"),
+]
+
+# kind -> request type, owning module (platform module codes), and its sub-categories:
+# (code, English, Telugu, time limit in hours or None for the kind's, request type or None for the kind's, words)
+C, S = "COMPLAINT", "SERVICE_REQUEST"
+TAXONOMY = {
+    "NO_WATER": (C, "WTR", [("WHOLE_AREA", "No water in the whole area", "ప్రాంతమంతా నీరు లేదు", None, None, ["whole", "colony", "entire", "block"]),
+                            ("ONE_HOUSE", "No water in one house", "ఒక ఇంట్లో నీరు లేదు", None, None, ["our house", "my house"]),
+                            ("TANKER", "Send a water tanker", "నీటి ట్యాంకర్ పంపండి", 12, S, ["tanker"])]),
+    "PIPE_LEAK": (C, "WTR", [("BURST", "Main pipe burst", "ప్రధాన పైపు పగిలింది", 12, None, ["burst"]), ("LEAK", "Small leak", "చిన్న లీకేజీ", 48, None, ["leak", "leaking"])]),
+    "DIRTY_WATER": (C, "WTR", []),
+    "LOW_PRESSURE": (C, "WTR", []),
+    "GARBAGE": (C, "SWM", [("NOT_LIFTED", "Collection missed", "చెత్త సేకరణ రాలేదు", None, None, ["not collected", "not come", "not lifted"]),
+                           ("DUMPED", "Dumped on open land", "ఖాళీ స్థలంలో చెత్త వేశారు", 168, None, ["open plot", "dumped", "dumping"]),
+                           ("BIN_FULL", "Bin overflowing", "చెత్త డబ్బా నిండిపోయింది", None, None, ["bin", "bins", "dustbin"]),
+                           ("BULK", "Take away bulky or building waste", "పెద్ద లేదా నిర్మాణ వ్యర్థాలు తీసుకెళ్లండి", 48, S, ["debris", "furniture", "construction waste"])]),
+    "DRAIN_BLOCK": (C, "WTR", [("SEWER", "Sewer or manhole overflowing", "మురుగు కాలువ పొంగుతోంది", 24, None, ["sewage", "manhole", "sewer"]),
+                               ("SIDE_DRAIN", "Roadside drain blocked", "రోడ్డు పక్క కాలువ మూసుకుపోయింది", None, None, ["drain in front", "gutter"]),
+                               ("DESLUDGE", "Empty a septic tank", "సెప్టిక్ ట్యాంక్ ఖాళీ చేయండి", 72, S, ["septic"])]),
+    "DEAD_ANIMAL": (C, "SWM", [("SMALL", "Dog, cat or other small animal", "కుక్క, పిల్లి వంటి చిన్న జంతువు", 6, None, ["dog", "cat"]),
+                               ("LARGE", "Cow, buffalo or other large animal", "ఆవు, గేదె వంటి పెద్ద జంతువు", None, None, ["cow", "buffalo", "pig"])]),
+    "MOSQUITO": (S, "SWM", []),
+    "STRAY_DOGS": (S, "SWM", [("BITE", "Someone was bitten", "ఎవరినైనా కరిచింది", 24, C, ["bite", "bitten"]),
+                              ("STERILISE", "Catch, sterilise and vaccinate", "పట్టుకొని స్టెరిలైజ్ చేసి టీకా వేయండి", None, None, ["sterilise", "vaccinate"])]),
+    "PUBLIC_TOILET": (C, "SWM", [("CLEAN", "Needs cleaning", "శుభ్రం చేయాలి", None, None, ["dirty", "smell", "clean"]), ("REPAIR", "Something is broken", "ఏదో పాడైంది", None, None, ["broken", "no water", "door"])]),
+    "POTHOLE": (C, "ENG", [("DEEP", "Deep, people are falling", "లోతైనది, జనం పడిపోతున్నారు", 48, None, ["deep", "accident", "falling"]),
+                           ("BREAKER", "Speed breaker or road sign wanted", "స్పీడ్ బ్రేకర్ లేదా రోడ్డు గుర్తు కావాలి", 360, S, ["speed breaker", "sign board", "signboard"])]),
+    "WATERLOGGING": (C, "ENG", []),
+    "FOOTPATH": (C, "ENG", [("COVER", "Drain cover missing or broken", "కాలువ మూత లేదు లేదా విరిగింది", 24, None, ["cover", "open drain"]), ("PATH", "Footpath broken", "ఫుట్‌పాత్ విరిగింది", None, None, ["footpath"])]),
+    "LIGHT_OUT": (C, "SLM", [("ONE", "One light", "ఒక దీపం", None, None, ["pole number", "one light"]), ("ROW", "Several lights or a dark street", "అనేక దీపాలు లేదా చీకటి వీధి", None, None, ["lights", "dark"]),
+                             ("WIRE", "Hanging wire or damaged pole", "వేలాడే వైరు లేదా దెబ్బతిన్న స్తంభం", 4, None, ["wire", "wiring", "damaged pole", "shock"]),
+                             ("NEW", "A new street light is wanted", "కొత్త వీధి దీపం కావాలి", 360, S, ["new light", "new street light", "no light"])]),
+    "LIGHT_DAY": (C, "SLM", []),
+    "TAX_BILL": (C, "PTX", []),
+    "PAYMENT_MISSING": (C, "PTX", []),
+    "ILLEGAL_BUILDING": (C, "TPL", []),
+    "ENCROACHMENT": (C, "TPL", [("SHOP", "By a shop or stall", "దుకాణం లేదా స్టాల్", None, None, ["shop", "stall"]), ("HOARDING", "Hoarding or banner without permission", "అనుమతి లేని హోర్డింగ్ లేదా బ్యానర్", None, None, ["hoarding", "banner"])]),
+    "TREES": (S, "PRK", [("FALLEN", "Fallen across a road or on a building", "రోడ్డుపై లేదా భవనంపై పడిపోయింది", 4, C, ["fallen", "fell"]), ("UNSAFE", "Dead or about to fall", "ఎండిపోయింది లేదా పడిపోయేలా ఉంది", 48, C, ["dead tree", "about to fall", "leaning"]),
+                         ("PRUNE", "Cut back branches", "కొమ్మలు కత్తిరించండి", None, None, ["branches", "prune", "trim"]), ("PLANT", "Plant a tree or give saplings", "చెట్టు నాటండి లేదా మొక్కలు ఇవ్వండి", 720, None, ["sapling", "plant"])]),
+    "FIRE_RISK": (C, "FNC", []),
+    "ASK_INFO": ("INFORMATION", None, []),
+    "SUGGESTION": ("SUGGESTION", None, []),
+    "OTHER": (C, None, []),
+}
+
+
+async def _seed_taxonomy(db: AsyncSession) -> None:
+    """Sub-categories, request types and owning modules (SRS GRV-FR-009). Once per city: after that the grievance cell keeps them."""
+    if await db.scalar(select(GrvCategoryRule.id).where(GrvCategoryRule.tenant_id == TENANT)):
+        return
+    have = {c.code: c for c in (await db.execute(select(GrvCategory).where(GrvCategory.tenant_id == TENANT))).scalars().all()}
+    depts = set((await db.execute(select(GrvDepartment.code).where(GrvDepartment.tenant_id == TENANT))).scalars().all())
+    last = max([c.sort_order for c in have.values()], default=0)
+    for i, (code, dept, en, te, hours, priority, words, icon) in enumerate(SERVICE_KINDS, 1):
+        if code not in have and dept in depts:
+            have[code] = GrvCategory(tenant_id=TENANT, code=code, department_code=dept, name_en=en, name_te=te, sla_hours=hours, default_priority=priority,
+                                     keywords_json=json.dumps(words), icon=icon, sort_order=last + i)
+            db.add(have[code])
+    for code, (kind, module, subs) in TAXONOMY.items():
+        if code not in have:
+            continue
+        db.add(GrvCategoryRule(tenant_id=TENANT, category_code=code, request_type=kind, module_code=module, updated_by=SEED_ACTOR))
+        for i, (sub, en, te, hours, sub_kind, words) in enumerate(subs):
+            db.add(GrvSubcategory(tenant_id=TENANT, category_code=code, code=sub, name_en=en, name_te=te, sla_hours=hours, request_type=sub_kind,
+                                  keywords_json=json.dumps(words), sort_order=i, updated_by=SEED_ACTOR))
+    # a question or a suggestion is answered at a desk
+    office = await db.scalar(select(GrvSetting).where(GrvSetting.tenant_id == TENANT, GrvSetting.key == "evidence.officeKinds"))
+    if office is not None:
+        listed = json.loads(office.value_json)
+        office.value_json = json.dumps(listed + [k for k in ("ASK_INFO", "SUGGESTION") if k in have and k not in listed])
+    await db.commit()
 
 
 async def _seed_rules(db: AsyncSession) -> None:
@@ -334,6 +414,7 @@ async def seed_grv_data(db: AsyncSession) -> None:
     if created:
         logger.info("Grievance module reference data (departments, complaint kinds, time limits) seeded.")
     await _seed_rules(db)
+    await _seed_taxonomy(db)
     if settings.ENVIRONMENT != "development":
         await seed_rti_data(db, development=False)
         return

@@ -10,7 +10,8 @@ from app.schemas.property import CamelModel
 Channel = Literal["PORTAL", "APP", "WALK_IN", "CALL_CENTRE", "WHATSAPP", "EMAIL", "LETTER", "SOCIAL_MEDIA"]
 Priority = Literal["NORMAL", "HIGH", "URGENT"]
 IdentityMethod = Literal["ACCOUNT", "OTP", "ID_SEEN", "NONE"]
-TicketAction = Literal["ASSIGN", "START", "RESOLVE", "TRANSFER", "SET_PRIORITY", "REJECT", "MERGE", "NOTE", "REOPEN", "SET_PLACE"]
+TicketAction = Literal["ASSIGN", "START", "RESOLVE", "TRANSFER", "SET_PRIORITY", "REJECT", "MERGE", "NOTE", "REOPEN", "SET_PLACE", "SET_TOPIC"]
+RequestType = Literal["COMPLAINT", "SERVICE_REQUEST", "INFORMATION", "SUGGESTION"]
 
 
 def clean_mobile(value: Optional[str]) -> Optional[str]:
@@ -27,6 +28,7 @@ def clean_mobile(value: Optional[str]) -> Optional[str]:
 class TicketCreate(CamelModel):
     channel: Channel = "PORTAL"
     category_code: Optional[str] = Field(None, max_length=40, description="Left empty, the complaint is classified from its words")
+    subcategory_code: Optional[str] = Field(None, max_length=40, description="Left empty, the words decide, or none is set")
     description: str = Field(..., min_length=10, max_length=2000)
     complainant_name: Optional[str] = Field(None, max_length=150)
     mobile: Optional[str] = None
@@ -63,6 +65,7 @@ class TicketActionIn(CamelModel):
     assign_to: Optional[str] = Field(None, max_length=150)
     department_code: Optional[str] = Field(None, max_length=30)
     category_code: Optional[str] = Field(None, max_length=40)
+    subcategory_code: Optional[str] = Field(None, max_length=40)
     priority: Optional[Priority] = None
     is_vip: Optional[bool] = None
     vip_reference: Optional[str] = Field(None, max_length=200)
@@ -124,6 +127,41 @@ class CategoryUpdate(CamelModel):
     name_en: Optional[str] = Field(None, max_length=120)
     name_te: Optional[str] = Field(None, max_length=160)
     keywords: Optional[List[str]] = None
+
+
+def _squash(v: Optional[str]) -> Optional[str]:
+    return " ".join(v.split()) if v is not None else None
+
+
+class KindRuleIn(CamelModel):
+    """The rules of one kind of complaint (SRS GRV-FR-009)."""
+    request_type: RequestType = "COMPLAINT"
+    module_code: Optional[str] = Field(None, max_length=20)
+    sla_hours: int = Field(..., ge=1, le=2160)
+    default_priority: Priority = "NORMAL"
+    on_site: bool = Field(True, description="Proved by photos before and after, taken at the place")
+    escalation: List[str] = Field(default_factory=list, max_length=10, description="Empty: the department's own chain")
+    keywords: Optional[List[str]] = Field(None, max_length=60, description="Words that point to it; left out, unchanged")
+    is_active: bool = True
+
+
+class KindCreate(KindRuleIn):
+    department_code: str = Field(..., max_length=30)
+    name_en: str = Field(..., min_length=3, max_length=120)
+    name_te: Optional[str] = Field(None, max_length=160)
+
+    _names = field_validator("name_en", "name_te")(classmethod(lambda cls, v: _squash(v)))
+
+
+class SubcategoryIn(CamelModel):
+    name_en: str = Field(..., min_length=3, max_length=120)
+    name_te: Optional[str] = Field(None, max_length=160)
+    request_type: Optional[RequestType] = Field(None, description="Empty: the kind's own")
+    sla_hours: Optional[int] = Field(None, ge=1, le=2160, description="Empty: the kind's own")
+    keywords: List[str] = Field(default_factory=list, max_length=40)
+    is_active: bool = True
+
+    _names = field_validator("name_en", "name_te")(classmethod(lambda cls, v: _squash(v)))
 
 
 class DepartmentUpdate(CamelModel):

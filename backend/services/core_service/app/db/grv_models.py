@@ -84,6 +84,56 @@ class GrvCategory(Base):
     is_active = Column(Boolean, nullable=False, default=True)
 
 
+class GrvCategoryRule(Base):
+    """More about a kind of complaint (SRS GRV-FR-009): what sort of request it is, the module that owns the work, and its own chain to
+    move up when late. No row, or an empty chain, means a complaint that follows its department."""
+    __tablename__ = "grv_category_rules"
+    __table_args__ = (UniqueConstraint("tenant_id", "category_code", name="uq_grv_category_rule"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    category_code = Column(String(40), nullable=False)
+    request_type = Column(String(20), nullable=False, default="COMPLAINT")  # COMPLAINT, SERVICE_REQUEST, INFORMATION, SUGGESTION
+    module_code = Column(String(20), nullable=True)
+    escalation_json = Column(Text, nullable=False, default="[]")  # usernames, level 1 first; empty = the department's chain
+    updated_by = Column(String(150), nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class GrvSubcategory(Base):
+    """A closer description under a kind of complaint (SRS GRV-FR-009). Empty request type or time limit: the kind's own."""
+    __tablename__ = "grv_subcategories"
+    __table_args__ = (UniqueConstraint("tenant_id", "category_code", "code", name="uq_grv_subcategory"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    category_code = Column(String(40), nullable=False)
+    code = Column(String(40), nullable=False)
+    name_en = Column(String(120), nullable=False)
+    name_te = Column(String(160), nullable=False)
+    request_type = Column(String(20), nullable=True)
+    sla_hours = Column(Integer, nullable=True)
+    keywords_json = Column(Text, nullable=False, default="[]")
+    sort_order = Column(Integer, nullable=False, default=0)
+    is_active = Column(Boolean, nullable=False, default=True)
+    updated_by = Column(String(150), nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class GrvTicketTopic(Base):
+    """What one complaint is about below its kind (SRS GRV-FR-009), with the request type and owning module on the day it was filed."""
+    __tablename__ = "grv_ticket_topics"
+    __table_args__ = (UniqueConstraint("ticket_id", name="uq_grv_ticket_topic"), Index("ix_grv_ticket_topic_type", "tenant_id", "request_type"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    ticket_id = Column(String(36), nullable=False)
+    subcategory_code = Column(String(40), nullable=True)
+    request_type = Column(String(20), nullable=False, default="COMPLAINT")
+    module_code = Column(String(20), nullable=True)
+    chosen = Column(Boolean, nullable=False, default=False)  # picked by a person, not sorted from the words
+
+
 class GrvTicket(Base):
     """A citizen grievance from any channel, from receipt to closure (GRV-G01..G17)."""
     __tablename__ = "grv_tickets"

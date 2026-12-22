@@ -24,7 +24,7 @@ const PART_NAMES: { [key: string]: string } = {
 
 /**
  * The grievance cell's settings (GRV-G09, G10, G15, G16): who in each department gets each ward's complaints and who they
- * move up to, the time limit of each kind of complaint, the rules (all from the database, never in code), and the log of
+ * move up to, the rules (all from the database, never in code), and the log of
  * every message sent through the stand-in sender.
  */
 @Component({
@@ -45,7 +45,6 @@ export class GrvAdminComponent implements OnInit {
   readonly depts = signal<GrvDepartment[] | null>(null);
   /** Editable copies, by department code. */
   people: { [code: string]: { officer: string; field: string; escalation: string } } = {};
-  cats: { [code: string]: { slaHours: number; defaultPriority: string; isActive: boolean; keywords: string } } = {};
 
   readonly rules = signal<GrvSetting[] | null>(null);
   values: { [key: string]: any } = {};
@@ -69,7 +68,7 @@ export class GrvAdminComponent implements OnInit {
     }
   }
 
-  // ---- departments and time limits ----
+  // ---- departments ----
   loadDepts(): void {
     this.failed.set(false);
     this.grv.get<GrvDepartment[]>('/departments').subscribe({
@@ -80,9 +79,6 @@ export class GrvAdminComponent implements OnInit {
             officer: d.officer?.username || '', field: (d.field || []).map((p) => p?.username).join(', '),
             escalation: (d.escalation || []).map((p) => p?.username).join(', '),
           };
-          for (const c of d.categories) {
-            this.cats[c.code] = { slaHours: c.slaHours, defaultPriority: c.defaultPriority, isActive: c.isActive, keywords: c.keywords.join(', ') };
-          }
         }
       },
       error: () => this.failed.set(true),
@@ -92,6 +88,10 @@ export class GrvAdminComponent implements OnInit {
   wardList(d: GrvDepartment): { ward: string; name: string }[] {
     return Object.entries(d.wardAssignees || {}).map(([ward, p]) => ({ ward, name: p?.name || p?.username || '' }))
       .sort((a, b) => Number(a.ward) - Number(b.ward));
+  }
+
+  kindNames(d: GrvDepartment): string {
+    return d.categories.filter((c) => c.isActive).map((c) => this.i18n.name(c)).join(', ');
   }
 
   private split(v: string): string[] {
@@ -108,20 +108,6 @@ export class GrvAdminComponent implements OnInit {
         this.loadDepts();
       },
       error: (e) => this.notice.set({ tone: 'error', text: `${d.nameEn} was not saved: ${grvErrorText(e)}` }),
-    });
-  }
-
-  saveCat(c: GrvCategory): void {
-    const x = this.cats[c.code];
-    if (!(Number(x.slaHours) >= 1)) {
-      this.notice.set({ tone: 'error', text: `${c.nameEn}: the time limit must be at least 1 hour.` });
-      return;
-    }
-    this.grv.patch<GrvCategory>(`/categories/${c.code}`, {
-      slaHours: Number(x.slaHours), defaultPriority: x.defaultPriority, isActive: x.isActive, keywords: this.split(x.keywords),
-    }).subscribe({
-      next: () => this.notice.set({ tone: 'ok', text: `${c.nameEn}: saved. New complaints of this kind get ${x.slaHours} hours.` }),
-      error: (e) => this.notice.set({ tone: 'error', text: `${c.nameEn} was not saved: ${grvErrorText(e)}` }),
     });
   }
 

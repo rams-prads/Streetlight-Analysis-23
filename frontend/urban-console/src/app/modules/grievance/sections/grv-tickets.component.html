@@ -27,6 +27,12 @@
           @for (w of access.wards; track w.wardId) { <option [value]="w.wardId" [selected]="r.filters()['wardId'] === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
         </select>
       </pj-field>
+      <pj-field label="Sort of request">
+        <select class="pj-input" (change)="r.setFilter('requestType', $any($event.target).value)">
+          <option value="" [selected]="!r.filters()['requestType']">Any</option>
+          @for (q of requestTypes; track q.value) { <option [value]="q.value" [selected]="r.filters()['requestType'] === q.value">{{ q.en }}</option> }
+        </select>
+      </pj-field>
       <pj-field label="Priority">
         <select class="pj-input" (change)="r.setFilter('priority', $any($event.target).value)">
           <option value="" [selected]="!r.filters()['priority']">Any</option>
@@ -69,7 +75,7 @@
               <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.ticketNo === t.ticketNo">
                 <td>
                   <button type="button" class="pj-row-link" (click)="r.open(t)">{{ i18n.L(t.categoryEn, t.categoryTe) }}</button>
-                  <span class="pj-cell-sub"><span class="pj-mono">{{ t.ticketNo }}</span>@if (t.isVip) { · VIP }@if (t.priority !== 'NORMAL') { · {{ priorityText(t.priority) }} }@if (t.possibleDuplicateOf) { · repeat? }@if (t.reopenedOften) { · <b class="grv-late">reopened {{ t.reopenCount }} times</b> }</span>
+                  <span class="pj-cell-sub"><span class="pj-mono">{{ t.ticketNo }}</span>@if (t.subcategoryEn) { · {{ i18n.L(t.subcategoryEn, t.subcategoryTe) }} }@if (t.isVip) { · VIP }@if (t.priority !== 'NORMAL') { · {{ priorityText(t.priority) }} }@if (t.possibleDuplicateOf) { · repeat? }@if (t.reopenedOften) { · <b class="grv-late">reopened {{ t.reopenCount }} times</b> }</span>
                 </td>
                 <td class="pj-col-md">
                   {{ t.address || ('Ward ' + (t.wardNumber ?? '–')) }}

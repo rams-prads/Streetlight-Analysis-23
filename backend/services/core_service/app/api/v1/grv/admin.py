@@ -9,7 +9,7 @@ import re
 import secrets
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterable, Optional
 
 from fastapi import APIRouter, Body, Depends, File, Query, UploadFile
 from fastapi.responses import FileResponse
@@ -17,7 +17,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings as app_settings
-from app.db.grv_models import GrvCategory, GrvDepartment, GrvNotification, GrvOtp, GrvSetting, utcnow
+from app.db.grv_models import GrvCategory, GrvCategoryRule, GrvDepartment, GrvNotification, GrvOtp, GrvSetting, GrvSubcategory, utcnow
 from app.db.models import User
 from app.db.session import get_read_db, get_write_db
 from app.schemas.grv import CategoryUpdate, DepartmentUpdate, OtpCheck, OtpSend
@@ -26,6 +26,7 @@ from .common import (
     grv_context, loads, notify, not_found, page, people, short_name, ward_maps,
 )
 from .guarantee import check_law, law_in_force
+from .taxonomy import kind_rules, sub_dict, subcategories
 
 router = APIRouter()
 
@@ -35,15 +36,18 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 REF_PATTERN = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp|pdf)$")
 
 
-def category_dict(c: GrvCategory) -> Dict[str, Any]:
+def category_dict(c: GrvCategory, rule: Optional[GrvCategoryRule] = None, subs: Iterable[GrvSubcategory] = ()) -> Dict[str, Any]:
     return {"code": c.code, "departmentCode": c.department_code, "nameEn": c.name_en, "nameTe": c.name_te, "slaHours": c.sla_hours,
-            "defaultPriority": c.default_priority, "keywords": loads(c.keywords_json, []), "icon": c.icon, "isActive": c.is_active}
+            "defaultPriority": c.default_priority, "keywords": loads(c.keywords_json, []), "icon": c.icon, "isActive": c.is_active,
+            "requestType": rule.request_type if rule else "COMPLAINT", "moduleCode": rule.module_code if rule else None,
+            "subcategories": [sub_dict(s) for s in subs if s.is_active]}
 
 
 async def department_list(db: AsyncSession, tenant_id: str, with_people: bool) -> list:
     depts = await departments(db, tenant_id)
     cats = (await db.execute(select(GrvCategory).where(GrvCategory.tenant_id == tenant_id)
                              .order_by(GrvCategory.sort_order, GrvCategory.code))).scalars().all()
+    rules, subs = await kind_rules(db, tenant_id), await subcategories(db, tenant_id)
     names: Dict[str, str] = {}
     if with_people:
         everyone = [u for d in depts.values() for u in [d.officer_username, *loads(d.field_usernames_json, []),
@@ -52,7 +56,8 @@ async def department_list(db: AsyncSession, tenant_id: str, with_people: bool) -
     out = []
     for d in depts.values():
         item = {"code": d.code, "nameEn": d.name_en, "nameTe": d.name_te, "isActive": d.is_active,
-                "categories": [category_dict(c) for c in cats if c.department_code == d.code]}
+                "categories": [category_dict(c, rules.get(c.code), [s for (k, _), s in subs.items() if k == c.code])
+                               for c in cats if c.department_code == d.code]}
         if with_people:
             def person(u: Optional[str]):
                 return {"username": u, "name": short_name(names.get(u)) or u} if u else None

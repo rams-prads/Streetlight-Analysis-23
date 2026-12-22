@@ -1,6 +1,6 @@
 import { Component, ElementRef, OnInit, afterRenderEffect, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { GrvAccess, GrvEvidence, GrvExtension, GrvTicketDetail } from '../../../core/models/grv.model';
+import { GrvAccess, GrvEvidence, GrvExtension, GrvSubcategory, GrvTicketDetail } from '../../../core/models/grv.model';
 import { GrvService } from '../../../core/services/grv.service';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
@@ -11,11 +11,12 @@ import {
   priorityText, whenText, plural,
 } from '../grv-utils';
 import { rupees } from '../rti-utils';
+import { limitText, requestTypeText } from '../kind-utils';
 import { GrvPhotoComponent } from './grv-photo.component';
 
 /** One thing the person can do to the complaint now. */
 type Kind =
-  | 'START' | 'RESOLVE' | 'ASSIGN' | 'TRANSFER' | 'SET_PRIORITY' | 'MERGE' | 'REJECT' | 'NOTE' | 'REOPEN' | 'SET_PLACE'
+  | 'START' | 'RESOLVE' | 'ASSIGN' | 'TRANSFER' | 'SET_PRIORITY' | 'MERGE' | 'REJECT' | 'NOTE' | 'REOPEN' | 'SET_PLACE' | 'SET_TOPIC'
   | 'EXTEND' | 'DECIDE' | 'AUDIT' | 'RATE' | 'CITIZEN_REOPEN';
 
 interface Choice {
@@ -50,6 +51,8 @@ export class GrvTicketDrawerComponent implements OnInit {
   readonly whenText = whenText;
   readonly plural = plural;
   readonly rupees = rupees;
+  readonly limitText = limitText;
+  readonly typeText = (v: string) => requestTypeText(v, this.i18n.lang());
   readonly distanceText = distanceText;
   readonly actionText = (a: string) => actionText(a, this.i18n.lang());
   readonly channelText = (c: string) => channelText(c, this.i18n.lang());
@@ -103,6 +106,7 @@ export class GrvTicketDrawerComponent implements OnInit {
         : this.t()!.status === 'REJECTED' ? { en: 'Ask a senior officer to look again', te: 'సీనియర్ అధికారిని మళ్లీ చూడమని అడగండి' } : { en: 'It is not fixed: reopen', te: 'పరిష్కారం కాలేదు: మళ్లీ తెరవండి' }) });
     }
     if (c.transfer) list.push({ kind: 'TRANSFER', en: 'Send to another department', te: 'మరో విభాగానికి పంపండి', icon: 'ri-arrow-left-right-line' });
+    if (c.setTopic && this.subs(this.t()!.categoryCode).length) list.push({ kind: 'SET_TOPIC', en: 'Say what it is, more closely', te: 'మరింత స్పష్టంగా వర్గీకరించండి', icon: 'ri-node-tree' });
     if (c.priority) list.push({ kind: 'SET_PRIORITY', en: 'Priority or VIP', te: 'ప్రాధాన్యత / VIP', icon: 'ri-flag-line' });
     if (c.setPlace) list.push({ kind: 'SET_PLACE', en: 'Correct the place', te: 'స్థలం సరిచేయండి', icon: 'ri-map-pin-line' });
     if (c.merge) list.push({ kind: 'MERGE', en: 'Join to a repeat', te: 'పునరావృతంతో కలపండి', icon: 'ri-git-merge-line' });
@@ -134,7 +138,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     this.chosen.set(kind);
     this.f = {
       remark: '', photoRef: '', photoTakenAt: null, latitude: null, longitude: null, assignTo: '', departmentCode: t?.departmentCode || '',
-      categoryCode: '', priority: t?.priority || 'NORMAL', isVip: !!t?.isVip, vipReference: t?.vipReference || '', intoTicketNo: '',
+      categoryCode: '', subcategoryCode: '', priority: t?.priority || 'NORMAL', isVip: !!t?.isVip, vipReference: t?.vipReference || '', intoTicketNo: '',
       hours: 24, decision: 'APPROVE', result: '', method: '', level: '', tried: false,
     };
     if (kind === 'MERGE' && t?.possibleDuplicateOf) this.f.intoTicketNo = t.possibleDuplicateOf;
@@ -162,6 +166,7 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'TRANSFER':
         if (!f.departmentCode || (f.departmentCode === this.t()?.departmentCode && !f.categoryCode)) return no('dept', 'Choose another department, or another kind of complaint.');
         return r.length < 5 ? no('remark', 'Say why it belongs there (5 letters or more).') : null;
+      case 'SET_TOPIC': return f.subcategoryCode ? null : no('sub', 'Choose one from the list.');
       case 'SET_PRIORITY': return f.isVip && !(f.vipReference || '').trim() ? no('vip', 'Say who referred it, for example the ward councillor.') : null;
       case 'MERGE': return (f.intoTicketNo || '').trim() ? null : no('into', 'Enter the number of the complaint about the same problem.');
       case 'REJECT': return r.length < 10 ? no('remark', 'Say why the city cannot act on it (10 letters or more). The citizen reads it.') : null;
@@ -181,6 +186,11 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'CITIZEN_REOPEN': return r.length < 5 ? no('remark', this.L('Say what is still wrong (5 letters or more).', 'ఇంకా ఏమి సరిగా లేదో రాయండి (5 అక్షరాలు లేదా ఎక్కువ).')) : null;
       default: return null;
     }
+  }
+
+  /** The sub-categories in use under a kind of complaint. */
+  subs(categoryCode: string): GrvSubcategory[] {
+    return this.access().departments.flatMap((d) => d.categories).find((c) => c.code === categoryCode)?.subcategories ?? [];
   }
 
   /** Does the chosen action need a photo as proof? */
@@ -253,7 +263,7 @@ export class GrvTicketDrawerComponent implements OnInit {
   remarkOptional(): boolean {
     if (this.chosen() === 'ASSIGN') return !this.t()?.assignedTo;
     if (this.chosen() === 'AUDIT') return this.f.result === 'NO_ANSWER';
-    return ['RATE', 'SET_PRIORITY', 'MERGE', 'DECIDE', 'START'].includes(this.chosen());
+    return ['RATE', 'SET_TOPIC', 'SET_PRIORITY', 'MERGE', 'DECIDE', 'START'].includes(this.chosen());
   }
 
   async attach(ev: Event): Promise<void> {
@@ -314,7 +324,8 @@ export class GrvTicketDrawerComponent implements OnInit {
       default:
         call = this.grv.post(`/tickets/${no}/actions`, {
           action: kind, remark, assignTo: f.assignTo || null, departmentCode: kind === 'TRANSFER' ? f.departmentCode : null,
-          categoryCode: kind === 'TRANSFER' ? f.categoryCode || null : null, priority: kind === 'SET_PRIORITY' ? f.priority : null,
+          categoryCode: kind === 'TRANSFER' ? f.categoryCode || null : null,
+          subcategoryCode: kind === 'TRANSFER' || kind === 'SET_TOPIC' ? f.subcategoryCode || null : null, priority: kind === 'SET_PRIORITY' ? f.priority : null,
           isVip: kind === 'SET_PRIORITY' ? f.isVip : null, vipReference: f.isVip ? (f.vipReference || '').trim() || null : null,
           intoTicketNo: kind === 'MERGE' ? f.intoTicketNo.trim().toUpperCase() : null, photoRef: f.photoRef || null, photoTakenAt: f.photoRef ? f.photoTakenAt : null,
           latitude: f.latitude, longitude: f.longitude,

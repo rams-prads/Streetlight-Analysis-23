@@ -56,6 +56,14 @@
       </div>
     }
     @if (f.categoryCode) { <p class="grv-picked">{{ L('Chosen', 'ఎంచుకున్నది') }}: <b>{{ chosenName() }}</b></p> }
+    @if (chosen()?.subcategories?.length) {
+      <div class="grv-subpick" role="group" [attr.aria-label]="L('Closer still', 'ఇంకా దగ్గరగా')">
+        <span class="pj-cell-sub">{{ L('Which of these? You can skip this.', 'వీటిలో ఏది? దీన్ని వదిలేయవచ్చు.') }}</span>
+        @for (s of chosen()!.subcategories; track s.code) {
+          <button type="button" class="grv-cat" [attr.aria-pressed]="f.subcategoryCode === s.code" (click)="f.subcategoryCode = f.subcategoryCode === s.code ? '' : s.code">{{ i18n.name(s) }}</button>
+        }
+      </div>
+    }
 
     <pj-field [label]="L('Tell us what is wrong', 'ఏమి సమస్యో చెప్పండి')" [hint]="L('What, since when, and anything that helps find it', 'ఏమిటి, ఎప్పటి నుండి, మరియు కనుగొనడానికి సహాయపడేది')" [error]="err('grv-desc')">
       <textarea id="grv-desc" class="pj-input" name="description" rows="3" maxlength="2000" [(ngModel)]="f.description" (blur)="checkSimilar()"></textarea>

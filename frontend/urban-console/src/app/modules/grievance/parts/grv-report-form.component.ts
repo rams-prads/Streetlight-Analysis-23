@@ -58,7 +58,7 @@ export class GrvReportFormComponent {
 
   private blank(): any {
     return {
-      channel: 'WALK_IN', categoryCode: '', description: '', complainantName: '', mobile: '', email: '', code: '', verificationToken: '',
+      channel: 'WALK_IN', categoryCode: '', subcategoryCode: '', description: '', complainantName: '', mobile: '', email: '', code: '', verificationToken: '',
       idSeen: false, wardId: '', address: '', landmark: '', latitude: null, longitude: null, photoRef: '', priority: '', isVip: false,
       vipReference: '',
     };
@@ -66,7 +66,13 @@ export class GrvReportFormComponent {
 
   pick(c: GrvCategory | null): void {
     this.f.categoryCode = c?.code || '';
+    this.f.subcategoryCode = '';
     this.checkSimilar();
+  }
+
+  /** The chosen kind, with its sub-categories. */
+  chosen(): GrvCategory | undefined {
+    return this.access().departments.flatMap((d) => d.categories).find((c) => c.code === this.f.categoryCode);
   }
 
   /** Name for the chosen kind of complaint. */
@@ -203,7 +209,7 @@ export class GrvReportFormComponent {
     if (this.summary().length) return;
     const f = this.f;
     const body: any = {
-      categoryCode: f.categoryCode || null, description: f.description.trim(), wardId: f.wardId || null, address: f.address.trim() || null,
+      categoryCode: f.categoryCode || null, subcategoryCode: f.subcategoryCode || null, description: f.description.trim(), wardId: f.wardId || null, address: f.address.trim() || null,
       landmark: f.landmark.trim() || null, latitude: f.latitude, longitude: f.longitude, photoRef: f.photoRef || null,
     };
     if (this.staff()) {

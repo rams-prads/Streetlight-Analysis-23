@@ -12,9 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.grv_models import GrvReopen, GrvTicket, GrvTicketEvent, utcnow
 from app.db.models import User
 from .common import (
-    NODAL, GrvContext, add_event, bad_request, categories, departments, get_setting, ist_text, loads, notify, people, short_name,
-    sla_hours_for, tell_citizen, tell_staff,
+    NODAL, GrvContext, add_event, bad_request, categories, departments, get_setting, ist_text, notify, people, short_name,
+    tell_citizen, tell_staff,
 )
+from .taxonomy import ticket_chain, ticket_hours
 
 
 def closed_moment(t: GrvTicket) -> Optional[datetime.datetime]:
@@ -34,7 +35,7 @@ def window_open(t: GrvTicket, days: float) -> bool:
 async def _ladder(db: AsyncSession, t: GrvTicket) -> Tuple[List[str], List[str], Dict[str, str]]:
     """The people above the field staff, lowest first, leaving out accounts that are off; the chain as written; and each one's role."""
     dept = (await departments(db, t.tenant_id)).get(t.department_code)
-    chain = [u for u in loads(dept.escalation_json, []) if u] if dept else []
+    chain = await ticket_chain(db, t, dept)
     wanted = [u for u in dict.fromkeys([dept.officer_username if dept else None, *chain]) if u]
     rows = (await db.execute(select(User.username, User.role).where(User.tenant_id == t.tenant_id, User.is_active.is_(True),
                                                                     User.username.in_(wanted)))).all() if wanted else []
@@ -64,7 +65,7 @@ async def reopen(db: AsyncSession, ctx: GrvContext, t: GrvTicket, reason: str, s
     holder = workers[-1] if workers else (closed_by if before != "REJECTED" else t.assigned_to)
 
     cat = (await categories(db, t.tenant_id)).get(t.category_code)
-    hours = await sla_hours_for(db, t.tenant_id, cat, t.priority) if cat else t.sla_hours
+    hours = await ticket_hours(db, t, cat, t.priority) if cat else t.sla_hours
     now = utcnow()
     t.status = "REOPENED"
     t.assigned_to, t.assigned_at = holder, now

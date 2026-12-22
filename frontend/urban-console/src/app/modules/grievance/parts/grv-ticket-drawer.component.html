@@ -28,6 +28,7 @@
       <div class="grv-kv-wide"><dt>{{ L('What was reported', 'తెలిపిన సమస్య') }}</dt><dd>{{ t.description }}</dd></div>
       <div><dt>{{ L('Where', 'ఎక్కడ') }}</dt><dd>{{ t.address || '–' }}@if (t.landmark) { ({{ t.landmark }}) }@if (t.wardNumber != null && !(t.address || '').includes(t.wardName || '~')) {, {{ L('ward', 'వార్డు') }} {{ t.wardNumber }} · {{ t.wardName }} }</dd></div>
       <div><dt>{{ L('Received', 'అందింది') }}</dt><dd>{{ whenText(t.createdAt) }}, {{ channelText(t.channel) }}</dd></div>
+      <div><dt>{{ L('What it is about', 'దేని గురించి') }}</dt><dd>{{ t.subcategoryEn ? i18n.L(t.subcategoryEn, t.subcategoryTe) : i18n.L(t.categoryEn, t.categoryTe) }}<span class="ptx-cell-note">{{ typeText(t.requestType) }}@if (staff() && t.moduleName) { · work owned by {{ t.moduleName }} }</span></dd></div>
       <div><dt>{{ L('Department', 'విభాగం') }}</dt><dd>{{ i18n.L(t.departmentEn, t.departmentTe) }}@if (staff() && t.autoClassified) { <span class="ptx-cell-note">Sorted from the words used</span> }</dd></div>
       <div><dt>{{ L('With', 'ఎవరి వద్ద') }}</dt><dd>{{ t.assignedToName || L('Not yet given to anyone', 'ఇంకా ఎవరికీ ఇవ్వలేదు') }}@if (staff() && t.escalatedToName) { <span class="ptx-cell-note">Moved up to {{ t.escalatedToName }}</span> }</dd></div>
       <div><dt>{{ t.resolvedAt ? L('Fixed', 'పరిష్కరించారు') : L('To be fixed by', 'పరిష్కార గడువు') }}</dt>
@@ -105,6 +106,14 @@
                   </select>
                 </pj-field>
               }
+              @case ('SET_TOPIC') {
+                <pj-field [label]="'Under “' + i18n.L(t.categoryEn, t.categoryTe) + '”'" hint="Its time limit is counted from when the complaint came in" [error]="err('sub')">
+                  <select class="pj-input" [(ngModel)]="f.subcategoryCode">
+                    <option value="">Choose one</option>
+                    @for (s of subs(t.categoryCode); track s.code) { <option [value]="s.code" [disabled]="s.code === t.subcategoryCode">{{ i18n.name(s) }}{{ s.slaHours ? ' (' + limitText(s.slaHours) + ')' : '' }}{{ s.code === t.subcategoryCode ? ' – as it is now' : '' }}</option> }
+                  </select>
+                </pj-field>
+              }
               @case ('TRANSFER') {
                 <div class="wtr-form-grid">
                   <pj-field label="Department" [error]="err('dept')">
@@ -113,11 +122,19 @@
                     </select>
                   </pj-field>
                   <pj-field label="What it is about" [optional]="true" hint="Sets its time limit">
-                    <select class="pj-input" [(ngModel)]="f.categoryCode">
+                    <select class="pj-input" [(ngModel)]="f.categoryCode" (ngModelChange)="f.subcategoryCode = ''">
                       <option value="">The department's first kind</option>
                       @for (c of transferCategories(); track c.code) { <option [value]="c.code">{{ i18n.name(c) }} ({{ c.slaHours }} h)</option> }
                     </select>
                   </pj-field>
+                  @if (subs(f.categoryCode).length) {
+                    <pj-field label="More closely" [optional]="true">
+                      <select class="pj-input" [(ngModel)]="f.subcategoryCode">
+                        <option value="">Sort it from the words</option>
+                        @for (s of subs(f.categoryCode); track s.code) { <option [value]="s.code">{{ i18n.name(s) }}</option> }
+                      </select>
+                    </pj-field>
+                  }
                 </div>
               }
               @case ('SET_PRIORITY') {

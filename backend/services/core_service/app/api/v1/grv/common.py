@@ -436,9 +436,10 @@ def mask_mobile(mobile: Optional[str]) -> Optional[str]:
 # Time limits
 # ------------------------------------------------------------------------------------------------
 
-async def sla_hours_for(db: AsyncSession, tenant_id: str, category: GrvCategory, priority: str) -> float:
+async def sla_hours_for(db: AsyncSession, tenant_id: str, category: GrvCategory, priority: str, base: Optional[int] = None) -> float:
+    """The kind's time limit (or `base`, when its sub-category has its own), shortened by priority."""
     factors = await get_setting(db, tenant_id, "priority.slaFactor")
-    return round(float(category.sla_hours) * float(factors.get(priority, 1.0)), 2)
+    return round(float(base or category.sla_hours) * float(factors.get(priority, 1.0)), 2)
 
 
 def is_late(t: GrvTicket, now: Optional[datetime.datetime] = None) -> bool:
@@ -524,8 +525,11 @@ async def describe(db: AsyncSession, ctx_tenant: str, tickets: List[GrvTicket], 
     names = await people(db, [x for t in tickets for x in (t.assigned_to, t.escalated_to, t.resolved_by)])
     numbers = await ticket_numbers(db, [x for t in tickets for x in (t.merged_into_id, t.possible_duplicate_of)])
     settings = {k: await get_setting(db, ctx_tenant, k) for k in ("reopen.days", "reopen.flag")}
-    return [ticket_dict(t, depts=depts, cats=cats, wards=wards, names=names, numbers=numbers, public=public, settings=settings)
-            for t in tickets]
+    from .taxonomy import add_topics  # taxonomy.py builds on this module
+    items = [ticket_dict(t, depts=depts, cats=cats, wards=wards, names=names, numbers=numbers, public=public, settings=settings)
+             for t in tickets]
+    await add_topics(db, ctx_tenant, tickets, items)
+    return items
 
 
 def page(items: List[Any], total: int, skip: int, limit: int) -> Dict:

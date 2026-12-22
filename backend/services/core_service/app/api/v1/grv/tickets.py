@@ -13,7 +13,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import geo
-from app.db.grv_models import GrvCategory, GrvDepartment, GrvExtension, GrvOtp, GrvTicket, GrvTicketEvent, utcnow
+from app.db.grv_models import GrvCategory, GrvDepartment, GrvExtension, GrvOtp, GrvTicket, GrvTicketEvent, GrvTicketTopic, utcnow
 from app.db.models import User, Ward
 from app.db.session import get_read_db, get_write_db
 from app.schemas.grv import AuditIn, DecisionIn, ExtensionIn, FeedbackIn, ReopenIn, TicketActionIn, TicketCreate
@@ -26,6 +26,7 @@ from .common import (
 from .guarantee import run_guarantee, settle as settle_guarantee, ticket_guarantee
 from .quality import draw_last_month, record_check
 from .reopening import check_reopen, reopen, window_open as reopen_window
+from .taxonomy import chain_of, choose_sub, kind_rules, request_type_is, set_topic, ticket_hours
 
 router = APIRouter()
 
@@ -150,6 +151,7 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
         if cat is None:
             raise bad_request("Choose what the complaint is about from the list.")
         auto = True
+    sub = await choose_sub(db, cat, payload.subcategory_code if not auto else None, payload.description)
     dept = depts.get(cat.department_code)
     if dept is None or not dept.is_active:
         raise bad_request("No department takes this kind of complaint yet. Ask the grievance cell to set it up.")
@@ -182,7 +184,7 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
                 priority = vip_priority
 
     # time limit (G09) and who gets it (G10)
-    hours = await sla_hours_for(db, ctx.tenant_id, cat, priority)
+    hours = await sla_hours_for(db, ctx.tenant_id, cat, priority, base=sub.sla_hours if sub else None)
     now = utcnow()
     assignee = route(dept, ward.get("wardNumber"))
     duplicates = await similar_open(db, ctx.tenant_id, category_code=cat.code, ward_id=ward_id, lat=payload.latitude,
@@ -201,7 +203,8 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
     )
     db.add(t)
     await db.flush()
-    add_event(db, ctx, t, "RECEIVED", f"{cat.name_en}, through {channel.replace('_', ' ').lower()}", to_status="OPEN")
+    await set_topic(db, t, sub, chosen=bool(sub and payload.subcategory_code and not auto))
+    add_event(db, ctx, t, "RECEIVED", f"{cat.name_en}{f' ({sub.name_en})' if sub else ''}, through {channel.replace('_', ' ').lower()}", to_status="OPEN")
     if auto:
         add_event(db, "system", t, "CLASSIFIED", f"Sorted as '{cat.name_en}' from the words used; sent to {dept.name_en}", internal=True)
     if assignee:
@@ -247,6 +250,7 @@ async def list_tickets(
     category_code: Optional[str] = Query(None, alias="categoryCode"), ward_id: Optional[str] = Query(None, alias="wardId"),
     priority: Optional[str] = Query(None), channel: Optional[str] = Query(None), mine: bool = Query(False),
     vip: bool = Query(False), repeats: bool = Query(False), reopened: bool = Query(False, description="Reopened again and again"), audit: Optional[str] = Query(None),
+    request_type: Optional[str] = Query(None, alias="requestType"), subcategory_code: Optional[str] = Query(None, alias="subcategoryCode"),
     search: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
     ctx: GrvContext = Depends(grv_context), db: AsyncSession = Depends(get_read_db),
 ):
@@ -267,6 +271,11 @@ async def list_tickets(
         stmt = stmt.where(GrvTicket.department_code == department_code.upper())
     if category_code:
         stmt = stmt.where(GrvTicket.category_code == category_code.upper())
+    if subcategory_code:
+        stmt = stmt.where(GrvTicket.id.in_(select(GrvTicketTopic.ticket_id).where(
+            GrvTicketTopic.tenant_id == ctx.tenant_id, GrvTicketTopic.subcategory_code == subcategory_code.upper())))
+    if request_type:
+        stmt = stmt.where(await request_type_is(db, ctx.tenant_id, request_type.upper()))
     if ward_id:
         stmt = stmt.where(GrvTicket.ward_id == ward_id)
     if priority:
@@ -309,6 +318,7 @@ def abilities(ctx: GrvContext, t: GrvTicket, *, pending_extension: bool, window_
         "start": (t.status in ("ASSIGNED", "REOPENED") or (open_ and needs_before)) and ctx.can("ticket.work") and worker,
         "resolve": open_ and ctx.can("ticket.work") and worker and not needs_before,
         "setPlace": open_ and ctx.can("ticket.assign") and manages,
+        "setTopic": open_ and ctx.can("ticket.transfer") and manages,
         "transfer": open_ and ctx.can("ticket.transfer") and manages,
         "priority": open_ and ctx.can("ticket.priority") and (manages or ctx.can("ticket.view_all")),
         "reject": open_ and ctx.can("ticket.reject"),
@@ -500,6 +510,23 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
             await tell_staff(db, t, t.assigned_to, "PLACE_CORRECTED", f"its place was corrected: {remark}")
         message = "Place corrected"
 
+    elif a == "SET_TOPIC":  # the same kind of complaint and the same team; only the closer description, and with it the time limit
+        ctx.require("ticket.transfer")
+        if not ctx.manages(t.department_code):
+            raise bad_request("Only the department's officer or the grievance cell can change what the complaint is about.")
+        cat = cats.get(t.category_code)
+        if cat is None or not payload.subcategory_code:
+            raise bad_request("Choose what it is, more closely, from the list.")
+        sub = await choose_sub(db, cat, payload.subcategory_code, "")
+        old_due = t.sla_due_at
+        await set_topic(db, t, sub, chosen=True)
+        _rebase_due(t, await ticket_hours(db, t, cat, t.priority))
+        add_event(db, ctx, t, "SORTED", sub.name_en + (f": {remark}" if remark else ""), internal=True,
+                  data={"subcategory": sub.code, "dueBefore": old_due, "dueNow": t.sla_due_at})
+        if t.sla_due_at != old_due:
+            await tell_staff(db, t, t.assigned_to, "SORTED", f"now \u201c{sub.name_en}\u201d; to be fixed by {ist_text(t.sla_due_at)}.")
+        message = f"Now \u201c{sub.name_en}\u201d"
+
     elif a == "TRANSFER":
         ctx.require("ticket.transfer")
         if not ctx.manages(t.department_code):
@@ -518,8 +545,10 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
             raise bad_request(f"Choose what the complaint is about, from {target.name_en}'s list.")
         wards = await ward_maps(db, ctx.tenant_id)
         old = depts.get(t.department_code)
+        sub = await choose_sub(db, cat, payload.subcategory_code, t.description)
         t.department_code, t.category_code, t.auto_classified = target.code, cat.code, False
-        _rebase_due(t, await sla_hours_for(db, ctx.tenant_id, cat, t.priority))  # the new department's time limit
+        await set_topic(db, t, sub, chosen=bool(payload.subcategory_code))
+        _rebase_due(t, await ticket_hours(db, t, cat, t.priority))  # the new department's time limit
         t.assigned_to = route(target, wards.get(t.ward_id or "", {}).get("wardNumber"))
         t.assigned_at = utcnow() if t.assigned_to else None
         t.status = "ASSIGNED" if t.assigned_to else "OPEN"
@@ -548,7 +577,7 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         old_due = t.sla_due_at
         cat = cats.get(t.category_code)
         if cat and new_priority != t.priority:
-            _rebase_due(t, await sla_hours_for(db, ctx.tenant_id, cat, new_priority))
+            _rebase_due(t, await ticket_hours(db, t, cat, new_priority))
         t.priority = new_priority
         add_event(db, ctx, t, "PRIORITY", remark or None, data={"priority": t.priority, "isVip": t.is_vip,
                                                                 "vipReference": t.vip_reference, "dueBefore": old_due, "dueNow": t.sla_due_at},
@@ -803,11 +832,12 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
     not answered about is closed after the set days; last month's random sample for quality checks is drawn once. Safe to run as often as wanted."""
     now = utcnow()
     depts = await departments(db, tenant_id)
+    rules = await kind_rules(db, tenant_id)
     escalated = 0
     late = (await db.execute(select(GrvTicket).where(GrvTicket.tenant_id == tenant_id, GrvTicket.status.in_(OPEN_STATES),
                                                      GrvTicket.sla_due_at < now))).scalars().all()
     for t in late:
-        chain = [u for u in loads(depts[t.department_code].escalation_json, []) if u] if t.department_code in depts else []
+        chain = chain_of(depts.get(t.department_code), rules.get(t.category_code))
         period = datetime.timedelta(hours=max(float(t.sla_hours or 0), 1.0))
         while t.escalation_level < len(chain) and now > t.sla_due_at + period * t.escalation_level:
             target = chain[t.escalation_level]

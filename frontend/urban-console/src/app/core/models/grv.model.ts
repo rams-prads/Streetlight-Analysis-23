@@ -19,6 +19,41 @@ export interface GrvCategory {
   keywords: string[];
   icon: string | null;
   isActive: boolean;
+  requestType: GrvRequestType;
+  moduleCode: string | null;
+  /** Those in use. */
+  subcategories: GrvSubcategory[];
+}
+
+export type GrvRequestType = 'COMPLAINT' | 'SERVICE_REQUEST' | 'INFORMATION' | 'SUGGESTION';
+
+/** A closer description under a kind of complaint (SRS GRV-FR-009). Null request type or time limit: the kind's own. */
+export interface GrvSubcategory {
+  code: string;
+  nameEn: string;
+  nameTe: string | null;
+  requestType: GrvRequestType | null;
+  slaHours: number | null;
+  keywords: string[];
+  isActive: boolean;
+}
+
+/** One kind of complaint with all its rules, as the grievance cell keeps them. */
+export interface GrvKind extends GrvCategory {
+  departmentEn: string;
+  departmentTe: string | null;
+  moduleName: string | null;
+  /** Proved by photos taken at the place. */
+  onSite: boolean;
+  /** Its own chain; empty when the department's is used. */
+  escalation: string[];
+  ownEscalation: boolean;
+  movesUpTo: string[];
+}
+
+export interface GrvModule {
+  code: string;
+  name: string;
 }
 
 export interface GrvDepartment {
@@ -69,6 +104,13 @@ export interface GrvTicket {
   departmentCode: string;
   departmentEn: string;
   departmentTe: string | null;
+  subcategoryCode: string | null;
+  subcategoryEn: string | null;
+  subcategoryTe: string | null;
+  requestType: GrvRequestType;
+  /** The module that owns this kind of work. */
+  moduleCode: string | null;
+  moduleName: string | null;
   description: string;
   complainantName: string | null;
   mobileVerified: boolean;
@@ -165,6 +207,7 @@ export interface GrvAbilities {
   start: boolean;
   resolve: boolean;
   transfer: boolean;
+  setTopic: boolean;
   priority: boolean;
   reject: boolean;
   merge: boolean;

@@ -6,6 +6,7 @@ import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { PJ_UI, PjSummaryRow } from '../../../shared/ui';
 import { PtxRegister, wardText } from '../../property-tax/shared/ptx-register';
 import { channelText, dueText, grvTag, happinessText, plural, priorityText, whenText } from '../grv-utils';
+import { REQUEST_TYPES, requestTypeText } from '../kind-utils';
 import { GrvTicketDrawerComponent } from '../parts/grv-ticket-drawer.component';
 
 /** The filters each list opens with (the :view of the route). */
@@ -39,6 +40,7 @@ export class GrvTicketsComponent implements OnInit {
   private grv = inject(GrvService);
   i18n = inject(GrvI18nService);
   readonly whenText = whenText;
+  readonly requestTypes = REQUEST_TYPES;
   readonly channelText = (c: string) => channelText(c, this.i18n.lang());
   readonly tag = (t: GrvTicket) => grvTag(t, this.i18n.lang());
   readonly due = (t: GrvTicket) => dueText(t, this.i18n.lang());
@@ -60,11 +62,12 @@ export class GrvTicketsComponent implements OnInit {
     const start = STARTING[this.part] ?? STARTING['open'];
     this.list = new PtxRegister<GrvTicket>(
       (q) => this.grv.get<Page<GrvTicket>>('/tickets', q),
-      { view: '', departmentCode: '', wardId: '', priority: '', channel: '', mine: '', vip: '', repeats: '', reopened: '', audit: '', status: '', ...start },
+      { view: '', departmentCode: '', wardId: '', requestType: '', priority: '', channel: '', mine: '', vip: '', repeats: '', reopened: '', audit: '', status: '', ...start },
       {
         view: (v) => this.views.find((o) => o.value === v)?.label || v,
         departmentCode: (v) => this.i18n.name(this.access.departments.find((d) => d.code === v)) || v,
         wardId: (v) => wardText(this.access.wards, v),
+        requestType: (v) => requestTypeText(v),
         priority: (v) => `${this.priorityText(v)} priority`,
         channel: (v) => channelText(v),
         mine: () => 'Given to me',
@@ -85,6 +88,7 @@ export class GrvTicketsComponent implements OnInit {
       { label: 'Complaint number', value: t.ticketNo, mono: true },
       { label: 'What was reported', value: t.description },
       { label: 'Where', value: [t.address, t.wardNumber != null ? `ward ${t.wardNumber} · ${t.wardName}` : ''].filter(Boolean).join(', ') || '–' },
+      { label: 'About', value: [t.subcategoryEn, requestTypeText(t.requestType).toLowerCase()].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) },
       { label: 'Department', value: this.i18n.L(t.departmentEn, t.departmentTe) },
       { label: 'Received', value: `${whenText(t.createdAt)}, ${channelText(t.channel).toLowerCase()}` },
       { label: 'With', value: t.assignedToName || 'Not yet given to anyone' },
