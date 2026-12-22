@@ -62,6 +62,18 @@ class TicketCreate(CamelModel):
         return v
 
 
+class StatusFind(CamelModel):
+    """One "where does it stand" question (SRS GRV-FR-025)."""
+    number: str = Field(..., min_length=3, max_length=60, description="Property, consumer, licence, application, complaint or RTI number")
+    mobile: Optional[str] = Field(None, description="Needed from a citizen when the record is not under their own sign-in")
+    channel: Literal["WALK_IN", "CALL_CENTRE"] = "WALK_IN"
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, v):
+        return clean_mobile(v)
+
+
 Office = Literal["COUNCILLOR", "MAYOR", "MLA", "MLC", "MP", "MINISTER", "OTHER"]
 
 

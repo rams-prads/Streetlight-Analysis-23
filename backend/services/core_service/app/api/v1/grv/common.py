@@ -75,6 +75,7 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "log.view": NODAL | COMMISSIONER,
     "jobs.run": NODAL | COMMISSIONER,
     "citizen.self": CITIZEN,
+    "status.find": INTAKE | CITY_WIDE,
     # Right to Information (GRV-G20..G25); NODAL is the corporation's RTI cell
     "rti.apply": CITIZEN | INTAKE | NODAL | APIO,
     "rti.view": NODAL | COMMISSIONER | PIO | APIO | APPELLATE,

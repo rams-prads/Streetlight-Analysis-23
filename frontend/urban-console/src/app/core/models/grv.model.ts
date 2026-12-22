@@ -858,3 +858,29 @@ export interface RtiDashboard {
   trend: { date: string; received: number; replied: number }[];
   disclosures: { total: number; reviewDue: number };
 }
+
+/** One thing a person has with the city, read live from its module (SRS GRV-FR-025). */
+export interface GrvThing {
+  moduleCode: string;
+  kind: 'DUES' | 'LICENCE' | 'APPLICATION' | 'COMPLAINT' | 'RTI';
+  number: string;
+  title: string;
+  text: string;
+  place: string | null;
+  amountDue: number | null;
+  dueOn: string | null;
+  overdue: boolean;
+  needsYou: boolean;
+  finished: boolean;
+  finishedAt: string | null;
+  // staff only
+  holder?: string | null;
+  mobileMasked?: string | null;
+}
+export interface GrvMyThings {
+  items: GrvThing[];
+  total: number;
+  skip: number;
+  limit: number;
+  totals: { open: number; finished: number; needsYou: number; amountDue: number };
+}

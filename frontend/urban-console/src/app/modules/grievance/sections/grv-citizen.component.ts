@@ -8,6 +8,7 @@ import { PJ_UI } from '../../../shared/ui';
 import { dayText, dueText, grvTag, isOpen, plural, whenText } from '../grv-utils';
 import { GrvReportFormComponent } from '../parts/grv-report-form.component';
 import { GrvTicketDrawerComponent } from '../parts/grv-ticket-drawer.component';
+import { GrvMyThingsComponent } from './grv-my-things.component';
 import { RtiApplyComponent } from './rti-apply.component';
 import { RtiCitizenComponent } from './rti-citizen.component';
 import { RtiDisclosuresComponent } from './rti-disclosures.component';
@@ -21,7 +22,7 @@ import { RtiDisclosuresComponent } from './rti-disclosures.component';
   selector: 'app-grv-citizen',
   standalone: true,
   imports: [
-    ...PJ_UI, ItemListComponent, ServiceTilesComponent, GrvReportFormComponent, GrvTicketDrawerComponent, RtiApplyComponent, RtiCitizenComponent,
+    ...PJ_UI, ItemListComponent, ServiceTilesComponent, GrvReportFormComponent, GrvTicketDrawerComponent, GrvMyThingsComponent, RtiApplyComponent, RtiCitizenComponent,
     RtiDisclosuresComponent,
   ],
   template: `
@@ -31,6 +32,8 @@ import { RtiDisclosuresComponent } from './rti-disclosures.component';
       <app-rti-apply [access]="access" (navigate)="navigate.emit($event)" />
     } @else if (part === 'disclosures') {
       <app-rti-disclosures [access]="access" />
+    } @else if (part === 'status') {
+      <app-grv-my-things [access]="access" (navigate)="navigate.emit($event)" />
     } @else {
     <div class="pj-citizen">
       @if (part === 'report') {

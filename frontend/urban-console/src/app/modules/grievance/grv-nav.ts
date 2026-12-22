@@ -41,6 +41,8 @@ export const GRV_NAV: GrvNavGroup[] = [
         hint: 'Fixed complaints to check by a call or a visit: a random sample each month, and every unhappy citizen' },
       { section: 'complaints', view: 'all', icon: 'ri-file-list-3-line', en: 'All complaints', te: 'అన్ని ఫిర్యాదులు', anyOf: ['ticket.view'],
         hint: 'Every complaint, open or closed, with search and filters' },
+      { section: 'status', icon: 'ri-search-eye-line', en: 'Answer a query', te: 'స్థితి విచారణ', anyOf: ['status.find'],
+        hint: 'What a person owes, or where their application or complaint stands, by its number' },
       { section: 'petitions', icon: 'ri-file-text-line', en: 'Petitions and hearings', te: 'అర్జీలు, విచారణలు', anyOf: ['petition.view'],
         hint: 'Written petitions, the grievance days people are heard on, and the reports on what was done' },
       { section: 'referrals', icon: 'ri-user-star-line', en: 'Sent by representatives', te: 'ప్రజాప్రతినిధులు పంపినవి', anyOf: ['referral.view'],
@@ -111,6 +113,8 @@ export const GRV_NAV: GrvNavGroup[] = [
   {
     key: 'services', en: 'Citizen services', te: 'పౌర సేవలు',
     items: [
+      { section: 'citizen', view: 'status', icon: 'ri-list-check-3', en: 'Where things stand', te: 'నా పనుల స్థితి', anyOf: ['citizen.self'],
+        hint: 'Everything you have with the city: dues, licences, applications, complaints and RTI, as of now' },
       { section: 'citizen', view: 'mine', icon: 'ri-feedback-line', en: 'My complaints', te: 'నా ఫిర్యాదులు', anyOf: ['citizen.self'],
         hint: 'Follow your complaints, say if it is fixed, or reopen one that is not fixed' },
       { section: 'citizen', view: 'report', icon: 'ri-add-circle-line', en: 'Report a problem', te: 'సమస్య తెలియజేయండి', anyOf: ['citizen.self'],
