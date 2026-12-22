@@ -8,7 +8,7 @@ import { ErrorSummaryComponent, FieldComponent, PjFormError } from '../../../sha
 import {
   channelText, compressPhoto, currentPosition, dataUrlToBlob, distanceText, grvErrorText, grvTag, whenText,
 } from '../grv-utils';
-
+import { GrvReferFieldsComponent, noReferral, referBody } from './grv-refer-fields.component';
 import { cleanCode, forgetScan, waitingScan } from '../scan-utils';
 
 /** Channels staff log complaints from; the portal and app are the citizen's own. */
@@ -22,7 +22,7 @@ const STAFF_CHANNELS = ['WALK_IN', 'CALL_CENTRE', 'LETTER', 'EMAIL', 'WHATSAPP',
 @Component({
   selector: 'app-grv-report-form',
   standalone: true,
-  imports: [FormsModule, IconComponent, FieldComponent, ErrorSummaryComponent],
+  imports: [FormsModule, IconComponent, FieldComponent, ErrorSummaryComponent, GrvReferFieldsComponent],
   templateUrl: './grv-report-form.component.html',
 })
 export class GrvReportFormComponent implements OnInit {
@@ -66,7 +66,7 @@ export class GrvReportFormComponent implements OnInit {
     return {
       channel: 'WALK_IN', categoryCode: '', subcategoryCode: '', description: '', complainantName: '', mobile: '', email: '', code: '', verificationToken: '',
       idSeen: false, wardId: '', address: '', landmark: '', latitude: null, longitude: null, photoRef: '', priority: '', isVip: false,
-      vipReference: '', codeTyped: '',
+      vipReference: '', codeTyped: '', refer: noReferral(),
     };
   }
 
@@ -230,7 +230,7 @@ export class GrvReportFormComponent implements OnInit {
     if (!this.asset() && !f.wardId && f.latitude == null) {
       list.push({ fieldId: 'grv-ward', text: this.L('Share the location, or choose the ward', 'స్థానం పంచుకోండి, లేదా వార్డు ఎంచుకోండి') });
     }
-    if (this.staff() && f.isVip && !(f.vipReference || '').trim()) list.push({ fieldId: 'grv-vip', text: 'Say who referred it, for example the ward councillor' });
+    if (this.staff() && f.isVip && !f.refer.representativeId && !(f.vipReference || '').trim()) list.push({ fieldId: 'grv-vip', text: 'Say who referred it, for example the ward councillor' });
     return list;
   }
 
@@ -253,7 +253,8 @@ export class GrvReportFormComponent implements OnInit {
       Object.assign(body, {
         channel: f.channel, complainantName: f.complainantName.trim() || null, mobile: f.mobile.trim() || null, email: f.email.trim() || null,
         verificationToken: f.verificationToken || null, idSeen: f.idSeen, priority: f.priority || null, isVip: f.isVip,
-        vipReference: f.isVip ? f.vipReference.trim() : null,
+        vipReference: f.isVip && !f.refer.representativeId ? f.vipReference.trim() : null,
+        referral: f.isVip && f.refer.representativeId ? referBody(f.refer) : null,
       });
     } else {
       body.channel = 'PORTAL';

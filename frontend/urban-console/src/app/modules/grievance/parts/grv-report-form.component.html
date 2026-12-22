@@ -150,7 +150,10 @@
       </div>
       <label class="pj-choice"><input type="checkbox" name="isVip" [(ngModel)]="f.isVip" /><span>Referred by a councillor, MLA or other VIP</span></label>
       @if (f.isVip) {
-        <pj-field label="Referred by" [error]="err('grv-vip')"><input id="grv-vip" class="pj-input" name="vipReference" [(ngModel)]="f.vipReference" autocomplete="off" /></pj-field>
+        <app-grv-refer-fields [(value)]="f.refer" [typed]="true" (working)="uploading.set($event)" />
+        @if (!f.refer.representativeId) {
+          <pj-field label="Their name and office" [error]="err('grv-vip')"><input id="grv-vip" class="pj-input" name="vipReference" [(ngModel)]="f.vipReference" autocomplete="off" /></pj-field>
+        }
       }
     </section>
   }

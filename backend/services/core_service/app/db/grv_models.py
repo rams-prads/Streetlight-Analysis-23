@@ -184,6 +184,57 @@ class GrvTicketAsset(Base):
     asset_id = Column(String(36), nullable=False, index=True)
 
 
+class GrvRepresentative(Base):
+    """A councillor, MLA, MP or other public representative who sends people's complaints to the city (SRS GRV-FR-008)."""
+    __tablename__ = "grv_representatives"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    office = Column(String(20), nullable=False)  # COUNCILLOR, MAYOR, MLA, MLC, MP, MINISTER, OTHER
+    area = Column(String(120), nullable=True)  # the ward or constituency, as it is written
+    ward_id = Column(String(50), nullable=True)
+    address = Column(String(500), nullable=True)
+    mobile = Column(String(15), nullable=True)
+    email = Column(String(150), nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    updated_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class GrvReferral(Base):
+    """Which representative a complaint came through, with their letter (SRS GRV-FR-008)."""
+    __tablename__ = "grv_referrals"
+    __table_args__ = (UniqueConstraint("ticket_id", name="uq_grv_referral_ticket"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    ticket_id = Column(String(36), nullable=False)
+    representative_id = Column(String(36), nullable=False, index=True)
+    letter_no = Column(String(80), nullable=True)
+    letter_date = Column(Date, nullable=True)
+    letter_ref = Column(String(80), nullable=True)  # the scanned letter
+    created_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class GrvStatusLetter(Base):
+    """A status letter to a representative, kept exactly as it was sent (SRS GRV-FR-008)."""
+    __tablename__ = "grv_status_letters"
+    __table_args__ = (UniqueConstraint("tenant_id", "letter_no", name="uq_grv_status_letter"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    letter_no = Column(String(40), nullable=False)
+    representative_id = Column(String(36), nullable=False, index=True)
+    note = Column(Text, nullable=True)
+    sent_by = Column(String(10), nullable=False)  # HAND, POST, EMAIL
+    content_json = Column(Text, nullable=False)
+    issued_by = Column(String(150), nullable=False)
+    issued_at = Column(DateTime, default=utcnow, nullable=False)
+
+
 class GrvTicket(Base):
     """A citizen grievance from any channel, from receipt to closure (GRV-G01..G17)."""
     __tablename__ = "grv_tickets"

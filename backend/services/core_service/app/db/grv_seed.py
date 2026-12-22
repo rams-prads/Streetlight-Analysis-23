@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.grv_models import (
-    GrvAsset, GrvAssetType, GrvCategory, GrvCategoryRule, GrvCounter, GrvDepartment, GrvEvidence, GrvSetting, GrvSubcategory, GrvTicket, GrvTicketEvent, utcnow,
+    GrvAsset, GrvAssetType, GrvCategory, GrvCategoryRule, GrvCounter, GrvDepartment, GrvEvidence, GrvSetting, GrvSubcategory, GrvRepresentative, GrvTicket, GrvTicketEvent, utcnow,
 )
 from app.db.models import User, Ward
 
@@ -214,6 +214,18 @@ async def _seed_demo_assets(db: AsyncSession) -> None:
             db.add(GrvAsset(tenant_id=TENANT, type_code=prefix, code=f"{prefix}-{await next_number(db, TENANT, 'asset.' + prefix):05d}",
                             name=f"{name}, ward {n}", ward_id=wards[n].id, address=f"Ward {n}, {wards[n].ward_name}",
                             latitude=round(lat + off, 6), longitude=round(lng - off / 2, 6), updated_by=SEED_ACTOR))
+    await db.commit()
+
+
+async def _seed_demo_representatives(db: AsyncSession) -> None:
+    """Two councillors and an MLA to refer complaints in the demo; one complaint already came through one of them."""
+    if await db.scalar(select(GrvRepresentative.id).where(GrvRepresentative.tenant_id == TENANT)):
+        return
+    wards = {w.ward_number: w for w in (await db.execute(select(Ward).where(Ward.tenant_id == TENANT))).scalars().all()}
+    people = [("Councillor of ward 14 (sample)", "COUNCILLOR", 14), ("Councillor of ward 7 (sample)", "COUNCILLOR", 7), ("Local MLA (sample)", "MLA", None)]
+    for name, office, ward in people:
+        db.add(GrvRepresentative(tenant_id=TENANT, name=name, office=office, area=f"Ward {ward}" if ward else None,
+                                 ward_id=wards[ward].id if ward in wards else None, updated_by=SEED_ACTOR))
     await db.commit()
 
 
@@ -467,4 +479,5 @@ async def seed_grv_data(db: AsyncSession) -> None:
     if not done and created:
         await _seed_demo(db)
     await _seed_demo_assets(db)
+    await _seed_demo_representatives(db)
     await seed_rti_data(db, development=True)

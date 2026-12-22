@@ -18,6 +18,7 @@ const TASKS: { key: string; en: string; te: string; go: string }[] = [
   { key: 'reopened', en: 'Reopened again and again', te: 'పదేపదే తెరిచినవి', go: 'complaints/reopened' },
   { key: 'repeats', en: 'Possible repeats', te: 'పునరావృతాలు', go: 'complaints/repeats' },
   { key: 'vip', en: 'VIP references open', te: 'VIP సూచనలు', go: 'complaints/vip' },
+  { key: 'letters', en: 'Status letters due to representatives', te: 'ప్రజాప్రతినిధులకు పంపాల్సిన లేఖలు', go: 'referrals/due' },
   { key: 'waitingRating', en: 'Fixed, waiting for the citizen’s answer', te: 'పౌరుడి సమాధానం కోసం', go: 'complaints/rating' },
   { key: 'rtiMine', en: 'RTI applications waiting for my reply', te: 'నా సమాధానం కోసం RTI దరఖాస్తులు', go: 'rti/mine' },
   { key: 'rtiInputs', en: 'RTI questions to your department', te: 'మీ విభాగానికి RTI ప్రశ్నలు', go: 'rti-inputs' },

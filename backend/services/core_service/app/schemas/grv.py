@@ -45,6 +45,7 @@ class TicketCreate(CamelModel):
     priority: Optional[Priority] = None
     is_vip: bool = False
     vip_reference: Optional[str] = Field(None, max_length=200)
+    referral: Optional["ReferralIn"] = Field(None, description="Sent by a representative in the register, with their letter")
 
     @field_validator("mobile")
     @classmethod
@@ -58,6 +59,42 @@ class TicketCreate(CamelModel):
         if len(v) < 10:
             raise ValueError("Say what the problem is in a sentence (10 letters or more).")
         return v
+
+
+Office = Literal["COUNCILLOR", "MAYOR", "MLA", "MLC", "MP", "MINISTER", "OTHER"]
+
+
+class RepresentativeIn(CamelModel):
+    name: str = Field(..., min_length=3, max_length=120)
+    office: Office
+    area: Optional[str] = Field(None, max_length=120)
+    ward_id: Optional[str] = None
+    address: Optional[str] = Field(None, max_length=500)
+    mobile: Optional[str] = None
+    email: Optional[str] = Field(None, max_length=150, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    is_active: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return _squash(v)
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, v):
+        return clean_mobile(v)
+
+
+class ReferralIn(CamelModel):
+    representative_id: str
+    letter_no: Optional[str] = Field(None, max_length=80)
+    letter_date: Optional[datetime.date] = None
+    letter_ref: Optional[str] = Field(None, max_length=80)
+
+
+class LetterIn(CamelModel):
+    sent_by: Literal["HAND", "POST", "EMAIL"]
+    note: Optional[str] = Field(None, max_length=1000)
 
 
 class TicketActionIn(CamelModel):

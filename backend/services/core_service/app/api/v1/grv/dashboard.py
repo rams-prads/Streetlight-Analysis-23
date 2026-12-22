@@ -59,6 +59,9 @@ async def my_work(ctx: GrvContext = Depends(grv_context), db: AsyncSession = Dep
     if ctx.can("guarantee.decide"):
         work["guarantee"] = {"count": await db.scalar(select(func.count()).select_from(GrvGuaranteeCase).where(
             GrvGuaranteeCase.tenant_id == ctx.tenant_id, GrvGuaranteeCase.status == "TO_DECIDE")) or 0, "late": 0}
+    if ctx.can("referral.manage"):
+        from .referrals import letters_due
+        work["letters"] = {"count": len(await letters_due(db, ctx.tenant_id)), "late": 0}
     from .rti import rti_work
     work.update(await rti_work(db, ctx))
     return work

@@ -27,6 +27,7 @@ from .guarantee import run_guarantee, settle as settle_guarantee, ticket_guarant
 from .quality import draw_last_month, record_check
 from .reopening import check_reopen, reopen, window_open as reopen_window
 from .assets import asset_types, find_asset, on_asset
+from .referrals import check_letter_date, find_representative, refer, remind as remind_letters, ticket_referral, unrefer
 from .taxonomy import chain_of, choose_sub, kind_rules, request_type_is, set_topic, ticket_hours
 
 router = APIRouter()
@@ -193,12 +194,18 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
     # priority and VIP reference (G08); only staff may raise either
     priority = cat.default_priority or "NORMAL"
     is_vip = False
+    rep = None
+    if staff and payload.referral:
+        check_letter_date(payload.referral.letter_date)
+        rep = await find_representative(db, ctx.tenant_id, payload.referral.representative_id)
+        payload.is_vip = True
     if staff and (payload.priority or payload.is_vip):
         if payload.priority and PRIORITY_RANK.get(payload.priority, 0) > PRIORITY_RANK.get(priority, 0):
             priority = payload.priority
-        if payload.is_vip:
+        if payload.is_vip and not rep:
             if not (payload.vip_reference or "").strip():
                 raise bad_request("Say who referred the complaint (for example the ward councillor).")
+        if payload.is_vip:
             is_vip = True
             vip_priority = await get_setting(db, ctx.tenant_id, "vip.priority")
             if PRIORITY_RANK.get(vip_priority, 0) > PRIORITY_RANK.get(priority, 0):
@@ -224,6 +231,8 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
     )
     db.add(t)
     await db.flush()
+    if rep:
+        await refer(db, ctx.tenant_id, t, rep, payload.referral, ctx.username)
     if asset:
         db.add(GrvTicketAsset(tenant_id=ctx.tenant_id, ticket_id=t.id, asset_id=asset.id))
     await set_topic(db, t, sub, chosen=bool(sub and payload.subcategory_code and not auto))
@@ -412,6 +421,9 @@ async def get_ticket(ticket_no: str, ctx: GrvContext = Depends(grv_context), db:
     if ctx.can("audit.do") and t.audit_status == "DUE" and t.status in ("RESOLVED", "CLOSED"):
         data["checkMobile"] = t.mobile  # the person checking has to be able to ring; shown to no one else, and only until it is done
     data["guarantee"] = await ticket_guarantee(db, t, public)
+    if not public:
+        data["referral"] = await ticket_referral(db, t)
+        data["canRefer"] = ctx.can("referral.manage") and t.status in OPEN_STATES
     data["can"] = abilities(ctx, t, pending_extension=pending, window_open=window_open, needs_before=needs_before)
     return data
 
@@ -602,6 +614,8 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         if payload.is_vip is not None:
             t.is_vip = payload.is_vip
             t.vip_reference = (payload.vip_reference or t.vip_reference or "").strip() or None if payload.is_vip else None
+            if not payload.is_vip:
+                await unrefer(db, ctx.tenant_id, t.id)
         old_due = t.sla_due_at
         cat = cats.get(t.category_code)
         if cat and new_priority != t.priority:
@@ -894,9 +908,10 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
         add_event(db, actor, t, "CLOSED", f"Closed without feedback: no answer within {days} days of being fixed", from_status="RESOLVED", to_status="CLOSED")
         closed += 1
     sampled = await draw_last_month(db, tenant_id, actor)
+    letters = await remind_letters(db, tenant_id)
     await db.commit()
     from .rti import run_rti_jobs  # RTI deadlines run on the same timer
-    return {"escalated": escalated, "closed": closed, "sampled": sampled, "reminded": reminded, "pastLaw": past_law, **(await run_rti_jobs(db, tenant_id, actor))}
+    return {"escalated": escalated, "closed": closed, "sampled": sampled, "reminded": reminded, "pastLaw": past_law, "lettersDue": letters, **(await run_rti_jobs(db, tenant_id, actor))}
 
 
 @router.post("/jobs/run")

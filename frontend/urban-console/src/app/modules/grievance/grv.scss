@@ -96,6 +96,21 @@ app-grv-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .grv-print-only .grv-labels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+// a status letter to a representative
+.grv-letter { max-width: 62rem;
+  p { margin: 0 0 var(--pj-space-4); }
+  .pj-table { margin-bottom: var(--pj-space-4); }
+  .pj-table td { white-space: normal; vertical-align: top; } }
+.grv-letter-ref { text-align: right; }
+.grv-letter-sign { margin-top: var(--pj-space-6); }
+@media print {
+  body.ptx-printing:has(.grv-letter) :is(.app-layout, .app-body, .app-content, .ptx.grv, .pj-ws, .ptx-main) { position: static; height: auto; min-height: 0; max-height: none; overflow: visible; }
+  .grv-letter { padding: 0; max-width: none; font-size: var(--pj-text-small);
+    .pj-table-wrap { overflow: visible; }
+    .pj-table { min-width: 0; font-size: inherit; }
+    tr { break-inside: avoid; } }
+}
+
 // ---- dashboard ----
 .grv-dash-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--pj-space-4); margin-bottom: var(--pj-space-4);
   pj-field { min-width: 14rem; } }

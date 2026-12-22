@@ -51,6 +51,68 @@ export interface GrvKind extends GrvCategory {
   movesUpTo: string[];
 }
 
+/** A councillor, MLA, MP... who sends people's complaints to the city (SRS GRV-FR-008). */
+export interface GrvRepresentative {
+  id: string;
+  name: string;
+  office: string;
+  officeText: string;
+  area: string | null;
+  wardId: string | null;
+  wardNumber: number | null;
+  address: string | null;
+  mobile: string | null;
+  email: string | null;
+  isActive: boolean;
+  title: string;
+  open: number;
+  late: number;
+  all: number;
+  lastLetterAt: string | null;
+  letterDueAt: string | null;
+  letterDue: boolean;
+}
+
+export interface GrvReferral {
+  representativeId: string;
+  name: string;
+  office: string;
+  officeText: string;
+  title: string;
+  letterNo: string | null;
+  letterDate: string | null;
+  letterRef: string | null;
+  at: string;
+}
+
+export interface GrvReferredTicket extends GrvTicket {
+  referral: GrvReferral;
+}
+
+/** The status letter to a representative: a draft while letterNo is null. */
+export interface GrvStatusLetter {
+  letterNo: string | null;
+  issuedAt: string | null;
+  issuedByName: string | null;
+  note: string | null;
+  sentBy: string | null;
+  to: { name: string; office: string; area: string | null; address: string | null };
+  since: string | null;
+  open: number;
+  late: number;
+  done: number;
+  lines: { ticketNo: string; about: string; place: string; receivedAt: string; letterNo: string | null; letterDate: string | null; department: string; open: boolean; late: boolean; state: string }[];
+}
+
+export interface GrvSentLetter {
+  letterNo: string;
+  name: string;
+  issuedAt: string;
+  sentBy: string;
+  open: number;
+  done: number;
+}
+
 /** A sort of thing that carries a QR code (SRS GRV-FR-007). */
 export interface GrvAssetType {
   code: string;
@@ -377,6 +439,9 @@ export interface GrvGuaranteeCase {
 }
 
 export interface GrvTicketDetail extends GrvTicket {
+  /** Which representative sent it, with their letter (staff only). */
+  referral?: GrvReferral | null;
+  canRefer?: boolean;
   guarantee?: GrvTicketGuarantee | null;
   timeline: GrvEvent[];
   evidence: GrvEvidence[];

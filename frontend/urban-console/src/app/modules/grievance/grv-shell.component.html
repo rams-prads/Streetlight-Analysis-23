@@ -65,6 +65,7 @@
               @case ('overview') { <app-grv-home [access]="a" [greeting]="greeting()" [roleLine]="roleLabel()" (navigate)="go($event)" /> }
               @case ('complaints') { <app-grv-tickets [access]="a" [part]="view()" /> }
               @case ('log') { <app-grv-intake [access]="a" (navigate)="go($event)" /> }
+              @case ('referrals') { <app-grv-referrals [access]="a" [part]="view()" /> }
               @case ('extensions') { <app-grv-extensions [access]="a" /> }
               @case ('dashboard') { <app-grv-dashboard [access]="a" /> }
               @case ('quality') { <app-grv-quality [access]="a" (navigate)="go($event)" /> }

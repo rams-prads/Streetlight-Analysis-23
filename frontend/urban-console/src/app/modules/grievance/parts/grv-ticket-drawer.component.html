@@ -43,7 +43,8 @@
       @if (staff()) {
         <div><dt>From</dt><dd>{{ t.complainantName || 'Name not given' }}@if (t.mobileMasked) { · <span class="pj-mono">{{ t.mobileMasked }}</span> }
           <span class="ptx-cell-note">{{ t.mobileVerified ? 'Mobile checked by one-time code' : t.identityMethod === 'ACCOUNT' ? 'Signed in' : t.identityMethod === 'ID_SEEN' ? 'Identity document seen' : 'Not checked' }}</span></dd></div>
-        @if (t.vipReference) { <div><dt>Referred by</dt><dd>{{ t.vipReference }}</dd></div> }
+        @if (t.vipReference) { <div><dt>Referred by</dt><dd>{{ t.vipReference }}@if (t.referral?.letterNo || t.referral?.letterDate) { <span class="ptx-cell-note">Letter {{ t.referral!.letterNo }}{{ t.referral!.letterDate ? ' of ' + dayText(t.referral!.letterDate) : '' }}</span> }
+          @if (t.referral?.letterRef; as ref) { <button type="button" class="pj-link" (click)="openLetter(ref)">Open their letter</button> }</dd></div> }
         @if (t.extensionHours) { <div><dt>Extra time given</dt><dd>{{ t.extensionHours }} hours</dd></div> }
       }
       @if (t.resolutionRemark) { <div class="grv-kv-wide"><dt>{{ L('What was done', 'చేసిన పని') }}</dt><dd>{{ t.resolutionRemark }}@if (staff() && t.resolvedByName) { <span class="ptx-cell-note">by {{ t.resolvedByName }}</span> }</dd></div> }
@@ -149,6 +150,7 @@
                   <pj-field label="Referred by" [error]="err('vip')"><input class="pj-input" [(ngModel)]="f.vipReference" autocomplete="off" /></pj-field>
                 }
               }
+              @case ('REFER') { <app-grv-refer-fields [(value)]="f.refer" [error]="err('rep')" (working)="uploading.set($event)" /> }
               @case ('MERGE') {
                 <pj-field label="Complaint about the same problem" hint="This one closes; its citizen is told when that one is fixed" [error]="err('into')">
                   <input class="pj-input short pj-mono" [(ngModel)]="f.intoTicketNo" autocomplete="off" />
@@ -205,10 +207,12 @@
               }
             }
 
-            <pj-field [label]="remarkLabel()" [optional]="remarkOptional()" [error]="err('remark')"
-              [hint]="chosen() === 'RESOLVE' || chosen() === 'REJECT' || chosen() === 'START' ? 'The citizen reads it' : ''">
-              <textarea class="pj-input" rows="2" [(ngModel)]="f.remark"></textarea>
-            </pj-field>
+            @if (chosen() !== 'REFER') {
+              <pj-field [label]="remarkLabel()" [optional]="remarkOptional()" [error]="err('remark')"
+                [hint]="chosen() === 'RESOLVE' || chosen() === 'REJECT' || chosen() === 'START' ? 'The citizen reads it' : ''">
+                <textarea class="pj-input" rows="2" [(ngModel)]="f.remark"></textarea>
+              </pj-field>
+            }
             <div class="pj-btn-row">
               <button type="button" class="pj-btn pj-btn-main" (click)="submit()" [disabled]="busy() || uploading()" [attr.aria-busy]="busy()">
                 {{ chosen() === 'RATE' ? L('Send my answer', 'నా సమాధానం పంపండి') : chosen() === 'CITIZEN_REOPEN' ? L('Reopen the complaint', 'ఫిర్యాదును మళ్లీ తెరవండి') : 'Save' }}

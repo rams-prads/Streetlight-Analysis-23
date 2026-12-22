@@ -41,6 +41,8 @@ export const GRV_NAV: GrvNavGroup[] = [
         hint: 'Fixed complaints to check by a call or a visit: a random sample each month, and every unhappy citizen' },
       { section: 'complaints', view: 'all', icon: 'ri-file-list-3-line', en: 'All complaints', te: 'అన్ని ఫిర్యాదులు', anyOf: ['ticket.view'],
         hint: 'Every complaint, open or closed, with search and filters' },
+      { section: 'referrals', icon: 'ri-user-star-line', en: 'Sent by representatives', te: 'ప్రజాప్రతినిధులు పంపినవి', anyOf: ['referral.view'],
+        hint: 'Complaints that came through councillors, MLAs and the MP, and the status letters that tell them how each is going' },
       { section: 'extensions', icon: 'ri-time-line', en: 'More time asked', te: 'అదనపు సమయం', anyOf: ['extension.decide', 'extension.request'],
         hint: 'Requests for more time on a complaint; a second person decides' },
       { section: 'guarantee', icon: 'ri-government-line', en: 'Services guarantee', te: 'సేవల హామీ చట్టం', anyOf: ['guarantee.view'],
@@ -133,6 +135,8 @@ export const GRV_EXTRA_VIEWS: GrvNavItem[] = [
     hint: 'Open complaints referred by a councillor, MLA or other VIP' },
   { section: 'complaints', view: 'rating', icon: 'ri-emotion-line', en: 'Waiting for the citizen', te: 'పౌరుడి సమాధానం కోసం', anyOf: ['ticket.view'],
     hint: 'Fixed complaints the citizen has not answered about yet; they close by themselves after a few days' },
+  { section: 'referrals', view: 'due', icon: 'ri-mail-send-line', en: 'Status letters due', te: 'పంపాల్సిన స్థితి లేఖలు', anyOf: ['referral.manage'],
+    hint: 'Representatives with open complaints who have not had a status letter for a while' },
   { section: 'rti', view: 'fee_due', icon: 'ri-money-rupee-circle-line', en: 'Waiting for a fee', te: 'రుసుము కోసం', anyOf: ['rti.view'],
     hint: 'RTI applications waiting for the application fee or the fee for copies' },
 ];

@@ -177,3 +177,102 @@ def test_a_scanned_code_gives_the_place_and_the_choices(run):  # GRV-FR-007
         one = await api.c.post(G + "/tickets", headers=api.h(CITIZEN), json={"assetCode": "WK-00001", "description": "Something is wrong with it today."})
         assert one.status_code == 201 and one.json()["categoryCode"] == "DIRTY_WATER"  # its only choice
     run(steps)
+
+
+def test_referrals_are_followed_and_answered_by_letter(run):  # GRV-FR-008
+    R = "/referrals"
+
+    async def steps(api):
+        # the register is the grievance cell's; the counter only chooses from it
+        who = {"name": "K.  Sudha Rani", "office": "COUNCILLOR", "area": "Ward 14", "address": "Main road", "mobile": "9848011111"}
+        await api.post(f"{R}/representatives", who, CSC, 403)
+        await api.post(f"{R}/representatives", {**who, "office": "KING"}, NODAL, 422)
+        rani = await api.post(f"{R}/representatives", who, NODAL)
+        assert rani["title"] == "K. Sudha Rani, Ward Councillor (Ward 14)" and not rani["letterDue"]
+        await api.post(f"{R}/representatives", {**who, "name": "k. sudha rani"}, NODAL, 409)
+        mla = await api.post(f"{R}/representatives", {"name": "Test Legislator", "office": "MLA", "area": "Warangal East"}, NODAL)
+        assert (await api.get(f"{R}/representatives", CSC, search="sudha"))["total"] == 1
+        await api.get(f"{R}/representatives", CITIZEN, 403)
+
+        # the counter takes a complaint with her letter: it is marked, moved up in priority, and counted under her name
+        letter = {"representativeId": rani["id"], "letterNo": "WC14/22", "letterDate": f"{utc_now():%Y-%m-%d}"}
+        extra = {"channel": "LETTER", "complainantName": "R. Ramesh"}
+        ahead = f"{utc_now() + datetime.timedelta(days=3):%Y-%m-%d}"
+        r = await api.c.post(G + "/tickets", headers=api.h(CSC), json={"categoryCode": "GARBAGE", "description": "Heap by the school gate", "latitude": LAT, "longitude": LNG,
+                                                                       **extra, "referral": {**letter, "letterDate": ahead}})
+        assert r.status_code == 400
+        one = await file(api, "Garbage heap by the school gate", user=CSC, **extra, referral=letter)
+        t = await api.get(f"/tickets/{one}", NODAL)
+        assert t["isVip"] and t["priority"] == "URGENT" and t["vipReference"].startswith("K. Sudha Rani") and t["referral"]["letterNo"] == "WC14/22"
+
+        # a citizen cannot claim a referral; the cell can add one when the letter comes later, and take it off again
+        two = await file(api, "Garbage behind the temple", referral=letter)
+        assert (await api.get(f"/tickets/{two}", NODAL))["referral"] is None and "referral" not in await api.get(f"/tickets/{two}", CITIZEN)
+        await api.post(f"{R}/tickets/{two}", letter, CSC, 403)
+        before = (await api.get(f"/tickets/{two}", NODAL))["slaDueAt"]
+        await api.post(f"{R}/tickets/{two}", {"representativeId": rani["id"]}, NODAL)
+        t = await api.get(f"/tickets/{two}", NODAL)
+        assert t["priority"] == "URGENT" and t["slaDueAt"] < before
+        three = await file(api, "Garbage near the market")
+        await api.post(f"{R}/tickets/{three}", {"representativeId": mla["id"]}, NODAL)
+        assert (await api.get(R, NODAL, representativeId=rani["id"], state="open"))["total"] == 2
+        assert (await api.get(R, NODAL, office="MLA"))["items"][0]["referral"]["name"] == "Test Legislator"
+        await api.act(three, NODAL, action="SET_PRIORITY", isVip=False)
+        assert (await api.get(R, NODAL, office="MLA"))["total"] == 0
+        assert [x["ticketNo"] for x in (await api.get(R, NODAL, search="WC14/22"))["items"]] == [one]
+
+        # her first letter: one fixed, one going on; kept as sent, and nobody's name or number in it
+        await fix(api, one)
+        draft = await api.get(f"{R}/representatives/{rani['id']}/letter", NODAL)
+        assert draft["letterNo"] is None and (draft["open"], draft["done"]) == (1, 1) and draft["lines"][0]["ticketNo"] == two
+        assert draft["lines"][1]["state"].startswith("Fixed on") and "Ramesh" not in str(draft)
+        await api.post(f"{R}/representatives/{rani['id']}/letter", {"sentBy": "HAND"}, CSC, 403)
+        await api.post(f"{R}/representatives/{rani['id']}/letter", {"sentBy": "EMAIL"}, NODAL, 400)  # no address
+        sent = await api.post(f"{R}/representatives/{rani['id']}/letter", {"sentBy": "HAND", "note": "Thank you for writing."}, NODAL)
+        assert sent["letterNo"].startswith("GWMC-SL-") and sent["lines"] == draft["lines"]
+        await fix(api, two)
+        assert await api.get(f"{R}/letters/{sent['letterNo']}", COMMISSIONER) == sent
+        # the next one leaves out what the first already said was fixed
+        again = await api.get(f"{R}/representatives/{rani['id']}/letter", NODAL)
+        assert [x["ticketNo"] for x in again["lines"]] == [two]
+        await api.post(f"{R}/representatives/{rani['id']}/letter", {"sentBy": "POST"}, NODAL)
+        await api.post(f"{R}/representatives/{rani['id']}/letter", {"sentBy": "POST"}, NODAL, 400)  # nothing new to tell
+        assert (await api.get(f"{R}/letters", NODAL, representativeId=rani["id"]))["total"] == 2
+
+        # while something stays open, a letter falls due every 30 days; the cell is told once
+        four = await file(api, "Garbage at the bus stop", user=CSC, **extra, referral=letter)
+        assert (await api.get(f"{R}/representatives", NODAL, letterDue=True))["total"] == 0
+        await age_referral(four, days=31)
+        await age_letters(rani["id"], days=31)
+        due = await api.get(f"{R}/representatives", NODAL, letterDue=True)
+        assert [x["id"] for x in due["items"]] == [rani["id"]] and (await api.get("/dashboard/work", NODAL))["letters"]["count"] == 1
+        assert (await api.post("/jobs/run", {}, NODAL))["lettersDue"] == 1
+        assert (await api.post("/jobs/run", {}, NODAL))["lettersDue"] == 0
+        await api.post(f"{R}/representatives/{rani['id']}/letter", {"sentBy": "POST"}, NODAL)
+        assert (await api.get("/dashboard/work", NODAL))["letters"]["count"] == 0
+
+        # out of office: kept with its history, not offered for new complaints
+        await api.put(f"{R}/representatives/{rani['id']}", {**who, "isActive": False}, NODAL)
+        five = await file(api, "Garbage on the corner")
+        await api.post(f"{R}/tickets/{five}", {"representativeId": rani["id"]}, NODAL, 400)
+        assert (await api.get(R, NODAL, representativeId=rani["id"]))["total"] == 3
+    run(steps)
+
+
+async def age_referral(ticket_no: str, days: int) -> None:
+    from sqlalchemy import select, update
+    from app.db.grv_models import GrvReferral, GrvTicket
+    from app.db.session import AsyncSessionLocal
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(GrvReferral).where(GrvReferral.ticket_id.in_(select(GrvTicket.id).where(GrvTicket.ticket_no == ticket_no)))
+                         .values(created_at=utc_now() - datetime.timedelta(days=days)))
+        await db.commit()
+
+
+async def age_letters(rep_id: str, days: int) -> None:
+    from sqlalchemy import update
+    from app.db.grv_models import GrvStatusLetter
+    from app.db.session import AsyncSessionLocal
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(GrvStatusLetter).where(GrvStatusLetter.representative_id == rep_id).values(issued_at=utc_now() - datetime.timedelta(days=days)))
+        await db.commit()
