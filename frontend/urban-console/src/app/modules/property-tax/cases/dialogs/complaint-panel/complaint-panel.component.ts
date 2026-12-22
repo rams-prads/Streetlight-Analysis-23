@@ -49,6 +49,7 @@ export class ComplaintPanelComponent {
     const rows: PjSummaryRow[] = [{ label: 'About', value: this.i18n.lang() === 'te' && c.categoryNameTe ? c.categoryNameTe : c.categoryName }];
     rows.push({ label: 'What they said', value: c.description });
     if (c.upin) rows.push({ label: 'Property number (UPIN)', value: c.upin, mono: true });
+    if (c.ticketNos?.length) rows.push({ label: c.ticketNos.length > 1 ? 'Grievance numbers' : 'Grievance number', value: c.ticketNos.join(', '), mono: true });
     if (c.refNo) rows.push({ label: 'Their reference', value: c.refNo, mono: true });
     rows.push({ label: 'Received', value: `${dateText(c.createdAt)}, ${channelText(c.channel)}` });
     if (c.status !== 'RESOLVED') rows.push({ label: 'Reply due', value: dateText(c.dueAt) });

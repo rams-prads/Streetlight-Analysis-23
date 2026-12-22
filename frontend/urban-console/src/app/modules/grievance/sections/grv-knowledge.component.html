@@ -113,8 +113,8 @@
 }
 
 <pj-side-panel [open]="articles.panelOpen()" [heading]="articles.panelRow()?.titleEn || ''" (closed)="articles.closePanel()">
+  @if (articles.panelRow(); as a) { <pj-tag pjPanelTag [tone]="tag(a).tone">{{ tag(a).text }}</pj-tag> }
   @if (articles.panelRow(); as a) {
-    <pj-tag pjPanelTag [tone]="tag(a).tone">{{ tag(a).text }}</pj-tag>
     @if (editing()) { <app-grv-article-edit [article]="a" [access]="access" (saved)="saved($event)" (cancelled)="editing.set(false)" /> }
     @else {
       <app-grv-article-view [article]="a" [reader]="false" />

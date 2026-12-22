@@ -1,7 +1,7 @@
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Page } from '../../../core/models/ptx.model';
-import { WaterAccess, WaterComplaint } from '../../../core/models/water.model';
+import { WaterAccess, WaterCallType, WaterComplaint } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
@@ -10,8 +10,10 @@ import {
   EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent, SkeletonRowsComponent, TagComponent,
 } from '../../../shared/ui';
 import { PtxOutcome, PtxOutcomeComponent, PtxRegister, wardText } from '../../property-tax/shared/ptx-register';
-import { COMPLAINT_TYPES, WaterComplaintFormComponent } from '../dialogs/complaint-form/water-complaint-form.component';
+import { callName, whenText } from '../call-utils';
+import { WaterComplaintFormComponent } from '../dialogs/complaint-form/water-complaint-form.component';
 import { WaterComplaintPanelComponent, complaintSourceText, waterComplaintTag } from '../dialogs/complaint-panel/water-complaint-panel.component';
+import { WaterComplaintWorkComponent } from '../dialogs/complaint-work/water-complaint-work.component';
 import { IllegalCaseFormComponent } from '../dialogs/illegal-case-form/illegal-case-form.component';
 import { IllegalCasePanelComponent, WaterIllegalCase, illegalCaseTag } from '../dialogs/illegal-case-panel/illegal-case-panel.component';
 import { currentPosition, errorText } from '../water-utils';
@@ -27,7 +29,7 @@ import { currentPosition, errorText } from '../water-utils';
   imports: [
     FormsModule, IconComponent, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent, EmptyStateComponent, ErrorStateComponent,
     PaginationComponent, PtxOutcomeComponent, WaterComplaintPanelComponent, WaterComplaintFormComponent, IllegalCasePanelComponent,
-    IllegalCaseFormComponent,
+    IllegalCaseFormComponent, WaterComplaintWorkComponent,
   ],
   templateUrl: './water-complaints.component.html',
 })
@@ -38,7 +40,9 @@ export class WaterComplaintsComponent implements OnInit {
   private water = inject(WaterService);
   i18n = inject(WaterI18nService);
 
-  readonly types = COMPLAINT_TYPES;
+  readonly types = signal<WaterCallType[]>([]);
+  readonly whenText = whenText;
+  readonly callName = (c: WaterComplaint) => callName(c, this.i18n.lang(), (k) => this.i18n.t(k));
   readonly dateText = dateText;
   readonly sourceText = complaintSourceText;
   readonly complaintTag = waterComplaintTag;
@@ -63,10 +67,12 @@ export class WaterComplaintsComponent implements OnInit {
 
   readonly complaints = new PtxRegister(
     (q) => this.water.complaints(q),
-    { status: 'OPEN,IN_PROGRESS', type: '', wardId: '', overdue: '', mine: '' },
+    { status: 'OPEN,IN_PROGRESS', callCode: '', emergency: '', road: '', wardId: '', overdue: '', mine: '' },
     {
       status: (v) => this.complaintStatuses.find((o) => o.value === v)?.label || v,
-      type: (v) => this.i18n.t(v),
+      callCode: (v) => this.types().find((t) => t.code === v)?.nameEn || v,
+      emergency: () => 'Emergency work',
+      road: () => 'A road repair is needed',
       wardId: (v) => wardText(this.access.wards, v, this.i18n.t('ward')),
       overdue: () => 'Past the time limit',
       mine: () => 'Given to me',
@@ -83,11 +89,10 @@ export class WaterComplaintsComponent implements OnInit {
   );
 
   /** The full complaint or case, opened from its panel. */
-  readonly complaint = signal<WaterComplaint | null>(null);
+  readonly complaintNo = signal('');
   readonly kase = signal<WaterIllegalCase | null>(null);
   readonly drawerNotice = signal<PtxOutcome | null>(null);
   readonly busy = signal(false);
-  act: any = {};
   inspection: any = {};
   decision: any = {};
 
@@ -97,6 +102,7 @@ export class WaterComplaintsComponent implements OnInit {
       this.cases.load();
     } else {
       this.complaints.load();
+      this.water.get<Page<WaterCallType>>('/call-types', { active: true, limit: 100 }).subscribe({ next: (p) => this.types.set(p.items), error: () => this.types.set([]) });
     }
   }
 
@@ -109,7 +115,7 @@ export class WaterComplaintsComponent implements OnInit {
   complaintLogged(c: WaterComplaint | null): void {
     this.adding.set(false);
     if (!c) return;
-    this.notice.set({ tone: 'ok', text: `Complaint ${c.complaintNo} is logged and given to ${c.assignedTo || 'the ward team'}. It is to be fixed by ${dateText(c.slaDueAt)}.` });
+    this.notice.set({ tone: 'ok', text: `Complaint ${c.complaintNo} is logged and given to ${c.crewName || c.assignedTo || 'the ward team'}. It is to be fixed by ${whenText(c.slaDueAt)}.` });
     this.complaints.reload();
   }
 
@@ -145,54 +151,11 @@ export class WaterComplaintsComponent implements OnInit {
     return (action || '').toLowerCase().replace(/_/g, ' ');
   }
 
-  // ---- a complaint ---------------------------------------------------------------------------------------------
-
-  openComplaint(no: string): void {
-    this.complaints.closePanel();
-    this.drawerNotice.set(null);
-    this.water.get<WaterComplaint>(`/complaints/${encodeURIComponent(no)}`).subscribe({
-      next: (d) => {
-        this.complaint.set(d);
-        this.act = { remark: '', photoRef: '', assignTo: '', tried: false };
-      },
-      error: (e) => this.notice.set({ tone: 'error', text: `Complaint ${no} could not be opened: ${errorText(e)}` }),
-    });
-  }
-
-  /** What is missing before this action can be saved, or ''. */
-  complaintProblem(kind: 'START' | 'CLOSE' | 'REASSIGN'): string {
-    if ((this.act.remark || '').trim().length < 3) return 'Write a short note (3 letters or more)';
-    if (kind === 'CLOSE' && !this.act.photoRef) return 'Attach a photo of the work done before closing';
-    if (kind === 'REASSIGN' && !(this.act.assignTo || '').trim()) return 'Enter the username of the person to pass it to';
-    return '';
-  }
-
-  complaintAction(kind: 'START' | 'CLOSE' | 'REASSIGN'): void {
-    const c = this.complaint()!;
-    this.act.tried = kind;
-    if (this.complaintProblem(kind)) return;
-    this.busy.set(true);
-    this.water.post<any>(`/complaints/${encodeURIComponent(c.complaintNo)}/actions`, { action: kind, remark: this.act.remark.trim(),
-      photoRef: this.act.photoRef || null, assignTo: this.act.assignTo?.trim() || null }).subscribe({
-      next: () => {
-        this.busy.set(false);
-        const text = kind === 'CLOSE' ? 'The complaint is closed. The person who complained is told by SMS.'
-          : kind === 'START' ? 'Work has started. The person who complained is told.'
-            : `The complaint is passed to ${this.act.assignTo.trim()}.`;
-        this.drawerNotice.set({ tone: 'ok', text });
-        this.complaints.reload();
-        this.water.get<WaterComplaint>(`/complaints/${encodeURIComponent(c.complaintNo)}`).subscribe({
-          next: (d) => {
-            this.complaint.set(d);
-            this.act = { remark: '', photoRef: '', assignTo: '', tried: false };
-          },
-        });
-      },
-      error: (e) => {
-        this.busy.set(false);
-        this.drawerNotice.set({ tone: 'error', text: `Nothing was changed: ${errorText(e)}` });
-      },
-    });
+  /** One list for the two kinds of work that need someone's eye. */
+  needs(what: '' | 'emergency' | 'road'): void {
+    this.complaints.filters.update((f) => ({ ...f, emergency: '', road: '' }));
+    if (what) this.complaints.setFilter(what, 'true');
+    else this.complaints.reload();
   }
 
   // ---- an illegal connection case ------------------------------------------------------------------------------

@@ -137,6 +137,7 @@ def test_photos_before_and_after_at_the_place(run):  # GRV-FR-016
         await api.act(phoned, SANITARY, action="RESOLVE", remark="Corner cleared", photoRef=after, **at)
 
         # a wrong tax bill is settled at a desk: the result is attached, with no place to stand at
+        await api.put("/settings/handoff.modules", {"value": {"WTR": True, "PTX": False}}, NODAL)  # worked on in this module here
         bill = await file(api, "Property tax bill shows double the real area.", categoryCode="TAX_BILL")
         await api.act(bill, NODAL, action="START")
         await api.act(bill, NODAL, action="RESOLVE", remark="Bill corrected", photoRef=await photo(api, NODAL))

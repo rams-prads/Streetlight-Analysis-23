@@ -17,12 +17,13 @@ import { GrvPhotoComponent } from './grv-photo.component';
 import { GrvPetitionFieldsComponent, noPetition, petitionBody } from './grv-petition-fields.component';
 import { hearingText, petitionTag } from '../petition-utils';
 import { GrvReferFieldsComponent, noReferral, referBody } from './grv-refer-fields.component';
+import { GrvAreaNotesComponent } from './grv-area-notes.component';
 import { downloadStored } from './grv-scan-file.component';
 
 /** One thing the person can do to the complaint now. */
 type Kind =
   | 'START' | 'RESOLVE' | 'ASSIGN' | 'TRANSFER' | 'SET_PRIORITY' | 'MERGE' | 'REJECT' | 'NOTE' | 'REOPEN' | 'SET_PLACE' | 'SET_TOPIC'
-  | 'REFER' | 'PETITION' | 'EXTEND' | 'DECIDE' | 'AUDIT' | 'RATE' | 'CITIZEN_REOPEN';
+  | 'HAND_OVER' | 'REFER' | 'PETITION' | 'EXTEND' | 'DECIDE' | 'AUDIT' | 'RATE' | 'CITIZEN_REOPEN';
 
 interface Choice {
   kind: Kind;
@@ -40,7 +41,7 @@ interface Choice {
 @Component({
   selector: 'app-grv-ticket-drawer',
   standalone: true,
-  imports: [FormsModule, IconComponent, FieldComponent, MiniMapComponent, TagComponent, PtxOutcomeComponent, GrvPhotoComponent, GrvFacesComponent, GrvReferFieldsComponent, GrvPetitionFieldsComponent],
+  imports: [FormsModule, IconComponent, FieldComponent, MiniMapComponent, TagComponent, PtxOutcomeComponent, GrvPhotoComponent, GrvFacesComponent, GrvReferFieldsComponent, GrvPetitionFieldsComponent, GrvAreaNotesComponent],
   templateUrl: './grv-ticket-drawer.component.html',
 })
 export class GrvTicketDrawerComponent implements OnInit {
@@ -54,6 +55,8 @@ export class GrvTicketDrawerComponent implements OnInit {
   i18n = inject(GrvI18nService);
   readonly L = (en: string, te?: string) => this.i18n.L(en, te);
   readonly whenText = whenText;
+  readonly first = /^./;
+  readonly upper = (c: string) => c.toUpperCase();
   readonly dayText = dayText;
   readonly plural = plural;
   readonly hearingText = hearingText;
@@ -93,6 +96,11 @@ export class GrvTicketDrawerComponent implements OnInit {
     const c = this.t()?.can;
     if (!c) return [];
     const list: Choice[] = [];
+    if (c.handOver) {
+      const h = this.t()!.handoff!;
+      const needs = h.status === 'NEEDS_NUMBER';
+      list.push({ kind: 'HAND_OVER', icon: 'ri-share-forward-line', main: needs, te: 'పని చేసే బృందానికి పంపండి', en: needs ? `Add the ${h.numberName} and send it on` : `Send it to ${h.moduleName}${h.status === 'RETURNED' ? ' again' : ''}` });
+    }
     if (c.resolve) list.push({ kind: 'RESOLVE', en: 'Mark it fixed', te: 'పరిష్కరించినట్లు గుర్తించండి', icon: 'ri-checkbox-circle-line', main: true });
     if (c.start) {
       list.push(this.t()!.status === 'IN_PROGRESS'
@@ -147,7 +155,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     this.chosen.set(kind);
     this.f = {
       remark: '', photoRef: '', photoTakenAt: null, latitude: null, longitude: null, assignTo: '', departmentCode: t?.departmentCode || '',
-      categoryCode: '', subcategoryCode: '', priority: t?.priority || 'NORMAL', isVip: !!t?.isVip, vipReference: t?.vipReference || '', intoTicketNo: '',
+      categoryCode: '', subcategoryCode: '', priority: t?.priority || 'NORMAL', isVip: !!t?.isVip, vipReference: t?.vipReference || '', intoTicketNo: '', subjectNo: t?.handoff?.subjectNo || '',
       hours: 24, decision: 'APPROVE', result: '', method: '', level: '', tried: false, refer: noReferral(), petition: noPetition(),
     };
     if (kind === 'REFER' && t?.referral) {
@@ -179,6 +187,7 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'TRANSFER':
         if (!f.departmentCode || (f.departmentCode === this.t()?.departmentCode && !f.categoryCode)) return no('dept', 'Choose another department, or another kind of complaint.');
         return r.length < 5 ? no('remark', 'Say why it belongs there (5 letters or more).') : null;
+      case 'HAND_OVER': return this.t()?.handoff?.status !== 'NEEDS_NUMBER' || f.subjectNo.trim() ? null : no('subject', `Enter the ${this.t()?.handoff?.numberName}. Ask the person for it if you do not know it.`);
       case 'SET_TOPIC': return f.subcategoryCode ? null : no('sub', 'Choose one from the list.');
       case 'SET_PRIORITY': return f.isVip && !(f.vipReference || '').trim() ? no('vip', 'Say who referred it, for example the ward councillor.') : null;
       case 'REFER': return f.refer.representativeId ? null : no('rep', 'Choose who sent it. Add them under “Sent by representatives” if they are not listed.');
@@ -278,7 +287,7 @@ export class GrvTicketDrawerComponent implements OnInit {
   remarkOptional(): boolean {
     if (this.chosen() === 'ASSIGN') return !this.t()?.assignedTo;
     if (this.chosen() === 'AUDIT') return this.f.result === 'NO_ANSWER';
-    return ['RATE', 'REFER', 'PETITION', 'SET_TOPIC', 'SET_PRIORITY', 'MERGE', 'DECIDE', 'START'].includes(this.chosen());
+    return ['HAND_OVER', 'RATE', 'REFER', 'PETITION', 'SET_TOPIC', 'SET_PRIORITY', 'MERGE', 'DECIDE', 'START'].includes(this.chosen());
   }
 
   async attach(ev: Event): Promise<void> {
@@ -344,7 +353,7 @@ export class GrvTicketDrawerComponent implements OnInit {
           categoryCode: kind === 'TRANSFER' ? f.categoryCode || null : null,
           subcategoryCode: kind === 'TRANSFER' || kind === 'SET_TOPIC' ? f.subcategoryCode || null : null, priority: kind === 'SET_PRIORITY' ? f.priority : null,
           isVip: kind === 'SET_PRIORITY' ? f.isVip : null, vipReference: f.isVip ? (f.vipReference || '').trim() || null : null,
-          intoTicketNo: kind === 'MERGE' ? f.intoTicketNo.trim().toUpperCase() : null, photoRef: f.photoRef || null, photoTakenAt: f.photoRef ? f.photoTakenAt : null,
+          subjectNo: kind === 'HAND_OVER' ? f.subjectNo.trim() || null : null, intoTicketNo: kind === 'MERGE' ? f.intoTicketNo.trim().toUpperCase() : null, photoRef: f.photoRef || null, photoTakenAt: f.photoRef ? f.photoTakenAt : null,
           latitude: f.latitude, longitude: f.longitude,
         });
     }

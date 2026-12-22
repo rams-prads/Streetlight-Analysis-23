@@ -93,6 +93,10 @@
       </div>
     }
 
+    @if (numberLabel()) {
+      <pj-field [label]="numberLabel()" [optional]="true" [hint]="L('On the bill. It helps the team find the right one', 'బిల్లుపై ఉంటుంది. సరైనది కనుగొనడానికి సహాయపడుతుంది')"><input class="pj-input short pj-mono" name="subjectNo" maxlength="40" [(ngModel)]="f.subjectNo" autocomplete="off" /></pj-field>
+    }
+
     <pj-field [label]="L('Tell us what is wrong', 'ఏమి సమస్యో చెప్పండి')" [hint]="L('What, since when, and anything that helps find it', 'ఏమిటి, ఎప్పటి నుండి, మరియు కనుగొనడానికి సహాయపడేది')" [error]="err('grv-desc')">
       <textarea id="grv-desc" class="pj-input" name="description" rows="3" maxlength="2000" [(ngModel)]="f.description" (blur)="checkSimilar()"></textarea>
     </pj-field>
@@ -130,6 +134,7 @@
 
     }
 
+    @if (known().length) { <app-grv-area-notes [incidents]="known()" /> }
     @if (!asset() && similar().length) {
       <div class="pj-citizen-note warn" role="status">
         <p><b>{{ L('Already reported nearby', 'దగ్గరలో ఇప్పటికే తెలిపారు') }}</b> — {{ L('the team knows about these. You can still send yours: it will be joined to the same work.', 'బృందానికి ఇవి తెలుసు. మీరు ఇంకా పంపవచ్చు: అదే పనితో కలుపుతారు.') }}</p>

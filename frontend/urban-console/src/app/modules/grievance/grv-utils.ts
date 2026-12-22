@@ -112,6 +112,8 @@ const ACTIONS: { [a: string]: [string, string] } = {
   PETITION: ['Petition', 'అర్జీ'], HEARING_SET: ['Hearing set', 'విచారణ తేదీ ఇచ్చారు'], HEARING_CANCELLED: ['Hearing cancelled', 'విచారణ రద్దయింది'],
   HEARD: ['Heard', 'విన్నారు'], NOT_HEARD: ['Not heard', 'విచారణకు రాలేదు'], REPORT_ASKED: ['Report asked for', 'నివేదిక కోరారు'], REPORT_SENT: ['Report sent', 'నివేదిక పంపారు'],
   REPORT_RETURNED: ['Report sent back', 'నివేదిక తిప్పి పంపారు'], REPORT_ACCEPTED: ['Report accepted', 'నివేదిక ఆమోదించారు'],
+  HANDED_OVER: ['Sent to the team that does the work', 'పని చేసే బృందానికి పంపారు'], NUMBER_NEEDED: ['A number is needed', 'సంఖ్య అవసరం'],
+  PROPERTY_FOUND: ['Property found', 'ఆస్తి గుర్తించారు'], SENT_BACK: ['Sent back to the grievance desk', 'ఫిర్యాదుల విభాగానికి తిప్పి పంపారు'], AREA_PROBLEM: ['A problem in the whole area', 'ప్రాంతమంతా సమస్య'],
   POSSIBLE_REPEAT: ['Looks like a repeat', 'పునరావృతంలా ఉంది'],
 };
 

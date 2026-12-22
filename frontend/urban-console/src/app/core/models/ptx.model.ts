@@ -546,6 +546,8 @@ export interface Complaint {
   categoryNameTe: string;
   hint: string | null;
   description: string;
+  /** Its numbers in Grievance, when it came from there; those people are told from there. */
+  ticketNos: string[];
   refNo: string | null;
   filedBy: string;
   channel: string;

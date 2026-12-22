@@ -159,6 +159,8 @@ export const GRV_EXTRA_VIEWS: GrvNavItem[] = [
     hint: 'Guides and answers whose review date has come: check that each is still right, and save it' },
   { section: 'complaints', view: 'unassigned', icon: 'ri-user-unfollow-line', en: 'Not yet given to anyone', te: 'ఇంకా ఎవరికీ ఇవ్వనివి',
     anyOf: ['ticket.assign'], hint: 'Complaints no one has been given yet: no one is set for their ward' },
+  { section: 'complaints', view: 'stuck', icon: 'ri-share-forward-line', en: 'To be sent on', te: 'పంపాల్సినవి', anyOf: ['ticket.assign'],
+    hint: 'Another module does this work, but it needs a number first, or it was sent back as not theirs' },
   { section: 'complaints', view: 'repeats', icon: 'ri-file-copy-2-line', en: 'Possible repeats', te: 'పునరావృతాలు', anyOf: ['ticket.merge'],
     hint: 'Open complaints that look like another open one nearby; join them so the work is done once' },
   { section: 'complaints', view: 'reopened', icon: 'ri-restart-line', en: 'Reopened again and again', te: 'పదేపదే తెరిచినవి', anyOf: ['ticket.assign'],

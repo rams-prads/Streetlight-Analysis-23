@@ -45,6 +45,13 @@
           @for (c of access.channels; track c) { <option [value]="c" [selected]="r.filters()['channel'] === c">{{ channelText(c) }}</option> }
         </select>
       </pj-field>
+      <pj-field label="Worked on">
+        <select class="pj-input" (change)="r.setFilter('handoff', $any($event.target).value)">
+          <option value="" [selected]="!r.filters()['handoff']">Anywhere</option>
+          <option value="WITH_MODULE" [selected]="r.filters()['handoff'] === 'WITH_MODULE'">In another module</option>
+          <option value="NEEDS_NUMBER,RETURNED" [selected]="r.filters()['handoff'] === 'NEEDS_NUMBER,RETURNED'">To be sent on</option>
+        </select>
+      </pj-field>
       <div class="ptx-filter-panel-actions">
         @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
         <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>
@@ -75,7 +82,7 @@
               <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.ticketNo === t.ticketNo">
                 <td>
                   <button type="button" class="pj-row-link" (click)="r.open(t)">{{ i18n.L(t.categoryEn, t.categoryTe) }}</button>
-                  <span class="pj-cell-sub"><span class="pj-mono">{{ t.ticketNo }}</span>@if (t.subcategoryEn) { · {{ i18n.L(t.subcategoryEn, t.subcategoryTe) }} }@if (t.isVip) { · VIP }@if (t.priority !== 'NORMAL') { · {{ priorityText(t.priority) }} }@if (t.possibleDuplicateOf) { · repeat? }@if (t.reopenedOften) { · <b class="grv-late">reopened {{ t.reopenCount }} times</b> }</span>
+                  <span class="pj-cell-sub"><span class="pj-mono">{{ t.ticketNo }}</span>@if (t.subcategoryEn) { · {{ i18n.L(t.subcategoryEn, t.subcategoryTe) }} }@if (t.isVip) { · VIP }@if (t.priority !== 'NORMAL') { · {{ priorityText(t.priority) }} }@if (t.possibleDuplicateOf) { · repeat? }@if (t.handoff?.status === 'WITH_MODULE') { · in {{ t.handoff!.moduleName }} }@if (t.handoff?.status === 'NEEDS_NUMBER') { · <b class="grv-late">needs a {{ t.handoff!.numberName }}</b> }@if (t.handoff?.status === 'RETURNED') { · <b class="grv-late">sent back</b> }@if (t.reopenedOften) { · <b class="grv-late">reopened {{ t.reopenCount }} times</b> }</span>
                 </td>
                 <td class="pj-col-md">
                   {{ t.address || ('Ward ' + (t.wardNumber ?? '–')) }}

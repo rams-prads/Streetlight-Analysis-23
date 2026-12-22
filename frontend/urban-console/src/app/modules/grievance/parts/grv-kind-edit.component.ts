@@ -30,7 +30,7 @@ import { REQUEST_TYPES, splitWords } from '../kind-utils';
       <pj-field label="Usual priority">
         <select class="pj-input short" [(ngModel)]="f.defaultPriority"><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></select>
       </pj-field>
-      <pj-field label="Module that owns the work" [optional]="true" hint="It will take these over once it is in use">
+      <pj-field label="Module that owns the work" [optional]="true" hint="For reports. To send complaints there, use “Change who does it”">
         <select class="pj-input" [(ngModel)]="f.moduleCode">
           <option value="">None: handled here</option>
           @for (m of modules(); track m.code) { <option [value]="m.code">{{ m.name }}</option> }

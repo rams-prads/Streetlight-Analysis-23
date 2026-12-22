@@ -18,6 +18,7 @@ const STARTING: { [part: string]: { [k: string]: string } } = {
   all: {},
   unassigned: { status: 'OPEN' },
   repeats: { repeats: 'true' },
+  stuck: { view: 'open', handoff: 'NEEDS_NUMBER,RETURNED' },
   vip: { view: 'open', vip: 'true' },
   reopened: { view: 'open', reopened: 'true' },
   rating: { status: 'RESOLVED' },
@@ -62,7 +63,7 @@ export class GrvTicketsComponent implements OnInit {
     const start = STARTING[this.part] ?? STARTING['open'];
     this.list = new PtxRegister<GrvTicket>(
       (q) => this.grv.get<Page<GrvTicket>>('/tickets', q),
-      { view: '', departmentCode: '', wardId: '', requestType: '', priority: '', channel: '', mine: '', vip: '', repeats: '', reopened: '', audit: '', status: '', ...start },
+      { view: '', departmentCode: '', wardId: '', requestType: '', priority: '', channel: '', handoff: '', mine: '', vip: '', repeats: '', reopened: '', audit: '', status: '', ...start },
       {
         view: (v) => this.views.find((o) => o.value === v)?.label || v,
         departmentCode: (v) => this.i18n.name(this.access.departments.find((d) => d.code === v)) || v,
@@ -70,6 +71,7 @@ export class GrvTicketsComponent implements OnInit {
         requestType: (v) => requestTypeText(v),
         priority: (v) => `${this.priorityText(v)} priority`,
         channel: (v) => channelText(v),
+        handoff: (v) => ({ WITH_MODULE: 'With another module', NEEDS_NUMBER: 'Needs a number', RETURNED: 'Sent back' } as Record<string, string>)[v] || 'To be sent on',
         mine: () => 'Given to me',
         vip: () => 'VIP references',
         repeats: () => 'Possible repeats',
@@ -93,6 +95,7 @@ export class GrvTicketsComponent implements OnInit {
       { label: 'Received', value: `${whenText(t.createdAt)}, ${channelText(t.channel).toLowerCase()}` },
       { label: 'With', value: t.assignedToName || 'Not yet given to anyone' },
     ];
+    if (t.handoff) rows.push({ label: 'Worked on by', value: t.handoff.ref ? `${t.handoff.moduleName}, ${t.handoff.ref}` : t.handoff.status === 'NEEDS_NUMBER' ? `${t.handoff.moduleName}, once the ${t.handoff.numberName} is added` : `Sent back by ${t.handoff.moduleName}` });
     if (t.assetCode) rows.splice(3, 0, { label: 'Scanned', value: `${t.assetName} (${t.assetCode})` });
     rows.push(t.resolvedAt ? { label: 'Fixed', value: `${whenText(t.resolvedAt)} (${this.due(t).toLowerCase()})` }
       : { label: 'To be fixed by', value: `${whenText(t.slaDueAt)} (${this.due(t).toLowerCase()})` });

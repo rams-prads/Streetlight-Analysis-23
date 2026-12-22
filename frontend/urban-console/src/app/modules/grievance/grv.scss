@@ -277,3 +277,4 @@ pj-summary-list + app-rti-penalty-status, pj-summary-list + app-rti-input-answer
 .grv-counter-ask { max-width: 40rem; padding: var(--pj-space-5); .grv-question [lang='te'] { display: block; font-weight: var(--pj-weight-regular); } }
 .grv-committee.ptx-home-panel { padding: var(--pj-space-5); h3 { margin: var(--pj-space-5) 0 var(--pj-space-3); } .grv-pillars { margin: var(--pj-space-5) 0 0; } }
 @media print { .grv-committee .grv-pillars { grid-template-columns: 1fr 1fr; gap: var(--pj-space-2); section { break-inside: avoid; padding: var(--pj-space-2); } } }
+.grv-handrow { display: flex; flex-direction: column; gap: var(--pj-space-3); padding-bottom: var(--pj-space-4); border-bottom: 1px solid var(--pj-line); }

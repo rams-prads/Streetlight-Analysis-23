@@ -1,6 +1,6 @@
 import { Component, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { WaterAccess, WaterBill } from '../../../core/models/water.model';
+import { WaterAccess, WaterBill, WaterComplaint } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { BILL_TONE, BillState, billState, billStateText, greetingText, unpaidByBill } from '../../../shared/citizen/citizen-dues';
@@ -13,6 +13,9 @@ import { WaterCitizenComplaintComponent } from '../dialogs/citizen-complaint/wat
 import { WaterCitizenFindComponent } from '../dialogs/citizen-find/water-citizen-find.component';
 import { WaterCitizenPayComponent } from '../dialogs/citizen-pay/water-citizen-pay.component';
 import { WaterCitizenReadingComponent } from '../dialogs/citizen-reading/water-citizen-reading.component';
+import { WaterKnownProblemsComponent } from '../dialogs/water-known-problems.component';
+import { WaterCitizenAnswerComponent } from '../dialogs/citizen-answer/water-citizen-answer.component';
+import { callName } from '../call-utils';
 import { waterComplaintTag } from '../dialogs/complaint-panel/water-complaint-panel.component';
 import { WaterDocumentComponent } from '../water-document.component';
 import { errorText } from '../water-utils';
@@ -39,7 +42,7 @@ interface BillLine {
   standalone: true,
   imports: [
     OweComponent, ItemListComponent, ServiceTilesComponent, EmptyStateComponent, PtxOutcomeComponent, WaterDocumentComponent,
-    WaterCitizenDashboardComponent, WaterCitizenApplyComponent, WaterCitizenComplaintComponent, WaterCitizenFindComponent,
+    WaterCitizenDashboardComponent, WaterCitizenApplyComponent, WaterCitizenComplaintComponent, WaterCitizenFindComponent, WaterCitizenAnswerComponent, WaterKnownProblemsComponent,
     WaterCitizenPayComponent, WaterCitizenReadingComponent,
   ],
   templateUrl: './water-citizen.component.html',
@@ -238,10 +241,18 @@ export class WaterCitizenComponent implements OnInit {
   readonly complaintItems = computed<PjItem[]>(() => (this.account()?.complaints || []).map((c: any) => this.complaintItem(c)));
   readonly openComplaintItems = computed<PjItem[]>(() => (this.account()?.complaints || []).filter((c: any) => c.status !== 'CLOSED').map((c: any) => this.complaintItem(c)));
 
+  /** Closed ones still asking whether the problem is over. */
+  readonly toAnswer = computed<WaterComplaint[]>(() => (this.account()?.complaints || []).filter((c: WaterComplaint) => c.canAnswer));
+
+  answered(fixed: boolean): void {
+    this.notice.set({ tone: 'ok', text: fixed ? this.L('Thank you. Good to know it is fixed.', 'ధన్యవాదాలు. సమస్య తీరినందుకు సంతోషం.') : this.L('It is open again. The crew is told.', 'మళ్లీ తెరిచాం. సిబ్బందికి తెలియజేశాం.') });
+    this.refresh();
+  }
+
   private complaintItem(c: any): PjItem {
     const tag = waterComplaintTag(c);
     const note = c.status === 'CLOSED' ? c.closingRemark || '' : c.slaDueAt ? `${this.L('Answer by', 'జవాబు గడువు')} ${dateText(c.slaDueAt)}` : '';
-    return { id: c.complaintNo, title: this.i18n.t(c.complaintType), sub: [c.complaintNo, note].filter((x) => x).join(' · '), tag: tag.text, tone: tag.tone };
+    return { id: c.complaintNo, title: callName(c, this.i18n.lang(), (k) => this.i18n.t(k)), sub: [c.complaintNo, note].filter((x) => x).join(' · '), tag: tag.text, tone: tag.tone };
   }
 
   readonly services = computed<PjService[]>(() => {

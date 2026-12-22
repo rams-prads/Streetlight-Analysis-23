@@ -91,6 +91,8 @@ describe('dates', () => {
     const d = toDate('2026-12-13')!;
     expect([d.getFullYear(), d.getMonth(), d.getDate()]).toEqual([2026, 11, 13]);
     expect(toDate('2026-02-30')).toBeNull();
+    expect(toDate('2026-12-22T20:50:59.793')!.toISOString()).toBe('2026-12-22T20:50:59.793Z'); // the server's time is UTC
+    expect(toDate('2026-12-22T20:50:59+05:30')!.toISOString()).toBe('2026-12-22T15:20:59.000Z');
     expect(toDate('not a date')).toBeNull();
   });
   it('formats days, months, ranges and financial years', () => {

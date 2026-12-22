@@ -75,6 +75,14 @@ export class WaterService {
     return this.track(this.http.patch<T>(`${this.baseUrl}${path}`, body, { headers: this.headers() }));
   }
 
+  put<T = any>(path: string, body: any): Observable<T> {
+    return this.track(this.http.put<T>(`${this.baseUrl}${path}`, body, { headers: this.headers() }));
+  }
+
+  delete<T = any>(path: string): Observable<T> {
+    return this.track(this.http.delete<T>(`${this.baseUrl}${path}`, { headers: this.headers() }));
+  }
+
   getText(path: string, query: { [key: string]: any } = {}): Observable<string> {
     return this.track(this.http.get(`${this.baseUrl}${path}`, { headers: this.headers(), params: this.params(query), responseType: 'text' }));
   }

@@ -40,6 +40,8 @@
         @case ('connection') {
           <pj-owe [label]="due() > 0 ? L('You owe', 'మీరు చెల్లించాల్సింది') : L('Nothing to pay', 'చెల్లించాల్సింది లేదు')" [amount]="due()"
             [tag]="dueTag().text" [tone]="dueTag().tone" [line]="dueLine()" [payLabel]="due() > 0 ? L('Pay my bill', 'బిల్లు చెల్లించండి') : ''" (pay)="go('pay')" />
+          <app-water-known-problems [incidents]="a.areaIncidents || []" />
+          @for (c of toAnswer(); track c.complaintNo) { <app-water-citizen-answer [complaint]="c" (answered)="answered($event)" /> }
 
           <section class="pj-citizen-section">
             <h2>{{ L('Services', 'సేవలు') }}</h2>
@@ -114,8 +116,9 @@
 
         @case ('complaints') {
           <div class="pj-cols">
-          <app-water-citizen-complaint [consumerNo]="a.consumerNo" [mobile]="mobile" (sent)="refresh()" />
+          <app-water-citizen-complaint [consumerNo]="a.consumerNo" [mobile]="mobile" [known]="a.areaIncidents || []" (sent)="refresh()" />
           <section class="pj-citizen-section">
+            @for (c of toAnswer(); track c.complaintNo) { <app-water-citizen-answer [complaint]="c" (answered)="answered($event)" /> }
             <h2>{{ L('Your complaints', 'మీ ఫిర్యాదులు') }}</h2>
             @if (complaintItems().length) {
               <pj-item-list [items]="complaintItems()" [readonly]="true" />

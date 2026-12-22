@@ -5,6 +5,7 @@ import { Complaint, PtxAccess } from '../../../../../core/models/ptx.model';
 import { PtxService } from '../../../../../core/services/ptx.service';
 import { PtxI18nService } from '../../../../../core/services/ptx-i18n.service';
 import { DialogService } from '../../../../../core/services/dialog.service';
+import { channelText } from '../case-panel/case-panel.component';
 import { dmy, errorText } from '../../../ptx-utils';
 
 /**
@@ -47,8 +48,9 @@ import { dmy, errorText } from '../../../ptx-utils';
           <div class="ptx-card ptx-kv">
             <div><span>{{ i18n.t('upin') }}</span>{{ x.upin }}</div>
             <div><span>About</span>{{ x.categoryName }}</div>
-            <div><span>Filed</span>{{ dmy(x.createdAt) }} · {{ x.filedBy }} · {{ x.channel }}</div>
+            <div><span>Filed</span>{{ dmy(x.createdAt) }} · {{ x.filedBy }} · {{ channelText(x.channel) }}</div>
             <div><span>Reply due by</span>{{ dmy(x.dueAt) }}</div>
+            @if (x.ticketNos?.length) { <div><span>From Grievance</span>{{ x.ticketNos.join(', ') }}</div> }
             @if (x.refNo) { <div><span>Reference</span>{{ x.refNo }}</div> }
           </div>
           <div class="ptx-card"><h3>The problem</h3><p>{{ x.description }}</p>@if (x.hint) { <p class="ptx-muted">{{ x.hint }}</p> }</div>
@@ -59,7 +61,9 @@ import { dmy, errorText } from '../../../ptx-utils';
           @if (can('complaint.work')) {
             <div class="ptx-card">
               <h3>What next?</h3>
-              @if (x.status === 'RESOLVED') {
+              @if (x.status === 'RESOLVED' && x.channel === 'GRIEVANCE') {
+                <p class="ptx-muted">The owner was told by the grievance desk. If it is not right, it is opened again from there.</p>
+              } @else if (x.status === 'RESOLVED') {
                 <label>Why is it being reopened? * <input [(ngModel)]="remark" /></label>
                 <button class="ptx-btn" (click)="act('REOPEN')" [disabled]="busy() || remark.trim().length < 3">Reopen</button>
               } @else {
@@ -75,12 +79,16 @@ import { dmy, errorText } from '../../../ptx-utils';
                   <label style="grid-column: 1 / -1">Reply for the owner * <textarea [(ngModel)]="remark" placeholder="A sentence or two the owner will read by SMS and on the portal"></textarea></label>
                 </div>
                 <button class="ptx-btn primary" (click)="act('RESOLVE')" [disabled]="busy() || !outcome || remark.trim().length < 10">Resolve and tell the owner</button>
+                @if (x.channel === 'GRIEVANCE') {
+                  <div class="ptx-row"><label style="flex: 1">Not a property tax matter? Say why <input [(ngModel)]="returnNote" placeholder="The grievance desk reads it" /></label>
+                    <button class="ptx-btn" (click)="act('RETURN')" [disabled]="busy() || returnNote.trim().length < 5">Send it back</button></div>
+                }
               }
             </div>
           }
           @if (x.timeline?.length) {
             <div class="ptx-card"><h3>Timeline</h3>
-              @for (t of x.timeline; track $index) { <p><small class="ptx-muted">{{ dmy(t.at) }} · {{ t.actor }}</small> — {{ t.action.toLowerCase() }} {{ t.remark || '' }}</p> }
+              @for (t of x.timeline; track $index) { <p><small class="ptx-muted">{{ dmy(t.at) }} · {{ t.actor }}</small> — {{ happened(t.action) }}{{ t.remark ? ': ' + t.remark : '' }}</p> }
             </div>
           }
         } @else {
@@ -97,6 +105,15 @@ import { dmy, errorText } from '../../../ptx-utils';
   `,
 })
 export class ComplaintDialogComponent implements OnInit {
+  /** Timeline words; anything new still shows, in plain letters. */
+  happened(action: string): string {
+    const words: Record<string, string> = {
+      FILED: 'Received', START: 'Being looked into', RESOLVE: 'Resolved', RETURN: 'Sent back to the grievance desk', REOPEN: 'Opened again', ESCALATED: 'Moved up',
+      JOINED: 'Another complaint joined', WITHDRAWN: 'Withdrawn', DESK: 'Note from the grievance desk',
+    };
+    return words[action] || action.toLowerCase().replace(/_/g, ' ');
+  }
+
   @Input({ required: true }) access!: PtxAccess;
   @Input() complaintNo = '';
   @Input() presetUpin = '';
@@ -111,6 +128,8 @@ export class ComplaintDialogComponent implements OnInit {
   form = { upin: '', category: '', refNo: '', mobileNumber: '', description: '' };
   remark = '';
   startNote = '';
+  returnNote = '';
+  channelText = channelText;
   outcome = '';
   applicationNo = '';
   private changed = false;
@@ -153,8 +172,8 @@ export class ComplaintDialogComponent implements OnInit {
     this.send({ action: 'START', remark: this.startNote.trim() || 'Started' });
   }
 
-  act(action: 'RESOLVE' | 'REOPEN'): void {
-    this.send({ action, remark: this.remark, outcome: action === 'RESOLVE' ? this.outcome : null, applicationNo: this.applicationNo || null });
+  act(action: 'RESOLVE' | 'REOPEN' | 'RETURN'): void {
+    this.send({ action, remark: action === 'RETURN' ? this.returnNote.trim() : this.remark, outcome: action === 'RESOLVE' ? this.outcome : null, applicationNo: this.applicationNo || null });
   }
 
   private send(body: any): void {

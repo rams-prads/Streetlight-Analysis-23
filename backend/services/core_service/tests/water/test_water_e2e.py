@@ -329,7 +329,7 @@ async def scenario():
             await api.post(f"/complaints/{cmp['complaintNo']}/actions", {"action": "CLOSE", "remark": "Fixed"}, user=FIELD, expect=400)
             await api.post(f"/complaints/{cmp['complaintNo']}/actions", {"action": "START", "remark": "On site"}, user=FIELD)
             closed = await api.post(f"/complaints/{cmp['complaintNo']}/actions",
-                                    {"action": "CLOSE", "remark": "Joint replaced", "photoRef": "z.jpg"}, user=FIELD)
+                                    {"action": "CLOSE", "remark": "Joint replaced", "photoRef": "z.jpg", "latitude": 17.99, "longitude": 79.58}, user=FIELD)
             assert closed["status"] == "CLOSED"
 
             # ---- the staff lists search and page (AGENTS.md 3.1) ----------------------------------

@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { GrvAccess, GrvCategory, GrvScan, GrvSimilar, GrvTicket } from '../../../core/models/grv.model';
+import { GrvAccess, GrvAreaIncident, GrvCategory, GrvScan, GrvSimilar, GrvTicket } from '../../../core/models/grv.model';
 import { GrvService } from '../../../core/services/grv.service';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
@@ -10,6 +10,7 @@ import {
 } from '../grv-utils';
 import { GrvPetitionFieldsComponent, noPetition, petitionBody } from './grv-petition-fields.component';
 import { GrvReferFieldsComponent, noReferral, referBody } from './grv-refer-fields.component';
+import { GrvAreaNotesComponent } from './grv-area-notes.component';
 import { takeDraft } from '../report-draft';
 import { cleanCode, forgetScan, waitingScan } from '../scan-utils';
 
@@ -24,7 +25,7 @@ const STAFF_CHANNELS = ['WALK_IN', 'CALL_CENTRE', 'LETTER', 'EMAIL', 'WHATSAPP',
 @Component({
   selector: 'app-grv-report-form',
   standalone: true,
-  imports: [FormsModule, IconComponent, FieldComponent, ErrorSummaryComponent, GrvReferFieldsComponent, GrvPetitionFieldsComponent],
+  imports: [FormsModule, IconComponent, FieldComponent, ErrorSummaryComponent, GrvReferFieldsComponent, GrvPetitionFieldsComponent, GrvAreaNotesComponent],
   templateUrl: './grv-report-form.component.html',
 })
 export class GrvReportFormComponent implements OnInit {
@@ -60,13 +61,15 @@ export class GrvReportFormComponent implements OnInit {
   /** The problems as listed at the top: set only when sending, so the box does not take focus while the person types. */
   readonly summary = signal<PjFormError[]>([]);
   readonly similar = signal<GrvSimilar[]>([]);
+  /** Problems already declared for the area. */
+  readonly known = signal<GrvAreaIncident[]>([]);
   /** The one-time code step: '' (not started), 'sent', 'checked'. */
   readonly otp = signal<'' | 'sent' | 'checked'>('');
   readonly otpNote = signal('');
 
   private blank(): any {
     return {
-      channel: 'WALK_IN', categoryCode: '', subcategoryCode: '', description: '', complainantName: '', mobile: '', email: '', code: '', verificationToken: '',
+      channel: 'WALK_IN', categoryCode: '', subcategoryCode: '', subjectNo: '', description: '', complainantName: '', mobile: '', email: '', code: '', verificationToken: '',
       idSeen: false, wardId: '', address: '', landmark: '', latitude: null, longitude: null, photoRef: '', priority: '', isVip: false,
       vipReference: '', codeTyped: '', refer: noReferral(), isPetition: false, petition: noPetition(),
     };
@@ -109,12 +112,19 @@ export class GrvReportFormComponent implements OnInit {
   pick(c: GrvCategory | null): void {
     this.f.categoryCode = c?.code || '';
     this.f.subcategoryCode = '';
+    this.f.subjectNo = '';
     this.checkSimilar();
   }
 
   /** The chosen kind, with its sub-categories. */
   chosen(): GrvCategory | undefined {
     return this.access().departments.flatMap((d) => d.categories).find((c) => c.code === this.f.categoryCode);
+  }
+
+  /** The number the module that does this work goes by; asked for, never required. */
+  numberLabel(): string {
+    const module = this.chosen()?.moduleCode;
+    return module === 'PTX' ? this.L('Property number', 'ఆస్తి సంఖ్య') : module === 'WTR' ? this.L('Water connection number', 'నీటి కనెక్షన్ సంఖ్య') : '';
   }
 
   /** Name for the chosen kind of complaint. */
@@ -173,6 +183,10 @@ export class GrvReportFormComponent implements OnInit {
   /** Open complaints of the same kind nearby, without anyone's details. */
   checkSimilar(): void {
     const f = this.f;
+    if (f.categoryCode && (f.wardId || f.latitude != null)) {
+      this.grv.get<GrvAreaIncident[]>('/area-incidents', { categoryCode: f.categoryCode, wardId: f.wardId, latitude: f.latitude, longitude: f.longitude })
+        .subscribe({ next: (k) => this.known.set(k), error: () => this.known.set([]) });
+    } else this.known.set([]);
     if (this.asset() || !f.categoryCode || (!f.wardId && f.latitude == null)) {
       this.similar.set([]);
       return;
@@ -253,7 +267,7 @@ export class GrvReportFormComponent implements OnInit {
     if (this.summary().length) return;
     const f = this.f;
     const body: any = {
-      categoryCode: f.categoryCode || null, subcategoryCode: f.subcategoryCode || null, description: f.description.trim(), wardId: f.wardId || null, address: f.address.trim() || null,
+      categoryCode: f.categoryCode || null, subcategoryCode: f.subcategoryCode || null, subjectNo: (this.numberLabel() && f.subjectNo.trim()) || null, description: f.description.trim(), wardId: f.wardId || null, address: f.address.trim() || null,
       landmark: f.landmark.trim() || null, latitude: f.latitude, longitude: f.longitude, photoRef: f.photoRef || null,
     };
     if (this.asset()) Object.assign(body, { assetCode: this.asset()!.code, wardId: null, address: null, landmark: null, latitude: null, longitude: null });
@@ -288,6 +302,7 @@ export class GrvReportFormComponent implements OnInit {
     this.tried.set(false);
     this.summary.set([]);
     this.similar.set([]);
+    this.known.set([]);
     this.otp.set('');
     this.otpNote.set('');
     this.sendError.set('');

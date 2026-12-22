@@ -1,5 +1,6 @@
 """Module 2 (WTR) request and response schemas. JSON keys are camelCase via CamelModel (AGENTS.md 3.1)."""
 import datetime
+from decimal import Decimal
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import Field, field_validator
@@ -386,7 +387,8 @@ class ApprovalDecision(CamelModel):
 # ------------------------------------------------------------------------------------------------
 
 class ComplaintCreate(CamelModel):
-    complaint_type: ComplaintType
+    complaint_type: Optional[ComplaintType] = None
+    call_code: Optional[str] = Field(None, max_length=30, description="From the call-for-service list; sets the type, urgency and time limit")
     source: Literal["PORTAL", "APP", "WHATSAPP", "CALL_CENTRE", "FIELD", "COUNTER"] = "PORTAL"
     consumer_no: Optional[str] = None
     ward_id: Optional[str] = None
@@ -409,6 +411,100 @@ class ComplaintAction(CamelModel):
     remark: str = Field(min_length=3)
     photo_ref: Optional[str] = None
     assign_to: Optional[str] = None
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
+
+
+CallPriority = Literal["EMERGENCY", "HIGH", "MEDIUM", "LOW", "SERVICE"]
+
+
+class CallTypeIn(CamelModel):
+    """One line of the call-for-service table (SRS WTR-FR-028)."""
+    priority: CallPriority
+    respond_hours: Optional[int] = Field(None, ge=1, le=720)
+    resolve_hours: int = Field(..., ge=1, le=2160)
+    skill: str = Field(..., min_length=2, max_length=30)
+    on_site: bool = True
+    first_steps: Optional[str] = Field(None, max_length=1000)
+    is_active: bool = True
+
+
+class CrewIn(CamelModel):
+    """A crew with its skills, wards and hours (SRS WTR-FR-029)."""
+    name: str = Field(..., min_length=3, max_length=100)
+    lead_username: str = Field(..., min_length=3, max_length=150)
+    members: List[str] = Field(default_factory=list, max_length=30)
+    skills: List[str] = Field(..., min_length=1, max_length=20)
+    ward_ids: List[str] = Field(default_factory=list, max_length=500, description="Empty: every ward")
+    weekdays: List[int] = Field(default_factory=lambda: list(range(7)), min_length=1, max_length=7, description="Monday is 0")
+    starts_at: str = Field("00:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    ends_at: str = Field("00:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="The same as the start: day and night")
+    is_active: bool = True
+
+    @field_validator("weekdays")
+    @classmethod
+    def _days(cls, v):
+        if any(d < 0 or d > 6 for d in v):
+            raise ValueError("Days run from 0 (Monday) to 6 (Sunday).")
+        return sorted(set(v))
+
+
+class TriageIn(CamelModel):
+    action: Literal["SET_CALL", "IDENTIFY", "LINK", "UNLINK", "DISPATCH", "SET_PLACE", "RETURN"]
+    remark: Optional[str] = Field(None, max_length=1000)
+    call_code: Optional[str] = Field(None, max_length=30)
+    consumer_no: Optional[str] = Field(None, max_length=40)
+    complaint_no: Optional[str] = Field(None, max_length=40)
+    crew_id: Optional[str] = Field(None, max_length=36)
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
+
+
+class MaterialIn(CamelModel):
+    item: str = Field(..., min_length=2, max_length=120)
+    quantity: Decimal = Field(..., gt=0, le=100000, decimal_places=3)
+    unit: str = Field(..., min_length=1, max_length=20)
+
+
+class RoadIn(CamelModel):
+    cut: bool
+    note: Optional[str] = Field(None, max_length=1000)
+    restored: bool = False
+
+
+class CallAnswer(CamelModel):
+    fixed: bool
+    remark: Optional[str] = Field(None, max_length=1000)
+
+
+class IncidentIn(CamelModel):
+    """One problem behind many calls (SRS WTR-FR-030)."""
+    call_code: str = Field(..., max_length=30)
+    title: str = Field(..., min_length=5, max_length=200)
+    ward_ids: List[str] = Field(..., min_length=1, max_length=500)
+    eta_at: datetime.datetime
+    started_at: Optional[datetime.datetime] = None
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
+    note: Optional[str] = Field(None, max_length=300)
+    complaint_nos: List[str] = Field(default_factory=list, max_length=500)
+
+
+class IncidentUpdateIn(CamelModel):
+    note: str = Field(..., min_length=5, max_length=300)
+    eta_at: Optional[datetime.datetime] = None
+
+
+class IncidentCallsIn(CamelModel):
+    complaint_nos: List[str] = Field(..., min_length=1, max_length=500)
+
+
+class IncidentCloseIn(CamelModel):
+    cause: str = Field(..., min_length=5, max_length=1000)
+    note: str = Field(..., min_length=5, max_length=300)
+    photo_ref: str = Field(..., min_length=3, max_length=80)
+    restored_at: Optional[datetime.datetime] = None
+    close_calls: bool = True
 
 
 class IllegalReport(CamelModel):

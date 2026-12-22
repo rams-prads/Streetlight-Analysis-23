@@ -1,15 +1,18 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Page } from '../../../../core/models/ptx.model';
+import { AreaIncident, WaterCallType } from '../../../../core/models/water.model';
 import { WaterService } from '../../../../core/services/water.service';
 import { WaterI18nService } from '../../../../core/services/water-i18n.service';
 import { ConfirmationComponent, ErrorSummaryComponent, FieldComponent, PjFormError } from '../../../../shared/ui';
+import { WaterKnownProblemsComponent } from '../water-known-problems.component';
 import { currentPosition, errorText } from '../../water-utils';
 
 /** Report a problem (WB-50): what it is, in a few words, with a photo and the location when the citizen can give them. */
 @Component({
   selector: 'app-water-citizen-complaint',
   standalone: true,
-  imports: [FormsModule, ConfirmationComponent, ErrorSummaryComponent, FieldComponent],
+  imports: [FormsModule, ConfirmationComponent, ErrorSummaryComponent, FieldComponent, WaterKnownProblemsComponent],
   host: { class: 'pj-citizen-section' },
   template: `
     @if (filed(); as no) {
@@ -21,8 +24,9 @@ import { currentPosition, errorText } from '../../water-utils';
       <form class="pj-citizen-card" (submit)="$event.preventDefault(); send()" novalidate>
         <h2 class="pj-heading">{{ L('Report a problem', 'సమస్య తెలపండి') }}</h2>
         <pj-error-summary [errors]="errors()" />
-        <pj-field [label]="L('What is it?', 'ఏమిటి?')">
-          <select class="pj-input" name="type" [(ngModel)]="type">@for (t of types; track t) { <option [value]="t">{{ i18n.t(t) }}</option> }</select>
+        <app-water-known-problems [incidents]="known()" />
+        <pj-field [label]="L('What is it?', 'ఏమిటి?')" [error]="err('complaint-type')">
+          <select id="complaint-type" class="pj-input" name="type" [(ngModel)]="type"><option value="">{{ L('Choose', 'ఎంచుకోండి') }}</option>@for (t of types(); track t.code) { <option [value]="t.code">{{ L(t.nameEn, t.nameTe) }}</option> }</select>
         </pj-field>
         <pj-field [label]="L('Tell us what is wrong', 'సమస్య వివరించండి')" [error]="err('complaint-text')">
           <textarea id="complaint-text" class="pj-input" rows="3" name="description" [(ngModel)]="description"></textarea>
@@ -40,15 +44,17 @@ import { currentPosition, errorText } from '../../water-utils';
     }
   `,
 })
-export class WaterCitizenComplaintComponent {
+export class WaterCitizenComplaintComponent implements OnInit {
   readonly consumerNo = input.required<string>();
   readonly mobile = input.required<string>();
+  /** Open problems in this ward: no need to report them again. */
+  readonly known = input<AreaIncident[]>([]);
   /** A complaint was registered: the list of complaints is out of date. */
   readonly sent = output<void>();
   private water = inject(WaterService);
   readonly i18n = inject(WaterI18nService);
-  readonly types = ['NO_SUPPLY', 'LEAK', 'DIRTY_WATER', 'METER', 'BILLING', 'OTHER'];
-  type = 'NO_SUPPLY';
+  readonly types = signal<WaterCallType[]>([]);
+  type = '';
   description = '';
   photoRef = '';
   latitude: number | null = null;
@@ -57,6 +63,13 @@ export class WaterCitizenComplaintComponent {
   readonly busy = signal(false);
   readonly uploading = signal(false);
   readonly filed = signal('');
+
+  ngOnInit(): void {
+    this.water.get<Page<WaterCallType>>('/call-types', { active: true, limit: 100 }).subscribe({
+      next: (p) => this.types.set(p.items),
+      error: (e) => this.errors.set([{ fieldId: 'complaint-type', text: `The list could not be loaded: ${errorText(e)}` }]),
+    });
+  }
 
   L(en: string, te: string): string {
     return this.i18n.lang() === 'te' ? te : en;
@@ -94,13 +107,17 @@ export class WaterCitizenComplaintComponent {
   }
 
   send(): void {
+    if (!this.type) {
+      this.errors.set([{ fieldId: 'complaint-type', text: this.L('Choose what it is', 'ఏమిటో ఎంచుకోండి') }]);
+      return;
+    }
     if (this.description.trim().length < 5) {
       this.errors.set([{ fieldId: 'complaint-text', text: this.L('Describe the problem in a few words', 'సమస్యను కొన్ని మాటల్లో వివరించండి') }]);
       return;
     }
     this.errors.set([]);
     this.busy.set(true);
-    this.water.post<any>('/complaints', { complaintType: this.type, description: this.description.trim(), photoRef: this.photoRef || null,
+    this.water.post<any>('/complaints', { callCode: this.type, description: this.description.trim(), photoRef: this.photoRef || null,
       latitude: this.latitude, longitude: this.longitude, source: 'PORTAL', consumerNo: this.consumerNo(), complainantMobile: this.mobile() }).subscribe({
       next: (c) => {
         this.busy.set(false);

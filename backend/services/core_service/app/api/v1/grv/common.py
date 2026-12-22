@@ -241,6 +241,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "governance": {"ackHours": 1, "leagueLeast": 5},
     "happiness": {"transaction": 50, "quality": 25, "perception": 25, "leastAnswers": 5, "surveyMonths": 12},
     "hotspot": {"days": 60, "radiusM": 150, "placeTimes": 4, "assetTimes": 3, "quietDays": 30},
+    "handoff.modules": {"WTR": True, "PTX": True},
     "guarantee": {"inForce": False, "law": "", "fromDate": ""},
     "otp": {"minutes": 10, "maxPerHour": 5, "maxAttempts": 5},
     # Right to Information Act 2005 and the state's RTI fee rules
@@ -284,6 +285,7 @@ SETTING_DESCRIPTIONS: Dict[str, str] = {
     "hotspot": "A hotspot is the same kind of complaint this many times within the distance and days given, or about the same thing with a QR code. After preventive work, it counts as solved once this many days pass with no complaint",
     "survey": "A ward's survey score is shown, and counts in the happiness index, once at least this many people there have answered",
     "knowledge": "Each guide and answer in the knowledge base is looked over again after this many months",
+    "handoff.modules": "The modules that take the complaints that are theirs: Water (WTR) and Property Tax (PTX). Switched off, the departments work on those complaints here",
     "guarantee": "The state's services guarantee law, where there is one: its name, and the day from which complaints count",
     "otp": "One-time code validity, codes per mobile per hour, and wrong tries allowed",
     "rti.fees": "RTI fees in rupees: the application fee, the fee per page copied, and whether people below the poverty line pay nothing",
@@ -561,11 +563,13 @@ async def describe(db: AsyncSession, ctx_tenant: str, tickets: List[GrvTicket], 
     numbers = await ticket_numbers(db, [x for t in tickets for x in (t.merged_into_id, t.possible_duplicate_of)])
     settings = {k: await get_setting(db, ctx_tenant, k) for k in ("reopen.days", "reopen.flag")}
     from .assets import add_assets  # both build on this module
+    from .handoff import add_handoffs
     from .taxonomy import add_topics
     items = [ticket_dict(t, depts=depts, cats=cats, wards=wards, names=names, numbers=numbers, public=public, settings=settings)
              for t in tickets]
     await add_topics(db, ctx_tenant, tickets, items)
     await add_assets(db, ctx_tenant, tickets, items)
+    await add_handoffs(db, tickets, items, public)
     return items
 
 

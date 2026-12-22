@@ -116,7 +116,8 @@ const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'
 
 /**
  * A Date from a Date, a timestamp or an ISO string. A date-only string ("2026-12-13") is read as that calendar day on
- * the device, not as UTC midnight, so it never shifts to the day before.
+ * the device, not as UTC midnight, so it never shifts to the day before. A server timestamp without a zone
+ * ("2026-12-22T20:50:59") is in UTC, so it is read as UTC: 2:20 am on the 23rd in India.
  */
 export function toDate(value: Date | string | number | null | undefined): Date | null {
   if (value === null || value === undefined || value === '') return null;
@@ -127,6 +128,7 @@ export function toDate(value: Date | string | number | null | undefined): Date |
       const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
       return d.getMonth() === Number(m[2]) - 1 ? d : null;
     }
+    if (/T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(value)) value = `${value}Z`;
   }
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d;

@@ -71,8 +71,8 @@ import { OUTCOMES } from '../survey-utils';
     </section>
 
     <pj-side-panel [open]="r.panelOpen()" heading="Suggestion" (closed)="r.closePanel()">
+      @if (r.panelRow(); as t) { <pj-tag pjPanelTag [tone]="tag(t).tone">{{ tag(t).text }}</pj-tag> }
       @if (r.panelRow(); as t) {
-        <pj-tag pjPanelTag [tone]="tag(t).tone">{{ tag(t).text }}</pj-tag>
         <p class="grv-article-text">{{ t.description }}</p>
         <pj-summary-list [rows]="facts()" />
         @if (t.reply; as x) { <section class="ptx-block"><h3>{{ tag(t).text }}</h3><p class="grv-article-text">{{ x.text }}</p><p class="ptx-cell-note">{{ x.byName }}, {{ dayText(x.at) }}</p></section> }

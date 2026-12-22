@@ -1,12 +1,11 @@
 import { Component, EventEmitter, HostListener, Input, OnInit, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { WaterAccess, WaterComplaint } from '../../../../core/models/water.model';
+import { Page } from '../../../../core/models/ptx.model';
+import { WaterAccess, WaterCallType, WaterComplaint } from '../../../../core/models/water.model';
 import { WaterService } from '../../../../core/services/water.service';
 import { WaterI18nService } from '../../../../core/services/water-i18n.service';
 import { ErrorSummaryComponent, FieldComponent, PjFormError } from '../../../../shared/ui';
 import { currentPosition, errorText } from '../../water-utils';
-
-export const COMPLAINT_TYPES = ['LEAK', 'NO_SUPPLY', 'DIRTY_WATER', 'METER', 'BILLING', 'OTHER'];
 
 /**
  * Log a complaint or a leak (WB-50). Its own dialog, apart from the register (AGENTS.md 3.2). It is given to the right
@@ -25,9 +24,10 @@ export const COMPLAINT_TYPES = ['LEAK', 'NO_SUPPLY', 'DIRTY_WATER', 'METER', 'BI
           <pj-error-summary [errors]="errors()" />
           @if (note()) { <p class="ptx-alert warn" role="status">{{ note() }}</p> }
           <div class="wtr-form-grid">
-            <pj-field label="What is it about?">
-              <select id="cmp-type" class="pj-input" name="complaintType" [(ngModel)]="form.complaintType">
-                @for (t of types; track t) { <option [value]="t">{{ i18n.t(t) }}</option> }
+            <pj-field label="What is it about?" [error]="err('cmp-type')">
+              <select id="cmp-type" class="pj-input" name="callCode" [(ngModel)]="form.callCode">
+                <option value="">Choose</option>
+                @for (t of types(); track t.code) { <option [value]="t.code">{{ i18n.lang() === 'te' ? t.nameTe : t.nameEn }}</option> }
               </select>
             </pj-field>
             <pj-field label="How it came in">
@@ -83,7 +83,7 @@ export class WaterComplaintFormComponent implements OnInit {
   private water = inject(WaterService);
   i18n = inject(WaterI18nService);
 
-  readonly types = COMPLAINT_TYPES;
+  readonly types = signal<WaterCallType[]>([]);
   form: any = {};
   readonly errors = signal<PjFormError[]>([]);
   readonly note = signal('');
@@ -91,8 +91,12 @@ export class WaterComplaintFormComponent implements OnInit {
   readonly uploading = signal(false);
 
   ngOnInit(): void {
-    this.form = { complaintType: 'LEAK', source: 'COUNTER', consumerNo: '', wardId: this.access.wards.length === 1 ? this.access.wards[0].wardId : '',
+    this.form = { callCode: '', source: 'COUNTER', consumerNo: '', wardId: this.access.wards.length === 1 ? this.access.wards[0].wardId : '',
       complainantName: '', complainantMobile: '', description: '', address: '', latitude: null, longitude: null, photoRef: '' };
+    this.water.get<Page<WaterCallType>>('/call-types', { active: true, limit: 100 }).subscribe({
+      next: (p) => this.types.set(p.items),
+      error: (e) => this.errors.set([{ fieldId: 'cmp-type', text: `The list could not be loaded: ${errorText(e)}` }]),
+    });
   }
 
   @HostListener('document:keydown.escape')
@@ -134,6 +138,7 @@ export class WaterComplaintFormComponent implements OnInit {
   submit(): void {
     const f = this.form;
     const list: PjFormError[] = [];
+    if (!f.callCode) list.push({ fieldId: 'cmp-type', text: 'Choose what it is about' });
     if (!f.wardId && !f.consumerNo.trim()) list.push({ fieldId: 'cmp-ward', text: 'Choose the ward, or give the consumer number' });
     if (f.complainantMobile && !/^[6-9]\d{9}$/.test(`${f.complainantMobile}`.trim())) list.push({ fieldId: 'cmp-mobile', text: 'Enter a 10-digit mobile number, or leave it empty' });
     if (f.description.trim().length < 5) list.push({ fieldId: 'cmp-description', text: 'Say what the problem is, in a few words' });

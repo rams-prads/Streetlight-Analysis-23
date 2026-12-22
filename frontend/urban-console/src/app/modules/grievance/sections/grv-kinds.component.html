@@ -66,8 +66,17 @@
     @switch (mode()) {
       @case ('edit') { <app-grv-kind-edit [kind]="k" [departments]="access.departments" [modules]="modules()" (saved)="saved($event)" (cancelled)="mode.set('view')" /> }
       @case ('sub') { <app-grv-subcategory-edit [kind]="k" [sub]="sub()" (saved)="saved($event)" (cancelled)="mode.set('view')" /> }
+      @case ('hand') { <app-grv-handoff-edit [kind]="k" [rules]="rules()" [modules]="handModules()" (saved)="handSaved($event)" (cancelled)="mode.set('view')" /> }
       @default {
         <pj-summary-list [rows]="facts()" />
+        <section class="grv-subs" aria-labelledby="grv-hand-title">
+          <h3 id="grv-hand-title" class="wtr-block-title">Who does the work</h3>
+          @if (rules().length) {
+            <ul>@for (x of rules(); track x.subcategoryCode) { <li>{{ x.moduleName }}, as “{{ x.workName }}”<span class="ptx-cell-note">{{ x.subcategoryEn || (rules().length > 1 ? 'All others of this kind' : 'All of this kind') }}</span></li> }
+              @if (someHere()) { <li>{{ k.departmentEn }}, here<span class="ptx-cell-note">All others of this kind</span></li> }</ul>
+          } @else { <p class="ptx-muted">{{ k.departmentEn }}, here in Grievance.</p> }
+          @if (canManage && handModules().length) { <button type="button" class="pj-btn pj-btn-secondary grv-fit" (click)="mode.set('hand')">Change who does it</button> }
+        </section>
         <section class="grv-subs" aria-labelledby="grv-subs-title">
           <h3 id="grv-subs-title" class="wtr-block-title">Sub-categories</h3>
           @if (k.subcategories.length) {

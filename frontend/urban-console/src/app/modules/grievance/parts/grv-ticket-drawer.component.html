@@ -24,13 +24,21 @@
       <p class="pj-citizen-note warn">Looks like <b class="pj-mono">{{ t.possibleDuplicateOf }}</b>, which is still open. If it is the same problem, join it there so one team fixes it once.</p>
     }
 
+    @if (t.handoff; as h) {
+      @if (h.status === 'NEEDS_NUMBER') { <p class="pj-citizen-note warn">{{ h.moduleName }} does this work, but cannot take it without a {{ h.numberName }}. Add it below.</p> }
+      @if (h.status === 'RETURNED') { <p class="pj-citizen-note warn">{{ h.moduleName }} sent it back@if (h.note) {: “{{ h.note }}”}. Send it to the right department, or handle it here.</p> }
+      @if (h.status === 'WITH_MODULE' && staff()) { <p class="pj-citizen-note">{{ h.moduleName }} is working on this. What they do shows here, and the citizen is told.</p> }
+    }
+    @if (t.areaIncidents?.length) { <app-grv-area-notes [incidents]="t.areaIncidents!" /> }
+
     <dl class="wtr-kv ptx-home-panel wtr-section">
       <div class="grv-kv-wide"><dt>{{ L('What was reported', 'తెలిపిన సమస్య') }}</dt><dd>{{ t.description }}</dd></div>
-      <div><dt>{{ L('Where', 'ఎక్కడ') }}</dt><dd>{{ t.address || '–' }}@if (t.landmark) { ({{ t.landmark }}) }@if (t.wardNumber != null && !(t.address || '').includes(t.wardName || '~')) {, {{ L('ward', 'వార్డు') }} {{ t.wardNumber }} · {{ t.wardName }} }</dd></div>
+      <div><dt>{{ L('Where', 'ఎక్కడ') }}</dt><dd>{{ t.address }}@if (t.landmark) { ({{ t.landmark }}) }@if (t.wardNumber != null && !(t.address || '').includes(t.wardName || '~')) { {{ t.address || t.landmark ? L(', ward', ', వార్డు') : L('Ward', 'వార్డు') }} {{ t.wardNumber }} · {{ t.wardName }} } @else if (!t.address) { – }</dd></div>
       @if (t.assetCode) { <div><dt>{{ L('Scanned', 'స్కాన్ చేసినది') }}</dt><dd>{{ t.assetName }}<span class="ptx-cell-note pj-mono">{{ t.assetCode }}</span></dd></div> }
       <div><dt>{{ L('Received', 'అందింది') }}</dt><dd>{{ whenText(t.createdAt) }}, {{ channelText(t.channel) }}</dd></div>
       <div><dt>{{ L('What it is about', 'దేని గురించి') }}</dt><dd>{{ t.subcategoryEn ? i18n.L(t.subcategoryEn, t.subcategoryTe) : i18n.L(t.categoryEn, t.categoryTe) }}<span class="ptx-cell-note">{{ typeText(t.requestType) }}@if (staff() && t.moduleName) { · work owned by {{ t.moduleName }} }</span></dd></div>
       <div><dt>{{ L('Department', 'విభాగం') }}</dt><dd>{{ i18n.L(t.departmentEn, t.departmentTe) }}@if (staff() && t.autoClassified) { <span class="ptx-cell-note">Sorted from the words used</span> }</dd></div>
+      @if (t.handoff?.ref) { <div><dt>{{ L('Worked on by', 'పని చేస్తున్నది') }}</dt><dd>{{ t.handoff!.moduleName }}<span class="ptx-cell-note">{{ L('Their number', 'వారి సంఖ్య') }} <span class="pj-mono">{{ t.handoff!.ref }}</span>@if (staff() && t.handoff!.subjectNo) {, {{ t.handoff!.numberName }} <span class="pj-mono">{{ t.handoff!.subjectNo }}</span> }</span></dd></div> }
       <div><dt>{{ L('With', 'ఎవరి వద్ద') }}</dt><dd>{{ t.assignedToName || L('Not yet given to anyone', 'ఇంకా ఎవరికీ ఇవ్వలేదు') }}@if (staff() && t.escalatedToName) { <span class="ptx-cell-note">Moved up to {{ t.escalatedToName }}</span> }</dd></div>
       <div><dt>{{ t.resolvedAt ? L('Fixed', 'పరిష్కరించారు') : L('To be fixed by', 'పరిష్కార గడువు') }}</dt>
         <dd>{{ whenText(t.resolvedAt || t.slaDueAt) }} <span class="ptx-cell-note" [class.grv-late]="t.late && !t.resolvedAt">{{ due() }}</span></dd></div>
@@ -157,6 +165,9 @@
                   <pj-field label="Referred by" [error]="err('vip')"><input class="pj-input" [(ngModel)]="f.vipReference" autocomplete="off" /></pj-field>
                 }
               }
+              @case ('HAND_OVER') {
+                <pj-field [label]="(t.handoff?.numberName || 'number').replace(first, upper)" [optional]="t.handoff?.status !== 'NEEDS_NUMBER'" [error]="err('subject')"><input class="pj-input pj-mono" maxlength="40" [(ngModel)]="f.subjectNo" autocomplete="off" /></pj-field>
+              }
               @case ('REFER') { <app-grv-refer-fields [(value)]="f.refer" [error]="err('rep')" (working)="uploading.set($event)" /> }
               @case ('PETITION') { <app-grv-petition-fields [(value)]="f.petition" [error]="err('letter')" (working)="uploading.set($event)" /> }
               @case ('MERGE') {
@@ -210,7 +221,7 @@
               }
             }
 
-            @if (chosen() !== 'REFER' && chosen() !== 'PETITION') {
+            @if (chosen() !== 'REFER' && chosen() !== 'PETITION' && chosen() !== 'HAND_OVER') {
               <pj-field [label]="remarkLabel()" [optional]="remarkOptional()" [error]="err('remark')"
                 [hint]="chosen() === 'RESOLVE' || chosen() === 'REJECT' || chosen() === 'START' ? 'The citizen reads it' : ''">
                 <textarea class="pj-input" rows="2" [(ngModel)]="f.remark"></textarea>

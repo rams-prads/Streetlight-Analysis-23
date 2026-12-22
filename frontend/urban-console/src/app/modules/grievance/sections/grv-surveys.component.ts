@@ -68,8 +68,8 @@ import { GrvSurveyResultsComponent } from '../parts/grv-survey-results.component
     </section>
 
     <pj-side-panel [open]="r.panelOpen()" [heading]="r.panelRow()?.titleEn || ''" (closed)="r.closePanel()">
+      @if (r.panelRow(); as s) { <pj-tag pjPanelTag [tone]="tags[s.state].tone">{{ tags[s.state].text }}</pj-tag> }
       @if (r.panelRow(); as s) {
-        <pj-tag pjPanelTag [tone]="tags[s.state].tone">{{ tags[s.state].text }}</pj-tag>
         @if (error()) { <p class="grv-error" role="alert">{{ error() }}</p> }
         @if (mode() === 'edit') { <app-grv-survey-edit [survey]="s" [wards]="access.wards" (saved)="saved()" (cancelled)="mode.set('')" /> }
         @else if (mode() === 'ask') {

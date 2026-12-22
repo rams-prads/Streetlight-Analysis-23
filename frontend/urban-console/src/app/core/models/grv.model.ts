@@ -250,6 +250,8 @@ export interface GrvTicket {
   /** The module that owns this kind of work. */
   moduleCode: string | null;
   moduleName: string | null;
+  /** The module working on it, once handed over (SRS GRV-FR-011). */
+  handoff: GrvHandoff | null;
   /** The thing whose QR code was scanned. */
   assetCode: string | null;
   assetName: string | null;
@@ -314,6 +316,58 @@ export interface GrvTicket {
   possibleDuplicates?: { ticketNo: string; status: string; distanceM: number | null; createdAt: string }[];
 }
 
+export interface GrvHandoff {
+  moduleCode: string;
+  moduleName: string;
+  /** The complaint's number in that module. */
+  ref: string | null;
+  status: 'NEEDS_NUMBER' | 'WITH_MODULE' | 'DONE' | 'RETURNED';
+  incidentNo: string | null;
+  // staff only
+  subjectNo?: string | null;
+  note?: string | null;
+  handedAt?: string | null;
+  /** What that module goes by: "consumer number", "property number". */
+  numberName?: string | null;
+}
+
+/** A module complaints can be handed to, and what it calls the work. */
+export interface GrvHandoffModule {
+  code: string;
+  name: string;
+  on: boolean;
+  work: { code: string; nameEn: string; nameTe: string | null }[];
+}
+
+export interface GrvHandoffRule {
+  subcategoryCode: string | null;
+  subcategoryEn: string | null;
+  moduleCode: string;
+  moduleName: string;
+  workCode: string;
+  workName: string;
+}
+
+export interface GrvHandoffRules {
+  categoryCode: string;
+  nameEn: string;
+  nameTe: string | null;
+  rules: GrvHandoffRule[];
+}
+
+/** A problem a module has declared for an area. */
+export interface GrvAreaIncident {
+  module: string;
+  ref: string;
+  kindEn: string;
+  kindTe: string | null;
+  title: string;
+  wards: { wardNumber: number; wardName: string }[];
+  startedAt: string;
+  etaAt: string;
+  etaPassed: boolean;
+}
+
 export interface GrvEvent {
   action: string;
   remark: string | null;
@@ -345,6 +399,7 @@ export interface GrvExtension {
 
 /** What this person may do to the ticket now (the server decides; the screen only shows these). */
 export interface GrvAbilities {
+  handOver?: boolean;
   assign: boolean;
   start: boolean;
   resolve: boolean;
@@ -494,6 +549,8 @@ export interface GrvTicketDetail extends GrvTicket {
   extensions?: GrvExtension[];
   joined?: { ticketNo: string; complainantName: string | null; createdAt: string }[];
   similar?: { ticketNo: string; status: string; distanceM: number | null; createdAt: string; description: string }[];
+  /** Problems known in the area that may explain it. */
+  areaIncidents?: GrvAreaIncident[];
   team?: GrvPerson[];
   can: GrvAbilities;
 }

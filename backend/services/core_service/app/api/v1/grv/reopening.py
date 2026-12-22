@@ -94,6 +94,8 @@ async def reopen(db: AsyncSession, ctx: GrvContext, t: GrvTicket, reason: str, s
         await tell_staff(db, t, closed_by, "REOPENED", f"reopened after you closed it: {reason}")
     await tell_citizen(db, t, "REOPENED", f"reopened and given to a senior officer. It is to be fixed by {ist_text(t.sla_due_at)}.",
                        f"మళ్లీ తెరవబడింది, సీనియర్ అధికారికి ఇచ్చాం. పరిష్కార గడువు {ist_text(t.sla_due_at)}.")
+    from .handoff import reopened  # the module that did the work does it again (SRS GRV-FR-014)
+    await reopened(db, t, reason)
     await db.flush()
     await _flag(db, t, closed_by)
 

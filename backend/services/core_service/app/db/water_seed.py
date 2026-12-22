@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.models import User, Ward
+from app.db.water_call_models import WaterCallType, WaterCrew
 from app.db.water_models import (
     WaterBill, WaterCategory, WaterComplaint, WaterConnection, WaterCounter, WaterMeter, WaterReading, WaterRoute,
     WaterSetting, WaterTariff, utcnow,
@@ -283,8 +284,62 @@ async def _seed_demo(db: AsyncSession) -> None:
     await db.commit()
 
 
+# The call-for-service table of the SRS (module 2, "Call for service"), which the water officer keeps after that:
+# (code, type, English, Telugu, priority, hours to be there, hours to fix, skill, at the place, points to an area incident, brings, first steps)
+CALL_TYPES = [
+    ("CONTAMINATED", "DIRTY_WATER", "Dirty, smelly or coloured water", "మురికి, వాసన లేదా రంగు నీరు", "EMERGENCY", 4, 24, "QUALITY", True, True, [],
+     "Shut the valve to the line. Take a sample. Look for a sewer or a dewatered pit near the pipe. Flush the line, and send a tanker while it is shut."),
+    ("MAIN_BURST", "LEAK", "Main pipe burst or big leak", "ప్రధాన పైపు పగిలింది లేదా పెద్ద లీకేజీ", "EMERGENCY", 4, 24, "NETWORK", True, True, ["NO_SUPPLY", "LOW_PRESSURE", "CONTAMINATED"],
+     "Shut the nearest valve. Keep people and vehicles away from the pit. Tell the officer how many streets are without water."),
+    ("SEWER_OVERFLOW", "OTHER", "Sewer overflowing on the road", "రోడ్డుపై మురుగు పొంగుతోంది", "EMERGENCY", 6, 24, "SEWER", True, True, [],
+     "Put barriers around the manhole. Use the jetting machine; nobody goes into a manhole."),
+    ("NO_SUPPLY", "NO_SUPPLY", "No water", "నీరు రావడం లేదు", "HIGH", None, 12, "NETWORK", True, True, [],
+     "Check whether the whole street is without water. Check the valve and the supply time."),
+    ("LOW_PRESSURE", "NO_SUPPLY", "Low pressure", "తక్కువ ఒత్తిడి", "MEDIUM", None, 24, "NETWORK", True, True, [], "Measure the pressure at the tap and at the neighbour's."),
+    ("LEAK", "LEAK", "Leak in a service line", "సర్వీసు పైపు లీకేజీ", "MEDIUM", None, 24, "NETWORK", True, False, [], "Find the joint. If the road has to be cut, say so on the job."),
+    ("SEWER_BLOCKED", "OTHER", "Sewer line of a house blocked", "ఇంటి మురుగు లైను మూసుకుపోయింది", "MEDIUM", None, 12, "SEWER", True, False, [], None),
+    ("METER", "METER", "Meter stopped or faulty", "మీటర్ ఆగిపోయింది లేదా పాడైంది", "LOW", None, 72, "METER", True, False, [], None),
+    ("BILLING", "BILLING", "Wrong bill or a question about it", "బిల్లు తప్పు లేదా బిల్లుపై ప్రశ్న", "LOW", None, 72, "BILLING", False, False, [], None),
+    ("TANKER", "OTHER", "Send a water tanker", "నీటి ట్యాంకర్ పంపండి", "SERVICE", None, 48, "TANKER", True, False, [], None),
+    ("DESLUDGING", "OTHER", "Empty a septic tank", "సెప్టిక్ ట్యాంక్ ఖాళీ చేయండి", "SERVICE", None, 72, "SEWER", True, False, [], None),
+    ("OTHER", "OTHER", "Something else", "ఇతర సమస్య", "LOW", None, 72, "NETWORK", True, False, [], None),
+]
+
+
+async def _seed_call_types(db: AsyncSession) -> None:
+    """The call-for-service table (SRS WTR-FR-028). Once per city, on existing databases too."""
+    if await db.scalar(select(WaterCallType.id).where(WaterCallType.tenant_id == TENANT)):
+        return
+    for i, (code, broad, en, te, priority, respond, resolve, skill, on_site, area, brings, steps) in enumerate(CALL_TYPES):
+        db.add(WaterCallType(tenant_id=TENANT, code=code, complaint_type=broad, name_en=en, name_te=te, priority=priority, respond_hours=respond, resolve_hours=resolve,
+                             skill=skill, on_site=on_site, first_steps=steps, area_wide=area, brings_json=json.dumps(brings), sort_order=i, updated_by=SEED_ACTOR))
+    await db.commit()
+
+
+DEMO_CREWS = [
+    ("Pipes and supply crew", "water.fieldstaff@gwmc.gov.in", ["NETWORK", "QUALITY", "METER", "TANKER"]),
+    ("Sewer crew", "water.sewer@gwmc.gov.in", ["SEWER"]),
+    ("Bills desk", "water.officer@gwmc.gov.in", ["BILLING"]),
+]
+
+
+async def _seed_demo_crews(db: AsyncSession) -> None:
+    """Sample crews (SRS WTR-FR-029), on duty day and night so a demo works at any hour. Development only."""
+    if await db.scalar(select(WaterCrew.id).where(WaterCrew.tenant_id == TENANT)):
+        return
+    if not await db.scalar(select(User.id).where(User.username == "water.sewer@gwmc.gov.in")):
+        db.add(User(tenant_id=TENANT, username="water.sewer@gwmc.gov.in", email="water.sewer@gwmc.gov.in", password_hash=hash_password(DEMO_PASSWORD),
+                    full_name="P. Komuraiah (Sewer Crew Lead)", role="water_field_staff", assigned_modules="WTR"))
+    for name, lead, skills in DEMO_CREWS:
+        db.add(WaterCrew(tenant_id=TENANT, name=name, lead_username=lead, skills_json=json.dumps(skills), updated_by=SEED_ACTOR))
+    await db.commit()
+
+
 async def seed_water_data(db: AsyncSession) -> None:
     created = await _seed_reference(db)
+    await _seed_call_types(db)
+    if settings.ENVIRONMENT == "development":
+        await _seed_demo_crews(db)
     if not created:
         done = await db.scalar(select(WaterCounter.value).where(WaterCounter.tenant_id == TENANT, WaterCounter.name == "seed_done"))
         if settings.ENVIRONMENT == "development" and not done:

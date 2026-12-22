@@ -56,8 +56,8 @@
 </div>
 
 <pj-side-panel [open]="r.panelOpen()" [heading]="detail()?.categoryEn || ''" (closed)="r.closePanel()">
+  @if (detail(); as h) { <pj-tag pjPanelTag [tone]="tag(h).tone">{{ tag(h).text }}</pj-tag> }
   @if (detail(); as h) {
-    <pj-tag pjPanelTag [tone]="tag(h).tone">{{ tag(h).text }}</pj-tag>
     @if (mode()) {
       <div class="grv-form">
         <pj-field [label]="mode() === 'order' ? 'What is to be done' : mode() === 'done' ? 'What was done' : 'Why no work is needed'" [hint]="mode() === 'order' ? 'Work that stops it coming back, not only another clean-up' : ''">

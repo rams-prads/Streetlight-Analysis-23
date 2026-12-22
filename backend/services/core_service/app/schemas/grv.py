@@ -10,7 +10,7 @@ from app.schemas.property import CamelModel
 Channel = Literal["PORTAL", "APP", "WALK_IN", "CALL_CENTRE", "WHATSAPP", "EMAIL", "LETTER", "SOCIAL_MEDIA"]
 Priority = Literal["NORMAL", "HIGH", "URGENT"]
 IdentityMethod = Literal["ACCOUNT", "OTP", "ID_SEEN", "NONE"]
-TicketAction = Literal["ASSIGN", "START", "RESOLVE", "TRANSFER", "SET_PRIORITY", "REJECT", "MERGE", "NOTE", "REOPEN", "SET_PLACE", "SET_TOPIC"]
+TicketAction = Literal["ASSIGN", "START", "RESOLVE", "TRANSFER", "SET_PRIORITY", "REJECT", "MERGE", "NOTE", "REOPEN", "SET_PLACE", "SET_TOPIC", "HAND_OVER"]
 RequestType = Literal["COMPLAINT", "SERVICE_REQUEST", "INFORMATION", "SUGGESTION"]
 
 
@@ -30,6 +30,7 @@ class TicketCreate(CamelModel):
     category_code: Optional[str] = Field(None, max_length=40, description="Left empty, the complaint is classified from its words")
     subcategory_code: Optional[str] = Field(None, max_length=40, description="Left empty, the words decide, or none is set")
     asset_code: Optional[str] = Field(None, max_length=20, description="From a QR code: gives the place, and limits what it can be about")
+    subject_no: Optional[str] = Field(None, max_length=60, description="The property or water consumer number it is about, if they know it")
     description: str = Field(..., min_length=10, max_length=2000)
     complainant_name: Optional[str] = Field(None, max_length=150)
     mobile: Optional[str] = None
@@ -315,6 +316,18 @@ class TicketActionIn(CamelModel):
     latitude: Optional[float] = Field(None, ge=-90, le=90)
     longitude: Optional[float] = Field(None, ge=-180, le=180)
     photo_taken_at: Optional[datetime.datetime] = Field(None, description="When the photo was taken, by the device's clock")
+    subject_no: Optional[str] = Field(None, max_length=60, description="The property or consumer number the owning module needs")
+
+
+class HandoffRuleIn(CamelModel):
+    subcategory_code: Optional[str] = Field(None, max_length=40, description="Empty: the whole kind")
+    module_code: Literal["WTR", "PTX"]
+    work_code: str = Field(..., max_length=40)
+
+
+class HandoffRulesIn(CamelModel):
+    """Which module works on one kind of complaint (SRS GRV-FR-011). An empty list: its own department does."""
+    rules: List[HandoffRuleIn] = Field(default_factory=list, max_length=50)
 
 
 class ExtensionIn(CamelModel):

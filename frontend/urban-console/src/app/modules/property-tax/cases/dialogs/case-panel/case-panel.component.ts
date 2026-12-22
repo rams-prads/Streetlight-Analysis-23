@@ -24,7 +24,7 @@ export function caseOverdue(c: Pick<PtxCase, 'steps'>): boolean {
 
 /** How the application came in, in words. */
 export function channelText(channel: string): string {
-  const words: { [code: string]: string } = { COUNTER: 'at the counter', PORTAL: 'online', ONLINE: 'online', FIELD: 'in the field', CSC: 'at a Meeseva or CSC centre' };
+  const words: { [code: string]: string } = { COUNTER: 'at the counter', PORTAL: 'online', ONLINE: 'online', FIELD: 'in the field', CSC: 'at a Meeseva or CSC centre', GRIEVANCE: 'from the grievance desk' };
   return words[channel] || channel.toLowerCase();
 }
 

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.grv_handoff_models import GrvHandoff
 from app.db.grv_models import GrvExtension, GrvGuaranteeCase, GrvTicket, utcnow
 from app.db.session import get_read_db
 from .common import (
@@ -44,6 +45,8 @@ async def my_work(ctx: GrvContext = Depends(grv_context), db: AsyncSession = Dep
     if ctx.can("ticket.assign"):
         work["unassigned"] = {"count": await count(GrvTicket.status == "OPEN"), "late": await count(GrvTicket.status == "OPEN", late)}
         work["repeats"] = {"count": await count(is_open, GrvTicket.possible_duplicate_of.is_not(None)), "late": 0}
+        stuck = GrvTicket.id.in_(select(GrvHandoff.ticket_id).where(GrvHandoff.tenant_id == ctx.tenant_id, GrvHandoff.status.in_(("NEEDS_NUMBER", "RETURNED"))))
+        work["toHandOver"] = {"count": await count(is_open, stuck), "late": await count(is_open, stuck, late)}
         often = GrvTicket.reopen_count >= (await get_setting(db, ctx.tenant_id, "reopen.flag")).get("ticketTimes", 2)
         work["reopened"] = {"count": await count(is_open, often), "late": await count(is_open, often, late)}
     if ctx.can("ticket.priority"):

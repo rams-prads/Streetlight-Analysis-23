@@ -463,7 +463,7 @@ class ComplaintIn(CamelModel):
 
 
 class ComplaintAction(CamelModel):
-    action: Literal["START", "RESOLVE", "REOPEN"]
+    action: Literal["START", "RESOLVE", "REOPEN", "RETURN"]
     remark: str = Field(min_length=3)
     outcome: Optional[Literal["ACTION_TAKEN", "NO_CHANGE_NEEDED"]] = None
     application_no: Optional[str] = None

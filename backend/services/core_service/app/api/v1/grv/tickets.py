@@ -17,12 +17,15 @@ from app.db.grv_models import GrvAsset, GrvCategory, GrvDepartment, GrvExtension
 from app.db.models import User, Ward
 from app.db.session import get_read_db, get_write_db
 from app.schemas.grv import AuditIn, DecisionIn, ExtensionIn, FeedbackIn, ReopenIn, TicketActionIn, TicketCreate
+from app.db.grv_handoff_models import GrvHandoff
 from . import evidence
 from .common import (
     DONE_STATES, HAPPINESS, NODAL, OPEN_STATES, PRIORITY_RANK, GrvContext, add_event, bad_request, categories, conflict, departments,
     describe, get_setting, grv_context, ist_text, loads, new_ticket_no, not_found, notify, page, people, short_name,
     sla_hours_for, tell_citizen, tell_staff, ward_at, ward_centres, ward_maps,
 )
+from .fixing import mark_fixed
+from .handoff import WITH_MODULE, area_notices, follow_topic, hand_over, handoff_of, refuse_if_with_module, rule_for, send_change, withdraw
 from .guarantee import run_guarantee, settle as settle_guarantee, ticket_guarantee
 from .quality import draw_last_month, record_check
 from .reopening import check_reopen, reopen, window_open as reopen_window
@@ -243,6 +246,8 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
     add_event(db, ctx, t, "RECEIVED", f"{cat.name_en}{f' ({sub.name_en})' if sub else ''}, through {channel.replace('_', ' ').lower()}", to_status="OPEN")
     if auto:
         add_event(db, "system", t, "CLASSIFIED", f"Sorted as '{cat.name_en}' from the words used; sent to {dept.name_en}", internal=True)
+    handed = await hand_over(db, t, payload.subject_no)  # to the module that owns the work, where there is one (SRS GRV-FR-011)
+    assignee = t.assigned_to
     if assignee:
         add_event(db, "system", t, "ASSIGNED", f"Sent to {dept.name_en}", from_status="OPEN", to_status="ASSIGNED",
                   data={"assignedTo": assignee})
@@ -250,7 +255,8 @@ async def create_ticket(payload: TicketCreate, ctx: GrvContext = Depends(grv_con
     if duplicates:
         add_event(db, "system", t, "POSSIBLE_REPEAT", f"Looks like {duplicates[0][0].ticket_no}, which is still open", internal=True)
     await tell_citizen(db, t, "REGISTERED",
-                       f"registered with {dept.name_en}. It is to be fixed by {ist_text(t.sla_due_at)}.",
+                       f"registered with {dept.name_en}. It is to be fixed by {ist_text(t.sla_due_at)}."
+                       + (" It is part of a problem already known in your area." if handed and handed.incident_no else ""),
                        f"{dept.name_te}కు నమోదైంది. పరిష్కార గడువు {ist_text(t.sla_due_at)}.")
     await db.commit()
     data = (await describe(db, ctx.tenant_id, [t], public=not staff))[0]
@@ -290,6 +296,7 @@ async def list_tickets(
     vip: bool = Query(False), repeats: bool = Query(False), reopened: bool = Query(False, description="Reopened again and again"), audit: Optional[str] = Query(None),
     request_type: Optional[str] = Query(None, alias="requestType"), subcategory_code: Optional[str] = Query(None, alias="subcategoryCode"),
     asset_code: Optional[str] = Query(None, alias="assetCode", description="Complaints about one thing with a QR code"),
+    handoff: Optional[str] = Query(None, description="WITH_MODULE, NEEDS_NUMBER or RETURNED: open complaints another module works on, or cannot yet"),
     search: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
     ctx: GrvContext = Depends(grv_context), db: AsyncSession = Depends(get_read_db),
 ):
@@ -334,6 +341,9 @@ async def list_tickets(
         stmt = stmt.where(GrvTicket.reopen_count >= (await get_setting(db, ctx.tenant_id, "reopen.flag")).get("ticketTimes", 2))
     if audit:
         stmt = stmt.where(GrvTicket.audit_status == audit.upper())
+    if handoff:
+        stmt = stmt.where(GrvTicket.status.in_(OPEN_STATES), GrvTicket.id.in_(select(GrvHandoff.ticket_id).where(
+            GrvHandoff.tenant_id == ctx.tenant_id, GrvHandoff.status.in_(handoff.upper().split(",")))))
     text = (search or "").strip()
     if text:
         like = f"%{text}%"
@@ -348,17 +358,19 @@ async def list_tickets(
     return page(await describe(db, ctx.tenant_id, list(rows), public=ctx.is_citizen_only), total, skip, limit)
 
 
-def abilities(ctx: GrvContext, t: GrvTicket, *, pending_extension: bool, window_open: bool, needs_before: bool = False) -> Dict[str, bool]:
-    """What this person may do to this ticket now, so the screen shows only those actions."""
+def abilities(ctx: GrvContext, t: GrvTicket, *, pending_extension: bool, window_open: bool, needs_before: bool = False, elsewhere: bool = False,
+              can_hand_over: bool = False) -> Dict[str, bool]:
+    """What this person may do to this ticket now, so the screen shows only those actions. Elsewhere: another module does the work."""
     open_ = t.status in OPEN_STATES
     manages = ctx.manages(t.department_code)
     member = t.department_code in ctx.departments or bool(ctx.roles & NODAL)
     worker = ctx.username == t.assigned_to or manages
     own = t.citizen_username == ctx.username
     return {
-        "assign": open_ and ctx.can("ticket.assign") and manages,
-        "start": (t.status in ("ASSIGNED", "REOPENED") or (open_ and needs_before)) and ctx.can("ticket.work") and worker,
-        "resolve": open_ and ctx.can("ticket.work") and worker and not needs_before,
+        "handOver": open_ and can_hand_over and not elsewhere and ctx.can("ticket.transfer") and manages,
+        "assign": open_ and not elsewhere and ctx.can("ticket.assign") and manages,
+        "start": not elsewhere and (t.status in ("ASSIGNED", "REOPENED") or (open_ and needs_before)) and ctx.can("ticket.work") and worker,
+        "resolve": open_ and not elsewhere and ctx.can("ticket.work") and worker and not needs_before,
         "setPlace": open_ and ctx.can("ticket.assign") and manages,
         "setTopic": open_ and ctx.can("ticket.transfer") and manages,
         "transfer": open_ and ctx.can("ticket.transfer") and manages,
@@ -432,7 +444,10 @@ async def get_ticket(ticket_no: str, ctx: GrvContext = Depends(grv_context), db:
     if not public:
         data["referral"] = await ticket_referral(db, t)
         data["canRefer"] = ctx.can("referral.manage") and t.status in OPEN_STATES
-    data["can"] = abilities(ctx, t, pending_extension=pending, window_open=window_open, needs_before=needs_before)
+    h = await handoff_of(db, t)
+    data["areaIncidents"] = await area_notices(db, ctx.tenant_id, t.ward_id, t.category_code) if t.status in OPEN_STATES else []
+    data["can"] = abilities(ctx, t, pending_extension=pending, window_open=window_open, needs_before=needs_before, elsewhere=bool(h and h.status == WITH_MODULE),
+                            can_hand_over=not public and await rule_for(db, t) is not None)
     return data
 
 
@@ -458,6 +473,8 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
     cats = await categories(db, ctx.tenant_id)
     if a != "NOTE" and a != "REOPEN" and t.status not in OPEN_STATES:
         raise bad_request("This complaint is no longer open.")
+    if a in ("ASSIGN", "START", "RESOLVE"):
+        await refuse_if_with_module(db, t)
     message = ""
 
     if a == "ASSIGN":
@@ -520,22 +537,7 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         if not payload.photo_ref:
             raise bad_request("Attach a photo of the work done: it is the proof the citizen and the quality check see.")
         photo = await evidence.add_photo(db, ctx, t, "AFTER", payload)
-        now = utcnow()
-        t.status = "RESOLVED"
-        t.resolution_remark, t.resolution_photo_ref = remark, payload.photo_ref
-        t.resolution_latitude, t.resolution_longitude = payload.latitude, payload.longitude
-        t.resolved_at, t.resolved_by = now, ctx.username
-        t.resolved_within_sla = now <= t.sla_due_at
-        t.audit_status = "DUE" if t.audit_status == "FAILED" else None  # work that failed a check is checked again
-        add_event(db, ctx, t, "RESOLVED", remark, from_status=before, to_status="RESOLVED",
-                  data={"photoRef": payload.photo_ref, "latitude": payload.latitude, "longitude": payload.longitude,
-                        "distanceM": photo.distance_m, "withinTimeLimit": t.resolved_within_sla})
-        days = await get_setting(db, ctx.tenant_id, "reopen.days")
-        await tell_citizen(db, t, "RESOLVED", f"marked fixed: {remark}. Tell us within {days} days if it is fixed and how you feel about it, or reopen it if it is not.",
-                           f"పరిష్కరించబడింది: {remark}. {days} రోజుల్లో పరిష్కారమైందో, మీకు ఎలా అనిపించిందో చెప్పండి, లేదా కాకపోతే మళ్లీ తెరవండి.")
-        for j in (await db.execute(select(GrvTicket).where(GrvTicket.merged_into_id == t.id))).scalars().all():
-            await tell_citizen(db, j, "RESOLVED_JOINED", f"the problem (taken up as {t.ticket_no}) is fixed: {remark}.",
-                               f"సమస్య ({t.ticket_no}) పరిష్కరించబడింది: {remark}.")
+        await mark_fixed(db, ctx, t, remark, payload.photo_ref, payload.latitude, payload.longitude, photo.distance_m)
         message = "Marked fixed"
 
     elif a == "SET_PLACE":  # the citizen pinned the wrong spot, or gave only a ward: without this the photo check could never pass
@@ -554,6 +556,7 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
             t.zone_id = (await ward_maps(db, ctx.tenant_id)).get(ward_id, {}).get("zoneId")
         add_event(db, ctx, t, "PLACE_CORRECTED", remark, internal=True,
                   data={"from": old, "to": {"latitude": t.latitude, "longitude": t.longitude, "wardId": t.ward_id}})
+        await send_change(db, t, f"Place corrected: {remark}", place=True)
         if t.assigned_to != ctx.username:
             await tell_staff(db, t, t.assigned_to, "PLACE_CORRECTED", f"its place was corrected: {remark}")
         message = "Place corrected"
@@ -569,6 +572,7 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         old_due = t.sla_due_at
         await set_topic(db, t, sub, chosen=True)
         _rebase_due(t, await ticket_hours(db, t, cat, t.priority))
+        await follow_topic(db, t, sub.name_en)
         add_event(db, ctx, t, "SORTED", sub.name_en + (f": {remark}" if remark else ""), internal=True,
                   data={"subcategory": sub.code, "dueBefore": old_due, "dueNow": t.sla_due_at})
         if t.sla_due_at != old_due:
@@ -601,6 +605,7 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         t.assigned_at = utcnow() if t.assigned_to else None
         t.status = "ASSIGNED" if t.assigned_to else "OPEN"
         t.escalation_level, t.escalated_to = 0, None
+        await follow_topic(db, t, f"sent to {target.name_en}: {remark}")
         add_event(db, ctx, t, "TRANSFERRED", remark, from_status=before, to_status=t.status,
                   data={"from": old.code if old else None, "to": target.code, "category": cat.code, "assignedTo": t.assigned_to,
                         "dueNow": t.sla_due_at})
@@ -629,6 +634,8 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         if cat and new_priority != t.priority:
             _rebase_due(t, await ticket_hours(db, t, cat, new_priority))
         t.priority = new_priority
+        if t.sla_due_at != old_due:
+            await send_change(db, t, f"Priority now {new_priority.lower()}")
         add_event(db, ctx, t, "PRIORITY", remark or None, data={"priority": t.priority, "isVip": t.is_vip,
                                                                 "vipReference": t.vip_reference, "dueBefore": old_due, "dueNow": t.sla_due_at},
                   internal=True)
@@ -640,6 +647,7 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         ctx.require("ticket.reject")
         if len(remark) < 10:
             raise bad_request("Say why this is not a complaint the city can act on (10 letters or more). The citizen reads it.")
+        await withdraw(db, t, f"closed without action: {remark}")
         t.status, t.closed_at, t.close_reason = "REJECTED", utcnow(), "REJECTED"
         add_event(db, ctx, t, "REJECTED", remark, from_status=before, to_status="REJECTED")
         await tell_citizen(db, t, "REJECTED", f"closed without action: {remark}", f"చర్య లేకుండా మూసివేయబడింది: {remark}")
@@ -657,6 +665,7 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
             raise bad_request(f"{into.ticket_no} is closed; it cannot take another complaint.")
         if into.merged_into_id:
             raise bad_request(f"{into.ticket_no} was itself joined to another complaint.")
+        await withdraw(db, t, f"the same problem as {into.ticket_no}")
         t.status, t.merged_into_id, t.closed_at, t.close_reason = "MERGED", into.id, utcnow(), "MERGED"
         for child in (await db.execute(select(GrvTicket).where(GrvTicket.merged_into_id == t.id))).scalars().all():
             child.merged_into_id = into.id
@@ -666,6 +675,18 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         await tell_citizen(db, t, "MERGED", f"the same problem is already being fixed as {into.ticket_no}. You will be told when it is fixed.",
                            f"ఇదే సమస్య {into.ticket_no}గా పరిష్కారంలో ఉంది. పూర్తయినప్పుడు మీకు తెలియజేస్తాం.")
         message = f"Joined to {into.ticket_no}"
+
+    elif a == "HAND_OVER":
+        ctx.require("ticket.transfer")
+        if not ctx.manages(t.department_code):
+            raise bad_request("Only the department's officer or the grievance cell can hand this over.")
+        if await rule_for(db, t) is None:
+            raise bad_request("No other module takes this kind of complaint.")
+        h = await hand_over(db, t, payload.subject_no)
+        if h.status != WITH_MODULE:
+            raise bad_request(f"{payload.subject_no.strip()} was not found. Check the number and try again." if (payload.subject_no or "").strip()
+                              else "Enter the number it is about.")
+        message = f"Handed over as {h.module_ref}"
 
     elif a == "NOTE":
         ctx.require("ticket.view")
@@ -686,7 +707,7 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
         await reopen(db, ctx, t, remark, "STAFF")
         message = "Reopened"
 
-    if a in ("RESOLVE", "REJECT", "MERGE"):
+    if a in ("REJECT", "MERGE"):
         await settle_guarantee(db, ctx, t)
     await db.commit()
     return {"message": message, "ticketNo": t.ticket_no, "status": t.status}
@@ -774,6 +795,7 @@ async def decide_extension(extension_id: str, payload: DecisionIn, ctx: GrvConte
     if e.status == "APPROVED" and t.status in OPEN_STATES:
         t.sla_due_at = t.sla_due_at + datetime.timedelta(hours=e.hours)
         t.extension_hours = (t.extension_hours or 0) + e.hours
+        await send_change(db, t, f"{e.hours:g} more hours given")
         add_event(db, ctx, t, "MORE_TIME_GIVEN", f"{e.hours:g} more hours" + (f": {remark}" if remark else ""), data={"dueNow": t.sla_due_at})
         await tell_citizen(db, t, "EXTENDED", f"needs more time. It is now to be fixed by {ist_text(t.sla_due_at)}.",
                            f"మరింత సమయం అవసరం. కొత్త గడువు {ist_text(t.sla_due_at)}.")
@@ -801,6 +823,7 @@ async def give_feedback(ticket_no: str, payload: FeedbackIn, ctx: GrvContext = D
     t.status, t.closed_at, t.close_reason = "CLOSED", utcnow(), "RATED"
     if payload.level == "UNHAPPY" and t.audit_status is None:  # fixed, but the citizen is not happy: always checked
         t.audit_status = "DUE"
+    await send_change(db, t, answer="FIXED")
     add_event(db, ctx, t, "RATED", payload.level.capitalize() + (f": {t.feedback}" if t.feedback else ""), from_status="RESOLVED",
               to_status="CLOSED", data={"level": payload.level, "onBehalf": t.citizen_username != ctx.username})
     await db.commit()
@@ -896,6 +919,7 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
             if target == t.escalated_to or (t.assigned_to in chain and chain.index(target) <= chain.index(t.assigned_to)):
                 continue  # the person already holding it, or someone below them: go straight to the next level when it is due
             t.escalated_to = target
+            await send_change(db, t, f"Late; the grievance desk has taken it up with {target}", level=t.escalation_level)
             hours_late = int((now - t.sla_due_at).total_seconds() // 3600)
             add_event(db, actor, t, "ESCALATED", f"Past its time limit by {hours_late} hours; taken up with {target} (level {t.escalation_level})",
                       data={"level": t.escalation_level, "to": target})
@@ -914,6 +938,7 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
     for t in (await db.execute(select(GrvTicket).where(GrvTicket.tenant_id == tenant_id, GrvTicket.status == "RESOLVED",
                                                        GrvTicket.resolved_at < cutoff))).scalars().all():
         t.status, t.closed_at, t.close_reason = "CLOSED", now, "NO_RESPONSE"
+        await send_change(db, t, answer="NO_ANSWER")
         add_event(db, actor, t, "CLOSED", f"Closed without feedback: no answer within {days} days of being fixed", from_status="RESOLVED", to_status="CLOSED")
         closed += 1
     sampled = await draw_last_month(db, tenant_id, actor)

@@ -22,6 +22,9 @@ import { WaterBillingComponent } from './sections/water-billing.component';
 import { WaterCollectionComponent } from './sections/water-collection.component';
 import { WaterArrearsComponent } from './sections/water-arrears.component';
 import { WaterComplaintsComponent } from './sections/water-complaints.component';
+import { WaterIncidentsComponent } from './sections/water-incidents.component';
+import { WaterCrewsComponent } from './sections/water-crews.component';
+import { WaterCallTypesComponent } from './sections/water-call-types.component';
 import { WaterMapComponent } from './sections/water-map.component';
 import { WaterReportsComponent } from './sections/water-reports.component';
 import { WaterApprovalsComponent } from './sections/water-approvals.component';
@@ -45,6 +48,7 @@ const PIN_KEY = 'urban_nav_pinned';
     CommonModule, IconComponent, PageHeaderComponent, WaterOverviewComponent, WaterConnectionsComponent, WaterApplicationsComponent,
     WaterReadingsComponent, WaterBillingComponent, WaterCollectionComponent, WaterArrearsComponent, WaterComplaintsComponent,
     WaterMapComponent, WaterReportsComponent, WaterApprovalsComponent, WaterAdminComponent, WaterCitizenComponent, WaterFieldComponent,
+    WaterIncidentsComponent, WaterCrewsComponent, WaterCallTypesComponent,
   ],
   templateUrl: './water-shell.component.html',
   styleUrls: ['../property-tax/ptx.scss', './water.scss'],

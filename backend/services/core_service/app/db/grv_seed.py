@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import hash_password
+from app.db.grv_handoff_models import GrvHandoffRule
 from app.db.grv_models import (
     GrvAsset, GrvAssetType, GrvCategory, GrvCategoryRule, GrvCounter, GrvDepartment, GrvEvidence, GrvGrievanceDay, GrvSetting, GrvSubcategory, GrvRepresentative, GrvTicket, GrvTicketEvent, utcnow,
 )
@@ -474,6 +475,50 @@ async def _seed_demo(db: AsyncSession) -> None:
     logger.info("Grievance demo data: %s complaints.", len(made))
 
 
+# (kind, sub-category, module, what it is there): which module works on it (SRS GRV-FR-011). Roadside drains stay with Public health.
+HANDOFFS = [
+    ("NO_WATER", "", "WTR", "NO_SUPPLY"), ("NO_WATER", "TANKER", "WTR", "TANKER"),
+    ("PIPE_LEAK", "", "WTR", "LEAK"), ("PIPE_LEAK", "BURST", "WTR", "MAIN_BURST"),
+    ("DIRTY_WATER", "", "WTR", "CONTAMINATED"), ("LOW_PRESSURE", "", "WTR", "LOW_PRESSURE"),
+    ("DRAIN_BLOCK", "SEWER", "WTR", "SEWER_OVERFLOW"), ("DRAIN_BLOCK", "DESLUDGE", "WTR", "DESLUDGING"),
+    ("WATER_BILL", "", "WTR", "BILLING"), ("WATER_BILL", "METER", "WTR", "METER"),
+    ("TAX_BILL", "", "PTX", "WRONG_AMOUNT"), ("TAX_BILL", "AREA", "PTX", "WRONG_AREA"), ("TAX_BILL", "OWNER", "PTX", "WRONG_OWNER"),
+    ("TAX_BILL", "NOT_RECEIVED", "PTX", "BILL_NOT_RECEIVED"), ("PAYMENT_MISSING", "", "PTX", "PAYMENT_NOT_CREDITED"),
+]
+TAX_SUBS = [("AREA", "The area is wrong", "విస్తీర్ణం తప్పు", ["area", "measured", "square feet"]), ("OWNER", "The owner's name is wrong", "యజమాని పేరు తప్పు", ["owner name", "my name", "old owner"]),
+            ("NOT_RECEIVED", "The bill has not come", "బిల్లు రాలేదు", ["not received", "did not get", "no bill"])]
+
+
+async def _seed_handoffs(db: AsyncSession) -> None:
+    """Which kinds go to Water and Property Tax, and the kinds those two were missing. Once per city, on existing databases too. It runs after
+    the sample complaints, which their departments worked on here."""
+    if await db.scalar(select(GrvHandoffRule.id).where(GrvHandoffRule.tenant_id == TENANT)):
+        return
+    have = {c.code: c for c in (await db.execute(select(GrvCategory).where(GrvCategory.tenant_id == TENANT))).scalars().all()}
+    depts = set((await db.execute(select(GrvDepartment.code).where(GrvDepartment.tenant_id == TENANT))).scalars().all())
+    subs = {(s.category_code, s.code) for s in (await db.execute(select(GrvSubcategory).where(GrvSubcategory.tenant_id == TENANT))).scalars().all()}
+    if "WATER_BILL" not in have and "WATER" in depts:
+        after = have["LOW_PRESSURE"].sort_order if "LOW_PRESSURE" in have else 0
+        have["WATER_BILL"] = GrvCategory(tenant_id=TENANT, code="WATER_BILL", department_code="WATER", name_en="Water bill or meter", name_te="నీటి బిల్లు లేదా మీటర్", sla_hours=72,
+                                         default_priority="NORMAL", keywords_json=json.dumps(["water bill", "water meter", "meter reading", "meter stopped"]), icon="ri-dashboard-3-line", sort_order=after)
+        db.add(have["WATER_BILL"])
+        db.add(GrvCategoryRule(tenant_id=TENANT, category_code="WATER_BILL", request_type="COMPLAINT", module_code="WTR", updated_by=SEED_ACTOR))
+        for i, (code, en, te, words) in enumerate([("BILL", "The bill is wrong", "బిల్లు తప్పు", ["bill"]), ("METER", "The meter has stopped or is faulty", "మీటర్ ఆగిపోయింది లేదా పాడైంది", ["meter"])]):
+            db.add(GrvSubcategory(tenant_id=TENANT, category_code="WATER_BILL", code=code, name_en=en, name_te=te, keywords_json=json.dumps(words), sort_order=i, updated_by=SEED_ACTOR))
+        subs |= {("WATER_BILL", "BILL"), ("WATER_BILL", "METER")}
+        office = await db.scalar(select(GrvSetting).where(GrvSetting.tenant_id == TENANT, GrvSetting.key == "evidence.officeKinds"))
+        if office is not None:
+            office.value_json = json.dumps(json.loads(office.value_json) + ["WATER_BILL"])
+    if "TAX_BILL" in have and not any(k == "TAX_BILL" for k, _ in subs):
+        for i, (code, en, te, words) in enumerate(TAX_SUBS):
+            db.add(GrvSubcategory(tenant_id=TENANT, category_code="TAX_BILL", code=code, name_en=en, name_te=te, keywords_json=json.dumps(words), sort_order=i, updated_by=SEED_ACTOR))
+            subs.add(("TAX_BILL", code))
+    for kind, sub, module, work in HANDOFFS:
+        if kind in have and (not sub or (kind, sub) in subs):
+            db.add(GrvHandoffRule(tenant_id=TENANT, category_code=kind, subcategory_code=sub, module_code=module, work_code=work, updated_by=SEED_ACTOR))
+    await db.commit()
+
+
 async def seed_grv_data(db: AsyncSession) -> None:
     from app.db.grv_insight_seed import seed_articles
     from app.db.grv_rti_seed import seed_rti_data
@@ -485,12 +530,14 @@ async def seed_grv_data(db: AsyncSession) -> None:
     await _seed_asset_types(db)
     await seed_articles(db)
     if settings.ENVIRONMENT != "development":
+        await _seed_handoffs(db)
         await seed_rti_data(db, development=False)
         return
     await _seed_accounts(db)
     done = await db.scalar(select(GrvCounter.value).where(GrvCounter.tenant_id == TENANT, GrvCounter.name == "seed_done"))
     if not done and created:
         await _seed_demo(db)
+    await _seed_handoffs(db)
     await _seed_demo_assets(db)
     await _seed_demo_representatives(db)
     await _seed_demo_day(db)

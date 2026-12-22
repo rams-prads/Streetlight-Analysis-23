@@ -5,6 +5,7 @@ link switches (WB-IR-08), connection register export (WB-IR-04), data migration 
 document and photo storage (WB-NF-65), QR verification (SRS 3.1.1) and the daily jobs (WB-40..WB-51).
 """
 import csv
+import datetime
 import io
 import os
 import re
@@ -24,7 +25,7 @@ from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
 from app.db.water_models import (
     WaterApiLog, WaterAuditLog, WaterBill, WaterCategory, WaterComplaint, WaterConnection, WaterEvent, WaterMeter,
-    WaterMigrationException, WaterNotification, WaterReceipt, WaterSetting,
+    WaterMigrationException, WaterNotification, WaterReceipt, WaterSetting, utcnow,
 )
 from app.schemas.water import CategoryCreate, MigrationBatch, MigrationRecord, SettingChange
 from .applications import escalate_overdue_applications
@@ -35,8 +36,10 @@ from .common import (
     conflict, dues_summary, dumps, get_setting, loads, new_consumer_no, not_found, post_ledger, today, ward_maps,
     water_context,
 )
+from .calls import add_calls, close_unanswered
 from .complaints import complaint_dict, escalate_complaints
 from .connections import bill_dict, bulk_balances
+from .incidents import area_notices
 from .payments import reconcile_pending_intents
 from .property_link import citizen_may_open
 
@@ -398,13 +401,17 @@ async def citizen_lookup(consumer_no: str = Query(..., alias="consumerNo"), mobi
     receipts = (await db.execute(select(WaterReceipt).where(WaterReceipt.connection_id == conn.id).order_by(WaterReceipt.created_at.desc()).limit(6))).scalars().all()
     complaints = (await db.execute(select(WaterComplaint).where(WaterComplaint.connection_id == conn.id).order_by(WaterComplaint.created_at.desc()).limit(5))).scalars().all()
     wards, _ = await ward_maps(db, ctx.tenant_id)
+    told = await add_calls(db, ctx.tenant_id, list(complaints), [complaint_dict(c, wards, conn.consumer_no, public=True) for c in complaints], public=True)
+    since = utcnow() - datetime.timedelta(days=float(await get_setting(db, ctx.tenant_id, "complaint.reopenDays")))
+    for c, item in zip(complaints, told):  # is it fixed? asked of the person who complained, here only when they complained here
+        item["canAnswer"] = c.created_by == ctx.username and c.status == "CLOSED" and not item["ticketNo"] and item["answer"] in (None, "WAITING") and c.closed_at >= since
     return {
         "consumerNo": conn.consumer_no, "consumerName": conn.consumer_name, "address": conn.address, "status": conn.status,
         "category": conn.category_code, "isMetered": conn.is_metered, "dues": dues_summary(bal), "paymentStatus": payment_status(bal),
         "bills": [bill_dict(b) for b in bills],
         "receipts": [{"receiptNo": r.receipt_no, "amount": float(r.amount), "date": r.receipt_date, "mode": r.payment_mode,
                       "status": r.status, "verificationCode": r.verification_code} for r in receipts],
-        "complaints": [complaint_dict(c, wards, conn.consumer_no, public=True) for c in complaints],
+        "complaints": told, "areaIncidents": await area_notices(db, ctx.tenant_id, conn.ward_id),
     }
 
 
@@ -442,6 +449,7 @@ async def run_daily_jobs(ctx: WaterContext = Depends(water_context), db: AsyncSe
     result["disconnection"] = await run_disconnection(db, ctx, as_of)
     await db.commit()
     result["complaintEscalations"] = await escalate_complaints(db, ctx)
+    result["complaintsUnanswered"] = await close_unanswered(db, ctx.tenant_id)
     result["applicationEscalations"] = await escalate_overdue_applications(db, ctx)
     audit(db, ctx, "DAILY_JOBS_RUN", "job", None, None, {"asOf": as_of})
     await db.commit()

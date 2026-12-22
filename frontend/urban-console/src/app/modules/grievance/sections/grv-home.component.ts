@@ -12,6 +12,7 @@ const TASKS: { key: string; en: string; te: string; go: string }[] = [
   { key: 'mine', en: 'Given to me', te: 'నాకు ఇచ్చినవి', go: 'complaints/mine' },
   { key: 'late', en: 'Past the time limit', te: 'గడువు దాటినవి', go: 'complaints/late' },
   { key: 'unassigned', en: 'Not yet given to anyone', te: 'ఇంకా ఎవరికీ ఇవ్వనివి', go: 'complaints/unassigned' },
+  { key: 'toHandOver', en: 'To be sent on: a number is missing, or it came back', te: 'పంపాల్సినవి: సంఖ్య లేదు, లేదా తిరిగి వచ్చాయి', go: 'complaints/stuck' },
   { key: 'extensions', en: 'More time asked', te: 'అదనపు సమయం కోరినవి', go: 'extensions' },
   { key: 'checks', en: 'Quality checks due', te: 'నాణ్యత తనిఖీలు', go: 'complaints/checks' },
   { key: 'guarantee', en: 'Penalties to decide under the services guarantee law', te: 'సేవల హామీ చట్టం కింద నిర్ణయించాల్సిన జరిమానాలు', go: 'guarantee' },

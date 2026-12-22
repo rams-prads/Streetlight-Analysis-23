@@ -318,8 +318,135 @@ export interface WaterComplaint {
   closedAt?: string;
   assignedTo?: string;
   complainantName?: string;
+  complainantMobileMasked?: string;
   createdAt: string;
   timeline?: TimelineEntry[];
+  // what it is and how it is handled (SRS WTR-FR-028, 029)
+  callCode?: string | null;
+  callNameEn?: string | null;
+  callNameTe?: string | null;
+  /** The complaint's number in Grievance, when it came from there: the person is told from there. */
+  ticketNo?: string | null;
+  /** What the person said once it was closed. */
+  answer?: 'WAITING' | 'FIXED' | 'NOT_FIXED' | 'NO_ANSWER' | null;
+  canAnswer?: boolean;
+  reopenCount?: number;
+  incident?: { incidentNo: string; title: string; status: string; etaAt: string } | null;
+  // staff only
+  priority?: CallPriority;
+  emergency?: boolean;
+  onSite?: boolean;
+  respondDueAt?: string | null;
+  respondedAt?: string | null;
+  respondLate?: boolean;
+  identifiedBy?: string | null;
+  crewName?: string | null;
+  possibleRepeatOf?: string | null;
+  joinedTo?: string | null;
+  beforePhotoRef?: string | null;
+  roadCut?: boolean;
+  roadNote?: string | null;
+  roadRestoredAt?: string | null;
+  returned?: boolean;
+  firstSteps?: string | null;
+  materials?: { id: string; item: string; quantity: string; unit: string; addedBy: string; addedAt: string }[];
+  joined?: { complaintNo: string; complainantName: string | null; ticketNo: string | null; createdAt: string }[];
+}
+
+export type CallPriority = 'EMERGENCY' | 'HIGH' | 'MEDIUM' | 'LOW' | 'SERVICE';
+
+/** One line of the call-for-service list (SRS WTR-FR-028). */
+export interface WaterCallType {
+  code: string;
+  complaintType: string;
+  nameEn: string;
+  nameTe: string;
+  priority: CallPriority;
+  respondHours: number | null;
+  resolveHours: number;
+  skill: string;
+  onSite: boolean;
+  firstSteps: string | null;
+  /** Several of these together point to one problem in the area. */
+  areaWide: boolean;
+  /** Other kinds of call it explains, for example a burst main and no water. */
+  brings: string[];
+  isActive: boolean;
+}
+
+export interface WaterCrew {
+  id: string;
+  name: string;
+  leadUsername: string;
+  leadName: string;
+  members: string[];
+  skills: string[];
+  wardIds: string[];
+  wardNumbers: number[];
+  weekdays: number[];
+  startsAt: string;
+  endsAt: string;
+  isActive: boolean;
+  onDuty: boolean;
+  openJobs: number;
+}
+
+export interface WaterCrewOptions {
+  skills: { code: string; en: string; te?: string }[];
+  people: { username: string; name: string }[];
+}
+
+/** One problem behind many calls (SRS WTR-FR-030). */
+export interface WaterIncident {
+  incidentNo: string;
+  callCode: string;
+  callNameEn: string;
+  callNameTe: string | null;
+  alsoExplains: string[];
+  title: string;
+  wardIds: string[];
+  wards: { wardNumber: number; wardName: string }[];
+  status: 'OPEN' | 'CLOSED';
+  startedAt: string;
+  etaAt: string;
+  etaPassed: boolean;
+  restoredAt: string | null;
+  minutes: number;
+  cause: string | null;
+  closingNote: string | null;
+  photoRef: string | null;
+  raisedBy: string;
+  closedBy: string | null;
+  calls: number;
+  openCalls: number;
+  updates?: { kind: 'RAISED' | 'UPDATE' | 'CLOSED'; note: string | null; etaAt: string | null; told: number; by: string; at: string }[];
+  callList?: { complaintNo: string; status: string; address: string | null; ticketNo: string | null; createdAt: string }[];
+  firstEtaAt?: string | null;
+  withinFirstEta?: boolean | null;
+}
+
+/** Several calls of one kind from one ward: most likely one problem. */
+export interface WaterIncidentHint {
+  wardId: string;
+  wardNumber: number;
+  wardName: string;
+  callCode: string;
+  callNameEn: string;
+  calls: number;
+  firstAt: string;
+  complaintNos: string[];
+}
+
+/** An open problem in an area, as people outside Water see it. */
+export interface AreaIncident {
+  ref: string;
+  kindEn: string;
+  kindTe: string | null;
+  title: string;
+  wards: { wardNumber: number; wardName: string }[];
+  startedAt: string;
+  etaAt: string;
+  etaPassed: boolean;
 }
 
 export interface WaterOrder {

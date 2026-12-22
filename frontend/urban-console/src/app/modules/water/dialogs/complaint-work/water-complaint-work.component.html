@@ -1,0 +1,159 @@
+<div class="wtr-drawer-backdrop" (click)="close()"></div>
+<aside class="wtr-drawer" role="dialog" aria-modal="true" [attr.aria-label]="'Complaint ' + complaintNo()" (keydown.escape)="close()">
+  @if (c(); as c) {
+    <div class="wtr-drawer-head">
+      <div>
+        <h2>{{ name(c) }}</h2>
+        <span class="pj-cell-sub">{{ c.complaintNo }}@if (c.ticketNo) { · Grievance {{ c.ticketNo }} }</span>
+        <span class="wtr-drawer-tags">
+          <pj-tag [tone]="tag(c).tone">{{ tag(c).text }}</pj-tag>
+          @if (c.priority) { <pj-tag [tone]="priorityTone(c.priority)">{{ priorityText(c.priority) }}</pj-tag> }
+          @if (c.incident) { <pj-tag tone="info">{{ c.incident.incidentNo }}</pj-tag> }
+        </span>
+      </div>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="close()" [disabled]="busy()">{{ i18n.t('close') }}</button>
+    </div>
+    <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+
+    @if (c.joinedTo) {
+      <p class="pj-citizen-note">The same problem as <b class="pj-mono">{{ c.joinedTo }}</b>. Work on that one; this is closed with it.</p>
+    } @else if (c.possibleRepeatOf && open(c)) {
+      <div class="pj-citizen-note warn">
+        <p>Looks like <b class="pj-mono">{{ c.possibleRepeatOf }}</b>, which is still open and close by.</p>
+        @if (canSend()) { <button type="button" class="pj-btn pj-btn-secondary" (click)="join(c.possibleRepeatOf)" [disabled]="busy()">It is the same: join them</button> }
+      </div>
+    }
+    @if (c.incident; as i) {
+      <p class="pj-citizen-note">Part of a problem in the area: {{ i.title }}. @if (i.status === 'OPEN') { Expected to be fixed by {{ whenText(i.etaAt) }}. }</p>
+    }
+
+    <dl class="wtr-kv ptx-home-panel wtr-section">
+      <div><dt>What they said</dt><dd>{{ c.description }}</dd></div>
+      <div><dt>Where</dt><dd>{{ c.address }}@if (c.wardNumber != null) { {{ c.address ? ', ward' : 'Ward' }} {{ c.wardNumber }} · {{ c.wardName }} } @else if (!c.address) { – }</dd></div>
+      <div><dt>Connection</dt><dd>@if (c.consumerNo) { <span class="pj-mono">{{ c.consumerNo }}</span> } @else { Not known }<span class="ptx-cell-note">{{ foundText(c.identifiedBy) }}</span></dd></div>
+      <div><dt>From</dt><dd>{{ c.complainantName || 'Name not given' }}@if (c.complainantMobileMasked) { · <span class="pj-mono">{{ c.complainantMobileMasked }}</span> }<span class="ptx-cell-note">{{ whenText(c.createdAt) }}, {{ sourceText(c.source) }}</span></dd></div>
+      <div><dt>With</dt><dd>{{ c.crewName || c.assignedTo || 'No one yet' }}@if (c.crewName) { <span class="ptx-cell-note">{{ c.assignedTo }}</span> }</dd></div>
+      @if (c.respondDueAt && !c.respondedAt && open(c)) { <div><dt>Reach the place by</dt><dd [class.wtr-late]="c.respondLate">{{ whenText(c.respondDueAt) }}</dd></div> }
+      <div><dt>{{ open(c) ? 'Fix it by' : 'Closed' }}</dt><dd [class.wtr-late]="open(c) && c.overdue">{{ whenText(open(c) ? c.slaDueAt : c.closedAt) }}@if (c.escalationLevel && open(c)) { <span class="ptx-cell-note">Moved up to a senior officer</span> }</dd></div>
+      @if (c.closingRemark) { <div><dt>What was done</dt><dd>{{ c.closingRemark }}</dd></div> }
+      @if (answerText(c.answer); as said) { <div><dt>The person says</dt><dd>{{ said }}</dd></div> }
+      @if (c.reopenCount) { <div><dt>Opened again</dt><dd>{{ plural(c.reopenCount, 'time') }}</dd></div> }
+      @if (c.roadCut) { <div><dt>Road cut</dt><dd>{{ c.roadNote }}<span class="ptx-cell-note" [class.wtr-late]="!c.roadRestoredAt">{{ c.roadRestoredAt ? 'Repaired ' + whenText(c.roadRestoredAt) : 'Not yet repaired' }}</span></dd></div> }
+    </dl>
+
+    @if (c.firstSteps && c.status === 'OPEN') {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-w-first"><h3 id="wtr-w-first" class="wtr-block-title">First steps</h3><p class="wtr-first">{{ c.firstSteps }}</p></section>
+    }
+
+    @if (c.photoRef || c.beforePhotoRef || c.closingPhotoRef) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-w-photos">
+        <h3 id="wtr-w-photos" class="wtr-block-title">Photos</h3>
+        <div class="wtr-photos">
+          @if (c.photoRef) { <figure><app-water-photo [ref]="c.photoRef" alt="The problem, as reported" /><figcaption>As reported</figcaption></figure> }
+          @if (c.beforePhotoRef) { <figure><app-water-photo [ref]="c.beforePhotoRef" alt="Before the work" /><figcaption>Before the work</figcaption></figure> }
+          @if (c.closingPhotoRef) { <figure><app-water-photo [ref]="c.closingPhotoRef" alt="After the work" /><figcaption>After the work</figcaption></figure> }
+        </div>
+      </section>
+    }
+
+    @if (choices().length) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-w-act">
+        <h3 id="wtr-w-act" class="wtr-block-title">What would you like to do?</h3>
+        <div class="wtr-choices" role="group">
+          @for (k of choices(); track k.kind) {
+            <button type="button" class="pj-btn" [class.pj-btn-main]="chosen() === k.kind" [class.pj-btn-secondary]="chosen() !== k.kind" [attr.aria-pressed]="chosen() === k.kind"
+              (click)="choose(chosen() === k.kind ? '' : k.kind)"><app-icon [name]="k.icon" [size]="18"></app-icon> {{ k.label }}</button>
+          }
+        </div>
+        @if (chosen()) {
+          <div class="wtr-inline-form">
+            @switch (chosen()) {
+              @case ('DISPATCH') {
+                <pj-field label="Crew" [error]="err('crew')">
+                  <select class="pj-input" [(ngModel)]="f.crewId">
+                    <option value="">Choose a crew</option>
+                    @for (k of crews(); track k.id) { <option [value]="k.id">{{ k.name }} ({{ k.onDuty ? 'on duty' : 'off duty' }}, {{ plural(k.openJobs, 'job') }})</option> }
+                  </select>
+                </pj-field>
+              }
+              @case ('SET_CALL') {
+                <pj-field label="What it is" hint="Its urgency and time limit follow" [error]="err('call')">
+                  <select class="pj-input" [(ngModel)]="f.callCode">
+                    @for (t of types(); track t.code) { <option [value]="t.code">{{ t.nameEn }} ({{ priorityText(t.priority).toLowerCase() }}, {{ hoursText(t.resolveHours) }})</option> }
+                  </select>
+                </pj-field>
+              }
+              @case ('IDENTIFY') { <pj-field label="Consumer number" [error]="err('consumer')"><input class="pj-input" [(ngModel)]="f.consumerNo" autocomplete="off" /></pj-field> }
+              @case ('LINK') { <pj-field label="Number of the open complaint about the same problem" hint="This one is closed with it" [error]="err('into')"><input class="pj-input" [(ngModel)]="f.complaintNo" autocomplete="off" /></pj-field> }
+              @case ('REASSIGN') {
+                <pj-field label="Give it to" [error]="err('who')">
+                  <select class="pj-input" [(ngModel)]="f.assignTo"><option value="">Choose a person</option>@for (p of people(); track p.username) { <option [value]="p.username">{{ p.name }}</option> }</select>
+                </pj-field>
+              }
+              @case ('SET_PLACE') {
+                <pj-field label="The right place" [hint]="f.latitude != null ? 'Marked.' : 'Click the map'" [error]="err('place')">
+                  <pj-mini-map [lat]="c.latitude ?? null" [lng]="c.longitude ?? null" [picking]="true" label="Map of where the problem is" pickHint="Click the map where the problem is."
+                    (picked)="f.latitude = round6($event.lat); f.longitude = round6($event.lng)" />
+                </pj-field>
+              }
+              @case ('MATERIAL') {
+                <div class="wtr-form-grid">
+                  <pj-field label="Material" [error]="err('item')"><input class="pj-input" maxlength="120" [(ngModel)]="f.item" autocomplete="off" /></pj-field>
+                  <pj-field label="Quantity" [error]="err('quantity')"><input class="pj-input short" inputmode="decimal" [(ngModel)]="f.quantity" autocomplete="off" /></pj-field>
+                  <pj-field label="Unit" hint="For example m, no, kg" [error]="err('unit')"><input class="pj-input short" maxlength="20" [(ngModel)]="f.unit" autocomplete="off" /></pj-field>
+                </div>
+              }
+            }
+            @if (asksPhoto()) {
+              <pj-field [label]="chosen() === 'START' ? 'Photo before the work' : 'Photo of the work done'" [hint]="uploading() ? 'Adding the photo…' : f.photoRef ? 'Photo added' : ''" [error]="err('photo')">
+                <input class="pj-input" type="file" accept="image/*" capture="environment" (change)="attach($event)" />
+              </pj-field>
+              @if (c.onSite) {
+                <pj-field label="Where you are" [hint]="f.latitude != null ? placeText() : 'Shows the photo was taken at the place'" [error]="err('place')">
+                  <button type="button" class="pj-btn pj-btn-secondary" (click)="locate()" [disabled]="locating()"><app-icon name="ri-map-pin-line" [size]="18"></app-icon> {{ locating() ? 'Finding you…' : 'Use this device’s location' }}</button>
+                </pj-field>
+              }
+            }
+            @if (remarkLabel(); as label) {
+              <pj-field [label]="label" [optional]="chosen() === 'DISPATCH'" [error]="err('remark')"><textarea class="pj-input" rows="2" [(ngModel)]="f.remark"></textarea></pj-field>
+            }
+            <div class="pj-btn-row">
+              <button type="button" class="pj-btn pj-btn-main" (click)="submit()" [disabled]="busy() || uploading()" [attr.aria-busy]="busy()">{{ doText() }}</button>
+              <button type="button" class="pj-btn pj-btn-tertiary" (click)="choose('')" [disabled]="busy()">Cancel</button>
+            </div>
+          </div>
+        }
+      </section>
+    }
+
+    @if (c.materials?.length || c.joined?.length) {
+      <section class="ptx-home-panel wtr-section">
+        @if (c.materials?.length) {
+          <h3 class="wtr-block-title">Materials used</h3>
+          <ul class="wtr-lines">
+            @for (m of c.materials; track m.id) {
+              <li><span>{{ m.item }}</span><b>{{ m.quantity }} {{ m.unit }}</b>
+                @if (open(c) && can('complaint.work')) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="removeMaterial(m.id)" [disabled]="busy()" [attr.aria-label]="'Remove ' + m.item">Remove</button> }</li>
+            }
+          </ul>
+        }
+        @if (c.joined?.length) {
+          <h3 class="wtr-block-title">Joined to this one</h3>
+          <ul class="wtr-lines">@for (j of c.joined; track j.complaintNo) { <li><span class="pj-mono">{{ j.complaintNo }}</span>{{ j.complainantName || 'Name not given' }}, {{ whenText(j.createdAt) }}</li> }</ul>
+        }
+      </section>
+    }
+
+    @if (c.timeline?.length) {
+      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-w-history">
+        <h3 id="wtr-w-history" class="wtr-block-title">What happened</h3>
+        <ol class="wtr-history">
+          @for (t of c.timeline; track $index) { <li><span class="ptx-cell-note">{{ whenText(t.at) }} · {{ t.actor }}</span>{{ stepText(t.action) }}@if (t.remark) {: {{ t.remark }} }</li> }
+        </ol>
+      </section>
+    }
+  } @else if (failed()) {
+    <div class="wtr-drawer-head"><div><h2>{{ complaintNo() }}</h2></div><button type="button" class="pj-btn pj-btn-secondary" (click)="close()">{{ i18n.t('close') }}</button></div>
+    <div class="ptx-alert error">{{ failed() }} <button type="button" class="pj-btn pj-btn-tertiary" (click)="load()">Try again</button></div>
+  } @else { <p class="ptx-muted">Opening the complaint…</p> }
+</aside>

@@ -22,9 +22,16 @@
           </select>
         </pj-field>
         <pj-field label="About">
-          <select class="pj-input" (change)="r.setFilter('type', $any($event.target).value)">
-            <option value="" [selected]="!r.filters()['type']">Anything</option>
-            @for (t of types; track t) { <option [value]="t" [selected]="r.filters()['type'] === t">{{ i18n.t(t) }}</option> }
+          <select class="pj-input" (change)="r.setFilter('callCode', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['callCode']">Anything</option>
+            @for (t of types(); track t.code) { <option [value]="t.code" [selected]="r.filters()['callCode'] === t.code">{{ i18n.lang() === 'te' ? t.nameTe : t.nameEn }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Needs">
+          <select class="pj-input" (change)="needs($any($event.target).value)">
+            <option value="" [selected]="!r.filters()['emergency'] && !r.filters()['road']">Anything</option>
+            <option value="emergency" [selected]="r.filters()['emergency']">Emergency work</option>
+            <option value="road" [selected]="r.filters()['road']">A road repair</option>
           </select>
         </pj-field>
         <pj-field [label]="i18n.t('ward')">
@@ -76,16 +83,23 @@
               @for (c of r.rows(); track c.id) {
                 <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.complaintNo === c.complaintNo">
                   <td>
-                    <button type="button" class="pj-row-link" (click)="r.open(c)">{{ i18n.t(c.complaintType) }}</button>
+                    <button type="button" class="pj-row-link" (click)="r.open(c)">{{ callName(c) }}</button>
                     <span class="pj-cell-sub">{{ c.complaintNo }}@if (c.consumerNo) { · {{ c.consumerNo }} }</span>
+                    @if (c.status !== 'CLOSED' && (c.emergency || c.incident || c.possibleRepeatOf || c.joinedTo)) {
+                      <span class="wtr-tag-row">
+                        @if (c.emergency) { <pj-tag tone="problem">Emergency</pj-tag> }
+                        @if (c.incident) { <pj-tag tone="info">{{ c.incident.incidentNo }}</pj-tag> }
+                        @if (c.joinedTo) { <pj-tag tone="neutral">Joined to {{ c.joinedTo }}</pj-tag> } @else if (c.possibleRepeatOf) { <pj-tag tone="neutral">Possible repeat</pj-tag> }
+                      </span>
+                    }
                   </td>
                   <td class="pj-col-md">
                     {{ c.address || ('Ward ' + (c.wardNumber ?? '–')) }}
                     <span class="ptx-cell-note">Received {{ dateText(c.createdAt) }}, {{ sourceText(c.source) }}</span>
                   </td>
-                  <td class="pj-col-lg">{{ c.assignedTo || '–' }}</td>
+                  <td class="pj-col-lg">{{ c.crewName || c.assignedTo || '–' }}@if (c.crewName) { <span class="ptx-cell-note">{{ c.assignedTo }}</span> }</td>
                   <td>
-                    {{ c.status === 'CLOSED' ? '–' : dateText(c.slaDueAt) }}
+                    {{ c.status === 'CLOSED' ? '–' : whenText(c.slaDueAt) }}
                     @if (c.escalationLevel && c.status !== 'CLOSED') { <span class="ptx-cell-note">Moved up to a senior officer</span> }
                   </td>
                   <td><pj-tag [tone]="complaintTag(c).tone">{{ complaintTag(c).text }}</pj-tag></td>
@@ -109,7 +123,7 @@
   </section>
 
   <app-water-complaint-panel [row]="r.panelRow()" [open]="r.panelOpen()" [canWork]="can('complaint.work')" (closed)="r.closePanel()"
-    (openFull)="openComplaint($event)" />
+    (openFull)="r.closePanel(); complaintNo.set($event)" />
   @if (adding()) { <app-water-complaint-form [access]="access" (closed)="complaintLogged($event)" /> }
 }
 
@@ -201,71 +215,7 @@
   @if (adding()) { <app-illegal-case-form [access]="access" (closed)="caseReported($event)" /> }
 }
 
-<!-- the full complaint: start it, close it with a photo, or pass it on -->
-@if (complaint(); as c) {
-  <div class="wtr-drawer-backdrop" (click)="busy() || complaint.set(null)"></div>
-  <aside class="wtr-drawer" role="dialog" aria-modal="true" [attr.aria-label]="'Complaint ' + c.complaintNo" (keydown.escape)="busy() || complaint.set(null)">
-    <div class="wtr-drawer-head">
-      <div>
-        <h2>{{ i18n.t(c.complaintType) }}</h2>
-        <span class="pj-cell-sub">{{ c.complaintNo }}@if (c.consumerNo) { · {{ c.consumerNo }} }</span>
-        <span class="wtr-drawer-tags"><pj-tag [tone]="complaintTag(c).tone">{{ complaintTag(c).text }}</pj-tag></span>
-      </div>
-      <button type="button" class="pj-btn pj-btn-secondary" (click)="complaint.set(null)" [disabled]="busy()">{{ i18n.t('close') }}</button>
-    </div>
-    <app-ptx-outcome [outcome]="drawerNotice()" (dismiss)="drawerNotice.set(null)" />
-
-    <dl class="wtr-kv ptx-home-panel wtr-section">
-      <div><dt>What they said</dt><dd>{{ c.description }}</dd></div>
-      <div><dt>Where</dt><dd>{{ c.address || '–' }}@if (c.wardNumber != null) {, ward {{ c.wardNumber }} }</dd></div>
-      <div><dt>Received</dt><dd>{{ dateText(c.createdAt) }}, {{ sourceText(c.source) }}</dd></div>
-      <div><dt>From</dt><dd>{{ c.complainantName || 'Name not given' }}</dd></div>
-      <div><dt>With</dt><dd>{{ c.assignedTo || '–' }}</dd></div>
-      <div><dt>{{ c.status === 'CLOSED' ? 'Closed' : 'To be fixed by' }}</dt><dd>{{ dateText(c.status === 'CLOSED' ? c.closedAt : c.slaDueAt) }}</dd></div>
-      @if (c.closingRemark) { <div><dt>What was done</dt><dd>{{ c.closingRemark }}</dd></div> }
-      @if (c.latitude != null) { <div><dt>Location</dt><dd class="pj-mono">{{ c.latitude }}, {{ c.longitude }}</dd></div> }
-    </dl>
-
-    @if (c.status !== 'CLOSED' && can('complaint.work')) {
-      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-cmp-work">
-        <h3 id="wtr-cmp-work" class="wtr-block-title">{{ c.status === 'OPEN' ? 'Start the work, or close it' : 'Close it once fixed' }}</h3>
-        <div class="wtr-inline-form">
-          <pj-field label="Note" hint="The person who complained sees it" [error]="act.tried && (act.remark || '').trim().length < 3 ? 'Write a short note (3 letters or more)' : ''">
-            <textarea class="pj-input" rows="2" [(ngModel)]="act.remark"></textarea>
-          </pj-field>
-          <pj-field label="Photo of the work done" hint="Needed to close it" [error]="act.tried === 'CLOSE' && !act.photoRef ? 'Attach a photo of the work done before closing' : ''">
-            <input class="pj-input" type="file" accept="image/*" capture="environment" (change)="upload($event, act)" />
-          </pj-field>
-          <div class="pj-btn-row">
-            <button type="button" class="pj-btn pj-btn-main" (click)="complaintAction('CLOSE')" [disabled]="busy()">Close it as fixed</button>
-            @if (c.status === 'OPEN') {
-              <button type="button" class="pj-btn pj-btn-secondary" (click)="complaintAction('START')" [disabled]="busy()">Start the work</button>
-            }
-          </div>
-          <pj-field label="Pass it to someone else" hint="Their username" [optional]="true"
-            [error]="act.tried === 'REASSIGN' && !(act.assignTo || '').trim() ? 'Enter the username of the person to pass it to' : ''">
-            <input class="pj-input" [(ngModel)]="act.assignTo" autocomplete="off" />
-          </pj-field>
-          <div class="pj-btn-row">
-            <button type="button" class="pj-btn pj-btn-tertiary" (click)="complaintAction('REASSIGN')" [disabled]="busy()">Pass it on</button>
-          </div>
-        </div>
-      </section>
-    }
-
-    @if (c.timeline?.length) {
-      <section class="ptx-home-panel wtr-section" aria-labelledby="wtr-cmp-history">
-        <h3 id="wtr-cmp-history" class="wtr-block-title">What happened</h3>
-        <p class="ptx-muted">The person who complained is told at each step.</p>
-        <ol class="wtr-history">
-          @for (t of c.timeline; track $index) {
-            <li><span class="ptx-cell-note">{{ dateText(t.at) }} · {{ t.actor }}</span>{{ actionText(t.action) }}@if (t.remark) {: {{ t.remark }} }</li>
-          }
-        </ol>
-      </section>
-    }
-  </aside>
-}
+@if (complaintNo(); as no) { <app-water-complaint-work [complaintNo]="no" [access]="access" (closed)="complaintNo.set('')" (changed)="complaints.load()" /> }
 
 <!-- the full case: the inspection, then the decision -->
 @if (kase(); as k) {

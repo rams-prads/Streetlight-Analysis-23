@@ -1,4 +1,5 @@
-"""Leak and service complaints, field-logged leaks and illegal connection cases (WB-50..WB-53)."""
+"""Leak and service complaints, field-logged leaks and illegal connection cases (WB-50..WB-53). Triage, crews and closing are in
+calls.py, area incidents in incidents.py."""
 import datetime
 from typing import Dict, Optional
 
@@ -9,8 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.water_calc import mask_mobile, money
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
+from app.db.water_call_models import WaterCall, WaterIncident
 from app.db.water_models import WaterCategory, WaterComplaint, WaterConnection, WaterIllegalCase, WaterTimeline, utcnow
 from app.schemas.water import ComplaintAction, ComplaintCreate, IllegalDecision, IllegalInspection, IllegalReport
+from .calls import add_calls, add_work, call_of, call_types, find_consumer, finish, log_complaint, start_work, tell_caller, tell_desk, usual_type
 from .common import (
     OFFICER, WaterAPIRoute, WaterContext, audit, bad_request, dumps, emit_event, get_setting, loads,
     new_consumer_no, new_doc_no, not_found, notify, page, paginate, post_ledger, timeline, today, ward_maps, water_context,
@@ -49,15 +52,20 @@ def complaint_dict(c: WaterComplaint, wards: Dict, consumer_no: Optional[str] = 
     return data
 
 
-async def _assignee(db: AsyncSession, tenant_id: str, ward_number: Optional[int]) -> str:
-    rule = await get_setting(db, tenant_id, "complaint.assignment")
-    return (rule.get("byWardNumber") or {}).get(str(ward_number)) or rule.get("default") or "water.officer"
-
-
 @router.post("/complaints", status_code=201)
 async def raise_complaint(payload: ComplaintCreate, ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_write_db)):
     """Complaint with photo and location, auto-assigned to the area's staff with an SLA (WB-50, WB-51, WB-52)."""
     ctx.require("complaint.create")
+    types = await call_types(db, ctx.tenant_id)
+    if payload.call_code:
+        kind = types.get(payload.call_code.strip().upper())
+        if kind is None or not kind.is_active:
+            raise bad_request("Choose what the complaint is about from the list.")
+    elif payload.complaint_type:
+        kind = usual_type(types, payload.complaint_type)
+    else:
+        raise bad_request("Choose what the complaint is about.")
+    complaint_type = kind.complaint_type if kind else payload.complaint_type
     conn = None
     if payload.consumer_no:
         conn = await db.scalar(select(WaterConnection).where(WaterConnection.tenant_id == ctx.tenant_id,
@@ -70,44 +78,27 @@ async def raise_complaint(payload: ComplaintCreate, ctx: WaterContext = Depends(
     ward = await db.scalar(select(Ward).where(Ward.id == ward_id, Ward.tenant_id == ctx.tenant_id))
     if ward is None:
         raise bad_request("Ward not found.")
-    if payload.complaint_type == "LEAK" and (payload.latitude is None or payload.longitude is None) and not conn:
+    if complaint_type == "LEAK" and (payload.latitude is None or payload.longitude is None) and not conn:
         raise bad_request("Share the location of the leak (GPS) so the team can find it.")
-    sla_hours = float((await get_setting(db, ctx.tenant_id, "complaint.slaHours")).get(payload.complaint_type, 72))
-    assignee = await _assignee(db, ctx.tenant_id, ward.ward_number)
-    complaint = WaterComplaint(
-        tenant_id=ctx.tenant_id, complaint_no=await new_doc_no(db, ctx.tenant_id, "WCP", "complaint"),
-        complaint_type=payload.complaint_type, source=payload.source, connection_id=conn.id if conn else None,
-        ward_id=ward_id, complainant_name=payload.complainant_name or (conn.consumer_name if conn else None),
-        complainant_mobile=payload.complainant_mobile or (conn.mobile_number if conn else None),
-        description=payload.description, address=payload.address or (conn.address if conn else None),
-        latitude=payload.latitude if payload.latitude is not None else (conn.latitude if conn else None),
-        longitude=payload.longitude if payload.longitude is not None else (conn.longitude if conn else None),
-        photo_ref=payload.photo_ref, assigned_to=assignee, status="OPEN",
-        sla_due_at=utcnow() + datetime.timedelta(hours=sla_hours), created_by=ctx.username,
-    )
-    db.add(complaint)
-    await db.flush()
-    timeline(db, ctx, "complaint", complaint.id, "RAISED", f"{payload.complaint_type} via {payload.source}")
-    timeline(db, ctx, "complaint", complaint.id, "ASSIGNED", f"Auto-assigned to {assignee}; SLA {sla_hours:g} h", actor="system")
-    emit_event(db, ctx.tenant_id, "complaint.raised", complaint.id, {
-        "complaintNo": complaint.complaint_no, "type": complaint.complaint_type, "wardId": ward_id,
-        "consumerNo": conn.consumer_no if conn else None, "slaDueAt": complaint.sla_due_at.isoformat(),
-    })
-    audit(db, ctx, "COMPLAINT_RAISED", "complaint", complaint.id, None, {"complaintNo": complaint.complaint_no, "type": complaint.complaint_type})
-    await notify(db, ctx.tenant_id, recipient=complaint.complainant_mobile, template="COMPLAINT_RAISED", ref_no=complaint.complaint_no,
-                 connection_id=complaint.connection_id, dedupe_key=f"cmp:{complaint.id}:raised",
-                 message_en=f"GWMC Water: complaint {complaint.complaint_no} registered. It will be attended by "
-                            f"{ist_text(complaint.sla_due_at)}.",
-                 message_te=f"జీడబ్ల్యూఎంసీ నీటి సరఫరా: ఫిర్యాదు {complaint.complaint_no} నమోదైంది "
-                            f"({COMPLAINT_TYPE_TE[complaint.complaint_type]}). పరిష్కార గడువు {ist_text(complaint.sla_due_at)}.")
+    how = "NUMBER" if conn else None
+    if conn is None:
+        conn, how = await find_consumer(db, ctx.tenant_id, text=payload.description, mobile=payload.complainant_mobile, ward_id=ward_id, lat=payload.latitude, lng=payload.longitude)
+    complaint, call = await log_complaint(db, ctx, kind=kind, complaint_type=complaint_type, source=payload.source, ward=ward, conn=conn, how=how, name=payload.complainant_name,
+                                          mobile=payload.complainant_mobile, description=payload.description, address=payload.address, lat=payload.latitude,
+                                          lng=payload.longitude, photo_ref=payload.photo_ref)
+    await tell_caller(db, complaint, call, "COMPLAINT_RAISED", f"registered. It will be attended by {ist_text(complaint.sla_due_at)}.",
+                      f"నమోదైంది ({COMPLAINT_TYPE_TE[complaint.complaint_type]}). పరిష్కార గడువు {ist_text(complaint.sla_due_at)}.", key=f"cmp:{complaint.id}:raised")
     await db.commit()
     wards, _ = await ward_maps(db, ctx.tenant_id)
-    return complaint_dict(complaint, wards, conn.consumer_no if conn else None)
+    data = complaint_dict(complaint, wards, conn.consumer_no if conn else None)
+    return (await add_calls(db, ctx.tenant_id, [complaint], [data]))[0]
 
 
 @router.get("/complaints")
 async def list_complaints(status: Optional[str] = Query(None), complaint_type: Optional[str] = Query(None, alias="type"),
                           mine: bool = Query(False), overdue: bool = Query(False), search: Optional[str] = Query(None),
+                          emergency: bool = Query(False), call_code: Optional[str] = Query(None, alias="callCode"),
+                          incident_no: Optional[str] = Query(None, alias="incidentNo"), road: bool = Query(False, description="Road cut and not yet repaired"),
                           q: Optional[str] = Query(None), ward_id: Optional[str] = Query(None, alias="wardId"),
                           skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                           ctx: WaterContext = Depends(water_context), db: AsyncSession = Depends(get_read_db)):
@@ -126,6 +117,17 @@ async def list_complaints(status: Optional[str] = Query(None), complaint_type: O
         stmt = stmt.where(WaterComplaint.status != "CLOSED", WaterComplaint.sla_due_at < utcnow())
     if ward_id:
         stmt = stmt.where(WaterComplaint.ward_id == ward_id)
+    if emergency or call_code or incident_no or road:
+        of_call = select(WaterCall.complaint_id).where(WaterCall.tenant_id == ctx.tenant_id)
+        if emergency:
+            of_call = of_call.where(WaterCall.emergency.is_(True))
+        if call_code:
+            of_call = of_call.where(WaterCall.call_code == call_code.upper())
+        if road:
+            of_call = of_call.where(WaterCall.road_cut.is_(True), WaterCall.road_restored_at.is_(None))
+        if incident_no:
+            of_call = of_call.where(WaterCall.incident_id.in_(select(WaterIncident.id).where(WaterIncident.tenant_id == ctx.tenant_id, WaterIncident.incident_no == incident_no.upper())))
+        stmt = stmt.where(WaterComplaint.id.in_(of_call))
     text = (search or q or "").strip()  # q is the older name of search
     if text:
         like = f"%{text}%"
@@ -133,7 +135,8 @@ async def list_complaints(status: Optional[str] = Query(None), complaint_type: O
                               WaterConnection.consumer_no.ilike(like), WaterComplaint.address.ilike(like)))
     rows, total = await paginate(db, stmt.order_by(WaterComplaint.created_at.desc()), skip, limit)
     wards, _ = await ward_maps(db, ctx.tenant_id)
-    return page([complaint_dict(c, wards, consumer_no) for c, consumer_no in rows], total, skip, limit)
+    items = [complaint_dict(c, wards, consumer_no) for c, consumer_no in rows]
+    return page(await add_calls(db, ctx.tenant_id, [c for c, _ in rows], items), total, skip, limit)
 
 
 async def _timeline_of(db: AsyncSession, entity_id: str):
@@ -154,13 +157,16 @@ async def get_complaint(complaint_no: str, ctx: WaterContext = Depends(water_con
     wards, _ = await ward_maps(db, ctx.tenant_id)
     data = complaint_dict(c, wards, conn.consumer_no if conn else None, public=public)
     data["timeline"] = await _timeline_of(db, c.id)
+    await add_calls(db, ctx.tenant_id, [c], [data], public=public)
+    if not public:
+        await add_work(db, ctx, c, data)
     return data
 
 
 @router.post("/complaints/{complaint_no}/actions")
 async def act_on_complaint(complaint_no: str, payload: ComplaintAction, ctx: WaterContext = Depends(water_context),
                            db: AsyncSession = Depends(get_write_db)):
-    """Closing needs a closing photo and remark; the citizen is told at every step (WB-51)."""
+    """Closing needs a closing photo and remark, at the place for work done there; the citizen is told at every step (WB-51, SRS WTR-FR-029)."""
     ctx.require("complaint.work")
     c = await db.scalar(select(WaterComplaint).where(WaterComplaint.tenant_id == ctx.tenant_id,
                                                      WaterComplaint.complaint_no == complaint_no).with_for_update())
@@ -169,43 +175,35 @@ async def act_on_complaint(complaint_no: str, payload: ComplaintAction, ctx: Wat
     ctx.ensure_scope(c.ward_id)
     if c.status == "CLOSED":
         raise bad_request("Complaint is already closed.")
+    call = await call_of(db, c)
+    if call.duplicate_of_id and payload.action != "REASSIGN":
+        raise bad_request("This complaint is joined to another; work on that one, and this is closed with it.")
     if payload.action == "START":
-        c.status = "IN_PROGRESS"
-        msg_en, msg_te = "work has started", "పని ప్రారంభమైంది"
+        await start_work(db, ctx, c, call, payload.remark, payload.photo_ref, payload.latitude, payload.longitude)
     elif payload.action == "REASSIGN":
         if not (ctx.roles & (OFFICER | {"super_admin", "system_admin"})):
             raise bad_request("Only the water section officer can reassign a complaint.")
         if not payload.assign_to:
             raise bad_request("Choose who to assign the complaint to.")
-        c.assigned_to = payload.assign_to
-        msg_en, msg_te = "has been assigned to a new officer", "కొత్త అధికారికి అప్పగించబడింది"
+        c.assigned_to, call.crew_id = payload.assign_to, None
+        timeline(db, ctx, "complaint", c.id, "REASSIGN", payload.remark)
+        await tell_caller(db, c, call, "COMPLAINT_REASSIGN", f"has been assigned to a new officer. {payload.remark}", f"కొత్త అధికారికి అప్పగించబడింది. {payload.remark}")
+        await tell_desk(db, c, call, "ASSIGNED", ctx.username, person=c.assigned_to, remark=c.assigned_to)
     else:
-        if not payload.photo_ref:
-            raise bad_request("A closing photo is required to close the complaint.")
-        c.status = "CLOSED"
-        c.closing_photo_ref = payload.photo_ref
-        c.closing_remark = payload.remark
-        c.closed_at = utcnow()
-        c.closed_by = ctx.username
-        emit_event(db, ctx.tenant_id, "complaint.closed", c.id, {"complaintNo": c.complaint_no, "withinSla": c.closed_at <= c.sla_due_at})
-        msg_en, msg_te = "is resolved and closed", "పరిష్కరించబడి మూసివేయబడింది"
-    timeline(db, ctx, "complaint", c.id, payload.action, payload.remark)
+        await finish(db, ctx, c, call, payload.remark, payload.photo_ref, payload.latitude, payload.longitude)
     audit(db, ctx, f"COMPLAINT_{payload.action}", "complaint", c.id, None, payload.model_dump())
-    await notify(db, ctx.tenant_id, recipient=c.complainant_mobile, template=f"COMPLAINT_{payload.action}", ref_no=c.complaint_no,
-                 connection_id=c.connection_id,
-                 message_en=f"GWMC Water: complaint {c.complaint_no} {msg_en}. {payload.remark}",
-                 message_te=f"జీడబ్ల్యూఎంసీ నీటి సరఫరా: ఫిర్యాదు {c.complaint_no} {msg_te}. {payload.remark}")
     await db.commit()
     return {"message": f"Complaint {c.status.lower().replace('_', ' ')}", "complaintNo": c.complaint_no, "status": c.status}
 
 
 async def escalate_complaints(db: AsyncSession, ctx: WaterContext) -> int:
-    """Complaints past their SLA move up the escalation chain, one level per further SLA period (WB-51)."""
+    """Complaints past their SLA move up the escalation chain, one level per further SLA period (WB-51). The ones from Grievance move up there."""
     chain = await get_setting(db, ctx.tenant_id, "complaint.escalation")
     sla_hours = await get_setting(db, ctx.tenant_id, "complaint.slaHours")
     now = utcnow()
     rows = (await db.execute(select(WaterComplaint).where(WaterComplaint.tenant_id == ctx.tenant_id,
-                                                          WaterComplaint.status != "CLOSED", WaterComplaint.sla_due_at < now))).scalars().all()
+                                                          WaterComplaint.status != "CLOSED", WaterComplaint.sla_due_at < now,
+                                                          WaterComplaint.id.not_in(select(WaterCall.complaint_id).where(WaterCall.tenant_id == ctx.tenant_id, WaterCall.ticket_no.is_not(None)))))).scalars().all()
     count = 0
     for c in rows:
         period = datetime.timedelta(hours=float(sla_hours.get(c.complaint_type, 72)))

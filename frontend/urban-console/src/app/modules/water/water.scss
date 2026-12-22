@@ -174,3 +174,26 @@ app-water-shell { display: flex; flex-direction: column; flex: 1; min-height: 0;
 .wtr-inline-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--pj-space-3); }
 .wtr-meter-photo { display: block; max-width: 100%; max-height: 18rem; border-radius: var(--pj-radius-sm); border: 1px solid var(--pj-line); }
 .wtr-mono-area { font-family: var(--pj-font-mono, var(--font-mono)); }
+
+/* Calls for service, crews and area incidents (SRS WTR-FR-028 to 030) */
+.wtr-choices { display: flex; flex-wrap: wrap; gap: var(--pj-space-2); }
+.wtr-tag-row { display: flex; flex-wrap: wrap; gap: var(--pj-space-1); margin-top: var(--pj-space-1); }
+.wtr-late { color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
+.wtr-error { margin: 0; color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
+.wtr-fit { align-self: flex-start; }
+.wtr-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--pj-space-4);
+  figure { margin: 0; min-width: 0; }
+  img, .wtr-photo-wait { display: block; width: 100%; height: 160px; object-fit: cover; border-radius: var(--pj-radius-sm); background: var(--pj-canvas); }
+  figcaption { margin-top: var(--pj-space-1); color: var(--pj-slate); } }
+.wtr-chips { display: flex; flex-wrap: wrap; gap: var(--pj-space-2); margin: var(--pj-space-2) 0 0; padding: 0; list-style: none;
+  button { display: inline-flex; align-items: center; gap: var(--pj-space-1); min-height: var(--pj-touch-min); padding: 0 var(--pj-space-3); border: 1px solid var(--pj-line);
+    border-radius: var(--pj-radius-full); background: var(--pj-surface); color: var(--pj-navy); font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--pj-navy); } }
+.wtr-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column;
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-1) var(--pj-space-3); min-height: var(--pj-touch-min); border-top: 1px solid var(--pj-line); }
+  li:first-child { border-top: 0; }
+  li > span:first-child { flex: 1 1 12rem; min-width: 0; } }
+.wtr-hints { display: flex; flex-direction: column; gap: var(--pj-space-3); margin-bottom: var(--pj-space-4); }
+.wtr-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-3); padding: var(--pj-space-3) var(--pj-space-4); border: 1px solid var(--pj-line);
+  border-left: 4px solid var(--pj-pending-ink); border-radius: var(--pj-radius-md); background: var(--pj-surface);
+  p { flex: 1 1 20rem; margin: 0; min-width: 0; } }
