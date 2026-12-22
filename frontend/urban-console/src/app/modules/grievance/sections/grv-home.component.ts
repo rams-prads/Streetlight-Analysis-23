@@ -14,6 +14,7 @@ const TASKS: { key: string; en: string; te: string; go: string }[] = [
   { key: 'unassigned', en: 'Not yet given to anyone', te: 'ఇంకా ఎవరికీ ఇవ్వనివి', go: 'complaints/unassigned' },
   { key: 'extensions', en: 'More time asked', te: 'అదనపు సమయం కోరినవి', go: 'extensions' },
   { key: 'checks', en: 'Quality checks due', te: 'నాణ్యత తనిఖీలు', go: 'complaints/checks' },
+  { key: 'reopened', en: 'Reopened again and again', te: 'పదేపదే తెరిచినవి', go: 'complaints/reopened' },
   { key: 'repeats', en: 'Possible repeats', te: 'పునరావృతాలు', go: 'complaints/repeats' },
   { key: 'vip', en: 'VIP references open', te: 'VIP సూచనలు', go: 'complaints/vip' },
   { key: 'waitingRating', en: 'Fixed, waiting for the citizen’s answer', te: 'పౌరుడి సమాధానం కోసం', go: 'complaints/rating' },

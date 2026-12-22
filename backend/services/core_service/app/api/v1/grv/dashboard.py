@@ -14,9 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.grv_models import GrvExtension, GrvTicket, utcnow
 from app.db.session import get_read_db
 from .common import (
-    HAPPINESS, OPEN_STATES, GrvContext, categories, departments, grv_context, happiness, ward_centres, ward_maps,
+    HAPPINESS, IST, OPEN_STATES, GrvContext, categories, departments, get_setting, grv_context, happiness, ward_centres, ward_maps,
 )
-from .tickets import IST
 
 router = APIRouter()
 
@@ -45,6 +44,8 @@ async def my_work(ctx: GrvContext = Depends(grv_context), db: AsyncSession = Dep
     if ctx.can("ticket.assign"):
         work["unassigned"] = {"count": await count(GrvTicket.status == "OPEN"), "late": await count(GrvTicket.status == "OPEN", late)}
         work["repeats"] = {"count": await count(is_open, GrvTicket.possible_duplicate_of.is_not(None)), "late": 0}
+        often = GrvTicket.reopen_count >= (await get_setting(db, ctx.tenant_id, "reopen.flag")).get("ticketTimes", 2)
+        work["reopened"] = {"count": await count(is_open, often), "late": await count(is_open, often, late)}
     if ctx.can("ticket.priority"):
         work["vip"] = {"count": await count(is_open, GrvTicket.is_vip.is_(True)), "late": await count(is_open, GrvTicket.is_vip.is_(True), late)}
     if ctx.can("extension.decide"):

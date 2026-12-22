@@ -187,16 +187,16 @@ async def scenario():
             await api.post(f"/tickets/{no}/audit", {"result": "FAILED", "remark": "Half the heap still there"}, SANITARY, expect=403)
             await api.post(f"/tickets/{no}/audit", {"result": "FAILED", "remark": "Half the heap still there"}, NODAL)
             back = await api.get(f"/tickets/{no}", NODAL)
-            assert back["status"] == "REOPENED" and back["assignedTo"] == SANITARY and back["reopenCount"] == 1
+            assert back["status"] == "REOPENED" and back["assignedTo"] == HEALTH and back["reopenCount"] == 1  # one level up
             assert back["auditStatus"] == "FAILED" and back["happiness"] is None and back["hoursLeft"] > 0
 
             # ---- the citizen reopens within the window, then is happy (G14) ---------------------------------------
-            await api.act(no, SANITARY, action="START", photoRef=photo, latitude=lat, longitude=lng)
-            await api.act(no, SANITARY, action="RESOLVE", remark="Rest of the heap removed", photoRef=photo, latitude=lat, longitude=lng)
+            await api.act(no, HEALTH, action="START", photoRef=photo, latitude=lat, longitude=lng)
+            await api.act(no, HEALTH, action="RESOLVE", remark="Rest of the heap removed", photoRef=photo, latitude=lat, longitude=lng)
             await api.post(f"/tickets/{no}/reopen", {"reason": "They left the bags at the corner"}, CITIZEN)
             assert (await api.get(f"/tickets/{no}", CITIZEN))["reopenCount"] == 2
-            await api.act(no, SANITARY, action="START", photoRef=photo, latitude=lat, longitude=lng)
-            await api.act(no, SANITARY, action="RESOLVE", remark="Bags taken away", photoRef=photo, latitude=lat, longitude=lng)
+            await api.act(no, NODAL, action="START", photoRef=photo, latitude=lat, longitude=lng)
+            await api.act(no, NODAL, action="RESOLVE", remark="Bags taken away", photoRef=photo, latitude=lat, longitude=lng)
             await api.post(f"/tickets/{no}/feedback", {"level": "HAPPY"}, CITIZEN)
             assert (await api.get(f"/tickets/{no}", CITIZEN))["status"] == "CLOSED"
             await api.post(f"/tickets/{no}/feedback", {"level": "NEUTRAL"}, CITIZEN, expect=400)
@@ -268,7 +268,7 @@ async def scenario():
             await api.act(other["ticketNo"], NODAL, expect=400, action="REJECT", remark="No")
             await api.act(other["ticketNo"], NODAL, action="REJECT", remark="Bus routes are run by the state transport corporation (TSRTC).")
             rejected = await api.get(f"/tickets/{other['ticketNo']}", CITIZEN)
-            assert rejected["status"] == "REJECTED" and not rejected["can"]["reopen"]
+            assert rejected["status"] == "REJECTED" and rejected["can"]["reopen"]
 
             # ---- who sees what, lists and paging ------------------------------------------------------------------------
             water_list = await api.get("/tickets", WATER_OFFICER, limit=100)

@@ -5,7 +5,7 @@ import { GrvService } from '../../../core/services/grv.service';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { PJ_UI, PjSummaryRow } from '../../../shared/ui';
 import { PtxRegister, wardText } from '../../property-tax/shared/ptx-register';
-import { channelText, dueText, grvTag, happinessText, priorityText, whenText } from '../grv-utils';
+import { channelText, dueText, grvTag, happinessText, plural, priorityText, whenText } from '../grv-utils';
 import { GrvTicketDrawerComponent } from '../parts/grv-ticket-drawer.component';
 
 /** The filters each list opens with (the :view of the route). */
@@ -18,6 +18,7 @@ const STARTING: { [part: string]: { [k: string]: string } } = {
   unassigned: { status: 'OPEN' },
   repeats: { repeats: 'true' },
   vip: { view: 'open', vip: 'true' },
+  reopened: { view: 'open', reopened: 'true' },
   rating: { status: 'RESOLVED' },
 };
 
@@ -59,7 +60,7 @@ export class GrvTicketsComponent implements OnInit {
     const start = STARTING[this.part] ?? STARTING['open'];
     this.list = new PtxRegister<GrvTicket>(
       (q) => this.grv.get<Page<GrvTicket>>('/tickets', q),
-      { view: '', departmentCode: '', wardId: '', priority: '', channel: '', mine: '', vip: '', repeats: '', audit: '', status: '', ...start },
+      { view: '', departmentCode: '', wardId: '', priority: '', channel: '', mine: '', vip: '', repeats: '', reopened: '', audit: '', status: '', ...start },
       {
         view: (v) => this.views.find((o) => o.value === v)?.label || v,
         departmentCode: (v) => this.i18n.name(this.access.departments.find((d) => d.code === v)) || v,
@@ -69,6 +70,7 @@ export class GrvTicketsComponent implements OnInit {
         mine: () => 'Given to me',
         vip: () => 'VIP references',
         repeats: () => 'Possible repeats',
+        reopened: () => 'Reopened again and again',
         audit: (v) => (v === 'DUE' ? 'Quality check due' : `Check ${v.toLowerCase()}`),
         status: (v) => (v === 'OPEN' ? 'Not given to anyone' : v === 'RESOLVED' ? 'Waiting for the citizen’s answer' : v.toLowerCase()),
       },
@@ -90,6 +92,7 @@ export class GrvTicketsComponent implements OnInit {
     rows.push(t.resolvedAt ? { label: 'Fixed', value: `${whenText(t.resolvedAt)} (${this.due(t).toLowerCase()})` }
       : { label: 'To be fixed by', value: `${whenText(t.slaDueAt)} (${this.due(t).toLowerCase()})` });
     if (t.possibleDuplicateOf) rows.push({ label: 'Looks like', value: t.possibleDuplicateOf, mono: true });
+    if (t.reopenCount) rows.push({ label: 'Reopened', value: plural(t.reopenCount, 'time') });
     if (t.happiness) rows.push({ label: 'The citizen is', value: `${happinessText(t.happiness)}${t.feedback ? ` — “${t.feedback}”` : ''}` });
     return rows;
   });

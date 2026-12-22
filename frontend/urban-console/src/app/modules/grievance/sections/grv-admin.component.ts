@@ -11,12 +11,12 @@ import { grvErrorText, whenText } from '../grv-utils';
 /** Plain names for the rules the grievance cell may change, and for the parts of each. */
 const RULE_NAMES: { [key: string]: string } = {
   'priority.slaFactor': 'Time limit by priority', 'vip.priority': 'Priority for VIP references', duplicate: 'Possible repeats',
-  'reopen.days': 'Reopening', 'autoClose.days': 'Closing without feedback', audit: 'Quality checks',
+  'reopen.days': 'Reopening', 'reopen.flag': 'Reopened again and again', 'autoClose.days': 'Closing without feedback', audit: 'Quality checks',
   evidence: 'Photos at the place', 'evidence.officeKinds': 'Settled at a desk', extension: 'More time', otp: 'One-time codes',
 };
 const PART_NAMES: { [key: string]: string } = {
   NORMAL: 'Normal (times the limit)', HIGH: 'High (times the limit)', URGENT: 'Urgent (times the limit)', radiusM: 'Within metres',
-  days: 'Within days', textSimilarity: 'Words alike (0 to 1)', lowRating: 'Check every rating at or below', sampleEvery: 'Also check every Nth fixed',
+  days: 'Within days', ticketTimes: 'Times one complaint', officerTimes: 'Times for one person', categoryTimes: 'Times for one kind', textSimilarity: 'Words alike (0 to 1)', lowRating: 'Check every rating at or below', sampleEvery: 'Also check every Nth fixed',
   maxHours: 'Most hours one request may ask', maxCount: 'Most extensions per complaint', minutes: 'Code works for minutes',
   maxPerHour: 'Codes per mobile per hour', maxAttempts: 'Wrong tries allowed',
 };

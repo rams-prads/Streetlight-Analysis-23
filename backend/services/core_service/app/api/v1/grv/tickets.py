@@ -20,19 +20,12 @@ from app.schemas.grv import AuditIn, DecisionIn, ExtensionIn, FeedbackIn, Reopen
 from . import evidence
 from .common import (
     DONE_STATES, HAPPINESS, NODAL, OPEN_STATES, PRIORITY_RANK, GrvContext, add_event, bad_request, categories, conflict, departments,
-    describe, get_setting, grv_context, is_late, loads, new_ticket_no, not_found, notify, page, people, short_name,
+    describe, get_setting, grv_context, ist_text, loads, new_ticket_no, not_found, notify, page, people, short_name,
     sla_hours_for, tell_citizen, tell_staff, ward_at, ward_centres, ward_maps,
 )
+from .reopening import check_reopen, reopen, window_open as reopen_window
 
 router = APIRouter()
-
-IST = datetime.timedelta(hours=5, minutes=30)
-
-
-def ist_text(utc_naive: datetime.datetime) -> str:
-    """Messages state times in Indian Standard Time; the database keeps UTC."""
-    local = utc_naive + IST
-    return local.strftime("%d %b %Y, %I:%M %p").replace(" 0", " ").replace("AM", "am").replace("PM", "pm")
 
 
 # ------------------------------------------------------------------------------------------------
@@ -251,7 +244,7 @@ async def list_tickets(
     status: Optional[str] = Query(None), department_code: Optional[str] = Query(None, alias="departmentCode"),
     category_code: Optional[str] = Query(None, alias="categoryCode"), ward_id: Optional[str] = Query(None, alias="wardId"),
     priority: Optional[str] = Query(None), channel: Optional[str] = Query(None), mine: bool = Query(False),
-    vip: bool = Query(False), repeats: bool = Query(False), audit: Optional[str] = Query(None),
+    vip: bool = Query(False), repeats: bool = Query(False), reopened: bool = Query(False, description="Reopened again and again"), audit: Optional[str] = Query(None),
     search: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
     ctx: GrvContext = Depends(grv_context), db: AsyncSession = Depends(get_read_db),
 ):
@@ -284,6 +277,8 @@ async def list_tickets(
         stmt = stmt.where(GrvTicket.is_vip.is_(True))
     if repeats:
         stmt = stmt.where(GrvTicket.possible_duplicate_of.is_not(None), GrvTicket.status.in_(OPEN_STATES))
+    if reopened:
+        stmt = stmt.where(GrvTicket.reopen_count >= (await get_setting(db, ctx.tenant_id, "reopen.flag")).get("ticketTimes", 2))
     if audit:
         stmt = stmt.where(GrvTicket.audit_status == audit.upper())
     text = (search or "").strip()
@@ -320,10 +315,9 @@ def abilities(ctx: GrvContext, t: GrvTicket, *, pending_extension: bool, window_
         "requestExtension": open_ and ctx.can("extension.request") and (worker or member) and not pending_extension,
         "decideExtension": pending_extension and ctx.can("extension.decide"),
         "audit": t.status in ("RESOLVED", "CLOSED") and t.audit_status in (None, "DUE") and ctx.can("audit.do") and t.resolved_at is not None,
-        "reopenAsStaff": t.status in ("RESOLVED", "CLOSED") and t.close_reason not in ("MERGED", "REJECTED") and manages,
+        "reopenAsStaff": t.status in ("RESOLVED", "CLOSED", "REJECTED") and manages,
         "rate": t.status == "RESOLVED" and t.rating is None and (own or ctx.can("feedback.on_behalf")),
-        "reopen": t.status in ("RESOLVED", "CLOSED") and t.close_reason in (None, "RATED", "NO_RESPONSE") and window_open
-                  and (own or ctx.can("feedback.on_behalf")),
+        "reopen": window_open and (own or ctx.can("feedback.on_behalf")),
     }
 
 
@@ -365,8 +359,7 @@ async def get_ticket(ticket_no: str, ctx: GrvContext = Depends(grv_context), db:
             names = await people(db, team)
             data["team"] = [{"username": u, "name": short_name(names.get(u)) or u, "isOfficer": u == dept.officer_username}
                             for u in dict.fromkeys(x for x in team if x)]
-    reopen_days = await get_setting(db, ctx.tenant_id, "reopen.days")
-    window_open = bool(t.resolved_at and utcnow() <= t.resolved_at + datetime.timedelta(days=reopen_days))
+    window_open = reopen_window(t, await get_setting(db, ctx.tenant_id, "reopen.days"))
     proof = await evidence.photos(db, t)
     on_site = await evidence.on_site(db, t)
     data["evidence"] = await evidence.evidence_view(db, proof, public)
@@ -389,28 +382,6 @@ def _rebase_due(t: GrvTicket, hours: float) -> None:
     start = t.assigned_at if t.reopen_count and t.assigned_at else t.created_at
     t.sla_hours = hours
     t.sla_due_at = start + datetime.timedelta(hours=hours + (t.extension_hours or 0))
-
-
-async def _reopen(db: AsyncSession, ctx: GrvContext, t: GrvTicket, reason: str, by_citizen: bool) -> None:
-    cats = await categories(db, ctx.tenant_id)
-    cat = cats.get(t.category_code)
-    hours = await sla_hours_for(db, ctx.tenant_id, cat, t.priority) if cat else t.sla_hours
-    before = t.status
-    t.status = "REOPENED"
-    t.assigned_to = t.resolved_by or t.assigned_to
-    t.assigned_at = utcnow()
-    t.sla_hours = hours
-    t.sla_due_at = utcnow() + datetime.timedelta(hours=hours)
-    t.escalation_level, t.escalated_to = 0, None
-    t.reopen_count += 1
-    t.closed_at, t.close_reason = None, None
-    t.rating, t.feedback_at = None, None
-    t.resolved_within_sla = None
-    add_event(db, ctx, t, "REOPENED", reason, from_status=before, to_status="REOPENED",
-              data={"byCitizen": by_citizen, "assignedTo": t.assigned_to})
-    await tell_staff(db, t, t.assigned_to, "REOPENED", f"reopened: {reason}")
-    await tell_citizen(db, t, "REOPENED", f"reopened. It is to be fixed by {ist_text(t.sla_due_at)}.",
-                       f"మళ్లీ తెరవబడింది. పరిష్కార గడువు {ist_text(t.sla_due_at)}.")
 
 
 @router.post("/tickets/{ticket_no}/actions")
@@ -630,11 +601,11 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
     elif a == "REOPEN":
         if not ctx.manages(t.department_code):
             raise bad_request("Only the department's officer or the grievance cell can reopen a complaint.")
-        if t.status not in ("RESOLVED", "CLOSED") or t.close_reason in ("MERGED", "REJECTED"):
-            raise bad_request("Only a fixed complaint can be reopened.")
+        if t.status not in ("RESOLVED", "CLOSED", "REJECTED"):
+            raise bad_request("Only a complaint marked fixed, or closed without action, can be reopened.")
         if len(remark) < 5:
             raise bad_request("Say why it is reopened (5 letters or more).")
-        await _reopen(db, ctx, t, remark, by_citizen=False)
+        await reopen(db, ctx, t, remark, "STAFF")
         message = "Reopened"
 
     await db.commit()
@@ -762,12 +733,8 @@ async def reopen_ticket(ticket_no: str, payload: ReopenIn, ctx: GrvContext = Dep
     t = await load_ticket(db, ctx, ticket_no, for_update=True)
     if t.citizen_username != ctx.username:
         ctx.require("feedback.on_behalf")
-    if t.status not in ("RESOLVED", "CLOSED") or t.close_reason in ("MERGED", "REJECTED") or not t.resolved_at:
-        raise bad_request("Only a complaint marked fixed can be reopened.")
-    days = await get_setting(db, ctx.tenant_id, "reopen.days")
-    if utcnow() > t.resolved_at + datetime.timedelta(days=days):
-        raise bad_request(f"A complaint can be reopened within {days} days of being fixed. File a new complaint instead.")
-    await _reopen(db, ctx, t, payload.reason.strip(), by_citizen=t.citizen_username == ctx.username)
+    await check_reopen(db, t)
+    await reopen(db, ctx, t, payload.reason.strip(), "CITIZEN")
     await db.commit()
     return {"message": "Reopened", "ticketNo": t.ticket_no, "status": t.status, "slaDueAt": t.sla_due_at}
 
@@ -783,7 +750,7 @@ async def audit_ticket(ticket_no: str, payload: AuditIn, ctx: GrvContext = Depen
     t.audit_status, t.audit_remark, t.audited_by, t.audited_at = payload.result, payload.remark.strip(), ctx.username, utcnow()
     add_event(db, ctx, t, "CHECKED", f"{'Passed' if payload.result == 'PASSED' else 'Failed'}: {payload.remark.strip()}", internal=True)
     if payload.result == "FAILED":
-        await _reopen(db, ctx, t, f"Quality check found it not fixed: {payload.remark.strip()}", by_citizen=False)
+        await reopen(db, ctx, t, f"Quality check found it not fixed: {payload.remark.strip()}", "CHECK")
         t.audit_status = "FAILED"
     await db.commit()
     return {"message": "Check recorded" if payload.result == "PASSED" else "Check failed; the complaint is reopened",
@@ -808,8 +775,8 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
         while t.escalation_level < len(chain) and now > t.sla_due_at + period * t.escalation_level:
             target = chain[t.escalation_level]
             t.escalation_level += 1
-            if target == t.assigned_to or target == t.escalated_to:
-                continue  # the person already holding it: go straight to the next level when it is due
+            if target == t.escalated_to or (t.assigned_to in chain and chain.index(target) <= chain.index(t.assigned_to)):
+                continue  # the person already holding it, or someone below them: go straight to the next level when it is due
             t.escalated_to = target
             hours_late = int((now - t.sla_due_at).total_seconds() // 3600)
             add_event(db, actor, t, "ESCALATED", f"Past its time limit by {hours_late} hours; taken up with {target} (level {t.escalation_level})",

@@ -91,13 +91,14 @@ export class GrvTicketDrawerComponent implements OnInit {
     }
     if (c.reopen) {
       list.push({ kind: 'CITIZEN_REOPEN', icon: 'ri-restart-line', ...(c.rate && !this.staff()
-        ? { en: 'No, reopen it', te: 'లేదు, మళ్లీ తెరవండి' } : { en: 'It is not fixed: reopen', te: 'పరిష్కారం కాలేదు: మళ్లీ తెరవండి' }) });
+        ? { en: 'No, reopen it', te: 'లేదు, మళ్లీ తెరవండి' }
+        : this.t()!.status === 'REJECTED' ? { en: 'Ask a senior officer to look again', te: 'సీనియర్ అధికారిని మళ్లీ చూడమని అడగండి' } : { en: 'It is not fixed: reopen', te: 'పరిష్కారం కాలేదు: మళ్లీ తెరవండి' }) });
     }
     if (c.transfer) list.push({ kind: 'TRANSFER', en: 'Send to another department', te: 'మరో విభాగానికి పంపండి', icon: 'ri-arrow-left-right-line' });
     if (c.priority) list.push({ kind: 'SET_PRIORITY', en: 'Priority or VIP', te: 'ప్రాధాన్యత / VIP', icon: 'ri-flag-line' });
     if (c.setPlace) list.push({ kind: 'SET_PLACE', en: 'Correct the place', te: 'స్థలం సరిచేయండి', icon: 'ri-map-pin-line' });
     if (c.merge) list.push({ kind: 'MERGE', en: 'Join to a repeat', te: 'పునరావృతంతో కలపండి', icon: 'ri-git-merge-line' });
-    if (c.reopenAsStaff) list.push({ kind: 'REOPEN', en: 'Reopen', te: 'మళ్లీ తెరవండి', icon: 'ri-restart-line' });
+    if (c.reopenAsStaff && !c.reopen) list.push({ kind: 'REOPEN', en: 'Reopen', te: 'మళ్లీ తెరవండి', icon: 'ri-restart-line' });
     if (c.reject) list.push({ kind: 'REJECT', en: 'Close without action', te: 'చర్య లేకుండా మూసివేయండి', icon: 'ri-close-circle-line' });
     if (c.note) list.push({ kind: 'NOTE', en: 'Add a note for staff', te: 'సిబ్బందికి గమనిక', icon: 'ri-sticky-note-line' });
     return list;
@@ -226,7 +227,7 @@ export class GrvTicketDrawerComponent implements OnInit {
   remarkLabel(): string {
     switch (this.chosen()) {
       case 'RATE': return this.L('Anything to add?', 'ఇంకా ఏమైనా?');
-      case 'CITIZEN_REOPEN': return this.L('What is still wrong?', 'ఇంకా ఏమి సరిగా లేదు?');
+      case 'CITIZEN_REOPEN': return this.t()?.status === 'REJECTED' ? this.L('Why should it be taken up?', 'దీన్ని ఎందుకు స్వీకరించాలి?') : this.L('What is still wrong?', 'ఇంకా ఏమి సరిగా లేదు?');
       case 'EXTEND': return 'Why more time is needed';
       case 'RESOLVE': return 'What was done';
       case 'NOTE': return 'Note (staff only)';
@@ -333,7 +334,7 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'DECIDE': return r?.status === 'APPROVED' ? `More time given: now due ${whenText(r.slaDueAt)}. The citizen is told.` : 'More time refused.';
       case 'AUDIT': return r?.message || 'Check recorded.';
       case 'RATE': return this.L('Thank you for telling us. The complaint is closed.', 'చెప్పినందుకు ధన్యవాదాలు. ఫిర్యాదు మూసివేయబడింది.');
-      case 'CITIZEN_REOPEN': return this.L('Reopened. It goes back to the team, with a new time limit.', 'మళ్లీ తెరవబడింది. కొత్త గడువుతో బృందానికి తిరిగి వెళ్లింది.');
+      case 'CITIZEN_REOPEN': return this.L('Reopened. It is now with a senior officer, with a new time limit.', 'మళ్లీ తెరవబడింది. కొత్త గడువుతో సీనియర్ అధికారికి వెళ్లింది.');
       default: return r?.message ? `${r.message}.` : 'Saved.';
     }
   }

@@ -113,6 +113,8 @@ export const GRV_EXTRA_VIEWS: GrvNavItem[] = [
     anyOf: ['ticket.assign'], hint: 'Complaints no one has been given yet: no one is set for their ward' },
   { section: 'complaints', view: 'repeats', icon: 'ri-file-copy-2-line', en: 'Possible repeats', te: 'పునరావృతాలు', anyOf: ['ticket.merge'],
     hint: 'Open complaints that look like another open one nearby; join them so the work is done once' },
+  { section: 'complaints', view: 'reopened', icon: 'ri-restart-line', en: 'Reopened again and again', te: 'పదేపదే తెరిచినవి', anyOf: ['ticket.assign'],
+    hint: 'Complaints the citizen or a quality check has sent back more than once; each goes to a higher level' },
   { section: 'complaints', view: 'vip', icon: 'ri-vip-crown-line', en: 'VIP references', te: 'VIP సూచనలు', anyOf: ['ticket.priority'],
     hint: 'Open complaints referred by a councillor, MLA or other VIP' },
   { section: 'complaints', view: 'rating', icon: 'ri-emotion-line', en: 'Waiting for the citizen', te: 'పౌరుడి సమాధానం కోసం', anyOf: ['ticket.view'],

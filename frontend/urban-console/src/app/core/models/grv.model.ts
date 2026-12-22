@@ -106,6 +106,8 @@ export interface GrvTicket {
   mergedInto: string | null;
   createdAt: string;
   canRate: boolean;
+  /** Reopened as often as the rules flag. */
+  reopenedOften: boolean;
   canReopen: boolean;
   // staff only
   mobileMasked?: string | null;

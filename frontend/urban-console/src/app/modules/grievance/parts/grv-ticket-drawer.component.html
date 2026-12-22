@@ -32,6 +32,7 @@
       <div><dt>{{ L('With', 'ఎవరి వద్ద') }}</dt><dd>{{ t.assignedToName || L('Not yet given to anyone', 'ఇంకా ఎవరికీ ఇవ్వలేదు') }}@if (staff() && t.escalatedToName) { <span class="ptx-cell-note">Moved up to {{ t.escalatedToName }}</span> }</dd></div>
       <div><dt>{{ t.resolvedAt ? L('Fixed', 'పరిష్కరించారు') : L('To be fixed by', 'పరిష్కార గడువు') }}</dt>
         <dd>{{ whenText(t.resolvedAt || t.slaDueAt) }} <span class="ptx-cell-note" [class.grv-late]="t.late && !t.resolvedAt">{{ due() }}</span></dd></div>
+      @if (t.reopenCount) { <div><dt>{{ L('Reopened', 'మళ్లీ తెరిచారు') }}</dt><dd [class.grv-late]="staff() && t.reopenedOften">{{ i18n.L(t.reopenCount === 1 ? 'Once' : t.reopenCount + ' times', t.reopenCount + ' సార్లు') }}</dd></div> }
       @if (staff()) {
         <div><dt>From</dt><dd>{{ t.complainantName || 'Name not given' }}@if (t.mobileMasked) { · <span class="pj-mono">{{ t.mobileMasked }}</span> }
           <span class="ptx-cell-note">{{ t.mobileVerified ? 'Mobile checked by one-time code' : t.identityMethod === 'ACCOUNT' ? 'Signed in' : t.identityMethod === 'ID_SEEN' ? 'Identity document seen' : 'Not checked' }}</span></dd></div>

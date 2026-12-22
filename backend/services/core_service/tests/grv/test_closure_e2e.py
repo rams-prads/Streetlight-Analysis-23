@@ -195,3 +195,67 @@ def test_the_citizen_confirms_and_says_how_happy(run):  # GRV-FR-017
         assert f["noFeedback"] == before["figures"]["noFeedback"] + 1 and "avgRating" not in f
         assert f["happyPct"] == round(100 * after["ratings"][0]["count"] / f["ratedCount"])
     run(steps)
+
+
+def test_reopening_goes_to_a_higher_level(run):  # GRV-FR-018
+    async def steps(api):
+        ago = lambda days: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(days=days)
+        no = await file(api, "Garbage pile by the ration shop, comes back every time.")
+        await api.post(f"/tickets/{no}/reopen", {"reason": "It is still there"}, CITIZEN, expect=400)  # still open
+        await fix(api, no)
+        await api.post(f"/tickets/{no}/reopen", {"reason": "no"}, CITIZEN, expect=422)
+        await api.post(f"/tickets/{no}/reopen", {"reason": "Half the pile is still there"}, CITIZEN)
+        # the field person closed it, so it goes to the department's officer
+        one = await api.get(f"/tickets/{no}", NODAL)
+        assert (one["status"], one["assignedTo"], one["escalatedTo"], one["reopenCount"]) == ("REOPENED", HEALTH, None, 1)
+        assert one["resolvedAt"] is None and one["hoursLeft"] > 0 and not one["reopenedOften"]
+        assert step(one, "MOVED_UP")[0]["internal"] and not step(await api.get(f"/tickets/{no}", CITIZEN), "MOVED_UP")
+
+        # the officer hands it back to the field person, who closes it again: this time it still goes higher than before
+        await api.act(no, HEALTH, action="ASSIGN", assignTo=SANITARY, remark="Clear all of it this time")
+        await fix(api, no)
+        await api.post(f"/tickets/{no}/reopen", {"reason": "The pile is back again"}, CITIZEN)
+        two = await api.get(f"/tickets/{no}", NODAL)
+        assert (two["assignedTo"], two["escalatedTo"], two["reopenedOften"]) == (NODAL, None, True)
+        # a third time: the Commissioner oversees it, the grievance cell still does the work
+        await fix(api, no, NODAL)
+        await api.post(f"/tickets/{no}/reopen", {"reason": "Not cleared at all"}, CITIZEN)
+        three = await api.get(f"/tickets/{no}", COMMISSIONER)
+        assert (three["assignedTo"], three["escalatedTo"], three["escalationLevel"]) == (NODAL, COMMISSIONER, 3)
+        # each round keeps its own photos, and needs its own
+        assert {e["round"] for e in three["evidence"]} == {0, 1, 2}
+        assert (await api.get(f"/tickets/{no}", NODAL))["proof"]["needsBefore"]
+
+        # flagged: in the list, on the home page, and in a message to the grievance cell
+        listed = await api.get("/tickets", NODAL, reopened="true", limit=100)
+        assert no in [t["ticketNo"] for t in listed["items"]] and all(t["reopenCount"] >= 2 for t in listed["items"])
+        assert (await api.get("/dashboard/work", NODAL))["reopened"]["count"] >= 1
+        flags = (await api.get("/notifications", NODAL, search=no, limit=100))["items"]
+        assert any(n["template"] == "REOPEN_FLAG" and "reopened 2 times" in n["messageEn"] for n in flags), flags
+
+        # a late reopened complaint moves up from where it is, never back down
+        late = await file(api, "Garbage by the pump house, reopened once and then late.")
+        await fix(api, late)
+        await api.post(f"/tickets/{late}/reopen", {"reason": "They cleared the wrong side"}, CITIZEN)
+        await fix(api, late, HEALTH)
+        await api.post(f"/tickets/{late}/reopen", {"reason": "Wrong side again"}, CITIZEN)
+        await backdate(late, sla_due_at=ago(30))
+        await api.post("/jobs/run", {}, NODAL)
+        up = await api.get(f"/tickets/{late}", NODAL)
+        assert (up["assignedTo"], up["escalatedTo"]) == (NODAL, COMMISSIONER)
+
+        # turned down: the citizen can ask again, and it goes above the person who turned it down
+        no2 = await file(api, "Garbage on the state highway side, near the toll.")
+        await api.act(no2, NODAL, action="REJECT", remark="The highway authority clears that stretch")
+        assert (await api.get(f"/tickets/{no2}", CITIZEN))["canReopen"]
+        await api.post(f"/tickets/{no2}/reopen", {"reason": "It is on our street, not the highway"}, CITIZEN)
+        again = await api.get(f"/tickets/{no2}", NODAL)
+        assert (again["status"], again["assignedTo"], again["escalatedTo"]) == ("REOPENED", NODAL, COMMISSIONER)
+
+        # outside the window it cannot be reopened
+        old = await file(api, "Garbage near the old well, fixed two weeks ago.")
+        await fix(api, old)
+        await backdate(old, resolved_at=ago(8))
+        assert not (await api.get(f"/tickets/{old}", CITIZEN))["can"]["reopen"]
+        assert "within 7 days" in (await api.post(f"/tickets/{old}/reopen", {"reason": "It is dirty again"}, CITIZEN, expect=400))["detail"]
+    run(steps)

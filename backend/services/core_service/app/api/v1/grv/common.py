@@ -201,6 +201,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "vip.priority": "URGENT",
     "duplicate": {"radiusM": 150, "days": 7, "textSimilarity": 0.5},
     "reopen.days": 7,
+    "reopen.flag": {"ticketTimes": 2, "officerTimes": 3, "categoryTimes": 5, "days": 90},
     "autoClose.days": 7,
     "audit": {"lowRating": 2, "sampleEvery": 5},
     "evidence": {"radiusM": 100},
@@ -232,7 +233,8 @@ SETTING_DESCRIPTIONS: Dict[str, str] = {
     "priority.slaFactor": "Time limit multiplied by this for each priority (urgent complaints get a quarter of the time)",
     "vip.priority": "Priority given to a complaint raised through a councillor, MLA or other VIP reference",
     "duplicate": "A complaint is flagged as a possible repeat of an open one of the same kind within this distance and number of days",
-    "reopen.days": "Days after a complaint is resolved during which the citizen may reopen it",
+    "reopen.days": "Days after a complaint is fixed or turned down during which the citizen may reopen it; it then goes to a higher level",
+    "reopen.flag": "Flag a complaint reopened this many times, and the people and kinds of complaint reopened this often within the days given",
     "autoClose.days": "A fixed complaint the citizen has not answered about is closed after this many days, and marked closed without feedback",
     "audit": "Quality checks: every complaint rated this low or lower, and every Nth resolved complaint, is checked",
     "evidence": "The photos before and after the work must be taken within this distance of the complaint's place",
@@ -316,6 +318,15 @@ async def tell_citizen(db: AsyncSession, t: GrvTicket, template: str, en: str, t
     """The person who complained hears of every step, by SMS to their mobile (stand-in sender)."""
     await notify(db, t.tenant_id, recipient=t.mobile, template=template, ticket_no=t.ticket_no, channel="SMS",
                  message_en=f"Complaint {t.ticket_no}: {en}", message_te=f"ఫిర్యాదు {t.ticket_no}: {te}")
+
+
+IST = datetime.timedelta(hours=5, minutes=30)
+
+
+def ist_text(utc_naive: datetime.datetime) -> str:
+    """Messages state times in Indian Standard Time; the database keeps UTC."""
+    local = utc_naive + IST
+    return local.strftime("%d %b %Y, %I:%M %p").replace(" 0", " ").replace("AM", "am").replace("PM", "pm")
 
 
 async def tell_staff(db: AsyncSession, t: GrvTicket, username: Optional[str], template: str, en: str,
@@ -440,6 +451,7 @@ def happiness(rating: Optional[int]) -> Optional[str]:
 def ticket_dict(t: GrvTicket, *, depts: Dict[str, GrvDepartment], cats: Dict[str, GrvCategory], wards: Dict[str, Dict],
                 names: Dict[str, str], numbers: Optional[Dict[str, str]] = None, public: bool = False,
                 settings: Optional[Dict[str, Any]] = None) -> Dict:
+    from .reopening import window_open  # reopening.py builds on this module
     now = utcnow()
     ward = wards.get(t.ward_id or "", {})
     dept = depts.get(t.department_code)
@@ -447,8 +459,7 @@ def ticket_dict(t: GrvTicket, *, depts: Dict[str, GrvDepartment], cats: Dict[str
     numbers = numbers or {}
     late = is_late(t, now)
     hours_left = round((t.sla_due_at - now).total_seconds() / 3600, 1) if t.status in OPEN_STATES else None
-    reopen_days = (settings or {}).get("reopen.days", DEFAULT_SETTINGS["reopen.days"])
-    window_open = bool(t.resolved_at and now <= t.resolved_at + datetime.timedelta(days=reopen_days))
+    settings = settings or DEFAULT_SETTINGS
     data = {
         "id": t.id, "ticketNo": t.ticket_no, "channel": t.channel,
         "categoryCode": t.category_code, "categoryEn": cat.name_en if cat else t.category_code, "categoryTe": cat.name_te if cat else None,
@@ -466,7 +477,8 @@ def ticket_dict(t: GrvTicket, *, depts: Dict[str, GrvDepartment], cats: Dict[str
         "reopenCount": t.reopen_count, "happiness": happiness(t.rating), "feedback": t.feedback, "auditStatus": t.audit_status,
         "mergedInto": numbers.get(t.merged_into_id or ""), "createdAt": t.created_at,
         "canRate": t.status == "RESOLVED" and t.rating is None,
-        "canReopen": t.status in ("RESOLVED", "CLOSED") and t.close_reason in (None, "RATED", "NO_RESPONSE") and window_open,
+        "canReopen": window_open(t, settings["reopen.days"]),
+        "reopenedOften": t.reopen_count >= settings["reopen.flag"].get("ticketTimes", 2),
     }
     if not public:
         data.update({
@@ -496,7 +508,7 @@ async def describe(db: AsyncSession, ctx_tenant: str, tickets: List[GrvTicket], 
     wards = await ward_maps(db, ctx_tenant)
     names = await people(db, [x for t in tickets for x in (t.assigned_to, t.escalated_to, t.resolved_by)])
     numbers = await ticket_numbers(db, [x for t in tickets for x in (t.merged_into_id, t.possible_duplicate_of)])
-    settings = {"reopen.days": await get_setting(db, ctx_tenant, "reopen.days")}
+    settings = {k: await get_setting(db, ctx_tenant, k) for k in ("reopen.days", "reopen.flag")}
     return [ticket_dict(t, depts=depts, cats=cats, wards=wards, names=names, numbers=numbers, public=public, settings=settings)
             for t in tickets]
 

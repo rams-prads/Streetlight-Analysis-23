@@ -211,6 +211,26 @@ class GrvEvidence(Base):
     added_at = Column(DateTime, default=utcnow, nullable=False)  # by the server's clock
 
 
+class GrvReopen(Base):
+    """One reopening of a complaint (SRS GRV-FR-018): who had closed it, and the higher level it went to. Officers and kinds of
+    complaint that come back again and again are counted from here, so each row keeps where the complaint stood at the time."""
+    __tablename__ = "grv_reopens"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    ticket_id = Column(String(36), nullable=False, index=True)
+    at = Column(DateTime, default=utcnow, nullable=False, index=True)
+    source = Column(String(10), nullable=False)  # CITIZEN, STAFF, CHECK (a failed quality check)
+    reason = Column(Text, nullable=False)
+    closed_by = Column(String(150), nullable=True, index=True)  # who had marked it fixed, or turned it down
+    closed_as = Column(String(10), nullable=False)  # FIXED, REJECTED
+    to_level = Column(Integer, nullable=False)  # 1 is the department's officer, then up its chain
+    to_person = Column(String(150), nullable=True)
+    department_code = Column(String(30), nullable=False)
+    category_code = Column(String(40), nullable=False, index=True)
+    ward_id = Column(String(36), nullable=True)
+
+
 class GrvOtp(Base):
     """One-time codes that confirm a complainant's mobile number (GRV-G02). Only a hash of the code is kept."""
     __tablename__ = "grv_otps"

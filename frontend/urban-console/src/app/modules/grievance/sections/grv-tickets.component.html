@@ -69,7 +69,7 @@
               <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.ticketNo === t.ticketNo">
                 <td>
                   <button type="button" class="pj-row-link" (click)="r.open(t)">{{ i18n.L(t.categoryEn, t.categoryTe) }}</button>
-                  <span class="pj-cell-sub"><span class="pj-mono">{{ t.ticketNo }}</span>@if (t.isVip) { · VIP }@if (t.priority !== 'NORMAL') { · {{ priorityText(t.priority) }} }@if (t.possibleDuplicateOf) { · repeat? }</span>
+                  <span class="pj-cell-sub"><span class="pj-mono">{{ t.ticketNo }}</span>@if (t.isVip) { · VIP }@if (t.priority !== 'NORMAL') { · {{ priorityText(t.priority) }} }@if (t.possibleDuplicateOf) { · repeat? }@if (t.reopenedOften) { · <b class="grv-late">reopened {{ t.reopenCount }} times</b> }</span>
                 </td>
                 <td class="pj-col-md">
                   {{ t.address || ('Ward ' + (t.wardNumber ?? '–')) }}

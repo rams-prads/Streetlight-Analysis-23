@@ -100,6 +100,7 @@ const ACTIONS: { [a: string]: [string, string] } = {
   REASSIGNED: ['Given to someone else in the team', 'బృందంలో మరొకరికి ఇచ్చారు'],
   STARTED: ['Work started', 'పని ప్రారంభమైంది'], RESOLVED: ['Marked fixed', 'పరిష్కరించారు'], TRANSFERRED: ['Sent to another department', 'మరో విభాగానికి పంపారు'],
   PRIORITY: ['Priority changed', 'ప్రాధాన్యత మార్చారు'], REJECTED: ['Closed without action', 'చర్య లేకుండా మూసివేశారు'],
+  MOVED_UP: ['Moved to a higher level', 'పై స్థాయికి పంపారు'],
   PHOTO_BEFORE: ['Photo from before the work added', 'పనికి ముందు ఫోటో జత చేశారు'], PLACE_CORRECTED: ['Place corrected', 'స్థలం సరిచేశారు'],
   MERGED: ['Joined to another complaint', 'మరో ఫిర్యాదుతో కలిపారు'], JOINED: ['Another complaint joined', 'మరో ఫిర్యాదు కలిపారు'],
   NOTE: ['Note', 'గమనిక'], REOPENED: ['Reopened', 'మళ్లీ తెరిచారు'], ESCALATED: ['Moved up to a senior officer', 'ఉన్నతాధికారికి పంపారు'],
