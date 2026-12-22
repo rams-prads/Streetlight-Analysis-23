@@ -1,4 +1,4 @@
-import { Component, OnDestroy, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, signal } from '@angular/core';
 import { GrvService } from '../../../core/services/grv.service';
 
 /** A stored photo. It is fetched with the sign-in, since an <img src> cannot send it, and shown from a local copy. */
@@ -15,7 +15,7 @@ import { GrvService } from '../../../core/services/grv.service';
     }
   `,
 })
-export class GrvPhotoComponent implements OnDestroy {
+export class GrvPhotoComponent {
   readonly ref = input.required<string>();
   readonly alt = input<string>('Photo');
   private grv = inject(GrvService);
@@ -23,24 +23,21 @@ export class GrvPhotoComponent implements OnDestroy {
   readonly failed = signal(false);
 
   constructor() {
-    effect(() => {
+    // Reads only ref: reading url here as well would fetch the photo again every time it arrived, without end.
+    effect((onCleanup) => {
       const ref = this.ref();
-      this.release();
+      let copy = '';
+      this.url.set('');
       this.failed.set(false);
       if (!ref) return;
-      this.grv.photo(ref).subscribe({
-        next: (b) => this.url.set(URL.createObjectURL(b)),
+      const request = this.grv.photo(ref).subscribe({
+        next: (b) => this.url.set((copy = URL.createObjectURL(b))),
         error: () => this.failed.set(true),
       });
+      onCleanup(() => {
+        request.unsubscribe();
+        if (copy) URL.revokeObjectURL(copy);
+      });
     });
-  }
-
-  private release(): void {
-    if (this.url()) URL.revokeObjectURL(this.url());
-    this.url.set('');
-  }
-
-  ngOnDestroy(): void {
-    this.release();
   }
 }
