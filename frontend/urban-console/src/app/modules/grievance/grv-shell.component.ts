@@ -23,6 +23,11 @@ import { GrvAssetsComponent } from './sections/grv-assets.component';
 import { GrvPetitionsComponent } from './sections/grv-petitions.component';
 import { GrvReferralsComponent } from './sections/grv-referrals.component';
 import { GrvStatusFindComponent } from './sections/grv-status-find.component';
+import { GrvCommitteeComponent } from './sections/grv-committee.component';
+import { GrvCounterAskComponent } from './sections/grv-counter-ask.component';
+import { GrvGovernanceComponent } from './sections/grv-governance.component';
+import { GrvHappinessComponent } from './sections/grv-happiness.component';
+import { GrvHotspotsComponent } from './sections/grv-hotspots.component';
 import { GrvSuggestionsComponent } from './sections/grv-suggestions.component';
 import { GrvSurveysComponent } from './sections/grv-surveys.component';
 import { GrvKnowledgeComponent } from './sections/grv-knowledge.component';
@@ -52,7 +57,7 @@ const PIN_KEY = 'urban_nav_pinned';
   encapsulation: ViewEncapsulation.None,
   imports: [
     IconComponent, PageHeaderComponent, GrvHomeComponent, GrvTicketsComponent, GrvIntakeComponent, GrvExtensionsComponent,
-    GrvDashboardComponent, GrvQualityComponent, GrvGuaranteeComponent, GrvAdminComponent, GrvAssetsComponent, GrvKindsComponent, GrvStatusFindComponent, GrvKnowledgeComponent, GrvSuggestionsComponent, GrvSurveysComponent, GrvPetitionsComponent, GrvReferralsComponent, GrvCitizenComponent, RtiApplicationsComponent, RtiAppealsComponent, RtiInputsListComponent, RtiPenaltiesListComponent, RtiReturnsComponent, RtiApplyComponent,
+    GrvDashboardComponent, GrvQualityComponent, GrvGuaranteeComponent, GrvAdminComponent, GrvAssetsComponent, GrvKindsComponent, GrvStatusFindComponent, GrvKnowledgeComponent, GrvCommitteeComponent, GrvCounterAskComponent, GrvGovernanceComponent, GrvHappinessComponent, GrvHotspotsComponent, GrvSuggestionsComponent, GrvSurveysComponent, GrvPetitionsComponent, GrvReferralsComponent, GrvCitizenComponent, RtiApplicationsComponent, RtiAppealsComponent, RtiInputsListComponent, RtiPenaltiesListComponent, RtiReturnsComponent, RtiApplyComponent,
     RtiDisclosuresComponent, RtiDashboardComponent, RtiUnitsComponent, RtiRulesComponent,
   ],
   templateUrl: './grv-shell.component.html',

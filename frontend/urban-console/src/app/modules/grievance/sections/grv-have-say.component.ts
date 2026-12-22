@@ -1,19 +1,21 @@
 import { Component, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Page } from '../../../core/models/ptx.model';
-import { GrvAccess, GrvSuggestion, GrvSurvey, GrvTicket } from '../../../core/models/grv.model';
+import { GrvAccess, GrvAsk, GrvSuggestion, GrvSurvey, GrvTicket } from '../../../core/models/grv.model';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { GrvService } from '../../../core/services/grv.service';
 import { PJ_UI } from '../../../shared/ui';
 import { dayText, grvErrorText } from '../grv-utils';
+import { serviceName } from '../insight-utils';
 import { OUTCOMES } from '../survey-utils';
+import { GrvRateComponent } from '../parts/grv-rate.component';
 import { GrvSurveyFormComponent } from '../parts/grv-survey-form.component';
 
 /** Have your say (SRS GRV-FR-027): the surveys open now, a suggestion to the city, and what the city said to earlier ones. */
 @Component({
   selector: 'app-grv-have-say',
   standalone: true,
-  imports: [...PJ_UI, FormsModule, GrvSurveyFormComponent],
+  imports: [...PJ_UI, FormsModule, GrvSurveyFormComponent, GrvRateComponent],
   template: `
     <div class="pj-citizen">
       <div>
@@ -21,6 +23,7 @@ import { GrvSurveyFormComponent } from '../parts/grv-survey-form.component';
         <p class="pj-citizen-lead">{{ L('Tell the city how your ward is doing, or suggest something. Every suggestion gets an answer.', 'మీ వార్డు ఎలా ఉందో చెప్పండి, లేదా సూచన ఇవ్వండి. ప్రతి సూచనకు సమాధానం వస్తుంది.') }}</p>
       </div>
       <div class="pj-cols even">
+        <div class="pj-citizen-col">
         <section class="pj-citizen-section">
           <h2>{{ L('Surveys open now', 'ప్రస్తుత సర్వేలు') }}</h2>
           @if (failed()) { <pj-error-state [heading]="L('We could not load the surveys', 'సర్వేలు లోడ్ కాలేదు')" (retry)="load()" /> }
@@ -36,6 +39,17 @@ import { GrvSurveyFormComponent } from '../parts/grv-survey-form.component';
             </div>
           } @empty { @if (!failed()) { <p class="pj-citizen-note">{{ L('No survey is open now.', 'ప్రస్తుతం సర్వే ఏదీ లేదు.') }}</p> } }
         </section>
+          @if (asks().length) {
+            <section class="pj-citizen-section">
+              <h2>{{ L('How did it go?', 'ఎలా జరిగింది?') }}</h2>
+              @for (a of asks(); track a.kind + a.reference) {
+                <div class="ptx-card"><h3 class="grv-card-title">{{ serviceName(a.moduleCode, a.moduleName) }}: {{ a.kind === 'PAYMENT' ? L('your payment', 'మీ చెల్లింపు') : a.title }}</h3>
+                  <p class="ptx-cell-note">{{ a.reference }}, {{ dayText(a.at) }}</p>
+                  <app-grv-rate [kind]="a.kind" [reference]="a.reference" [known]="true" /></div>
+              }
+            </section>
+          }
+        </div>
         <div class="pj-citizen-col">
           @if (kind()) {
             <section class="pj-citizen-section">
@@ -75,8 +89,11 @@ export class GrvHaveSayComponent implements OnInit {
   private i18n = inject(GrvI18nService);
   readonly L = (en: string, te?: string) => this.i18n.L(en, te);
   readonly dayText = dayText;
+  readonly serviceName = serviceName;
   readonly surveys = signal<GrvSurvey[]>([]);
   readonly mine = signal<GrvSuggestion[]>([]);
+  /** The latest payments and finished applications not yet said anything about. */
+  readonly asks = signal<GrvAsk[]>([]);
   readonly failed = signal(false);
   readonly answering = signal('');
   readonly sent = signal<GrvTicket | null>(null);
@@ -89,6 +106,7 @@ export class GrvHaveSayComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.grv.get<Page<GrvAsk>>('/feedback/asks', { limit: 3 }).subscribe({ next: (p) => this.asks.set(p.items), error: () => undefined });
   }
 
   load(): void {

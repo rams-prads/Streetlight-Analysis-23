@@ -879,7 +879,8 @@ async def remind_before_limit(db: AsyncSession, tenant_id: str, depts: Dict[str,
 async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> Dict[str, int]:
     """Whoever has a complaint is reminded before its time limit; late ones move up their department's chain, one level each further
     time limit; ones past the services guarantee law's limit are recorded with their penalty; a fixed complaint the citizen has
-    not answered about is closed after the set days; last month's random sample for quality checks is drawn once. Safe to run as often as wanted."""
+    not answered about is closed after the set days; last month's random sample for quality checks is drawn once;
+    hotspots are looked for once a day; the committee's report is made when a month has ended. Safe to run as often as wanted."""
     now = utcnow()
     depts = await departments(db, tenant_id)
     rules = await kind_rules(db, tenant_id)
@@ -918,9 +919,13 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
     sampled = await draw_last_month(db, tenant_id, actor)
     letters = await remind_letters(db, tenant_id)
     hearings = await remind_petitions(db, tenant_id)
+    from .hotspots import look_once_a_day
+    hotspots = await look_once_a_day(db, tenant_id)
+    from .governance import make_reports
+    reports = await make_reports(db, tenant_id)
     await db.commit()
     from .rti import run_rti_jobs  # RTI deadlines run on the same timer
-    return {"escalated": escalated, "closed": closed, "sampled": sampled, "reminded": reminded, "pastLaw": past_law, "lettersDue": letters, "petitionReminders": hearings, **(await run_rti_jobs(db, tenant_id, actor))}
+    return {"escalated": escalated, "closed": closed, "sampled": sampled, "reminded": reminded, "pastLaw": past_law, "lettersDue": letters, "petitionReminders": hearings, "hotspots": hotspots, "committeeReports": reports, **(await run_rti_jobs(db, tenant_id, actor))}
 
 
 @router.post("/jobs/run")

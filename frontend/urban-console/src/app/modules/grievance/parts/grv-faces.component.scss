@@ -1,0 +1,14 @@
+/* The three faces and their question. They also stand on the payment pages of other modules, so their styles travel with them. */
+.grv-moods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--pj-space-2); max-width: 30rem; }
+.grv-mood-btn { display: flex; flex-direction: column; align-items: center; gap: var(--pj-space-1); padding: var(--pj-space-3) var(--pj-space-2); font: inherit;
+  color: var(--pj-navy); background: var(--pj-surface); border: 1px solid var(--pj-control-line); border-radius: var(--pj-radius-md); cursor: pointer;
+  &:hover { background: var(--pj-canvas); }
+  &:focus-visible { outline: var(--pj-focus-ring); outline-offset: var(--pj-focus-offset); }
+  &[aria-pressed='true'] { font-weight: var(--pj-weight-bold); border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor;
+    &.happy { color: var(--pj-done-ink); background: var(--pj-done-bg); }
+    &.neutral { color: var(--pj-pending-ink); background: var(--pj-pending-bg); }
+    &.unhappy { color: var(--pj-problem-ink); background: var(--pj-problem-bg); } } }
+.grv-rate { display: block; margin: var(--pj-space-4) 0;
+  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; legend { padding: 0; margin-bottom: var(--pj-space-2); font-weight: var(--pj-weight-bold); color: var(--pj-navy); } }
+  .pj-field { margin: var(--pj-space-3) 0; } }
+.grv-rate:not(:has(*)) { display: none; }

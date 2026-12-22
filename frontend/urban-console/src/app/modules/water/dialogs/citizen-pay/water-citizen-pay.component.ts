@@ -6,6 +6,7 @@ import { WaterI18nService } from '../../../../core/services/water-i18n.service';
 import { OweComponent } from '../../../../shared/citizen/citizen-ui.components';
 import { moneyExact } from '../../../../shared/format/pj-format';
 import { ConfirmationComponent, ErrorSummaryComponent, FieldComponent, PjFormError, PjSummaryRow, SummaryListComponent } from '../../../../shared/ui';
+import { GrvRateComponent } from '../../../grievance/parts/grv-rate.component';
 import { PtxOutcome, PtxOutcomeComponent } from '../../../property-tax/shared/ptx-register';
 import { WaterDocumentComponent } from '../../water-document.component';
 import { errorText } from '../../water-utils';
@@ -18,7 +19,7 @@ import { errorText } from '../../water-utils';
   selector: 'app-water-citizen-pay',
   standalone: true,
   imports: [FormsModule, OweComponent, ConfirmationComponent, ErrorSummaryComponent, FieldComponent, SummaryListComponent, PtxOutcomeComponent,
-    WaterDocumentComponent],
+    WaterDocumentComponent, GrvRateComponent],
   host: { class: 'pj-citizen-section' },
   template: `
     <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
@@ -33,6 +34,7 @@ import { errorText } from '../../water-utils';
             <button type="button" class="pj-btn pj-btn-main" (click)="showReceipt.set(true)">{{ L('See the receipt', 'రసీదు చూడండి') }}</button>
             <button type="button" class="pj-btn pj-btn-secondary" (click)="home.emit()">{{ L('Back to my connection', 'నా కనెక్షన్‌కు తిరిగి') }}</button>
           </div>
+          <app-grv-rate kind="PAYMENT" [reference]="r.receiptNo" [question]="L('How was paying today?', 'ఈ రోజు చెల్లింపు ఎలా జరిగింది?')" />
         </pj-confirmation>
       }
     } @else if (order(); as o) {

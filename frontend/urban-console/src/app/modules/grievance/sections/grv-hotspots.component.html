@@ -1,0 +1,105 @@
+@let r = list;
+<app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+<div class="grv-spots">
+  <section class="ptx-register" aria-label="Hotspots">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search hotspots" placeholder="Kind, place or order number" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    </div>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Show">
+          <select class="pj-input" (change)="r.setFilter('status', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['status']">Needing work, or work ordered</option>
+            @for (s of states; track s.code) { <option [value]="s.code" [selected]="r.filters()['status'] === s.code">{{ s.text }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Ward">
+          <select class="pj-input" (change)="r.setFilter('wardId', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['wardId']">Every ward</option>
+            @for (w of access.wards; track w.wardId) { <option [value]="w.wardId" [selected]="r.filters()['wardId'] === w.wardId">{{ w.wardNumber }} · {{ w.wardName }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) { <pj-error-state heading="We could not load the hotspots" (retry)="r.load()" /> }
+    @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Hotspots, {{ r.total() }} found, the most complaints first</caption>
+          <thead><tr><th scope="col">What and where</th><th scope="col" class="pj-num">Times</th><th scope="col" class="pj-col-md">Latest</th><th scope="col">Status</th></tr></thead>
+          @if (r.loading()) { <tbody pjSkeletonRows [rows]="8" [columns]="4" [hideFrom]="{ md: [2], lg: [] }"></tbody> }
+          @else {
+            <tbody>
+              @for (h of r.rows(); track h.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === h.id">
+                  <td><button type="button" class="pj-row-link" (click)="open(h)">{{ h.categoryEn }}</button><span class="ptx-cell-note">{{ where(h) }}</span></td>
+                  <td class="pj-num">{{ h.complaints }}</td>
+                  <td class="pj-col-md">{{ dayText(h.lastAt) }}</td>
+                  <td><pj-tag [tone]="tag(h).tone">{{ tag(h).text }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-map-pin-range-line" [heading]="r.narrowed() ? 'Nothing matches' : 'No hotspot now'" [text]="r.narrowed() ? '' : 'Complaints are looked over every day. A place shows here once the same thing is reported there again and again.'">
+            @if (r.narrowed()) { <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Clear the search and filters</button> }
+          </pj-empty-state>
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="hotspot" many="hotspots" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+  <app-grv-spots-map [spots]="r.rows()" [chosen]="r.panelOpen() ? r.panelRow()?.id || '' : ''" (pick)="open($event)" />
+</div>
+
+<pj-side-panel [open]="r.panelOpen()" [heading]="detail()?.categoryEn || ''" (closed)="r.closePanel()">
+  @if (detail(); as h) {
+    <pj-tag pjPanelTag [tone]="tag(h).tone">{{ tag(h).text }}</pj-tag>
+    @if (mode()) {
+      <div class="grv-form">
+        <pj-field [label]="mode() === 'order' ? 'What is to be done' : mode() === 'done' ? 'What was done' : 'Why no work is needed'" [hint]="mode() === 'order' ? 'Work that stops it coming back, not only another clean-up' : ''">
+          <textarea class="pj-input" rows="4" maxlength="2000" [(ngModel)]="f.text"></textarea>
+        </pj-field>
+        @if (mode() === 'order') { <pj-field label="Finish by"><input class="pj-input short" type="date" [(ngModel)]="f.dueOn" /></pj-field> }
+        @if (mode() === 'done') {
+          <pj-field label="Photo of the work" [optional]="true"><input class="pj-input" type="file" accept="image/*" (change)="attach($event)" /></pj-field>
+          @if (uploading()) { <p class="ptx-muted" role="status">Adding the photo…</p> } @else if (f.photoRef) { <p role="status">Photo added</p> }
+        }
+        @if (error()) { <p class="grv-error" role="alert">{{ error() }}</p> }
+        <div class="pj-btn-row">
+          <button type="button" class="pj-btn pj-btn-main" (click)="send(h)" [disabled]="busy() || uploading()" [attr.aria-busy]="busy()">{{ mode() === 'order' ? 'Order the work' : mode() === 'done' ? 'Mark it done' : 'Set it aside' }}</button>
+          <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')" [disabled]="busy()">Cancel</button>
+        </div>
+      </div>
+    }
+    @if (h.status === 'DONE') { <p [class.grv-late]="h.worked === false">{{ afterText(h) }}</p> }
+    <pj-summary-list [rows]="facts()" />
+    @if (h.order; as o) {
+      <section class="ptx-block"><h3>The work</h3>
+        <pj-summary-list [rows]="work()" />
+        @if (h.moduleName) { <p class="ptx-cell-note">This work belongs to {{ h.moduleName }}. The order is kept here until that module has its own work orders.</p> }
+        @if (o.photoRef) { <app-grv-photo [ref]="o.photoRef" alt="The finished work" /> }
+      </section>
+    }
+    @if (h.tickets; as ts) {
+      <section class="ptx-block"><h3>The complaints</h3>
+        <ul class="grv-papers">@for (t of ts; track t.id) { <li><button type="button" class="pj-link" (click)="ticket.set(t.ticketNo)">{{ t.ticketNo }}</button> {{ dayText(t.createdAt) }}: {{ t.description }}</li> }</ul>
+      </section>
+    }
+  }
+  <div pjPanelFoot class="pj-btn-row">
+    @if (detail(); as h) {
+      @if (!mode()) {
+        @if (h.status === 'NEW' && h.mayAct) {
+          <button type="button" class="pj-btn pj-btn-main" (click)="start('order')">Order preventive work</button>
+          <button type="button" class="pj-btn pj-btn-tertiary" (click)="start('dismiss')">No work needed</button>
+        }
+        @if (mayFinish(h)) { <button type="button" class="pj-btn pj-btn-main" (click)="start('done')">The work is done</button> }
+      }
+    }
+  </div>
+</pj-side-panel>
+@if (ticket()) { <app-grv-ticket-drawer [ticketNo]="ticket()" [access]="access" (closed)="ticket.set('')" (changed)="r.load()" /> }

@@ -161,6 +161,12 @@ ASKING = ("how ", "what ", "when ", "where ", "which ", "who ", "can i", "do i",
 OWN = (" my ", " mine ", " i owe", " do i ", " have i ", " నా ", " నేను ", " నాకు ")
 DUES = (" owe", " due", " to pay", " how much", "బకాయి", "చెల్లించాల్సిన", "ఎంత కట్ట")
 STATUS = ("status", "stage", "what happened", "progress", "where is", "స్థితి", "ఎక్కడ ఉంది", "ఏమైంది")
+# how people name a service, so "how much water bill do I owe" is answered about water alone
+SERVICE_WORDS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
+    "PTX": ("ఆస్తి పన్ను", (" property tax", " house tax", "ఆస్తి పన్ను", "ఇంటి పన్ను")), "WTR": ("నీటి బిల్లు", (" water", "నీటి")),
+    "TRL": ("వ్యాపార లైసెన్స్", (" trade licen", " shop licen", "వ్యాపార లైసెన్స్", "ట్రేడ్ లైసెన్స్")), "BPM": ("భవన అనుమతి", (" building perm", " building plan", "భవన అనుమతి")),
+    "FNC": ("ఫైర్ NOC", (" fire noc", " fire certificate", "ఫైర్")), "GRV": ("ఫిర్యాదులు, RTI", (" complaint", " rti ", "ఫిర్యాదు")),
+}
 COMMON = {"what", "when", "where", "which", "how", "does", "with", "that", "this", "from", "have", "your", "they", "will", "the", "for", "are", "can", "and", "need", "want", "about"}
 
 
@@ -213,7 +219,17 @@ async def answer(db: AsyncSession, ctx: GrvContext, text: str, language: str) ->
         things = await my_things(db, ctx.tenant_id, ctx.username)
         about_dues = any(w in words for w in DUES)
         shown = [x for x in things if x["amountDue"]] if about_dues else [x for x in things if not x["finished"] and x["kind"] != "DUES"]
-        if about_dues:
+        named = [m for m, (_, ways) in SERVICE_WORDS.items() if any(w in words for w in ways)]
+        shown = [x for x in shown if not named or x["moduleCode"] in named]
+        if named:
+            names = await module_names(db)
+            about = " / ".join(SERVICE_WORDS[m][0] if te else names.get(m, m) for m in named)
+            if about_dues:
+                said = (f"{about}: చెల్లించాల్సినవి {len(shown)}." if shown else f"{about}: మీరు చెల్లించాల్సింది ఏమీ లేదు.") if te else \
+                       (f"{about}: you have {len(shown)} to pay." if shown else f"{about}: you have nothing to pay now.")
+            else:
+                said = f"{about}: పురోగతిలో ఉన్నవి {len(shown)}." if te else f"{about}: you have {len(shown)} open." if shown else f"{about}: you have nothing open."
+        elif about_dues:
             said = (f"మీరు చెల్లించాల్సినవి {len(shown)} ఉన్నాయి." if shown else "మీరు చెల్లించాల్సింది ఏమీ లేదు.") if te else \
                    (f"You have {len(shown)} to pay." if shown else "You have nothing to pay.")
         else:

@@ -1,4 +1,4 @@
-import { Component, inject, input, model } from '@angular/core';
+import { Component, ViewEncapsulation, inject, input, model } from '@angular/core';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { HAPPINESS } from '../grv-utils';
@@ -8,6 +8,8 @@ import { HAPPINESS } from '../grv-utils';
   selector: 'app-grv-faces',
   standalone: true,
   imports: [IconComponent],
+  styleUrl: './grv-faces.component.scss',
+  encapsulation: ViewEncapsulation.None,
   template: `
     <div class="grv-moods">
       @for (h of moods; track h.level) {

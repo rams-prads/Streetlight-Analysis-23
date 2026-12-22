@@ -118,6 +118,34 @@ class ChatAsk(CamelModel):
         return v
 
 
+def _at_least(n: int, message: str):
+    def check(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < n:
+            raise ValueError(message)
+        return v
+    return classmethod(check)
+
+
+class PreventiveOrderIn(CamelModel):
+    """Work to stop a hotspot (SRS GRV-FR-028)."""
+    work: str = Field(..., max_length=2000)
+    due_on: datetime.date
+    given_to: Optional[str] = Field(None, max_length=150)
+    _work = field_validator("work")(_at_least(10, "Say what is to be done (10 letters or more)."))
+
+
+class PreventiveDone(CamelModel):
+    note: str = Field(..., max_length=2000)
+    photo_ref: Optional[str] = Field(None, max_length=80)
+    _note = field_validator("note")(_at_least(5, "Say what was done (5 letters or more)."))
+
+
+class HotspotDismiss(CamelModel):
+    reason: str = Field(..., max_length=500)
+    _reason = field_validator("reason")(_at_least(5, "Say why no work is needed (5 letters or more)."))
+
+
 class SuggestionSendIn(CamelModel):
     department_code: str = Field(..., max_length=30)
     note: Optional[str] = Field(None, max_length=500)
@@ -302,6 +330,23 @@ class DecisionIn(CamelModel):
 class FeedbackIn(CamelModel):
     level: Literal["HAPPY", "NEUTRAL", "UNHAPPY"]
     comment: Optional[str] = Field(None, max_length=1000)
+
+
+class TouchFeedbackIn(FeedbackIn):
+    """How a payment or an application went (SRS GRV-FR-030)."""
+    kind: Literal["PAYMENT", "APPLICATION"]
+    reference: str = Field(..., min_length=3, max_length=60)
+
+
+class CounterVisitIn(FeedbackIn):
+    module_code: str = Field(..., max_length=10)
+    ward_id: Optional[str] = Field(None, max_length=36)
+
+
+class CommitteePlacedIn(CamelModel):
+    placed_on: datetime.date
+    resolution_no: Optional[str] = Field(None, max_length=80)
+    remarks: Optional[str] = Field(None, max_length=2000)
 
 
 class ReopenIn(CamelModel):

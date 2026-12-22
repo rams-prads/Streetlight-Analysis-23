@@ -2,12 +2,15 @@ import {
   AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, ViewChild, effect, inject, input, output, signal,
 } from '@angular/core';
 import type { Map as MlMap, Marker } from 'maplibre-gl';
-import { GisBasemap } from '../../core/models/gis.model';
+import { GisBasemap, GisConfig } from '../../core/models/gis.model';
 import { GisService } from '../../core/services/gis.service';
 
-/** The map library is fetched only when a small map first opens (it is large), with its stylesheet and worker. */
+/**
+ * The map library is fetched only when a small map first opens (it is large), with its stylesheet and worker. Shared with
+ * other maps on record screens (the Applications desk's map).
+ */
 let library: Promise<typeof import('maplibre-gl')> | null = null;
-function loadLibrary(): Promise<typeof import('maplibre-gl')> {
+export function loadMapLibrary(): Promise<typeof import('maplibre-gl')> {
   if (!library) {
     library = import('maplibre-gl').then((ml) => {
       if (!document.querySelector('link[data-maplibre]')) {
@@ -24,8 +27,15 @@ function loadLibrary(): Promise<typeof import('maplibre-gl')> {
   return library;
 }
 
-/** The city's base maps, asked for once per visit. */
-let basemaps: Promise<GisBasemap[]> | null = null;
+/** The City Map's settings (the base maps and the city's extent), asked for once per visit. */
+let mapConfig: Promise<GisConfig> | null = null;
+export function loadMapConfig(gis: GisService): Promise<GisConfig> {
+  mapConfig ??= new Promise((resolve, reject) => gis.config().subscribe({ next: resolve, error: (e) => { mapConfig = null; reject(e); } }));
+  return mapConfig;
+}
+export async function loadBasemaps(gis: GisService): Promise<GisBasemap[]> {
+  return (await loadMapConfig(gis)).basemaps;
+}
 
 /**
  * A small map of one place, for a record screen (GIS phase G1): the record's pin on the city's light base map, a dashed ring
@@ -98,9 +108,8 @@ export class MiniMapComponent implements AfterViewInit, OnDestroy {
 
   async ngAfterViewInit(): Promise<void> {
     try {
-      this.ml = await loadLibrary();
-      basemaps ??= new Promise((resolve, reject) => this.gis.config().subscribe({ next: (c) => resolve(c.basemaps), error: reject }));
-      const base = (await basemaps)[0];
+      this.ml = await loadMapLibrary();
+      const base = (await loadBasemaps(this.gis))[0];
       if (!base || !this.mapEl) throw new Error('no base map');
       this.map = new this.ml.Map({
         container: this.mapEl.nativeElement,

@@ -1,0 +1,72 @@
+<div class="grv-dash-bar">
+  <pj-field label="Month"><select class="pj-input" (change)="setMonth($any($event.target).value)">@for (m of months; track m.code) { <option [value]="m.code" [selected]="m.code === month()">{{ m.label }}</option> }</select></pj-field>
+  @if (d(); as d) { <button type="button" class="pj-btn pj-btn-secondary" (click)="see('Every answer, ' + d.label, {})">See every answer</button> }
+</div>
+<ng-template #rows let-list let-by="by">
+  <ul class="grv-ranks">
+    @for (r of list; track r.key) {
+      <li><button type="button" (click)="seeRow(by, r)"><span>{{ by === 'moduleCode' ? serviceName(r.key, r.name) : r.name }}</span><i aria-hidden="true"><b [style.--w]="r.score / 100"></b></i><strong>{{ r.score.toFixed(1) }}</strong></button></li>
+    }
+  </ul>
+</ng-template>
+@if (failed()) { <pj-error-state heading="We could not load the index" (retry)="load()" /> }
+@else if (d(); as d) {
+  <div class="grv-index">
+    <section class="ptx-home-panel grv-index-now" aria-labelledby="grv-i-now">
+      <h2 id="grv-i-now">{{ d.label }}</h2>
+      @if (d.score !== null) {
+        <p class="grv-index-score"><strong>{{ d.score.toFixed(1) }}</strong> out of 100</p>
+        <p>@if (change(); as c) { <span class="grv-move" [class]="c.tone">{{ c.text }}</span> since {{ d.lastMonth }}. } {{ d.running ? 'The month is still running.' : '' }}</p>
+      } @else { <p>No one has answered yet this month, so there is no number to show.</p> }
+      @if (missing().length && d.score !== null) { <p class="ptx-cell-note">Left out, with nothing to go on yet: {{ missing().join(' and ') }}. The other parts carry its weight.</p> }
+      <dl class="grv-parts">
+        @for (p of partInfo; track p.key) {
+          <div [title]="p.what"><dt>{{ p.label }} <span>counts {{ d.weights[p.key] }}%</span></dt><dd>
+            <i aria-hidden="true"><b [style.--w]="(d.parts[p.key] ?? 0) / 100"></b></i><strong>{{ d.parts[p.key]?.toFixed(1) ?? '–' }}</strong></dd></div>
+        }
+      </dl>
+    </section>
+    <section class="ptx-home-panel" aria-labelledby="grv-i-trend">
+      <h2 id="grv-i-trend">Month by month</h2>
+      <div class="grv-index-trend" aria-hidden="true">
+        @for (t of d.trend; track t.month) {
+          <div [title]="t.label + ': ' + (t.score ?? 'no answers')"><b>{{ t.score === null ? '' : t.score.toFixed(0) }}</b><span [class.now]="$last" [style.--h]="(t.score ?? 0) / 100"></span><small>{{ short(t.label) }}</small></div>
+        }
+      </div>
+      <details class="wtr-dash-table"><summary>See the numbers as a table</summary>
+        <div class="pj-table-wrap"><table class="pj-table"><thead><tr><th scope="col">Month</th><th scope="col" class="pj-num">Index</th></tr></thead>
+          <tbody>@for (t of d.trend; track t.month) { <tr><td>{{ t.label }}</td><td class="pj-num">{{ t.score?.toFixed(1) ?? 'No answers' }}</td></tr> }</tbody></table></div></details>
+    </section>
+    <section class="ptx-home-panel" aria-labelledby="grv-i-why">
+      <h2 id="grv-i-why">What makes people unhappy</h2>
+      <ol class="grv-drivers">
+        @for (x of d.drivers; track x.touch + x.key) { <li><button type="button" class="pj-link" (click)="seeDriver(x)">{{ driverName(x) }}</button><span class="ptx-cell-note">{{ driverText(x) }}</span></li> }
+        @empty { <li>No unhappy answers this month.</li> }
+      </ol>
+    </section>
+    <section class="ptx-home-panel" aria-labelledby="grv-i-wards">
+      <h2 id="grv-i-wards">Wards</h2>
+      @if (wards().worst.length) {
+        <h3>Best</h3><ng-container [ngTemplateOutlet]="rows" [ngTemplateOutletContext]="{ $implicit: wards().best, by: 'wardId' }" />
+        <h3>Need help</h3><ng-container [ngTemplateOutlet]="rows" [ngTemplateOutletContext]="{ $implicit: wards().worst, by: 'wardId' }" />
+      } @else { <ng-container [ngTemplateOutlet]="rows" [ngTemplateOutletContext]="{ $implicit: wards().best, by: 'wardId' }" /> }
+      @if (!d.wards.length) { <p class="ptx-muted">No ward has {{ d.leastAnswers }} answers yet this month.</p> }
+    </section>
+    <section class="ptx-home-panel" aria-labelledby="grv-i-dep">
+      <h2 id="grv-i-dep">Departments</h2>
+      <ng-container [ngTemplateOutlet]="rows" [ngTemplateOutletContext]="{ $implicit: d.departments, by: 'departmentCode' }" />
+      @if (!d.departments.length) { <p class="ptx-muted">No department has {{ d.leastAnswers }} answers yet this month.</p> }
+    </section>
+    <section class="ptx-home-panel" aria-labelledby="grv-i-ser">
+      <h2 id="grv-i-ser">Services</h2>
+      <ng-container [ngTemplateOutlet]="rows" [ngTemplateOutletContext]="{ $implicit: d.services, by: 'moduleCode' }" />
+      @if (!d.services.length) { <p class="ptx-muted">No service has {{ d.leastAnswers }} answers yet this month.</p> }
+    </section>
+    <section class="ptx-home-panel" aria-labelledby="grv-i-touch">
+      <h2 id="grv-i-touch">Where people were asked</h2>
+      <dl class="grv-touches">@for (t of d.touches; track t.touch) { <div><dt>{{ touches[t.touch] }}</dt><dd>@if (t.answers) { <b>{{ t.net! > 0 ? '+' : '' }}{{ t.net?.toFixed(1) }}</b><span class="ptx-cell-note">{{ plural(t.answers, 'answer') }}</span> } @else { None yet }</dd></div> }</dl>
+      <p class="ptx-cell-note">The share who were happy less the share who were unhappy.</p>
+    </section>
+  </div>
+} @else { <div class="grv-index" aria-hidden="true">@for (n of [1, 2, 3]; track n) { <div class="ptx-home-panel"><pj-skeleton width="60%" /><pj-skeleton width="40%" height="3rem" /><pj-skeleton width="80%" /></div> }</div> }
+<app-grv-answers [access]="access" [month]="month()" [asked]="asked()" (closed)="asked.set(null)" />

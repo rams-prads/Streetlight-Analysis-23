@@ -978,3 +978,174 @@ export interface GrvSurveyComment {
   wardNumber: number | null;
   wardName: string | null;
 }
+
+/** A place, or one thing, that the same complaint keeps coming from, and the work to stop it (SRS GRV-FR-028). */
+export interface GrvHotspot {
+  id: string;
+  kind: 'PLACE' | 'ASSET';
+  status: 'NEW' | 'ORDERED' | 'DONE' | 'DISMISSED' | 'QUIET';
+  categoryCode: string;
+  categoryEn: string;
+  departmentCode: string;
+  departmentEn: string;
+  moduleCode: string | null;
+  moduleName: string | null;
+  assetName: string | null;
+  assetCode: string | null;
+  wardId: string | null;
+  wardNumber: number | null;
+  wardName: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  complaints: number;
+  firstAt: string;
+  lastAt: string;
+  foundAt: string;
+  settledAt: string | null;
+  settledNote: string | null;
+  settledByName: string | null;
+  complaintsAfter: number | null;
+  quietDays: number | null;
+  /** Nothing until enough time has passed to tell. */
+  worked: boolean | null;
+  mayAct: boolean;
+  order: {
+    orderNo: string; work: string; dueOn: string; late: boolean; givenToName: string | null; orderedByName: string | null; orderedAt: string;
+    doneNote: string | null; photoRef: string | null; doneByName: string | null; doneAt: string | null;
+  } | null;
+  /** On the one opened. */
+  tickets?: GrvTicket[];
+}
+
+/** A payment or an application to ask the one question about (SRS GRV-FR-030). */
+export interface GrvAsk {
+  kind: 'PAYMENT' | 'APPLICATION';
+  moduleCode: string;
+  moduleName: string;
+  reference: string;
+  title: string;
+  at: string;
+}
+
+/** A ward, department or service in the Citizen Happiness Index. */
+export interface GrvIndexRow {
+  key: string;
+  name: string;
+  answers: number;
+  net: number;
+  score: number;
+}
+
+export type GrvIndexPart = 'transaction' | 'quality' | 'perception';
+
+export interface GrvHappinessIndex {
+  month: string;
+  label: string;
+  running: boolean;
+  lastMonth: string;
+  score: number | null;
+  change: number | null;
+  parts: Record<GrvIndexPart, number | null>;
+  weights: Record<GrvIndexPart, number>;
+  net: number | null;
+  answers: number;
+  leastAnswers: number;
+  surveyAnswers: number;
+  levels: { happy: number; neutral: number; unhappy: number };
+  quality: Record<'confirmed' | 'notReopened' | 'inTime' | 'audit', number | null>;
+  touches: { touch: string; answers: number; net: number | null }[];
+  trend: { month: string; label: string; score: number | null }[];
+  wards: GrvIndexRow[];
+  departments: GrvIndexRow[];
+  services: GrvIndexRow[];
+  drivers: GrvDriver[];
+}
+
+export interface GrvDriver {
+  touch: string;
+  key: string;
+  name: string;
+  unhappy: number;
+  late: number;
+  reopened: number;
+}
+
+/** One answer behind the index. */
+export interface GrvAnswer {
+  touch: string;
+  reference: string | null;
+  about: string;
+  level: GrvHappiness;
+  comment: string | null;
+  wardNumber: number | null;
+  wardName: string | null;
+  channel: string;
+  officerName: string | null;
+  at: string;
+}
+
+/** Good governance (SRS GRV-FR-029). */
+export interface GrvIndicator {
+  key: string;
+  label: string;
+  value: number | null;
+  unit: '%' | 'days' | '';
+  of: string | null;
+  better: 'up' | 'down';
+  state: 'OK' | 'NONE' | 'NOT_CONNECTED';
+  change?: number | null;
+}
+
+export interface GrvPillar {
+  key: string;
+  label: string;
+  indicators: GrvIndicator[];
+}
+
+export interface GrvGovernance {
+  month: string;
+  label: string;
+  running: boolean;
+  lastMonth: string;
+  asOf: string;
+  pillars: GrvPillar[];
+}
+
+export interface GrvLeagueRow {
+  key: string;
+  name: string;
+  note: string | null;
+  place: number | null;
+  score: number | null;
+  received: number;
+  fixed: number;
+  late: number;
+  inTime: number | null;
+  confirmed: number | null;
+  notReopened: number | null;
+  audit: number | null;
+  days: number | null;
+  net: number | null;
+}
+
+export interface GrvCommitteeReport {
+  month: string;
+  label: string;
+  score: number | null;
+  madeAt: string;
+  remarks: string | null;
+  placedOn: string | null;
+  resolutionNo: string | null;
+  placedByName: string | null;
+  /** On the one opened. */
+  mayPlace?: boolean;
+  figures?: {
+    pillars: GrvPillar[];
+    departments: GrvLeagueRow[];
+    bestWards: GrvLeagueRow[];
+    worstWards: GrvLeagueRow[];
+    happiness: Pick<GrvHappinessIndex, 'score' | 'parts' | 'weights' | 'net' | 'answers' | 'drivers'>;
+    hotspots: { found: number; ordered: number; done: number };
+  };
+}

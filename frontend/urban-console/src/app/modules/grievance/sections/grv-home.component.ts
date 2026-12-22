@@ -22,6 +22,8 @@ const TASKS: { key: string; en: string; te: string; go: string }[] = [
   { key: 'petitionReviews', en: 'Action-taken reports to review', te: 'సమీక్షించాల్సిన చర్యల నివేదికలు', go: 'petitions/review' },
   { key: 'hearings', en: 'Hearings to record', te: 'నమోదు చేయాల్సిన విచారణలు', go: 'petitions/hearings' },
   { key: 'letters', en: 'Status letters due to representatives', te: 'ప్రజాప్రతినిధులకు పంపాల్సిన లేఖలు', go: 'referrals/due' },
+  { key: 'preventive', en: 'Preventive work past its date', te: 'గడువు దాటిన నివారణ పనులు', go: 'hotspots/late' },
+  { key: 'hotspots', en: 'New hotspots', te: 'కొత్తగా తరచూ సమస్య ఉన్న చోట్లు', go: 'hotspots' },
   { key: 'suggestions', en: 'Suggestions to answer', te: 'సమాధానం ఇవ్వాల్సిన సూచనలు', go: 'suggestions' },
   { key: 'questions', en: 'Questions the assistant could not answer', te: 'సహాయకుడు సమాధానం ఇవ్వలేని ప్రశ్నలు', go: 'knowledge/questions' },
   { key: 'articles', en: 'Guides to look over', te: 'సమీక్షించాల్సిన మార్గదర్శకాలు', go: 'knowledge/review' },

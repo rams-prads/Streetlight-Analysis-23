@@ -2,7 +2,7 @@
 Module 3 (GRV) tables for information, self-service and insight (SRS GRV-FR-025 to 030). They only add to the module: nothing in
 grv_models.py changes. JSON is kept as text, dates as naive UTC, like the rest of the module.
 """
-from sqlalchemy import Boolean, Column, Date, DateTime, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, Index, Integer, Numeric, String, Text, UniqueConstraint
 
 from app.db.grv_models import _uuid, utcnow
 from app.db.session import Base
@@ -136,3 +136,86 @@ class GrvSurveyAnswer(Base):
     score = Column(Numeric(5, 2), nullable=False)  # 0 to 100, from the smiley questions
     taken_by = Column(String(150), nullable=True)  # staff who asked; empty when the person answered online
     at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class GrvHotspot(Base):
+    """A place, or one thing, that the same kind of complaint keeps coming from (SRS GRV-FR-028). Found every day from the complaints."""
+    __tablename__ = "grv_hotspots"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    kind = Column(String(8), nullable=False)  # PLACE, ASSET
+    category_code = Column(String(40), nullable=False)
+    department_code = Column(String(30), nullable=False, index=True)
+    asset_id = Column(String(36), nullable=True)
+    ward_id = Column(String(36), nullable=True, index=True)
+    address = Column(String(500), nullable=True)
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    complaints = Column(Integer, nullable=False)
+    tickets_json = Column(Text, nullable=False, default="[]")  # ids of the complaints counted
+    first_at = Column(DateTime, nullable=False)
+    last_at = Column(DateTime, nullable=False)
+    status = Column(String(10), nullable=False, default="NEW", index=True)  # NEW, ORDERED, DONE, DISMISSED, QUIET
+    settled_at = Column(DateTime, nullable=True)  # work done or set aside: only complaints after this can make a new one here
+    settled_by = Column(String(150), nullable=True)
+    settled_note = Column(String(500), nullable=True)
+    found_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class GrvPreventiveOrder(Base):
+    """Work to stop a hotspot for good, given to the department that owns it (SRS GRV-FR-028)."""
+    __tablename__ = "grv_preventive_orders"
+    __table_args__ = (UniqueConstraint("tenant_id", "order_no", name="uq_grv_preventive_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    order_no = Column(String(40), nullable=False)
+    hotspot_id = Column(String(36), nullable=False, unique=True)
+    department_code = Column(String(30), nullable=False, index=True)
+    module_code = Column(String(10), nullable=True)  # the module whose work it is; it takes the order over once it has its own work orders
+    work = Column(Text, nullable=False)
+    due_on = Column(Date, nullable=False)
+    given_to = Column(String(150), nullable=True)
+    ordered_by = Column(String(150), nullable=False)
+    ordered_at = Column(DateTime, default=utcnow, nullable=False)
+    done_note = Column(Text, nullable=True)
+    photo_ref = Column(String(80), nullable=True)
+    done_by = Column(String(150), nullable=True)
+    done_at = Column(DateTime, nullable=True)
+
+
+class GrvTouchRating(Base):
+    """How one dealing with the city felt (SRS GRV-FR-030): a payment, an application or a visit to a counter. Complaints keep
+    their answer on the complaint itself. One answer for each dealing."""
+    __tablename__ = "grv_touch_ratings"
+    __table_args__ = (UniqueConstraint("tenant_id", "kind", "reference", name="uq_grv_touch"), Index("ix_grv_touch_at", "tenant_id", "at"))
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False)
+    kind = Column(String(12), nullable=False)  # PAYMENT, APPLICATION, COUNTER
+    module_code = Column(String(10), nullable=False)
+    reference = Column(String(60), nullable=False)  # receipt or application number; a number of its own for a counter visit
+    rating = Column(Integer, nullable=False)  # 5 happy, 3 neither, 1 unhappy, as on complaints
+    comment = Column(String(1000), nullable=True)
+    channel = Column(String(20), nullable=False)  # PORTAL, COUNTER
+    ward_id = Column(String(36), nullable=True)
+    given_by = Column(String(150), nullable=False)  # the citizen, or the staff member who asked at the counter
+    at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class GrvCommitteeReport(Base):
+    """The month's good governance report for the Standing Committee (SRS GRV-FR-029), its figures as they were when it was made."""
+    __tablename__ = "grv_committee_reports"
+    __table_args__ = (UniqueConstraint("tenant_id", "month", name="uq_grv_committee_month"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    month = Column(String(7), nullable=False)  # 2026-12
+    figures_json = Column(Text, nullable=False)
+    score = Column(Numeric(5, 1), nullable=True)  # the happiness index, for its trend
+    made_at = Column(DateTime, default=utcnow, nullable=False)
+    remarks = Column(Text, nullable=True)
+    placed_on = Column(Date, nullable=True)  # the committee's meeting
+    resolution_no = Column(String(80), nullable=True)
+    placed_by = Column(String(150), nullable=True)

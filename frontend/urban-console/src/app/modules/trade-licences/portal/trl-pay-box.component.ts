@@ -4,6 +4,7 @@ import { TrlService } from '../../../core/services/trl.service';
 import { moneyWhole } from '../../../shared/format/pj-format';
 import { ConfirmationComponent } from '../../../shared/ui';
 import { TrlCertificateComponent } from '../shared/trl-certificate.component';
+import { GrvRateComponent } from '../../grievance/parts/grv-rate.component';
 import { errorText } from '../trl-utils';
 
 const MODES = [
@@ -20,11 +21,12 @@ const MODES = [
 @Component({
   selector: 'app-trl-pay-box',
   standalone: true,
-  imports: [ConfirmationComponent, TrlCertificateComponent],
+  imports: [ConfirmationComponent, GrvRateComponent, TrlCertificateComponent],
   template: `
     @if (paid(); as p) {
       <pj-confirmation [heading]="doneHeading()" refLabel="Receipt number" [reference]="p.receiptNo">
         <p>Licence <b class="pj-mono">{{ p.licenceNo }}</b> for {{ p.application?.title || title() }} is in force to {{ dateLong(p.validTo) }}. Display it where customers can see it.</p>
+        <app-grv-rate kind="PAYMENT" [reference]="p.receiptNo" question="How was paying today?" />
       </pj-confirmation>
       @if (p.certificate) {
         <app-trl-certificate [cert]="p.certificate" />

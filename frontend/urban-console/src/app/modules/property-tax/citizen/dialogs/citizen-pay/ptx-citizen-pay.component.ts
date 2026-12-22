@@ -9,6 +9,7 @@ import { moneyExact } from '../../../../../shared/format/pj-format';
 import { ConfirmationComponent, ErrorSummaryComponent, FieldComponent, PjFormError, PjSummaryRow, SummaryListComponent } from '../../../../../shared/ui';
 import { PtxDocumentComponent } from '../../../shared/ptx-document.component';
 import { PtxOutcome, PtxOutcomeComponent } from '../../../shared/ptx-register';
+import { GrvRateComponent } from '../../../../grievance/parts/grv-rate.component';
 import { errorText } from '../../../ptx-utils';
 
 /**
@@ -19,7 +20,7 @@ import { errorText } from '../../../ptx-utils';
   selector: 'app-ptx-citizen-pay',
   standalone: true,
   imports: [FormsModule, OweComponent, ConfirmationComponent, ErrorSummaryComponent, FieldComponent, SummaryListComponent, PtxDocumentComponent,
-    PtxOutcomeComponent],
+    PtxOutcomeComponent, GrvRateComponent],
   host: { class: 'pj-citizen-section' },
   template: `
     <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
@@ -34,6 +35,7 @@ import { errorText } from '../../../ptx-utils';
             <button type="button" class="pj-btn pj-btn-main" (click)="showReceipt.set(true)">{{ L('See the receipt', 'రసీదు చూడండి') }}</button>
             <button type="button" class="pj-btn pj-btn-secondary" (click)="home.emit()">{{ L('Back to the property', 'ఆస్తికి తిరిగి') }}</button>
           </div>
+          <app-grv-rate kind="PAYMENT" [reference]="r.receiptNo" [question]="L('How was paying today?', 'ఈ రోజు చెల్లింపు ఎలా జరిగింది?')" />
         </pj-confirmation>
       }
     } @else {

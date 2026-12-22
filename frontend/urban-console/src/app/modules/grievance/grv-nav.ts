@@ -47,10 +47,14 @@ export const GRV_NAV: GrvNavGroup[] = [
         hint: 'Written petitions, the grievance days people are heard on, and the reports on what was done' },
       { section: 'referrals', icon: 'ri-user-star-line', en: 'Sent by representatives', te: 'ప్రజాప్రతినిధులు పంపినవి', anyOf: ['referral.view'],
         hint: 'Complaints that came through councillors, MLAs and the MP, and the status letters that tell them how each is going' },
+      { section: 'hotspots', icon: 'ri-map-pin-range-line', en: 'Hotspots', te: 'తరచూ సమస్య ఉన్న చోట్లు', anyOf: ['hotspot.view'],
+        hint: 'Places and things the same complaint keeps coming from, and the work ordered to stop it for good' },
       { section: 'suggestions', icon: 'ri-lightbulb-line', en: 'Suggestions', te: 'సూచనలు', anyOf: ['suggestion.view'],
         hint: 'Ideas from citizens, each to be sent to the department it concerns and answered with a reason' },
       { section: 'surveys', icon: 'ri-survey-line', en: 'Ward surveys', te: 'వార్డు సర్వేలు', anyOf: ['survey.view', 'survey.ask'],
         hint: 'What people think of their ward: ask them, and read the score ward by ward' },
+      { section: 'counter-ask', icon: 'ri-emotion-line', en: 'After a counter visit', te: 'కౌంటర్ సందర్శన తర్వాత', anyOf: ['feedback.counter'],
+        hint: 'Ask people how their visit went as they leave: one question, three answers' },
       { section: 'extensions', icon: 'ri-time-line', en: 'More time asked', te: 'అదనపు సమయం', anyOf: ['extension.decide', 'extension.request'],
         hint: 'Requests for more time on a complaint; a second person decides' },
       { section: 'guarantee', icon: 'ri-government-line', en: 'Services guarantee', te: 'సేవల హామీ చట్టం', anyOf: ['guarantee.view'],
@@ -85,6 +89,12 @@ export const GRV_NAV: GrvNavGroup[] = [
   {
     key: 'reports', en: 'Reports', te: 'నివేదికలు',
     items: [
+      { section: 'happiness', icon: 'ri-emotion-happy-line', en: 'Happiness index', te: 'సంతోష సూచిక', anyOf: ['governance.view'],
+        hint: 'One number for how people feel about the city: where it is best and worst, and what pulls it down' },
+      { section: 'governance', icon: 'ri-government-line', en: 'Good governance', te: 'సుపరిపాలన', anyOf: ['governance.view'],
+        hint: 'How quickly, how well and how openly the city deals with people, with league tables' },
+      { section: 'committee', icon: 'ri-file-chart-line', en: 'Committee reports', te: 'కమిటీ నివేదికలు', anyOf: ['governance.view'],
+        hint: 'The month’s good governance report for the Standing Committee, made each time a month ends' },
       { section: 'dashboard', icon: 'ri-bar-chart-box-line', en: 'Dashboard', te: 'డాష్‌బోర్డ్', anyOf: ['dashboard.view'],
         hint: 'Open and late complaints, how fast each department fixes them, where they come from and what citizens think' },
       { section: 'quality', icon: 'ri-medal-line', en: 'Quality scores', te: 'నాణ్యత స్కోర్లు', anyOf: ['dashboard.view'],
@@ -141,6 +151,8 @@ export const GRV_NAV: GrvNavGroup[] = [
 
 /** Complaint lists the home page links to that are not in the sidebar: each still has its own title and hint. */
 export const GRV_EXTRA_VIEWS: GrvNavItem[] = [
+  { section: 'hotspots', view: 'late', icon: 'ri-map-pin-range-line', en: 'Preventive work past its date', te: 'గడువు దాటిన నివారణ పనులు', anyOf: ['hotspot.view'],
+    hint: 'Work ordered to stop a repeated problem that is not finished by its date' },
   { section: 'knowledge', view: 'questions', icon: 'ri-questionnaire-line', en: 'Questions to answer', te: 'సమాధానం రాయాల్సిన ప్రశ్నలు', anyOf: ['knowledge.manage'],
     hint: 'What people asked the assistant and it could not answer, or whose answer did not help' },
   { section: 'knowledge', view: 'review', icon: 'ri-book-read-line', en: 'Guides to look over', te: 'సమీక్షించాల్సిన మార్గదర్శకాలు', anyOf: ['knowledge.manage'],

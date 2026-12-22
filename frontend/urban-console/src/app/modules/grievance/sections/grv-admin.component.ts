@@ -12,7 +12,7 @@ import { grvErrorText, whenText } from '../grv-utils';
 const RULE_NAMES: { [key: string]: string } = {
   'priority.slaFactor': 'Time limit by priority', 'vip.priority': 'Priority for VIP references', duplicate: 'Possible repeats',
   'reopen.days': 'Reopening', 'reopen.flag': 'Reopened again and again', 'autoClose.days': 'Closing without feedback', audit: 'Quality checks',
-  evidence: 'Photos at the place', 'evidence.officeKinds': 'Settled at a desk', extension: 'More time', otp: 'One-time codes', reminder: 'Reminder before the time limit', referral: 'Status letters to representatives', petition: 'Petitions and grievance days',
+  evidence: 'Photos at the place', 'evidence.officeKinds': 'Settled at a desk', extension: 'More time', otp: 'One-time codes', reminder: 'Reminder before the time limit', referral: 'Status letters to representatives', petition: 'Petitions and grievance days', knowledge: 'Guides and answers', survey: 'Ward surveys', hotspot: 'Hotspots', governance: 'Good governance', happiness: 'Happiness index',
 };
 const PART_NAMES: { [key: string]: string } = {
   NORMAL: 'Normal (times the limit)', HIGH: 'High (times the limit)', URGENT: 'Urgent (times the limit)', radiusM: 'Within metres',
