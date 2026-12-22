@@ -11,7 +11,7 @@ import { grvErrorText, whenText } from '../grv-utils';
 /** Plain names for the rules the grievance cell may change, and for the parts of each. */
 const RULE_NAMES: { [key: string]: string } = {
   'priority.slaFactor': 'Time limit by priority', 'vip.priority': 'Priority for VIP references', duplicate: 'Possible repeats',
-  'reopen.days': 'Reopening', 'autoClose.days': 'Closing when not rated', audit: 'Quality checks',
+  'reopen.days': 'Reopening', 'autoClose.days': 'Closing without feedback', audit: 'Quality checks',
   evidence: 'Photos at the place', 'evidence.officeKinds': 'Settled at a desk', extension: 'More time', otp: 'One-time codes',
 };
 const PART_NAMES: { [key: string]: string } = {

@@ -53,6 +53,16 @@ async def photo(api, user):
     return r.json()["ref"]
 
 
+AT = {"latitude": LAT, "longitude": LNG}
+
+
+async def fix(api, no, worker=SANITARY, remark="Heap cleared and the spot limed"):
+    """Works a complaint through to fixed, with both photos taken at the place."""
+    ref = await photo(api, worker)
+    await api.act(no, worker, action="START", photoRef=ref, **AT)
+    await api.act(no, worker, action="RESOLVE", remark=remark, photoRef=ref, **AT)
+
+
 def step(ticket, action):
     return [e for e in ticket["timeline"] if e["action"] == action]
 
@@ -138,4 +148,50 @@ def test_photos_before_and_after_at_the_place(run):  # GRV-FR-016
         wide = await file(api, "Garbage bags left at the school wall since Monday.")
         await api.act(wide, SANITARY, action="START", photoRef=before, **far)
         await api.put("/settings/evidence", {"value": {"radiusM": 100}}, NODAL)
+    run(steps)
+
+
+def test_the_citizen_confirms_and_says_how_happy(run):  # GRV-FR-017
+    async def steps(api):
+        before = await api.get("/dashboard", NODAL, days=30)
+        ends = {}
+        for level in ("HAPPY", "NEUTRAL", "UNHAPPY"):
+            no = await file(api, f"Garbage at the corner shop, to be answered {level.lower()}.")
+            await api.post(f"/tickets/{no}/feedback", {"level": level}, CITIZEN, expect=400)  # nothing to confirm yet
+            await fix(api, no)
+            mine = await api.get(f"/tickets/{no}", CITIZEN)
+            assert mine["canRate"] and mine["can"]["rate"] and mine["can"]["reopen"]
+            await api.post(f"/tickets/{no}/feedback", {"level": "ECSTATIC"}, CITIZEN, expect=422)
+            await api.post(f"/tickets/{no}/feedback", {"rating": 5}, CITIZEN, expect=422)  # stars are gone
+            await api.post(f"/tickets/{no}/feedback", {"level": level, "comment": "As I said"}, CITIZEN)
+            ends[level] = await api.get(f"/tickets/{no}", NODAL)
+            assert ends[level]["happiness"] == level and ends[level]["closeReason"] == "RATED"
+            assert step(ends[level], "RATED")[0]["remark"] == f"{level.capitalize()}: As I said"
+        # an unhappy citizen's complaint always goes for a quality check
+        assert ends["UNHAPPY"]["auditStatus"] == "DUE"
+
+        # the call centre records the answer of someone who phoned in; another citizen cannot
+        no = await file(api, "Garbage by the milk booth, caller will confirm by phone.", CALL, channel="CALL_CENTRE",
+                        complainantName="B. Swapna", mobile="9000099012")
+        await fix(api, no)
+        await api.post(f"/tickets/{no}/feedback", {"level": "HAPPY"}, ANITHA, expect=404)
+        await api.post(f"/tickets/{no}/feedback", {"level": "HAPPY"}, CALL)
+
+        # no answer within the window: closed without feedback
+        quiet = await file(api, "Garbage near the lane end, nobody will answer this one.")
+        await fix(api, quiet)
+        await api.post("/jobs/run", {}, NODAL)
+        assert (await api.get(f"/tickets/{quiet}", CITIZEN))["status"] == "RESOLVED"  # still within the window
+        await backdate(quiet, resolved_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(days=8))
+        await api.post("/jobs/run", {}, NODAL)
+        shut = await api.get(f"/tickets/{quiet}", CITIZEN)
+        assert (shut["status"], shut["closeReason"], shut["happiness"]) == ("CLOSED", "NO_RESPONSE", None)
+        assert step(shut, "CLOSED")[0]["remark"].startswith("Closed without feedback")
+
+        after = await api.get("/dashboard", NODAL, days=30)
+        gained = {r["level"]: r["count"] - b["count"] for r, b in zip(after["ratings"], before["ratings"])}
+        assert gained == {"HAPPY": 2, "NEUTRAL": 1, "UNHAPPY": 1}
+        f = after["figures"]
+        assert f["noFeedback"] == before["figures"]["noFeedback"] + 1 and "avgRating" not in f
+        assert f["happyPct"] == round(100 * after["ratings"][0]["count"] / f["ratedCount"])
     run(steps)

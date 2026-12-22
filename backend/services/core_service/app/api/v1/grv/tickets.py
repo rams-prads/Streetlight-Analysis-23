@@ -19,7 +19,7 @@ from app.db.session import get_read_db, get_write_db
 from app.schemas.grv import AuditIn, DecisionIn, ExtensionIn, FeedbackIn, ReopenIn, TicketActionIn, TicketCreate
 from . import evidence
 from .common import (
-    DONE_STATES, NODAL, OPEN_STATES, PRIORITY_RANK, GrvContext, add_event, bad_request, categories, conflict, departments,
+    DONE_STATES, HAPPINESS, NODAL, OPEN_STATES, PRIORITY_RANK, GrvContext, add_event, bad_request, categories, conflict, departments,
     describe, get_setting, grv_context, is_late, loads, new_ticket_no, not_found, notify, page, people, short_name,
     sla_hours_for, tell_citizen, tell_staff, ward_at, ward_centres, ward_maps,
 )
@@ -503,8 +503,8 @@ async def act_on_ticket(ticket_no: str, payload: TicketActionIn, ctx: GrvContext
                   data={"photoRef": payload.photo_ref, "latitude": payload.latitude, "longitude": payload.longitude,
                         "distanceM": photo.distance_m, "withinTimeLimit": t.resolved_within_sla})
         days = await get_setting(db, ctx.tenant_id, "reopen.days")
-        await tell_citizen(db, t, "RESOLVED", f"marked fixed: {remark}. Rate the work, or reopen it within {days} days if it is not fixed.",
-                           f"పరిష్కరించబడింది: {remark}. {days} రోజుల్లో రేటింగ్ ఇవ్వండి, లేదా పరిష్కారం కాకపోతే మళ్లీ తెరవండి.")
+        await tell_citizen(db, t, "RESOLVED", f"marked fixed: {remark}. Tell us within {days} days if it is fixed and how you feel about it, or reopen it if it is not.",
+                           f"పరిష్కరించబడింది: {remark}. {days} రోజుల్లో పరిష్కారమైందో, మీకు ఎలా అనిపించిందో చెప్పండి, లేదా కాకపోతే మళ్లీ తెరవండి.")
         for j in (await db.execute(select(GrvTicket).where(GrvTicket.merged_into_id == t.id))).scalars().all():
             await tell_citizen(db, j, "RESOLVED_JOINED", f"the problem (taken up as {t.ticket_no}) is fixed: {remark}.",
                                f"సమస్య ({t.ticket_no}) పరిష్కరించబడింది: {remark}.")
@@ -746,13 +746,12 @@ async def give_feedback(ticket_no: str, payload: FeedbackIn, ctx: GrvContext = D
         ctx.require("feedback.on_behalf")
     if t.status != "RESOLVED" or t.rating is not None:
         raise bad_request("Only a complaint marked fixed and not yet rated can be rated.")
-    t.rating, t.feedback, t.feedback_at = payload.rating, (payload.comment or "").strip() or None, utcnow()
+    t.rating, t.feedback, t.feedback_at = HAPPINESS[payload.level], (payload.comment or "").strip() or None, utcnow()
     t.status, t.closed_at, t.close_reason = "CLOSED", utcnow(), "RATED"
-    low = int((await get_setting(db, ctx.tenant_id, "audit")).get("lowRating", 2))
-    if payload.rating <= low and t.audit_status is None:
+    if payload.level == "UNHAPPY" and t.audit_status is None:  # fixed, but the citizen is not happy: always checked
         t.audit_status = "DUE"
-    add_event(db, ctx, t, "RATED", f"{payload.rating} of 5" + (f": {t.feedback}" if t.feedback else ""), from_status="RESOLVED",
-              to_status="CLOSED", data={"rating": payload.rating, "onBehalf": t.citizen_username != ctx.username})
+    add_event(db, ctx, t, "RATED", payload.level.capitalize() + (f": {t.feedback}" if t.feedback else ""), from_status="RESOLVED",
+              to_status="CLOSED", data={"level": payload.level, "onBehalf": t.citizen_username != ctx.username})
     await db.commit()
     return {"message": "Thank you. The complaint is closed.", "ticketNo": t.ticket_no, "status": t.status}
 
@@ -828,7 +827,7 @@ async def run_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") -> D
     for t in (await db.execute(select(GrvTicket).where(GrvTicket.tenant_id == tenant_id, GrvTicket.status == "RESOLVED",
                                                        GrvTicket.resolved_at < cutoff))).scalars().all():
         t.status, t.closed_at, t.close_reason = "CLOSED", now, "NO_RESPONSE"
-        add_event(db, actor, t, "CLOSED", f"Not rated within {days} days of being fixed", from_status="RESOLVED", to_status="CLOSED")
+        add_event(db, actor, t, "CLOSED", f"Closed without feedback: no answer within {days} days of being fixed", from_status="RESOLVED", to_status="CLOSED")
         closed += 1
     await db.commit()
     from .rti import run_rti_jobs  # RTI deadlines run on the same timer

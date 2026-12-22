@@ -180,15 +180,15 @@ async def scenario():
             assert "RESOLVED_JOINED" in [n["template"] for n in joined_msgs["items"]]  # the joined complainant hears too
 
             # ---- a low rating calls for a quality check; a failed check reopens it (G16, G17) ---------------------
-            await api.post(f"/tickets/{no}/feedback", {"rating": 2, "comment": "Only half cleared"}, ANITHA, expect=404)
-            await api.post(f"/tickets/{no}/feedback", {"rating": 2, "comment": "Only half cleared"}, CITIZEN)
+            await api.post(f"/tickets/{no}/feedback", {"level": "UNHAPPY", "comment": "Only half cleared"}, ANITHA, expect=404)
+            await api.post(f"/tickets/{no}/feedback", {"level": "UNHAPPY", "comment": "Only half cleared"}, CITIZEN)
             rated = await api.get(f"/tickets/{no}", NODAL)
             assert rated["status"] == "CLOSED" and rated["auditStatus"] == "DUE" and rated["can"]["audit"]
             await api.post(f"/tickets/{no}/audit", {"result": "FAILED", "remark": "Half the heap still there"}, SANITARY, expect=403)
             await api.post(f"/tickets/{no}/audit", {"result": "FAILED", "remark": "Half the heap still there"}, NODAL)
             back = await api.get(f"/tickets/{no}", NODAL)
             assert back["status"] == "REOPENED" and back["assignedTo"] == SANITARY and back["reopenCount"] == 1
-            assert back["auditStatus"] == "FAILED" and back["rating"] is None and back["hoursLeft"] > 0
+            assert back["auditStatus"] == "FAILED" and back["happiness"] is None and back["hoursLeft"] > 0
 
             # ---- the citizen reopens within the window, then is happy (G14) ---------------------------------------
             await api.act(no, SANITARY, action="START", photoRef=photo, latitude=lat, longitude=lng)
@@ -197,9 +197,9 @@ async def scenario():
             assert (await api.get(f"/tickets/{no}", CITIZEN))["reopenCount"] == 2
             await api.act(no, SANITARY, action="START", photoRef=photo, latitude=lat, longitude=lng)
             await api.act(no, SANITARY, action="RESOLVE", remark="Bags taken away", photoRef=photo, latitude=lat, longitude=lng)
-            await api.post(f"/tickets/{no}/feedback", {"rating": 5}, CITIZEN)
+            await api.post(f"/tickets/{no}/feedback", {"level": "HAPPY"}, CITIZEN)
             assert (await api.get(f"/tickets/{no}", CITIZEN))["status"] == "CLOSED"
-            await api.post(f"/tickets/{no}/feedback", {"rating": 4}, CITIZEN, expect=400)
+            await api.post(f"/tickets/{no}/feedback", {"level": "NEUTRAL"}, CITIZEN, expect=400)
 
             # ---- transfer to the right department (G12), VIP priority (G08) ---------------------------------------
             wrong = await api.post("/tickets", {"channel": "WALK_IN", "complainantName": "S. Ramulu", "mobile": "9000099002",
@@ -284,12 +284,12 @@ async def scenario():
             # ---- dashboard (G26) and the home page's work counts ----------------------------------------------------------
             dash = await api.get("/dashboard", NODAL)
             f = dash["figures"]
-            assert dash["scope"] == "city" and f["open"] > 0 and f["late"] > 0 and f["resolved"] > 0 and f["avgRating"]
+            assert dash["scope"] == "city" and f["open"] > 0 and f["late"] > 0 and f["resolved"] > 0 and f["happyPct"] is not None
             assert len(dash["trend"]) == 30 and sum(d["received"] for d in dash["trend"]) >= f["received"] - 1
             sanitation = next(d for d in dash["departments"] if d["code"] == "SANITATION")
             assert sanitation["resolved"] >= 1 and sanitation["withinLimitPct"] is not None
             assert dash["wards"] and all(w["received"] >= 0 for w in dash["wards"]) and dash["categories"]
-            assert sum(r["count"] for r in dash["ratings"]) == f["ratedCount"]
+            assert [r["level"] for r in dash["ratings"]] == ["HAPPY", "NEUTRAL", "UNHAPPY"] and sum(r["count"] for r in dash["ratings"]) == f["ratedCount"]
             water_dash = await api.get("/dashboard", WATER_OFFICER)
             assert water_dash["scope"] == "department" and {d["code"] for d in water_dash["departments"] if d["open"] or d["received"]} <= {"WATER"}
             await api.get("/dashboard", CITIZEN, expect=403)

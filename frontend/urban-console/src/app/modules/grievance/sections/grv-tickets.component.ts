@@ -5,7 +5,7 @@ import { GrvService } from '../../../core/services/grv.service';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { PJ_UI, PjSummaryRow } from '../../../shared/ui';
 import { PtxRegister, wardText } from '../../property-tax/shared/ptx-register';
-import { channelText, dueText, grvTag, priorityText, whenText } from '../grv-utils';
+import { channelText, dueText, grvTag, happinessText, priorityText, whenText } from '../grv-utils';
 import { GrvTicketDrawerComponent } from '../parts/grv-ticket-drawer.component';
 
 /** The filters each list opens with (the :view of the route). */
@@ -24,7 +24,7 @@ const STARTING: { [part: string]: { [k: string]: string } } = {
 /**
  * The complaint register (PUROJAS spec 7.2): search, filters as chips, paging; a row opens the record panel, the panel opens
  * the full complaint where the work is done. The sidebar's lists (open, mine, late, checks, all) and the home page's links
- * (not given to anyone, repeats, VIP, waiting for a rating) are this register with different starting filters.
+ * (not given to anyone, repeats, VIP, waiting for the citizen's answer) are this register with different starting filters.
  */
 @Component({
   selector: 'app-grv-tickets',
@@ -46,7 +46,7 @@ export class GrvTicketsComponent implements OnInit {
   readonly views = [
     { value: 'open', label: 'Still open' },
     { value: 'late', label: 'Past the time limit' },
-    { value: 'resolved', label: 'Fixed, waiting for a rating' },
+    { value: 'resolved', label: 'Fixed, waiting for the citizen' },
     { value: 'closed', label: 'Closed' },
     { value: '', label: 'Any' },
   ];
@@ -70,7 +70,7 @@ export class GrvTicketsComponent implements OnInit {
         vip: () => 'VIP references',
         repeats: () => 'Possible repeats',
         audit: (v) => (v === 'DUE' ? 'Quality check due' : `Check ${v.toLowerCase()}`),
-        status: (v) => (v === 'OPEN' ? 'Not given to anyone' : v === 'RESOLVED' ? 'Waiting for a rating' : v.toLowerCase()),
+        status: (v) => (v === 'OPEN' ? 'Not given to anyone' : v === 'RESOLVED' ? 'Waiting for the citizen’s answer' : v.toLowerCase()),
       },
     );
     this.list.load();
@@ -90,7 +90,7 @@ export class GrvTicketsComponent implements OnInit {
     rows.push(t.resolvedAt ? { label: 'Fixed', value: `${whenText(t.resolvedAt)} (${this.due(t).toLowerCase()})` }
       : { label: 'To be fixed by', value: `${whenText(t.slaDueAt)} (${this.due(t).toLowerCase()})` });
     if (t.possibleDuplicateOf) rows.push({ label: 'Looks like', value: t.possibleDuplicateOf, mono: true });
-    if (t.rating) rows.push({ label: 'Rating', value: `${t.rating} of 5${t.feedback ? ` — “${t.feedback}”` : ''}` });
+    if (t.happiness) rows.push({ label: 'The citizen is', value: `${happinessText(t.happiness)}${t.feedback ? ` — “${t.feedback}”` : ''}` });
     return rows;
   });
 

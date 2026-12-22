@@ -7,7 +7,7 @@ import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { FieldComponent, MiniMapComponent, TagComponent } from '../../../shared/ui';
 import { PtxOutcome, PtxOutcomeComponent } from '../../property-tax/shared/ptx-register';
 import {
-  actionText, channelText, compressPhoto, currentPosition, dataUrlToBlob, distanceText, dueText, grvErrorText, grvTag, metresBetween,
+  actionText, channelText, compressPhoto, currentPosition, dataUrlToBlob, distanceText, dueText, grvErrorText, grvTag, HAPPINESS, happinessText, metresBetween,
   priorityText, whenText,
 } from '../grv-utils';
 import { GrvPhotoComponent } from './grv-photo.component';
@@ -60,6 +60,9 @@ export class GrvTicketDrawerComponent implements OnInit {
   readonly uploading = signal(false);
   readonly locating = signal(false);
   f: any = {};
+  readonly moods = HAPPINESS;
+  readonly happinessText = happinessText;
+  readonly moodIcon = (level: string) => HAPPINESS.find((h) => h.level === level)?.icon || 'ri-emotion-line';
 
   readonly tag = computed(() => (this.t() ? grvTag(this.t()!, this.i18n.lang()) : null));
   readonly due = computed(() => (this.t() ? dueText(this.t()!, this.i18n.lang()) : ''));
@@ -82,8 +85,14 @@ export class GrvTicketDrawerComponent implements OnInit {
     if (c.requestExtension) list.push({ kind: 'EXTEND', en: 'Ask for more time', te: 'అదనపు సమయం కోరండి', icon: 'ri-time-line' });
     if (c.decideExtension) list.push({ kind: 'DECIDE', en: 'Decide on more time', te: 'అదనపు సమయంపై నిర్ణయం', icon: 'ri-scales-3-line', main: true });
     if (c.audit) list.push({ kind: 'AUDIT', en: 'Check the work', te: 'పనిని తనిఖీ చేయండి', icon: 'ri-shield-check-line', main: true });
-    if (c.rate) list.push({ kind: 'RATE', en: 'Rate the work', te: 'పనికి రేటింగ్ ఇవ్వండి', icon: 'ri-star-line', main: true });
-    if (c.reopen) list.push({ kind: 'CITIZEN_REOPEN', en: 'It is not fixed: reopen', te: 'పరిష్కారం కాలేదు: మళ్లీ తెరవండి', icon: 'ri-restart-line' });
+    if (c.rate) {
+      list.push(this.staff() ? { kind: 'RATE', en: 'Record the citizen’s answer', te: 'పౌరుడి సమాధానం నమోదు చేయండి', icon: 'ri-emotion-line', main: true }
+        : { kind: 'RATE', en: 'Yes, it is fixed', te: 'అవును, పరిష్కారమైంది', icon: 'ri-checkbox-circle-line', main: true });
+    }
+    if (c.reopen) {
+      list.push({ kind: 'CITIZEN_REOPEN', icon: 'ri-restart-line', ...(c.rate && !this.staff()
+        ? { en: 'No, reopen it', te: 'లేదు, మళ్లీ తెరవండి' } : { en: 'It is not fixed: reopen', te: 'పరిష్కారం కాలేదు: మళ్లీ తెరవండి' }) });
+    }
     if (c.transfer) list.push({ kind: 'TRANSFER', en: 'Send to another department', te: 'మరో విభాగానికి పంపండి', icon: 'ri-arrow-left-right-line' });
     if (c.priority) list.push({ kind: 'SET_PRIORITY', en: 'Priority or VIP', te: 'ప్రాధాన్యత / VIP', icon: 'ri-flag-line' });
     if (c.setPlace) list.push({ kind: 'SET_PLACE', en: 'Correct the place', te: 'స్థలం సరిచేయండి', icon: 'ri-map-pin-line' });
@@ -117,7 +126,7 @@ export class GrvTicketDrawerComponent implements OnInit {
     this.f = {
       remark: '', photoRef: '', photoTakenAt: null, latitude: null, longitude: null, assignTo: '', departmentCode: t?.departmentCode || '',
       categoryCode: '', priority: t?.priority || 'NORMAL', isVip: !!t?.isVip, vipReference: t?.vipReference || '', intoTicketNo: '',
-      hours: 24, decision: 'APPROVE', result: 'PASSED', rating: 0, tried: false,
+      hours: 24, decision: 'APPROVE', result: 'PASSED', level: '', tried: false,
     };
     if (kind === 'MERGE' && t?.possibleDuplicateOf) this.f.intoTicketNo = t.possibleDuplicateOf;
   }
@@ -156,7 +165,7 @@ export class GrvTicketDrawerComponent implements OnInit {
       }
       case 'DECIDE': return f.decision === 'REJECT' && r.length < 3 ? no('remark', 'Say why the extra time is not given.') : null;
       case 'AUDIT': return r.length < 3 ? no('remark', 'Write what you found (3 letters or more).') : null;
-      case 'RATE': return f.rating ? null : no('rating', this.L('Choose from 1 to 5 stars.', '1 నుండి 5 నక్షత్రాలు ఎంచుకోండి.'));
+      case 'RATE': return f.level ? null : no('level', this.L('Choose one of the three.', 'మూడింటిలో ఒకటి ఎంచుకోండి.'));
       case 'CITIZEN_REOPEN': return r.length < 5 ? no('remark', this.L('Say what is still wrong (5 letters or more).', 'ఇంకా ఏమి సరిగా లేదో రాయండి (5 అక్షరాలు లేదా ఎక్కువ).')) : null;
       default: return null;
     }
@@ -287,7 +296,7 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'EXTEND': call = this.grv.post(`/tickets/${no}/extensions`, { hours: Number(f.hours), reason: remark }); break;
       case 'DECIDE': call = this.grv.post(`/extensions/${this.pendingExtension()!.id}/decide`, { decision: f.decision, remark }); break;
       case 'AUDIT': call = this.grv.post(`/tickets/${no}/audit`, { result: f.result, remark }); break;
-      case 'RATE': call = this.grv.post(`/tickets/${no}/feedback`, { rating: f.rating, comment: remark }); break;
+      case 'RATE': call = this.grv.post(`/tickets/${no}/feedback`, { level: f.level, comment: remark }); break;
       case 'CITIZEN_REOPEN': call = this.grv.post(`/tickets/${no}/reopen`, { reason: remark }); break;
       default:
         call = this.grv.post(`/tickets/${no}/actions`, {
@@ -315,7 +324,7 @@ export class GrvTicketDrawerComponent implements OnInit {
 
   private doneText(kind: Kind, r: any): string {
     switch (kind) {
-      case 'RESOLVE': return 'Marked fixed. The citizen is told and asked to rate the work.';
+      case 'RESOLVE': return 'Marked fixed. The citizen is told and asked if it really is.';
       case 'START': return r?.message === 'Work started' ? 'Work started. The citizen is told.' : 'Photo added. Mark it fixed when the work is done.';
       case 'SET_PLACE': return 'Place corrected. The photo check now uses it.';
       case 'ASSIGN': return `${r?.message || 'Given'}. They are told by SMS.`;
@@ -323,7 +332,7 @@ export class GrvTicketDrawerComponent implements OnInit {
       case 'EXTEND': return 'More time asked. The grievance cell decides.';
       case 'DECIDE': return r?.status === 'APPROVED' ? `More time given: now due ${whenText(r.slaDueAt)}. The citizen is told.` : 'More time refused.';
       case 'AUDIT': return r?.message || 'Check recorded.';
-      case 'RATE': return this.L('Thank you for rating the work. The complaint is closed.', 'రేటింగ్‌కు ధన్యవాదాలు. ఫిర్యాదు మూసివేయబడింది.');
+      case 'RATE': return this.L('Thank you for telling us. The complaint is closed.', 'చెప్పినందుకు ధన్యవాదాలు. ఫిర్యాదు మూసివేయబడింది.');
       case 'CITIZEN_REOPEN': return this.L('Reopened. It goes back to the team, with a new time limit.', 'మళ్లీ తెరవబడింది. కొత్త గడువుతో బృందానికి తిరిగి వెళ్లింది.');
       default: return r?.message ? `${r.message}.` : 'Saved.';
     }

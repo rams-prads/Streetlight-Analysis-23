@@ -38,7 +38,7 @@ export const GRV_NAV: GrvNavGroup[] = [
       { section: 'complaints', view: 'late', icon: 'ri-alarm-warning-line', en: 'Past the time limit', te: 'గడువు దాటినవి', anyOf: ['ticket.view'],
         hint: 'Open complaints whose time limit has passed; each is moved up to a senior officer' },
       { section: 'complaints', view: 'checks', icon: 'ri-shield-check-line', en: 'Quality checks', te: 'నాణ్యత తనిఖీలు', anyOf: ['audit.do'],
-        hint: 'Fixed complaints to check: every low rating, and a sample of the rest' },
+        hint: 'Fixed complaints to check: every unhappy citizen, and a sample of the rest' },
       { section: 'complaints', view: 'all', icon: 'ri-file-list-3-line', en: 'All complaints', te: 'అన్ని ఫిర్యాదులు', anyOf: ['ticket.view'],
         hint: 'Every complaint, open or closed, with search and filters' },
       { section: 'extensions', icon: 'ri-time-line', en: 'More time asked', te: 'అదనపు సమయం', anyOf: ['extension.decide', 'extension.request'],
@@ -94,7 +94,7 @@ export const GRV_NAV: GrvNavGroup[] = [
     key: 'services', en: 'Citizen services', te: 'పౌర సేవలు',
     items: [
       { section: 'citizen', view: 'mine', icon: 'ri-feedback-line', en: 'My complaints', te: 'నా ఫిర్యాదులు', anyOf: ['citizen.self'],
-        hint: 'Follow your complaints, rate the work, or reopen one that is not fixed' },
+        hint: 'Follow your complaints, say if it is fixed, or reopen one that is not fixed' },
       { section: 'citizen', view: 'report', icon: 'ri-add-circle-line', en: 'Report a problem', te: 'సమస్య తెలియజేయండి', anyOf: ['citizen.self'],
         hint: 'Tell the city about a problem near you; it goes straight to the team that fixes it' },
       { section: 'citizen', view: 'rti', icon: 'ri-file-search-line', en: 'My RTI applications', te: 'నా RTI దరఖాస్తులు', anyOf: ['citizen.self'],
@@ -115,8 +115,8 @@ export const GRV_EXTRA_VIEWS: GrvNavItem[] = [
     hint: 'Open complaints that look like another open one nearby; join them so the work is done once' },
   { section: 'complaints', view: 'vip', icon: 'ri-vip-crown-line', en: 'VIP references', te: 'VIP సూచనలు', anyOf: ['ticket.priority'],
     hint: 'Open complaints referred by a councillor, MLA or other VIP' },
-  { section: 'complaints', view: 'rating', icon: 'ri-star-line', en: 'Waiting for a rating', te: 'రేటింగ్ కోసం', anyOf: ['ticket.view'],
-    hint: 'Fixed complaints the citizen has not rated yet; they close by themselves after a few days' },
+  { section: 'complaints', view: 'rating', icon: 'ri-emotion-line', en: 'Waiting for the citizen', te: 'పౌరుడి సమాధానం కోసం', anyOf: ['ticket.view'],
+    hint: 'Fixed complaints the citizen has not answered about yet; they close by themselves after a few days' },
   { section: 'rti', view: 'fee_due', icon: 'ri-money-rupee-circle-line', en: 'Waiting for a fee', te: 'రుసుము కోసం', anyOf: ['rti.view'],
     hint: 'RTI applications waiting for the application fee or the fee for copies' },
 ];

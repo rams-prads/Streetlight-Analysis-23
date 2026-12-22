@@ -244,7 +244,7 @@ async def _age(db: AsyncSession, t: GrvTicket, created: datetime.datetime, fix_h
 
 
 async def _seed_demo(db: AsyncSession) -> None:
-    from app.api.v1.grv.common import departments
+    from app.api.v1.grv.common import departments, happiness
     from app.api.v1.grv.tickets import act_on_ticket, create_ticket, give_feedback, request_extension, run_jobs
     from app.schemas.grv import ExtensionIn, FeedbackIn, TicketActionIn, TicketCreate
     from app.db.water_seed import WARD_CENTRES
@@ -289,7 +289,7 @@ async def _seed_demo(db: AsyncSession) -> None:
             await act_on_ticket(no, TicketActionIn(action="RESOLVE", remark="Fixed and checked on site", photo_ref=DEMO_AFTER,
                                                    latitude=lat, longitude=lng), ctx=worker, db=db)
         if outcome == "rated":
-            await give_feedback(no, FeedbackIn(rating=extra["rating"], comment="Thank you" if extra["rating"] >= 4 else "Not happy with the work"),
+            await give_feedback(no, FeedbackIn(level=happiness(extra["rating"]), comment="Thank you" if extra["rating"] >= 4 else "Not happy with the work"),
                                 ctx=ctx if citizen else nodal, db=db)
         if outcome == "extension":
             await request_extension(no, ExtensionIn(hours=48, reason="Dog catching team booked for Thursday"), ctx=worker, db=db)

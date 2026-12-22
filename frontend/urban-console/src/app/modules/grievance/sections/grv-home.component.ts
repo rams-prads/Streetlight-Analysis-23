@@ -16,7 +16,7 @@ const TASKS: { key: string; en: string; te: string; go: string }[] = [
   { key: 'checks', en: 'Quality checks due', te: 'నాణ్యత తనిఖీలు', go: 'complaints/checks' },
   { key: 'repeats', en: 'Possible repeats', te: 'పునరావృతాలు', go: 'complaints/repeats' },
   { key: 'vip', en: 'VIP references open', te: 'VIP సూచనలు', go: 'complaints/vip' },
-  { key: 'waitingRating', en: 'Fixed, waiting for a rating', te: 'రేటింగ్ కోసం', go: 'complaints/rating' },
+  { key: 'waitingRating', en: 'Fixed, waiting for the citizen’s answer', te: 'పౌరుడి సమాధానం కోసం', go: 'complaints/rating' },
   { key: 'rtiMine', en: 'RTI applications waiting for my reply', te: 'నా సమాధానం కోసం RTI దరఖాస్తులు', go: 'rti/mine' },
   { key: 'rtiLate', en: 'RTI applications past the time limit', te: 'గడువు దాటిన RTI దరఖాస్తులు', go: 'rti/late' },
   { key: 'rtiAppeals', en: 'RTI appeals to decide', te: 'నిర్ణయించాల్సిన RTI అప్పీళ్లు', go: 'rti-appeals' },
@@ -66,8 +66,8 @@ const TASKS: { key: string; en: string; te: string; go: string }[] = [
           <pj-figure [label]="i18n.L('Fixed within the time limit', 'గడువులోగా పరిష్కారం')" [value]="d.figures.withinLimitPct === null ? '–' : d.figures.withinLimitPct + '%'"
             [context]="plural(d.figures.resolved, 'complaint') + ' fixed of ' + d.figures.received + ' received'" />
           <pj-figure [label]="i18n.L('Open now', 'ఇప్పుడు తెరిచినవి')" [value]="'' + d.figures.open" [context]="d.figures.late + ' past the time limit'" />
-          <pj-figure [label]="i18n.L('Citizens’ rating', 'పౌరుల రేటింగ్')" [value]="d.figures.avgRating === null ? '–' : d.figures.avgRating + ' of 5'"
-            [context]="d.figures.avgHoursToFix === null ? plural(d.figures.ratedCount, 'rating') : plural(d.figures.ratedCount, 'rating') + '; fixed in ' + duration(d.figures.avgHoursToFix) + ' on average'" />
+          <pj-figure [label]="i18n.L('Happy citizens', 'సంతోషంగా ఉన్న పౌరులు')" [value]="d.figures.happyPct === null ? '–' : d.figures.happyPct + '%'"
+            [context]="d.figures.avgHoursToFix === null ? 'of ' + plural(d.figures.ratedCount, 'answer') : 'of ' + plural(d.figures.ratedCount, 'answer') + '; fixed in ' + duration(d.figures.avgHoursToFix) + ' on average'" />
         </div>
       </section>
     }

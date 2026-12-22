@@ -99,7 +99,8 @@ export interface GrvTicket {
   closedAt: string | null;
   closeReason: string | null;
   reopenCount: number;
-  rating: number | null;
+  /** The citizen's answer once it is fixed. */
+  happiness: GrvHappiness | null;
   feedback: string | null;
   auditStatus: string | null;
   mergedInto: string | null;
@@ -176,6 +177,9 @@ export interface GrvAbilities {
   reopen: boolean;
 }
 
+/** The three-level happiness scale (SRS GRV-FR-017). */
+export type GrvHappiness = 'HAPPY' | 'NEUTRAL' | 'UNHAPPY';
+
 /** A photo from before or after the work, with when it was taken; staff also see where, how far off and by whom. */
 export interface GrvEvidence {
   stage: 'BEFORE' | 'AFTER';
@@ -228,8 +232,11 @@ export interface GrvDashboard {
     received: number;
     resolved: number;
     withinLimitPct: number | null;
-    avgRating: number | null;
     ratedCount: number;
+    happyPct: number | null;
+    unhappyPct: number | null;
+    /** Closed because the citizen did not answer in time. */
+    noFeedback: number;
     avgHoursToFix: number | null;
     reopened: number;
     vipOpen: number;
@@ -237,7 +244,7 @@ export interface GrvDashboard {
   };
   departments: {
     code: string; nameEn: string; nameTe: string | null; open: number; late: number; received: number; resolved: number;
-    withinLimitPct: number | null; avgRating: number | null; avgHoursToFix: number | null;
+    withinLimitPct: number | null; happyPct: number | null; avgHoursToFix: number | null;
   }[];
   wards: {
     wardId: string; wardNumber: number; wardName: string; zoneName: string | null; received: number; open: number; late: number;
@@ -246,7 +253,7 @@ export interface GrvDashboard {
   categories: { code: string; nameEn: string; nameTe: string | null; departmentCode: string | null; received: number; open: number }[];
   channels: { channel: string; count: number }[];
   trend: { date: string; received: number; resolved: number }[];
-  ratings: { stars: number; count: number }[];
+  ratings: { level: GrvHappiness; count: number }[];
 }
 
 export interface GrvSetting {

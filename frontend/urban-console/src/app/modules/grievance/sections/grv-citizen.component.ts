@@ -14,8 +14,8 @@ import { RtiDisclosuresComponent } from './rti-disclosures.component';
 
 /**
  * The citizen's side of grievances (GRV-G01, G14, G17), in the PUROJAS citizen layout (spec 7.3): the greeting with one
- * sentence on where their complaints stand, what needs them (a fixed complaint to rate), their open and past complaints, and
- * a plain form to report a new problem. Each complaint opens with its story, step by step, and the rate and reopen actions.
+ * sentence on where their complaints stand, what needs them (a fixed complaint to confirm), their open and past complaints, and
+ * a plain form to report a new problem. Each complaint opens with its story, step by step, and the confirm and reopen actions.
  */
 @Component({
   selector: 'app-grv-citizen',
@@ -38,7 +38,7 @@ import { RtiDisclosuresComponent } from './rti-disclosures.component';
           <pj-confirmation [heading]="L('Your complaint is registered', 'మీ ఫిర్యాదు నమోదైంది')" [refLabel]="L('Your complaint number', 'మీ ఫిర్యాదు సంఖ్య')" [reference]="t.ticketNo">
             <p>{{ L('It has gone to', 'ఇది వెళ్లింది:') }} <b>{{ i18n.L(t.departmentEn, t.departmentTe) }}</b>.
               {{ L('It is to be fixed by', 'పరిష్కార గడువు') }} <b>{{ whenText(t.slaDueAt) }}</b>.</p>
-            <p>{{ L('We will tell you by SMS at each step. When it is fixed, you can rate the work, or reopen it within', 'ప్రతి దశలో SMS ద్వారా తెలియజేస్తాం. పరిష్కారమైన తర్వాత రేటింగ్ ఇవ్వవచ్చు, లేదా') }} {{ access.reopenDays }} {{ L('days if it is not.', 'రోజుల్లో మళ్లీ తెరవవచ్చు.') }}</p>
+            <p>{{ L('We will tell you by SMS at each step. When it is fixed, tell us if it really is. If not, you can reopen it within', 'ప్రతి దశలో SMS ద్వారా తెలియజేస్తాం. పరిష్కారమైందో లేదో చెప్పండి. కాకపోతే') }} {{ access.reopenDays }} {{ L('days.', 'రోజుల్లో మళ్లీ తెరవవచ్చు.') }}</p>
             <div class="pj-btn-row">
               <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit('citizen/mine')">{{ L('See my complaints', 'నా ఫిర్యాదులు చూడండి') }}</button>
               <button type="button" class="pj-btn pj-btn-secondary" (click)="another()">{{ L('Report another problem', 'మరో సమస్య తెలియజేయండి') }}</button>
@@ -113,7 +113,7 @@ export class GrvCitizenComponent implements OnInit {
     return {
       id: t.ticketNo, title: this.i18n.L(t.categoryEn, t.categoryTe),
       sub: `${t.ticketNo} · ${this.L('reported', 'తెలిపారు')} ${dayText(t.createdAt)}${t.address ? ` · ${t.address}` : ''}`,
-      value: rate ? this.L('Rate the work', 'రేటింగ్ ఇవ్వండి') : dueText(t, this.i18n.lang()),
+      value: rate ? this.L('Is it fixed?', 'పరిష్కారమైందా?') : dueText(t, this.i18n.lang()),
       tag: tag.text, tone: rate ? 'info' : tag.tone,
     };
   }
@@ -131,7 +131,7 @@ export class GrvCitizenComponent implements OnInit {
     if (!rows) return '';
     const open = rows.filter((t) => isOpen(t)).length;
     const rate = rows.filter((t) => t.canRate).length;
-    if (rate) return this.L(`${plural(rate, 'complaint')} fixed: tell us if the work is good.`, `${rate} ఫిర్యాదులు పరిష్కరించారు: పని బాగుందో చెప్పండి.`);
+    if (rate) return this.L(`${plural(rate, 'complaint')} marked fixed: tell us if it really is.`, `${rate} ఫిర్యాదులు పరిష్కరించారు: నిజంగా పరిష్కారమైందో చెప్పండి.`);
     if (open) return this.L(`${plural(open, 'complaint')} being worked on.`, `${open} ఫిర్యాదులు పనిలో ఉన్నాయి.`);
     return this.L('You have no open complaints. Seen a problem? Tell us.', 'మీకు తెరిచిన ఫిర్యాదులు లేవు. సమస్య కనిపించిందా? మాకు చెప్పండి.');
   });

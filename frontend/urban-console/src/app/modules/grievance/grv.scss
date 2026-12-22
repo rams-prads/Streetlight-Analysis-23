@@ -31,15 +31,18 @@ app-grv-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     &.internal::before { background: var(--pj-slate); }
     .ptx-cell-note { display: block; } } }
 
-// star rating: big buttons, filled up to the chosen star
-.grv-star-row { display: flex; gap: var(--pj-space-1); }
-.grv-star { min-width: var(--pj-touch-min); min-height: var(--pj-touch-min); font-size: 1.75rem; line-height: 1; color: var(--pj-line); background: transparent;
-  border: 1px solid transparent; border-radius: var(--pj-radius-sm); cursor: pointer;
-  &.on { color: var(--pj-amber); }
+// how the citizen feels: three big faces, each with its word
+.grv-moods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--pj-space-2); max-width: 30rem; }
+.grv-mood-btn { display: flex; flex-direction: column; align-items: center; gap: var(--pj-space-1); padding: var(--pj-space-3) var(--pj-space-2); font: inherit;
+  color: var(--pj-navy); background: var(--pj-surface); border: 1px solid var(--pj-control-line); border-radius: var(--pj-radius-md); cursor: pointer;
   &:hover { background: var(--pj-canvas); }
-  &:focus-visible { outline: var(--pj-focus-ring); outline-offset: var(--pj-focus-offset); } }
-.grv-stars { color: var(--pj-amber); letter-spacing: 1px; }
-.grv-stars-off { color: var(--pj-line); }
+  &:focus-visible { outline: var(--pj-focus-ring); outline-offset: var(--pj-focus-offset); }
+  &[aria-pressed='true'] { font-weight: var(--pj-weight-bold); border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor;
+    &.happy { color: var(--pj-done-ink); background: var(--pj-done-bg); }
+    &.neutral { color: var(--pj-pending-ink); background: var(--pj-pending-bg); }
+    &.unhappy { color: var(--pj-problem-ink); background: var(--pj-problem-bg); } } }
+.grv-mood { display: inline-flex; align-items: center; gap: var(--pj-space-1); font-weight: var(--pj-weight-bold);
+  &.happy { color: var(--pj-done-ink); } &.neutral { color: var(--pj-pending-ink); } &.unhappy { color: var(--pj-problem-ink); } }
 
 // ---- the report form ----
 .grv-form { display: flex; flex-direction: column; gap: var(--pj-space-4); min-width: 0; }

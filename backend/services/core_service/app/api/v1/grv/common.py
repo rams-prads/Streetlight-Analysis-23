@@ -233,7 +233,7 @@ SETTING_DESCRIPTIONS: Dict[str, str] = {
     "vip.priority": "Priority given to a complaint raised through a councillor, MLA or other VIP reference",
     "duplicate": "A complaint is flagged as a possible repeat of an open one of the same kind within this distance and number of days",
     "reopen.days": "Days after a complaint is resolved during which the citizen may reopen it",
-    "autoClose.days": "A resolved complaint the citizen has not rated is closed after this many days",
+    "autoClose.days": "A fixed complaint the citizen has not answered about is closed after this many days, and marked closed without feedback",
     "audit": "Quality checks: every complaint rated this low or lower, and every Nth resolved complaint, is checked",
     "evidence": "The photos before and after the work must be taken within this distance of the complaint's place",
     "evidence.officeKinds": "Kinds of complaint settled at a desk, not on the spot: only the result is attached, with no photo before the work and no distance check",
@@ -426,6 +426,17 @@ PRIORITY_RANK = {"NORMAL": 0, "HIGH": 1, "URGENT": 2}
 # The ticket as the screens see it
 # ------------------------------------------------------------------------------------------------
 
+# The three-level happiness scale (SRS GRV-FR-017), kept in the ticket's existing 1-to-5 rating column
+HAPPINESS = {"HAPPY": 5, "NEUTRAL": 3, "UNHAPPY": 1}
+
+
+def happiness(rating: Optional[int]) -> Optional[str]:
+    """HAPPY, NEUTRAL or UNHAPPY; also reads the 1-to-5 stars given before the scale changed."""
+    if rating is None:
+        return None
+    return "HAPPY" if rating >= 4 else "NEUTRAL" if rating == 3 else "UNHAPPY"
+
+
 def ticket_dict(t: GrvTicket, *, depts: Dict[str, GrvDepartment], cats: Dict[str, GrvCategory], wards: Dict[str, Dict],
                 names: Dict[str, str], numbers: Optional[Dict[str, str]] = None, public: bool = False,
                 settings: Optional[Dict[str, Any]] = None) -> Dict:
@@ -452,7 +463,7 @@ def ticket_dict(t: GrvTicket, *, depts: Dict[str, GrvDepartment], cats: Dict[str
         "escalationLevel": t.escalation_level, "extensionHours": t.extension_hours,
         "resolutionRemark": t.resolution_remark, "resolutionPhotoRef": t.resolution_photo_ref, "resolvedAt": t.resolved_at,
         "resolvedWithinSla": t.resolved_within_sla, "closedAt": t.closed_at, "closeReason": t.close_reason,
-        "reopenCount": t.reopen_count, "rating": t.rating, "feedback": t.feedback, "auditStatus": t.audit_status,
+        "reopenCount": t.reopen_count, "happiness": happiness(t.rating), "feedback": t.feedback, "auditStatus": t.audit_status,
         "mergedInto": numbers.get(t.merged_into_id or ""), "createdAt": t.created_at,
         "canRate": t.status == "RESOLVED" and t.rating is None,
         "canReopen": t.status in ("RESOLVED", "CLOSED") and t.close_reason in (None, "RATED", "NO_RESPONSE") and window_open,

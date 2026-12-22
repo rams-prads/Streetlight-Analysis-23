@@ -3,12 +3,12 @@ import { GrvAccess, GrvDashboard } from '../../../core/models/grv.model';
 import { GrvService } from '../../../core/services/grv.service';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { PJ_UI } from '../../../shared/ui';
-import { channelText, duration, plural } from '../grv-utils';
+import { channelText, duration, happinessText, plural } from '../grv-utils';
 
 /**
  * The grievance dashboard (GRV-G26) for the Commissioner, the grievance cell and department officers: what is open and late,
  * how each department does against its time limits, where complaints come from (a ward heat grid), what they are about, how
- * they came in, the daily trend and the citizens' ratings. Every chart also reads as a table, for screen readers.
+ * they came in, the daily trend and how happy citizens are with the work. Every chart also reads as a table, for screen readers.
  */
 @Component({
   selector: 'app-grv-dashboard',
@@ -22,6 +22,7 @@ export class GrvDashboardComponent implements OnInit {
   i18n = inject(GrvI18nService);
   readonly plural = plural;
   readonly duration = duration;
+  readonly happinessText = happinessText;
   readonly channelText = (c: string) => channelText(c, this.i18n.lang());
   readonly periods = [7, 30, 90, 365];
 

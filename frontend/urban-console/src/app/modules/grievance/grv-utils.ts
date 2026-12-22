@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { GrvTicket } from '../../core/models/grv.model';
+import { GrvHappiness, GrvTicket } from '../../core/models/grv.model';
 import { duration, plural } from '../../shared/format/pj-format';
 import { PjTone } from '../../shared/ui';
 
@@ -52,7 +52,7 @@ export function isOpen(t: Pick<GrvTicket, 'status'>): boolean {
 }
 
 /** The state of a complaint as one word and a tone. An open one past its time limit is "Late". */
-export function grvTag(t: Pick<GrvTicket, 'status' | 'late'>, lang: Lang = 'en'): { tone: PjTone; text: string } {
+export function grvTag(t: Pick<GrvTicket, 'status' | 'late'> & { closeReason?: string | null }, lang: Lang = 'en'): { tone: PjTone; text: string } {
   if (isOpen(t) && t.late) return { tone: 'problem', text: L(lang, 'Late', 'ఆలస్యం') };
   switch (t.status) {
     case 'OPEN': return { tone: 'pending', text: L(lang, 'Received', 'అందింది') };
@@ -60,7 +60,8 @@ export function grvTag(t: Pick<GrvTicket, 'status' | 'late'>, lang: Lang = 'en')
     case 'IN_PROGRESS': return { tone: 'info', text: L(lang, 'Being fixed', 'పనిలో ఉంది') };
     case 'REOPENED': return { tone: 'pending', text: L(lang, 'Reopened', 'మళ్లీ తెరిచారు') };
     case 'RESOLVED': return { tone: 'done', text: L(lang, 'Fixed', 'పరిష్కరించారు') };
-    case 'CLOSED': return { tone: 'done', text: L(lang, 'Closed', 'మూసివేశారు') };
+    case 'CLOSED': if (t.closeReason === 'NO_RESPONSE') return { tone: 'neutral', text: L(lang, 'Closed without feedback', 'అభిప్రాయం లేకుండా మూసివేశారు') };
+      return { tone: 'done', text: L(lang, 'Closed', 'మూసివేశారు') };
     case 'REJECTED': return { tone: 'neutral', text: L(lang, 'Not taken up', 'స్వీకరించలేదు') };
     case 'MERGED': return { tone: 'neutral', text: L(lang, 'Joined to another', 'మరొకదానితో కలిపారు') };
     default: return { tone: 'neutral', text: t.status };
@@ -103,7 +104,7 @@ const ACTIONS: { [a: string]: [string, string] } = {
   MERGED: ['Joined to another complaint', 'మరో ఫిర్యాదుతో కలిపారు'], JOINED: ['Another complaint joined', 'మరో ఫిర్యాదు కలిపారు'],
   NOTE: ['Note', 'గమనిక'], REOPENED: ['Reopened', 'మళ్లీ తెరిచారు'], ESCALATED: ['Moved up to a senior officer', 'ఉన్నతాధికారికి పంపారు'],
   MORE_TIME_ASKED: ['More time asked', 'అదనపు సమయం కోరారు'], MORE_TIME_GIVEN: ['More time given', 'అదనపు సమయం ఇచ్చారు'],
-  MORE_TIME_REFUSED: ['More time refused', 'అదనపు సమయం నిరాకరించారు'], RATED: ['Rated', 'రేటింగ్ ఇచ్చారు'],
+  MORE_TIME_REFUSED: ['More time refused', 'అదనపు సమయం నిరాకరించారు'], RATED: ['Citizen confirmed it is fixed', 'పరిష్కారమైందని పౌరుడు నిర్ధారించారు'],
   CHECKED: ['Quality check', 'నాణ్యత తనిఖీ'], CLOSED: ['Closed', 'మూసివేశారు'],
   POSSIBLE_REPEAT: ['Looks like a repeat', 'పునరావృతంలా ఉంది'],
 };
@@ -117,6 +118,18 @@ export function actionText(a: string, lang: Lang = 'en'): string {
 export function distanceText(m: number | null | undefined): string {
   if (m === null || m === undefined) return '';
   return m < 1000 ? `${Math.round(m)} m away` : `${(m / 1000).toFixed(1)} km away`;
+}
+
+/** The three answers to "how do you feel about it?", happiest first. */
+export const HAPPINESS: { level: GrvHappiness; en: string; te: string; icon: string }[] = [
+  { level: 'HAPPY', en: 'Happy', te: 'సంతోషం', icon: 'ri-emotion-happy-line' },
+  { level: 'NEUTRAL', en: 'Neither', te: 'పర్వాలేదు', icon: 'ri-emotion-normal-line' },
+  { level: 'UNHAPPY', en: 'Unhappy', te: 'అసంతృప్తి', icon: 'ri-emotion-unhappy-line' },
+];
+
+export function happinessText(level: GrvHappiness | null | undefined, lang: Lang = 'en'): string {
+  const x = HAPPINESS.find((h) => h.level === level);
+  return x ? L(lang, x.en, x.te) : '–';
 }
 
 /** Metres between two points on the ground, as the server measures it closely enough to warn before sending. */

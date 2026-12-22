@@ -83,7 +83,7 @@ class DecisionIn(CamelModel):
 
 
 class FeedbackIn(CamelModel):
-    rating: int = Field(..., ge=1, le=5)
+    level: Literal["HAPPY", "NEUTRAL", "UNHAPPY"]
     comment: Optional[str] = Field(None, max_length=1000)
 
 

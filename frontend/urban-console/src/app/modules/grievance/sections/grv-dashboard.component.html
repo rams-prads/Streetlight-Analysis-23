@@ -21,8 +21,8 @@
     <pj-figure label="Open now" [value]="'' + d.figures.open" [context]="d.figures.late + ' past the time limit · ' + d.figures.escalated + ' moved up'" />
     <pj-figure label="Fixed within the time limit" [value]="pct(d.figures.withinLimitPct)" [context]="plural(d.figures.resolved, 'complaint') + ' fixed in the period'" />
     <pj-figure label="Received" [value]="'' + d.figures.received" [context]="d.figures.reopened + ' reopened · ' + d.figures.vipOpen + ' VIP open'" />
-    <pj-figure label="Citizens’ rating" [value]="d.figures.avgRating === null ? '–' : d.figures.avgRating + ' of 5'"
-      [context]="plural(d.figures.ratedCount, 'rating') + (d.figures.avgHoursToFix === null ? '' : ' · fixed in ' + duration(d.figures.avgHoursToFix) + ' on average')" />
+    <pj-figure label="Happy citizens" [value]="pct(d.figures.happyPct)"
+      [context]="'of ' + plural(d.figures.ratedCount, 'answer') + ' · ' + pct(d.figures.unhappyPct) + ' unhappy'" />
   </div>
 
   <section class="ptx-section" aria-labelledby="grv-d-trend">
@@ -55,7 +55,7 @@
         <thead><tr>
           <th scope="col">Department</th><th scope="col" class="pj-num">Open</th><th scope="col" class="pj-num">Late</th>
           <th scope="col" class="pj-num pj-col-md">Received</th><th scope="col" class="pj-num pj-col-md">Fixed</th>
-          <th scope="col">Within the limit</th><th scope="col" class="pj-num pj-col-lg">Rating</th><th scope="col" class="pj-num pj-col-lg">Time to fix</th>
+          <th scope="col">Within the limit</th><th scope="col" class="pj-num pj-col-lg">Happy</th><th scope="col" class="pj-num pj-col-lg">Time to fix</th>
         </tr></thead>
         <tbody>
           @for (x of d.departments; track x.code) {
@@ -66,7 +66,7 @@
               <td class="pj-num pj-col-md">{{ x.received }}</td>
               <td class="pj-num pj-col-md">{{ x.resolved }}</td>
               <td>@if (x.withinLimitPct === null) { – } @else { <pj-progress [value]="x.withinLimitPct" [lowBelow]="80" /> }</td>
-              <td class="pj-num pj-col-lg">{{ x.avgRating ?? '–' }}</td>
+              <td class="pj-num pj-col-lg">{{ pct(x.happyPct) }}</td>
               <td class="pj-num pj-col-lg">{{ x.avgHoursToFix === null ? '–' : duration(x.avgHoursToFix) }}</td>
             </tr>
           }
@@ -116,12 +116,13 @@
     </section>
 
     <section class="ptx-section" aria-labelledby="grv-d-rate">
-      <div class="ptx-section-head"><h2 id="grv-d-rate">Citizens’ ratings</h2><span class="ptx-muted">{{ plural(d.figures.ratedCount, 'rating') }}</span></div>
+      <div class="ptx-section-head"><h2 id="grv-d-rate">How citizens feel about the work</h2><span class="ptx-muted">{{ plural(d.figures.ratedCount, 'answer') }}</span></div>
       <div class="ptx-home-panel grv-hbars">
-        @for (r of d.ratings; track r.stars) {
-          <div class="grv-hbar"><span class="grv-hbar-label grv-stars">{{ '★★★★★'.slice(0, r.stars) }}<span class="grv-stars-off">{{ '★★★★★'.slice(r.stars) }}</span></span>
-            <span class="grv-hbar-track" [class.low]="r.stars <= 2"><span [style.--w]="r.count / ratingTotal()"></span></span><b>{{ r.count }}</b></div>
+        @for (r of d.ratings; track r.level) {
+          <div class="grv-hbar"><span class="grv-hbar-label">{{ happinessText(r.level) }}</span>
+            <span class="grv-hbar-track" [class.low]="r.level === 'UNHAPPY'"><span [style.--w]="r.count / ratingTotal()"></span></span><b>{{ r.count }}</b></div>
         }
+        <p class="ptx-muted">{{ plural(d.figures.noFeedback, 'complaint') }} closed without feedback in the period.</p>
       </div>
     </section>
   </div>

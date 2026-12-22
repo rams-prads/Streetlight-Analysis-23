@@ -39,7 +39,7 @@
         @if (t.extensionHours) { <div><dt>Extra time given</dt><dd>{{ t.extensionHours }} hours</dd></div> }
       }
       @if (t.resolutionRemark) { <div class="grv-kv-wide"><dt>{{ L('What was done', 'చేసిన పని') }}</dt><dd>{{ t.resolutionRemark }}@if (staff() && t.resolvedByName) { <span class="ptx-cell-note">by {{ t.resolvedByName }}</span> }</dd></div> }
-      @if (t.rating) { <div><dt>{{ L('Rating', 'రేటింగ్') }}</dt><dd><span class="grv-stars" [attr.aria-label]="t.rating + ' of 5'">{{ '★★★★★'.slice(0, t.rating) }}<span class="grv-stars-off">{{ '★★★★★'.slice(t.rating) }}</span></span>@if (t.feedback) { “{{ t.feedback }}” }</dd></div> }
+      @if (t.happiness) { <div><dt>{{ L('How the citizen feels', 'పౌరుడి అభిప్రాయం') }}</dt><dd><span class="grv-mood" [class]="t.happiness.toLowerCase()"><app-icon [name]="moodIcon(t.happiness)" [size]="20"></app-icon> {{ happinessText(t.happiness, i18n.lang()) }}</span>@if (t.feedback) { “{{ t.feedback }}” }</dd></div> }
       @if (staff() && t.auditStatus) { <div><dt>Quality check</dt><dd>{{ t.auditStatus === 'DUE' ? 'To be checked' : t.auditStatus === 'PASSED' ? 'Passed' : 'Failed' }}@if (t.auditRemark) {: {{ t.auditRemark }} }</dd></div> }
     </dl>
 
@@ -59,7 +59,7 @@
 
     @if (choices().length) {
       <section class="ptx-home-panel wtr-section" aria-labelledby="grv-act">
-        <h3 id="grv-act" class="wtr-block-title">{{ L('What would you like to do?', 'మీరు ఏమి చేయాలనుకుంటున్నారు?') }}</h3>
+        <h3 id="grv-act" class="wtr-block-title">{{ t.can.rate && !staff() ? L('Is it fixed?', 'ఇది పరిష్కారమైందా?') : L('What would you like to do?', 'మీరు ఏమి చేయాలనుకుంటున్నారు?') }}</h3>
         <div class="grv-choices" role="group">
           @for (c of choices(); track c.kind) {
             <button type="button" class="pj-btn" [class.pj-btn-main]="chosen() === c.kind" [class.pj-btn-secondary]="chosen() !== c.kind"
@@ -160,14 +160,15 @@
                 </fieldset>
               }
               @case ('RATE') {
-                <fieldset class="pj-choices grv-rate">
-                  <legend>{{ L('How well was it fixed?', 'ఎంత బాగా పరిష్కరించారు?') }}</legend>
-                  <div class="grv-star-row">
-                    @for (n of [1, 2, 3, 4, 5]; track n) {
-                      <button type="button" class="grv-star" [class.on]="f.rating >= n" [attr.aria-pressed]="f.rating === n" [attr.aria-label]="n + ' ' + L('of 5', '/5')" (click)="f.rating = n">★</button>
+                <fieldset class="pj-choices">
+                  <legend>{{ L('How do you feel about the way it was handled?', 'దీన్ని పరిష్కరించిన తీరు మీకు ఎలా అనిపించింది?') }}</legend>
+                  <div class="grv-moods">
+                    @for (h of moods; track h.level) {
+                      <button type="button" class="grv-mood-btn" [class]="h.level.toLowerCase()" [attr.aria-pressed]="f.level === h.level" (click)="f.level = h.level">
+                        <app-icon [name]="h.icon" [size]="32"></app-icon> {{ L(h.en, h.te) }}</button>
                     }
                   </div>
-                  @if (err('rating')) { <p class="grv-error" role="alert">{{ err('rating') }}</p> }
+                  @if (err('level')) { <p class="grv-error" role="alert">{{ err('level') }}</p> }
                 </fieldset>
               }
             }
@@ -178,7 +179,7 @@
             </pj-field>
             <div class="pj-btn-row">
               <button type="button" class="pj-btn pj-btn-main" (click)="submit()" [disabled]="busy() || uploading()" [attr.aria-busy]="busy()">
-                {{ chosen() === 'RATE' ? L('Send my rating', 'రేటింగ్ పంపండి') : chosen() === 'CITIZEN_REOPEN' ? L('Reopen the complaint', 'ఫిర్యాదును మళ్లీ తెరవండి') : 'Save' }}
+                {{ chosen() === 'RATE' ? L('Send my answer', 'నా సమాధానం పంపండి') : chosen() === 'CITIZEN_REOPEN' ? L('Reopen the complaint', 'ఫిర్యాదును మళ్లీ తెరవండి') : 'Save' }}
               </button>
               <button type="button" class="pj-btn pj-btn-tertiary" (click)="choose('')" [disabled]="busy()">{{ L('Cancel', 'రద్దు') }}</button>
             </div>
