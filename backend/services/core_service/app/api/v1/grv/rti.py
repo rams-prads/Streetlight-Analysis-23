@@ -26,7 +26,7 @@ from sqlalchemy import func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.grv_models import (
-    GrvRtiAppeal, GrvRtiApplication, GrvRtiDisclosure, GrvRtiEvent, GrvRtiUnit, utcnow,
+    GrvRtiAppeal, GrvRtiApplication, GrvRtiDisclosure, GrvRtiEvent, GrvRtiPortalRef, GrvRtiUnit, utcnow,
 )
 from app.db.models import User
 from app.db.session import get_read_db, get_write_db
@@ -40,12 +40,15 @@ from .common import (
 
 router = APIRouter(prefix="/rti")
 
+from . import rti_third_party as third_party  # noqa: E402  (it uses the helpers below)
+
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 OPEN = ("FEE_DUE", "WITH_PIO", "COPY_FEE_DUE")
 DONE = ("REPLIED", "TRANSFERRED")
 APPEAL_OPEN = ("FILED", "HEARING", "WITH_SIC")
 DECISION_TEXT = {"GRANTED": "Information given", "PARTLY": "Information given in part", "REFUSED": "Information refused"}
-CHANNEL_TEXT = {"PORTAL": "online", "WALK_IN": "at the counter", "POST": "by post", "EMAIL": "by e-mail"}
+CHANNEL_TEXT = {"PORTAL": "online", "WALK_IN": "at the counter", "POST": "by post", "EMAIL": "by e-mail",
+                "STATE_PORTAL": "from the state RTI portal"}
 APPEAL_TEXT = {"ALLOWED": "Appeal allowed", "PARTLY": "Appeal allowed in part", "DISMISSED": "Appeal dismissed"}
 
 
@@ -157,14 +160,26 @@ def parse_ist(text: str) -> datetime.datetime:
     return value.astimezone(datetime.timezone.utc).replace(tzinfo=None)
 
 
+def day_received(day: Optional[datetime.date]) -> datetime.datetime:
+    """The moment to count from for something that reached the office on a day that may be past; now if it came today."""
+    today = datetime.datetime.now(IST).date()
+    if day is None or day == today:
+        return utcnow()
+    if day > today:
+        raise bad_request("The day it was received cannot be in the future.")
+    if (today - day).days > 60:
+        raise bad_request("The day it was received is more than 60 days ago. Check the date.")
+    return datetime.datetime.combine(day, datetime.time(17, 30), IST).astimezone(datetime.timezone.utc).replace(tzinfo=None)
+
+
 def receipt_no(prefix: str) -> str:
     return f"{prefix}-{utcnow():%y%m%d}-{secrets.token_hex(3).upper()}"
 
 
-async def start_clock(db: AsyncSession, a: GrvRtiApplication) -> None:
-    """The fee is paid or waived: the PIO's time limit starts now."""
+async def start_clock(db: AsyncSession, a: GrvRtiApplication, at: Optional[datetime.datetime] = None) -> None:
+    """The fee is paid or waived: the PIO's time limit starts now, or from the day it reached the office with its fee."""
     time = await get_setting(db, a.tenant_id, "rti.time")
-    now = utcnow()
+    now = at or utcnow()
     a.received_at = now
     if a.life_liberty:
         a.due_at = now + datetime.timedelta(hours=float(time["lifeLibertyHours"]))
@@ -189,7 +204,7 @@ def is_late(a: GrvRtiApplication, now: Optional[datetime.datetime] = None) -> bo
 
 
 def application_dict(a: GrvRtiApplication, *, units: Dict[str, GrvRtiUnit], names: Dict[str, str], public: bool,
-                     appeals: Optional[List[GrvRtiAppeal]] = None) -> Dict:
+                     appeals: Optional[List[GrvRtiAppeal]] = None, portal_no: Optional[str] = None) -> Dict:
     now = utcnow()
     unit = units.get(a.unit_code or "")
     open_appeal = next((ap for ap in sorted(appeals or [], key=lambda x: x.level, reverse=True) if ap.status in APPEAL_OPEN), None)
@@ -207,7 +222,7 @@ def application_dict(a: GrvRtiApplication, *, units: Dict[str, GrvRtiUnit], name
         "refusalGrounds": loads(a.refusal_grounds_json, []), "documents": loads(a.documents_json, []), "repliedAt": a.replied_at,
         "repliedInTime": a.replied_in_time, "createdAt": a.created_at,
         "appealLevel": max((ap.level for ap in appeals or []), default=0),
-        "openAppealNo": open_appeal.appeal_no if open_appeal else None,
+        "openAppealNo": open_appeal.appeal_no if open_appeal else None, "portalRegistrationNo": portal_no,
     }
     if not public:
         data.update({
@@ -244,9 +259,12 @@ async def describe(db: AsyncSession, tenant_id: str, apps: List[GrvRtiApplicatio
     if ids:
         for ap in (await db.execute(select(GrvRtiAppeal).where(GrvRtiAppeal.application_id.in_(ids)))).scalars().all():
             appeals[ap.application_id].append(ap)
+    portal = {r.application_id: r.registration_no for r in (await db.execute(select(GrvRtiPortalRef).where(
+        GrvRtiPortalRef.application_id.in_([a.id for a in apps if a.channel == "STATE_PORTAL"] or ["-"])))).scalars().all()}
     names = await people(db, [x for a in apps for x in (a.pio_username, a.created_by, a.replied_by)]
                          + [u.appellate_username for u in units.values()])
-    return [application_dict(a, units=units, names=names, public=public, appeals=appeals.get(a.id)) for a in apps]
+    return [application_dict(a, units=units, names=names, public=public, appeals=appeals.get(a.id),
+                             portal_no=portal.get(a.id)) for a in apps]
 
 
 # ------------------------------------------------------------------------------------------------
@@ -326,6 +344,19 @@ async def create_application(payload: RtiCreate, ctx: GrvContext = Depends(grv_c
     units = await units_by_code(db, ctx.tenant_id)
     if citizen and payload.fee_mode:
         raise bad_request("Pay the fee online after sending the application.")
+    from_portal = payload.channel == "STATE_PORTAL" and not citizen
+    portal_no = (payload.portal_registration_no or "").strip().upper()
+    received = utcnow() if citizen else day_received(payload.received_on)
+    if from_portal:
+        if len(portal_no) < 3:
+            raise bad_request("Enter the state RTI portal's registration number.")
+        if await db.scalar(select(GrvRtiPortalRef.id).where(GrvRtiPortalRef.tenant_id == ctx.tenant_id, GrvRtiPortalRef.registration_no == portal_no)):
+            raise conflict(f"{portal_no} is already registered here.")
+        if not payload.is_bpl and payload.fee_mode != "ONLINE":
+            raise bad_request("The state portal takes the fee online: record it as paid online, or give the BPL card.")
+        payload.fee_reference = payload.fee_reference or (portal_no if payload.fee_mode else None)
+    elif not citizen and payload.fee_mode == "ONLINE":
+        raise bad_request("Only the applicant, or the state portal, pays online. Choose how the fee was taken here.")
     if payload.fee_mode:
         ctx.require("rti.fee_record")
         if payload.fee_mode != "CASH" and not payload.fee_reference:
@@ -357,16 +388,19 @@ async def create_application(payload: RtiCreate, ctx: GrvContext = Depends(grv_c
     )
     db.add(a)
     await db.flush()
-    add_event(db, ctx, a, "RECEIVED", "Received " + CHANNEL_TEXT.get(a.channel, a.channel.lower()),
+    if from_portal:
+        db.add(GrvRtiPortalRef(tenant_id=ctx.tenant_id, application_id=a.id, registration_no=portal_no, recorded_by=ctx.username))
+    earlier = f" on {ist_date(received)}" if ist_date(received) != ist_date(utcnow()) else ""
+    add_event(db, ctx, a, "RECEIVED", "Received " + CHANNEL_TEXT.get(a.channel, a.channel.lower()) + (f", number {portal_no}" if from_portal else "") + earlier,
               data={"channel": a.channel, "lifeLiberty": a.life_liberty})
     if a.fee_amount == 0:
         a.fee_status = "EXEMPT"
-        await start_clock(db, a)
+        await start_clock(db, a, received)
         add_event(db, ctx, a, "FEE_EXEMPT", "No fee: the applicant is below the poverty line (Section 7(5))")
     elif payload.fee_mode:
-        a.fee_status, a.fee_mode, a.fee_paid_at = "PAID", payload.fee_mode, utcnow()
+        a.fee_status, a.fee_mode, a.fee_paid_at = "PAID", payload.fee_mode, received
         a.fee_reference = payload.fee_reference or receipt_no("RCPT")
-        await start_clock(db, a)
+        await start_clock(db, a, received)
         add_event(db, ctx, a, "FEE_PAID", f"Fee of Rs {a.fee_amount:g} taken ({a.fee_mode.replace('_', ' ').lower()}, {a.fee_reference})")
     add_event(db, ctx, a, "ROUTED", f"Sent to {unit.name_en}" + (" (matched from its words)" if auto else ""),
               data={"unit": unit.code, "auto": auto})
@@ -450,7 +484,9 @@ async def list_applications(
         conds.append(A.unit_code == unit_code.upper())
     if search and search.strip():
         like = f"%{search.strip()}%"
-        conds.append(or_(A.rti_no.ilike(like), A.subject.ilike(like), A.applicant_name.ilike(like), A.information.ilike(like)))
+        conds.append(or_(A.rti_no.ilike(like), A.subject.ilike(like), A.applicant_name.ilike(like), A.information.ilike(like),
+                         A.id.in_(select(GrvRtiPortalRef.application_id).where(GrvRtiPortalRef.tenant_id == ctx.tenant_id,
+                                                                              GrvRtiPortalRef.registration_no.ilike(like)))))
     total = await db.scalar(select(func.count()).select_from(A).where(*conds)) or 0
     order = [A.due_at.asc()] if view in ("mine", "late", "open") else [A.created_at.desc()]
     rows = (await db.execute(select(A).where(*conds).order_by(*order).offset(skip).limit(limit))).scalars().all()
@@ -475,6 +511,7 @@ def abilities(ctx: GrvContext, a: GrvRtiApplication, appeals: List[GrvRtiAppeal]
         "transferOut": may_route(ctx, a) and a.status == "WITH_PIO",
         "askCopyFee": ctx.can("rti.reply") and is_pio(ctx, a) and a.status == "WITH_PIO" and a.copy_fee_status is None,
         "reply": ctx.can("rti.reply") and is_pio(ctx, a) and a.status == "WITH_PIO",
+        "thirdParty": ctx.can("rti.reply") and is_pio(ctx, a) and a.status == "WITH_PIO",
         "note": not ctx.is_citizen_only and ctx.can("rti.view"),
         "firstAppeal": (owner or staff_for_applicant) and may_first,
         "firstAppealLate": bool(may_first and first_base and now > first_base + datetime.timedelta(days=int(time["firstAppealWithinDays"]))),
@@ -505,6 +542,8 @@ async def get_application(rti_no: str, ctx: GrvContext = Depends(grv_context), d
         for e in events if not (public and e.internal)
     ]
     data["can"] = abilities(ctx, a, list(appeals), time)
+    if not public:
+        data["thirdParties"] = await third_party.listed(db, ctx, a)
     return data
 
 
@@ -600,6 +639,7 @@ async def act_on_application(rti_no: str, payload: RtiActionIn, ctx: GrvContext 
             unknown = [g for g in grounds if g not in known]
             if unknown:
                 raise bad_request(f"Unknown grounds: {', '.join(unknown)}.")
+        await third_party.settle(db, ctx, a, payload.decision, payload.third_parties_given)
         docs = [d.model_dump() for d in payload.documents or []]
         a.decision, a.reply_text, a.refusal_grounds_json = payload.decision, remark, dumps(grounds if payload.decision != "GRANTED" else [])
         a.documents_json = dumps(loads(a.documents_json, []) + docs)
@@ -971,6 +1011,7 @@ async def run_rti_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") 
     remind = datetime.timedelta(days=int(time["reminderDays"]))
     A, P = GrvRtiApplication, GrvRtiAppeal
     out = {"deemedRefusals": 0, "reminders": 0, "lateAppeals": 0, "disclosureReviews": 0}
+    out["thirdPartySilent"] = await third_party.remind_pios(db, tenant_id, now)
     rows = (await db.execute(select(A).where(A.tenant_id == tenant_id, A.status == "WITH_PIO"))).scalars().all()
     for a in rows:
         if a.due_at and now > a.due_at and not a.deemed_refusal:

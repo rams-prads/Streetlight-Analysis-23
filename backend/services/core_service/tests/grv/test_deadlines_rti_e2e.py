@@ -8,7 +8,7 @@ Run from backend/services/core_service:
 import datetime
 
 from test_closure_e2e import file, fix, run, step  # noqa: F401  (run is the fixture that starts the app)
-from test_grv_e2e import CITIZEN, COMMISSIONER, EE, G, HEALTH, NODAL, SANITARY, backdate
+from test_grv_e2e import ANITHA, CITIZEN, COMMISSIONER, CSC, EE, G, HEALTH, NODAL, SANITARY, backdate
 
 
 def hours_ago(hours):
@@ -25,6 +25,46 @@ async def put(api, path, body, user, expect=200):
 async def inbox(api, no, template):
     told = await api.get("/notifications", NODAL, search=no, limit=100)
     return [n for n in told["items"] if n["template"] == template]
+
+
+APPELLATE = "addl.commissioner@gwmc.gov.in"
+R = "/rti/applications"
+
+
+async def ask(api, user=CSC, expect=201, **extra):
+    """An RTI application taken at the counter, by default for the health unit with its fee in cash."""
+    body = {"channel": "WALK_IN", "applicantName": "S. Farooq", "address": "Ward 14, Subedari, Hanamkonda", "mobile": "9000011103",
+            "subject": "Garbage contract in ward 14", "information": "The garbage collection contract for ward 14 and the bills paid under it.",
+            "unitCode": "HEALTH", "feeMode": "CASH", **extra}
+    return await api.post(R, {k: v for k, v in body.items() if v is not None}, user, expect=expect)
+
+
+async def act_rti(api, no, user, expect=200, **body):
+    return await api.post(f"{R}/{no}/actions", body, user, expect=expect)
+
+
+def day(n):
+    """The date that many days ago, in India."""
+    return (datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30))).date() - datetime.timedelta(days=n)).isoformat()
+
+
+def days_between(start, end):
+    a, b = (datetime.datetime.fromisoformat(x) for x in (start, end))
+    return round((b - a).total_seconds() / 86400, 2)
+
+
+async def move_back(model, days, *fields, **where):
+    """Moves dates of rows of an RTI table back, as if time had passed."""
+    from sqlalchemy import select
+    from app.db import grv_models
+    from app.db.session import AsyncSessionLocal
+    M = getattr(grv_models, model)
+    async with AsyncSessionLocal() as s:
+        for row in (await s.execute(select(M).where(*[getattr(M, k) == v for k, v in where.items()]))).scalars().all():
+            for f in fields:
+                if getattr(row, f) is not None:
+                    setattr(row, f, getattr(row, f) - datetime.timedelta(days=days))
+        await s.commit()
 
 
 def test_reminder_before_the_time_limit(run):  # GRV-FR-015
@@ -122,4 +162,101 @@ def test_services_guarantee_law(run):  # GRV-FR-015
         assert (await api.get("/guarantee/cases", EE))["total"] == 0
         assert (await api.get("/dashboard/work", COMMISSIONER))["guarantee"]["count"] >= 1
         await put(api, "/settings/guarantee", {"value": {"inForce": False, "law": "Test Services Act", "fromDate": start}}, NODAL)
+    run(steps)
+
+
+def test_rti_state_portal_and_receipt_dates(run):  # GRV-FR-020
+    async def steps(api):
+        # ---- from the state's portal, with its own number and the fee paid there ----
+        portal = {"channel": "STATE_PORTAL", "feeMode": "ONLINE"}
+        await ask(api, **portal, expect=400)  # its number is needed
+        await ask(api, **{**portal, "feeMode": "CASH"}, portalRegistrationNo="TSRTI/2026/00417", expect=400)
+        a = await ask(api, **portal, portalRegistrationNo="tsrti/2026/00417", receivedOn=day(4))
+        assert (a["channel"], a["portalRegistrationNo"], a["feeStatus"], a["feeMode"]) == ("STATE_PORTAL", "TSRTI/2026/00417", "PAID", "ONLINE")
+        assert a["receivedAt"][:10] == day(4) and days_between(a["receivedAt"], a["dueAt"]) == 30  # counted from the day it came
+        await ask(api, **portal, portalRegistrationNo="TSRTI/2026/00417", expect=409)  # not twice
+        found = await api.get(R, NODAL, search="TSRTI/2026/00417", view="all")
+        assert [x["rtiNo"] for x in found["items"]] == [a["rtiNo"]]
+        exempt = await ask(api, channel="STATE_PORTAL", feeMode=None, isBpl=True, bplCardNo="WAP-1", portalRegistrationNo="TSRTI/2026/00418")
+        assert exempt["feeStatus"] == "EXEMPT"
+
+        # ---- the other time limits, and dates that cannot be right ----
+        urgent = await ask(api, lifeLiberty=True)
+        assert days_between(urgent["receivedAt"], urgent["dueAt"]) == 2
+        await ask(api, channel="POST", feeMode="POSTAL_ORDER", feeReference="IPO 1", receivedOn=day(-1), expect=400)
+        await ask(api, channel="POST", feeMode="POSTAL_ORDER", feeReference="IPO 1", receivedOn=day(90), expect=400)
+        await ask(api, feeMode="ONLINE", feeReference="X", expect=400)  # nobody pays online at a counter
+        posted = await ask(api, channel="POST", feeMode="POSTAL_ORDER", feeReference="IPO 1", receivedOn=day(7))
+        assert posted["receivedAt"][:10] == day(7)
+        # a citizen cannot say their own application came earlier
+        own = await api.post(R, {"applicantName": "K. Anitha", "address": "H.No 5-9-21, Nakkalagutta, Hanamkonda", "mobile": "9100000103",
+                                 "subject": "Fogging in ward 14", "information": "The dates mosquito fogging was done in ward 14 this year.",
+                                 "receivedOn": day(20)}, ANITHA)
+        assert own["feeStatus"] == "DUE" and own["receivedAt"] is None
+    run(steps)
+
+
+def test_rti_third_party_notice(run):  # GRV-FR-021
+    async def steps(api):
+        await api.login(APPELLATE)
+        party = {"name": "Sri Sai Sanitation Services", "address": "H.No 1-2-3, Naimnagar, Hanamkonda", "mobile": "9000022201",
+                 "information": "Your contract with the corporation and the bills paid to you."}
+        a = await ask(api)
+        no = a["rtiNo"]
+        await api.post(f"{R}/{no}/third-parties", party, NODAL, expect=403)  # the PIO's to send
+        d = await api.post(f"{R}/{no}/third-parties", party, HEALTH)
+        t = d["thirdParties"][0]
+        assert t["waiting"] and not t["noticeLate"] and days_between(t["noticeAt"], t["respondBy"]) == 10
+        assert days_between(d["receivedAt"], d["dueAt"]) == 45  # Section 11(3): 40, and 5 more as the counter's assistant PIO took it
+        await api.post(f"{R}/{no}/third-parties", party, HEALTH, expect=409)  # once each
+        assert [n["recipient"] for n in await inbox(api, no, "RTI_THIRD_PARTY")] == ["9000022201"]
+
+        # ---- no information of theirs goes out before they answer or their time is up ----
+        give = {"action": "REPLY", "decision": "GRANTED", "remark": "The contract and the bills are attached."}
+        await act_rti(api, no, HEALTH, expect=409, **give)
+        answer = f"{R}/{no}/third-parties/{t['id']}/answer"
+        await api.post(answer, {"response": "OBJECTS"}, HEALTH, expect=400)  # why?
+        await api.post(answer, {"response": "OBJECTS", "text": "Our rates are a trade secret.", "receivedOn": day(3)}, HEALTH, expect=400)
+        d = await api.post(answer, {"response": "OBJECTS", "text": "Our rates are a trade secret."}, NODAL)
+        assert d["thirdParties"][0]["response"] == "OBJECTS"
+        await api.post(answer, {"response": "AGREES"}, HEALTH, expect=409)
+        d = await act_rti(api, no, HEALTH, **give)
+        assert d["thirdParties"][0]["outcome"] == "GIVEN"
+        told = await inbox(api, no, "RTI_THIRD_PARTY_DECIDED")
+        assert len(told) == 1 and "may appeal" in told[0]["messageEn"]
+
+        # ---- a late notice is marked; silence lets the PIO decide; part given ----
+        b = (await ask(api, receivedOn=day(8)))["rtiNo"]
+        d = await api.post(f"{R}/{b}/third-parties", party, HEALTH)
+        assert d["thirdParties"][0]["noticeLate"]
+        d = await api.post(f"{R}/{b}/third-parties", {**party, "name": "K. Ramesh", "mobile": None}, HEALTH)
+        assert days_between(d["receivedAt"], d["dueAt"]) == 45  # not added twice
+        first, second = d["thirdParties"]
+        part = {"action": "REPLY", "decision": "PARTLY", "remark": "The contract is attached; the personal details are not given.", "grounds": ["8(1)(j)"]}
+        await act_rti(api, b, HEALTH, expect=409, **part, thirdPartiesGiven=[first["id"]])
+        await act_rti(api, b, HEALTH, expect=400, **part, thirdPartiesGiven=["nobody"])
+        await move_back("GrvRtiThirdParty", 11, "notice_at", "respond_by", name=party["name"])
+        await api.post("/jobs/run", {}, NODAL)
+        await api.post("/jobs/run", {}, NODAL)
+        assert [n["recipient"] for n in await inbox(api, b, "RTI_THIRD_PARTY_SILENT")] == [HEALTH]
+        d = await act_rti(api, b, HEALTH, **part, thirdPartiesGiven=[first["id"]])
+        assert {x["name"]: x["outcome"] for x in d["thirdParties"]} == {party["name"]: "GIVEN", "K. Ramesh": "WITHHELD"}
+        # an appeal orders the rest to be given: the one who was protected is told
+        filed = await api.post(f"{R}/{b}/appeals", {"level": 1, "grounds": "The details are of a public contract."}, CSC)
+        await api.post(f"/rti/appeals/{filed['openAppealNo']}/actions", {"action": "DECIDE", "decision": "ALLOWED", "remark": "Give all the details within 15 days."}, APPELLATE, expect=200)
+        d = await act_rti(api, b, HEALTH, **give)
+        assert {x["outcome"] for x in d["thirdParties"]} == {"GIVEN"}
+
+        # ---- 48 hours stay 48 hours, and the applicant never sees the third party ----
+        c = (await ask(api, lifeLiberty=True))["rtiNo"]
+        d = await api.post(f"{R}/{c}/third-parties", party, HEALTH)
+        assert days_between(d["receivedAt"], d["dueAt"]) == 2
+        own = await api.post(R, {"applicantName": "K. Anitha", "address": "H.No 5-9-21, Nakkalagutta, Hanamkonda", "mobile": "9100000103",
+                                 "subject": "Garbage bills in ward 14", "information": "The garbage bills paid for ward 14 in 2026.", }, ANITHA)
+        await api.post(f"{R}/{own['rtiNo']}/pay", {"kind": "APPLICATION", "mode": "ONLINE"}, ANITHA)
+        await act_rti(api, own["rtiNo"], NODAL, expect=(200, 409), action="ROUTE", unitCode="HEALTH")
+        d = await api.post(f"{R}/{own['rtiNo']}/third-parties", party, HEALTH)
+        assert days_between(d["receivedAt"], d["dueAt"]) == 40
+        seen = await api.get(f"{R}/{own['rtiNo']}", ANITHA)
+        assert "thirdParties" not in seen and party["name"] not in str(seen) and "Section 11" in str(seen["timeline"])
     run(steps)

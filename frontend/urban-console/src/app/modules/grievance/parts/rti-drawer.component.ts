@@ -6,10 +6,11 @@ import { GrvService } from '../../../core/services/grv.service';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { FieldComponent, TagComponent } from '../../../shared/ui';
+import { RtiThirdPartiesComponent } from './rti-third-parties.component';
 import { PtxOutcome, PtxOutcomeComponent } from '../../property-tax/shared/ptx-register';
 import { dayText, grvErrorText, whenText } from '../grv-utils';
 import {
-  FEE_MODES, decisionText, feeModeText, feeText, rtiActionText, rtiAppealTag, rtiChannelText, rtiDueText, rtiTag, rupees,
+  FEE_MODES, decisionText, feeModeText, feeText, rtiActionText, rtiAppealTag, rtiChannelText, rtiDueText, rtiTag, rupees, thirdPartyTag,
 } from '../rti-utils';
 
 /** One thing the person can do to the application, or to one of its appeals, now. */
@@ -33,7 +34,7 @@ interface Choice {
 @Component({
   selector: 'app-rti-drawer',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, IconComponent, FieldComponent, TagComponent, PtxOutcomeComponent],
+  imports: [FormsModule, NgTemplateOutlet, IconComponent, FieldComponent, TagComponent, PtxOutcomeComponent, RtiThirdPartiesComponent],
   templateUrl: './rti-drawer.component.html',
 })
 export class RtiDrawerComponent implements OnInit {
@@ -53,6 +54,10 @@ export class RtiDrawerComponent implements OnInit {
   readonly decisionText = (d: string | null, appeal = false) => decisionText(d, this.i18n.lang(), appeal);
   readonly actionText = (a: string) => rtiActionText(a, this.i18n.lang());
   readonly channelText = (c: string) => rtiChannelText(c, this.i18n.lang());
+  readonly partyTag = thirdPartyTag;
+  /** When it reached the office: the day alone where staff entered an earlier date than the day they registered it. */
+  readonly receivedText = (a: RtiApplicationDetail) =>
+    (a.receivedAt && Date.parse(a.createdAt) - Date.parse(a.receivedAt) > 3600000 ? dayText(a.receivedAt) : whenText(a.createdAt));
   readonly appealTag = (p: RtiAppeal) => rtiAppealTag(p, this.i18n.lang());
 
   readonly a = signal<RtiApplicationDetail | null>(null);
@@ -69,6 +74,8 @@ export class RtiDrawerComponent implements OnInit {
   readonly due = computed(() => (this.a() ? rtiDueText(this.a()!, this.i18n.lang()) : ''));
   readonly fee = computed(() => (this.a() ? feeText(this.a()!, this.i18n.lang()) : ''));
   readonly otherUnits = computed(() => (this.setup()?.units ?? []).filter((u) => u.isActive && u.code !== this.a()?.unitCode));
+  /** Third parties whose information has not been given yet: a part reply says whose is. */
+  readonly openParties = computed(() => (this.a()?.thirdParties ?? []).filter((t) => t.outcome !== 'GIVEN'));
   readonly groundName = (code: string) => this.setup()?.refusalGrounds.find((g) => g.code === code)?.en || '';
 
   /** The actions on the application, the main one first; appeal actions sit with each appeal. */
@@ -119,6 +126,14 @@ export class RtiDrawerComponent implements OnInit {
     });
   }
 
+  /** A change made in one of the drawer's own sections: show the application as it now stands. */
+  updated(r: { app: RtiApplicationDetail; notice: PtxOutcome }): void {
+    this.a.set(r.app);
+    this.choose(null);
+    this.notice.set(r.notice);
+    this.changed.emit();
+  }
+
   isChosen(c: Choice): boolean {
     const x = this.chosen();
     return !!x && x.kind === c.kind && x.appeal?.id === c.appeal?.id;
@@ -133,7 +148,7 @@ export class RtiDrawerComponent implements OnInit {
     this.f = {
       remark: '', mode: 'CASH', reference: '', decision: c?.appeal ? 'ALLOWED' : 'GRANTED', grounds: {} as { [code: string]: boolean },
       documents: [] as RtiDocument[], pages: null, unitCode: '', transferTo: '', delayReason: '', hearingAt: '', sicStatus: '',
-      orderRef: '', tried: false,
+      orderRef: '', given: {} as { [id: string]: boolean }, tried: false,
     };
   }
 
@@ -151,6 +166,12 @@ export class RtiDrawerComponent implements OnInit {
     return Object.entries(this.f.grounds || {}).filter(([, on]) => on).map(([code]) => code);
   }
 
+  /** The third parties whose information this reply gives. */
+  givenParties(): string[] {
+    const all = this.openParties();
+    return (this.f.decision === 'GRANTED' ? all : this.f.decision === 'PARTLY' ? all.filter((t) => this.f.given[t.id]) : []).map((t) => t.id);
+  }
+
   copyFee(): number {
     const pages = Number(this.f.pages) || 0;
     return pages * (this.setup()?.fees.perPage ?? 0);
@@ -165,6 +186,11 @@ export class RtiDrawerComponent implements OnInit {
       case 'RECORD_FEE': return f.mode !== 'CASH' && !(f.reference || '').trim() ? no('reference', 'Enter the draft, postal order or stamp number.') : null;
       case 'REPLY':
         if (f.decision !== 'GRANTED' && !this.pickedGrounds().length) return no('grounds', 'Choose the section the information is withheld under.');
+        {
+          const given = this.givenParties();
+          const early = this.openParties().find((t) => t.waiting && given.includes(t.id));
+          if (early) return no('parties', `${early.name} has until ${dayText(early.respondBy)} to answer. Their information cannot be given before then.`);
+        }
         return r.length < 10 ? no('remark', 'Write the reply to the applicant (10 letters or more).') : null;
       case 'ASK_COPY_FEE': return Number(f.pages) >= 1 ? null : no('pages', 'Enter how many pages will be copied.');
       case 'ROUTE': return f.unitCode ? null : no('unit', 'Choose the unit that holds the information.');
@@ -283,7 +309,7 @@ export class RtiDrawerComponent implements OnInit {
           action: choice.kind, remark, unitCode: f.unitCode || null, transferTo: (f.transferTo || '').trim() || null,
           pages: choice.kind === 'ASK_COPY_FEE' ? Number(f.pages) : null, decision: choice.kind === 'REPLY' ? f.decision : null,
           grounds: choice.kind === 'REPLY' && f.decision !== 'GRANTED' ? this.pickedGrounds() : null,
-          documents: choice.kind === 'REPLY' ? f.documents : null,
+          documents: choice.kind === 'REPLY' ? f.documents : null, thirdPartiesGiven: choice.kind === 'REPLY' ? this.givenParties() : null,
         });
     }
     this.busy.set(true);

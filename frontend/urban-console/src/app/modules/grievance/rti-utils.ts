@@ -1,4 +1,4 @@
-import { RtiAppeal, RtiApplication } from '../../core/models/grv.model';
+import { RtiAppeal, RtiApplication, RtiThirdParty } from '../../core/models/grv.model';
 import { PjTone } from '../../shared/ui';
 import { dayText } from './grv-utils';
 
@@ -45,6 +45,19 @@ export function rtiAppealTag(p: Pick<RtiAppeal, 'status' | 'late' | 'decision' |
   return { tone: 'pending', text: L(lang, 'Filed', 'దాఖలైంది') };
 }
 
+/** Where a third party stands: asked, answered, and what was decided. */
+export function thirdPartyTag(t: Pick<RtiThirdParty, 'waiting' | 'response' | 'outcome'>): { tone: PjTone; text: string } {
+  if (t.outcome === 'GIVEN') return { tone: 'done', text: t.response === 'OBJECTS' ? 'Given over their objection' : 'Information given' };
+  if (t.outcome === 'WITHHELD') return { tone: 'neutral', text: 'Not given' };
+  if (t.response) return t.response === 'AGREES' ? { tone: 'done', text: 'Agrees' } : { tone: 'problem', text: 'Objects' };
+  return t.waiting ? { tone: 'pending', text: 'Waiting for their answer' } : { tone: 'neutral', text: 'No answer in time' };
+}
+
+/** Today's date in India as a date field holds it, whatever the computer's clock is set to. */
+export function todayInIndia(): string {
+  return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
 const DECISION: { [k: string]: [string, string] } = {
   GRANTED: ['Information given', 'సమాచారం ఇచ్చారు'], PARTLY: ['Information given in part', 'పాక్షికంగా ఇచ్చారు'],
   REFUSED: ['Information refused', 'సమాచారం నిరాకరించారు'], ALLOWED: ['Appeal allowed', 'అప్పీలు అనుమతించారు'],
@@ -67,6 +80,8 @@ const ACTIONS: { [k: string]: [string, string] } = {
   SECOND_APPEAL: ['Second appeal', 'రెండవ అప్పీలు'], HEARING: ['Hearing set', 'విచారణ నిర్ణయం'],
   APPEAL_EXTENDED: ['More time to decide', 'నిర్ణయానికి అదనపు సమయం'], APPEAL_DECIDED: ['Appeal decided', 'అప్పీలుపై నిర్ణయం'],
   APPEAL_ORDER: ['Back with the PIO', 'తిరిగి PIOకి'], SIC_UPDATE: ['Information Commission', 'సమాచార కమిషన్'],
+  THIRD_PARTY_NOTICE: ['Third party written to', 'మూడవ పక్షానికి నోటీసు'], THIRD_PARTY_TIME: ['More time to reply', 'సమాధానానికి అదనపు సమయం'],
+  THIRD_PARTY_ANSWER: ['Third party answered', 'మూడవ పక్షం సమాధానం'], THIRD_PARTY_DECIDED: ['Third party told', 'మూడవ పక్షానికి తెలిపారు'],
 };
 
 export function rtiActionText(a: string, lang: Lang = 'en'): string {
@@ -84,8 +99,9 @@ export function feeModeText(m: string | null | undefined): string {
 
 const RTI_CHANNELS: { [k: string]: [string, string] } = {
   PORTAL: ['Online', 'ఆన్‌లైన్'], WALK_IN: ['At the counter', 'కౌంటర్ వద్ద'], POST: ['By post', 'పోస్టు ద్వారా'], EMAIL: ['By e-mail', 'ఇ-మెయిల్'],
+  STATE_PORTAL: ['State RTI portal', 'రాష్ట్ర RTI పోర్టల్'],
 };
-export const RTI_STAFF_CHANNELS = ['WALK_IN', 'POST', 'EMAIL'];
+export const RTI_STAFF_CHANNELS = ['WALK_IN', 'POST', 'EMAIL', 'STATE_PORTAL'];
 export function rtiChannelText(c: string, lang: Lang = 'en'): string {
   const x = RTI_CHANNELS[c];
   return x ? L(lang, x[0], x[1]) : c;

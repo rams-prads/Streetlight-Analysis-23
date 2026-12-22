@@ -5,7 +5,7 @@ import { GrvService } from '../../../core/services/grv.service';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { ErrorSummaryComponent, FieldComponent, PjFormError } from '../../../shared/ui';
 import { grvErrorText } from '../grv-utils';
-import { FEE_MODES, RTI_STAFF_CHANNELS, feeModeText, rtiChannelText, rupees } from '../rti-utils';
+import { FEE_MODES, RTI_STAFF_CHANNELS, feeModeText, rtiChannelText, rupees, todayInIndia } from '../rti-utils';
 
 /**
  * An RTI application (GRV-G20): who asks and where the reply goes, what information, and the fee. Citizens pay online after
@@ -30,6 +30,7 @@ export class RtiApplyFormComponent implements OnInit {
   readonly channelText = (c: string) => rtiChannelText(c, this.i18n.lang());
   readonly feeModes = FEE_MODES.filter((m) => m !== 'ONLINE');
   readonly feeModeText = feeModeText;
+  readonly today = todayInIndia();
 
   readonly staff = computed(() => !this.access().isCitizen);
   readonly setup = signal<RtiSetup | null>(null);
@@ -44,6 +45,7 @@ export class RtiApplyFormComponent implements OnInit {
     return {
       channel: 'WALK_IN', applicantName: '', address: '', mobile: '', email: '', subject: '', information: '', lifeLiberty: false,
       isBpl: false, bplCardNo: '', bplProofRef: '', unitCode: '', feeMode: 'CASH', feeReference: '',
+      receivedOn: todayInIndia(), portalNo: '',
     };
   }
 
@@ -94,8 +96,15 @@ export class RtiApplyFormComponent implements OnInit {
     if ((f.subject || '').trim().length < 5) list.push({ fieldId: 'rti-subject', text: this.L('Give the application a short subject (5 letters or more)', 'చిన్న విషయం రాయండి (5 అక్షరాలు లేదా ఎక్కువ)') });
     if ((f.information || '').trim().length < 20) list.push({ fieldId: 'rti-info', text: this.L('Say what information you want, with the period it covers (20 letters or more)', 'ఏ సమాచారం కావాలో, ఏ కాలానిదో రాయండి (20 అక్షరాలు లేదా ఎక్కువ)') });
     if (f.isBpl && !(f.bplCardNo || '').trim() && !f.bplProofRef) list.push({ fieldId: 'rti-bpl', text: this.L('Give the BPL card number, or add a copy of it', 'BPL కార్డు సంఖ్య ఇవ్వండి లేదా ప్రతి జత చేయండి') });
-    if (this.staff() && !this.noFee() && f.feeMode !== 'CASH' && !(f.feeReference || '').trim()) list.push({ fieldId: 'rti-fee-ref', text: 'Enter the draft, postal order or stamp number' });
+    if (this.fromPortal() && (f.portalNo || '').trim().length < 3) list.unshift({ fieldId: 'rti-portal-no', text: 'Enter the state portal’s registration number' });
+    if (this.staff() && f.receivedOn > this.today) list.unshift({ fieldId: 'rti-received', text: 'The day it was received cannot be in the future' });
+    if (this.staff() && !this.fromPortal() && !this.noFee() && f.feeMode !== 'CASH' && !(f.feeReference || '').trim()) list.push({ fieldId: 'rti-fee-ref', text: 'Enter the draft, postal order or stamp number' });
     return list;
+  }
+
+  /** From the state's own RTI portal: it has a number there, and the fee was paid there. */
+  fromPortal(): boolean {
+    return this.staff() && this.f.channel === 'STATE_PORTAL';
   }
 
   noFee(): boolean {
@@ -119,8 +128,9 @@ export class RtiApplyFormComponent implements OnInit {
     };
     if (this.staff()) {
       Object.assign(body, {
-        channel: f.channel, unitCode: f.unitCode || null, feeMode: this.noFee() ? null : f.feeMode,
-        feeReference: this.noFee() ? null : f.feeReference.trim() || null,
+        channel: f.channel, unitCode: f.unitCode || null, feeMode: this.noFee() ? null : this.fromPortal() ? 'ONLINE' : f.feeMode,
+        feeReference: this.noFee() ? null : f.feeReference.trim() || null, receivedOn: f.receivedOn || null,
+        portalRegistrationNo: this.fromPortal() ? f.portalNo.trim() : null,
       });
     }
     this.busy.set(true);

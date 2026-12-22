@@ -32,7 +32,7 @@
       <div class="grv-kv-wide"><dt>{{ L('Information asked for', 'కోరిన సమాచారం') }}</dt><dd>{{ a.information }}</dd></div>
       <div><dt>{{ L('From', 'దరఖాస్తుదారు') }}</dt><dd>{{ a.applicantName }}@if (a.mobileMasked) { · <span class="pj-mono">{{ a.mobileMasked }}</span> }
         <span class="ptx-cell-note">{{ a.address }}</span></dd></div>
-      <div><dt>{{ L('Received', 'అందింది') }}</dt><dd>{{ whenText(a.createdAt) }}, {{ channelText(a.channel).toLowerCase() }}@if (staff() && a.createdByName) { <span class="ptx-cell-note">by {{ a.createdByName }}{{ a.receivedByApio ? ' (assistant PIO: 5 more days)' : '' }}</span> }</dd></div>
+      <div><dt>{{ L('Received', 'అందింది') }}</dt><dd>{{ receivedText(a) }}, {{ channelText(a.channel).toLowerCase() }}@if (a.portalRegistrationNo) { <span class="ptx-cell-note pj-mono">{{ a.portalRegistrationNo }}</span> }@if (staff() && a.createdByName) { <span class="ptx-cell-note">by {{ a.createdByName }}{{ a.receivedByApio ? ' (assistant PIO: 5 more days)' : '' }}</span> }</dd></div>
       <div><dt>{{ L('Fee', 'రుసుము') }}</dt><dd>{{ fee() }}@if (a.feeReference) { <span class="ptx-cell-note pj-mono">{{ a.feeReference }}</span> }@if (staff() && a.bplCardNo) { <span class="ptx-cell-note">BPL card {{ a.bplCardNo }}</span> }</dd></div>
       <div><dt>{{ L('With', 'ఎవరి వద్ద') }}</dt><dd>{{ i18n.L(a.unitEn || '–', a.unitTe) }}<span class="ptx-cell-note">{{ L('Public Information Officer', 'ప్రజా సమాచార అధికారి') }}: {{ a.pioName || '–' }}</span></dd></div>
       <div><dt>{{ a.repliedAt ? L('Answered', 'సమాధానం') : L('Reply due by', 'సమాధాన గడువు') }}</dt>
@@ -72,6 +72,10 @@
         </div>
         @if (chosen() && !chosen()!.appeal) { <ng-container *ngTemplateOutlet="form" /> }
       </section>
+    }
+
+    @if (staff()) {
+      <app-rti-third-parties [app]="a" [time]="setup()?.time ?? {}" (saved)="updated($event)" (failed)="notice.set($event)" />
     }
 
     @if (a.appeals.length) {
@@ -160,6 +164,15 @@
                 @if (err('grounds')) { <p class="grv-error" role="alert">{{ err('grounds') }}</p> }
               </fieldset>
             }
+            @if (f.decision === 'PARTLY' && openParties().length) {
+              <fieldset class="pj-choices">
+                <legend>Third parties whose information you are giving</legend>
+                @for (t of openParties(); track t.id) {
+                  <label class="pj-choice"><input type="checkbox" [(ngModel)]="f.given[t.id]" /><span><b>{{ t.name }}</b> {{ partyTag(t).text.toLowerCase() }}</span></label>
+                }
+              </fieldset>
+            }
+            @if (err('parties')) { <p class="grv-error" role="alert">{{ err('parties') }}</p> }
             <pj-field label="Documents" [optional]="true" [hint]="uploading() ? 'Adding the file…' : 'PDF or photos, 5 MB each. The applicant downloads them.'">
               <input class="pj-input" type="file" accept="application/pdf,image/*" (change)="attach($event, 'documents')" />
             </pj-field>

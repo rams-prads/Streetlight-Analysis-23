@@ -150,7 +150,7 @@ class GuaranteeDecisionIn(CamelModel):
     order_ref: Optional[str] = Field(None, max_length=80)
 
 
-RtiChannel = Literal["PORTAL", "WALK_IN", "POST", "EMAIL"]
+RtiChannel = Literal["PORTAL", "WALK_IN", "POST", "EMAIL", "STATE_PORTAL"]
 RtiAction = Literal["ROUTE", "TRANSFER_OUT", "ASK_COPY_FEE", "REPLY", "NOTE"]
 FeeMode = Literal["ONLINE", "CASH", "DEMAND_DRAFT", "POSTAL_ORDER", "COURT_FEE_STAMP"]
 
@@ -175,6 +175,8 @@ class RtiCreate(CamelModel):
     unit_code: Optional[str] = Field(None, max_length=30, description="Left empty, the RTI cell routes it from its words")
     fee_mode: Optional[FeeMode] = Field(None, description="Counter only: the fee was taken in this form")
     fee_reference: Optional[str] = Field(None, max_length=80, description="Counter only: receipt, draft or postal order number")
+    received_on: Optional[datetime.date] = Field(None, description="Staff only: the day it reached the office, when that was earlier")
+    portal_registration_no: Optional[str] = Field(None, max_length=60, description="STATE_PORTAL only: the state portal's number")
 
     @field_validator("mobile")
     @classmethod
@@ -202,6 +204,26 @@ class RtiActionIn(CamelModel):
     decision: Optional[Literal["GRANTED", "PARTLY", "REFUSED"]] = None
     grounds: Optional[List[str]] = None
     documents: Optional[List[RtiDocument]] = None
+    third_parties_given: Optional[List[str]] = Field(None, description="Ids of the third parties whose information is given in a PARTLY reply")
+
+
+class RtiThirdPartyIn(CamelModel):
+    name: str = Field(..., min_length=2, max_length=150)
+    address: str = Field(..., min_length=10, max_length=500, description="Where the notice is posted")
+    mobile: Optional[str] = None
+    email: Optional[str] = Field(None, max_length=150)
+    information: str = Field(..., min_length=10, max_length=2000)
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, v):
+        return clean_mobile(v)
+
+
+class RtiThirdPartyAnswerIn(CamelModel):
+    response: Literal["AGREES", "OBJECTS"]
+    text: Optional[str] = Field(None, max_length=2000)
+    received_on: Optional[datetime.date] = None
 
 
 class RtiAppealIn(CamelModel):

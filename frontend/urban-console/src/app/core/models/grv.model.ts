@@ -429,6 +429,7 @@ export interface RtiApplication {
   createdAt: string;
   appealLevel: number;
   openAppealNo: string | null;
+  portalRegistrationNo: string | null;
   // staff only
   bplCardNo?: string | null;
   bplProofRef?: string | null;
@@ -475,7 +476,27 @@ export interface RtiEvent {
   appealId: string | null;
 }
 
+/** Someone else whose confidential information was asked for (Section 11). Staff only. */
+export interface RtiThirdParty {
+  id: string;
+  name: string;
+  address: string;
+  mobileMasked: string | null;
+  email: string | null;
+  information: string;
+  noticeAt: string;
+  noticeLate: boolean;
+  noticeByName: string;
+  respondBy: string;
+  waiting: boolean;
+  response: 'AGREES' | 'OBJECTS' | null;
+  responseText: string | null;
+  respondedAt: string | null;
+  outcome: 'GIVEN' | 'WITHHELD' | null;
+  canRecord: boolean;
+}
 export interface RtiAbilities {
+  thirdParty: boolean;
   pay: boolean;
   recordFee: boolean;
   route: boolean;
@@ -492,6 +513,7 @@ export interface RtiAbilities {
 export interface RtiApplicationDetail extends RtiApplication {
   appeals: RtiAppeal[];
   timeline: RtiEvent[];
+  thirdParties?: RtiThirdParty[];
   can: RtiAbilities;
 }
 

@@ -10,6 +10,14 @@
             @for (c of channels; track c) { <option [value]="c">{{ channelText(c) }}</option> }
           </select>
         </pj-field>
+        @if (fromPortal()) {
+          <pj-field label="Registration number on the state portal" [error]="err('rti-portal-no')">
+            <input id="rti-portal-no" class="pj-input pj-mono" name="portalNo" maxlength="60" [(ngModel)]="f.portalNo" autocomplete="off" />
+          </pj-field>
+        }
+        <pj-field label="Received on" hint="The time limit counts from this day" [error]="err('rti-received')">
+          <input id="rti-received" class="pj-input short" name="receivedOn" type="date" [max]="today" [(ngModel)]="f.receivedOn" />
+        </pj-field>
       }
       <pj-field [label]="L('Name', 'పేరు')" [error]="err('rti-name')">
         <input id="rti-name" class="pj-input" name="name" [(ngModel)]="f.applicantName" autocomplete="name" />
@@ -62,7 +70,11 @@
       </div>
     }
     <p class="ptx-muted">{{ feeLine() }}</p>
-    @if (staff() && !noFee()) {
+    @if (fromPortal() && !noFee()) {
+      <pj-field label="Payment reference on the portal" [optional]="true" hint="Paid online there. Left empty, the registration number is used">
+        <input class="pj-input pj-mono" name="feeReference" maxlength="80" [(ngModel)]="f.feeReference" autocomplete="off" />
+      </pj-field>
+    } @else if (staff() && !noFee()) {
       <div class="wtr-form-grid">
         <pj-field label="Fee taken as">
           <select class="pj-input" name="feeMode" [(ngModel)]="f.feeMode">

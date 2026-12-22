@@ -428,6 +428,45 @@ class GrvRtiApplication(Base):
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
+class GrvRtiPortalRef(Base):
+    """An application that came through the state's RTI portal (SRS GRV-FR-020): the portal's own registration number, so the two
+    can be matched and none is entered twice."""
+    __tablename__ = "grv_rti_portal_refs"
+    __table_args__ = (UniqueConstraint("tenant_id", "registration_no", name="uq_grv_rti_portal_no"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    application_id = Column(String(36), nullable=False, index=True)
+    registration_no = Column(String(60), nullable=False)
+    recorded_by = Column(String(150), nullable=False)
+    recorded_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class GrvRtiThirdParty(Base):
+    """Someone else whose confidential information was asked for (Section 11, SRS GRV-FR-021): the notice to them, what they
+    answered, and whether the information was then given. For staff only; the applicant never sees who it is."""
+    __tablename__ = "grv_rti_third_parties"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    application_id = Column(String(36), nullable=False, index=True)
+    name = Column(String(150), nullable=False)
+    address = Column(Text, nullable=False)
+    mobile = Column(String(15), nullable=True)
+    email = Column(String(150), nullable=True)
+    information = Column(Text, nullable=False)  # what of theirs was asked for
+    notice_at = Column(DateTime, default=utcnow, nullable=False)
+    notice_late = Column(Boolean, nullable=False, default=False)  # after the 5 days the Act gives
+    notice_by = Column(String(150), nullable=False)
+    respond_by = Column(DateTime, nullable=False)
+    response = Column(String(10), nullable=True)  # AGREES, OBJECTS
+    response_text = Column(Text, nullable=True)
+    responded_at = Column(DateTime, nullable=True)
+    recorded_by = Column(String(150), nullable=True)
+    outcome = Column(String(10), nullable=True)  # GIVEN, WITHHELD: set by the reply
+    outcome_at = Column(DateTime, nullable=True)
+
+
 class GrvRtiAppeal(Base):
     """A first appeal to the corporation's appellate authority (GRV-G23) or a second appeal to the State Information
     Commission (GRV-G24, sent through a stand-in until the Commission's system is linked)."""
