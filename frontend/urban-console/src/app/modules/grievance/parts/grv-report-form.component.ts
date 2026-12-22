@@ -10,6 +10,7 @@ import {
 } from '../grv-utils';
 import { GrvPetitionFieldsComponent, noPetition, petitionBody } from './grv-petition-fields.component';
 import { GrvReferFieldsComponent, noReferral, referBody } from './grv-refer-fields.component';
+import { takeDraft } from '../report-draft';
 import { cleanCode, forgetScan, waitingScan } from '../scan-utils';
 
 /** Channels staff log complaints from; the portal and app are the citizen's own. */
@@ -75,6 +76,11 @@ export class GrvReportFormComponent implements OnInit {
     const code = waitingScan();
     forgetScan();
     if (code) this.useCode(code);
+    const draft = takeDraft(); // carried over from the assistant
+    if (draft) {
+      this.f.description = draft.description;
+      this.f.categoryCode = draft.categoryCode;
+    }
   }
 
   useCode(typed: string): void {

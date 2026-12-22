@@ -308,23 +308,21 @@ async def find_thing(db: AsyncSession, ctx: GrvContext, number: str, mobile: Opt
     """One thing by its number. A citizen gets it when it is theirs or they give the mobile registered with it; otherwise the answer
     is the same as for a number that does not exist. Leaves a trace; the caller commits."""
     number = " ".join(number.split()).upper()
-    citizen = not ctx.can("status.find")
-    if citizen:
-        hour_ago = utcnow() - datetime.timedelta(hours=1)
-        wrong = await db.scalar(select(func.count()).select_from(GrvStatusQuery).where(
-            GrvStatusQuery.tenant_id == ctx.tenant_id, GrvStatusQuery.asked_by == ctx.username, GrvStatusQuery.found.is_(False), GrvStatusQuery.at >= hour_ago)) or 0
-        if wrong >= WRONG_TRIES_PER_HOUR:
-            raise bad_request("Too many numbers that did not match. Try again in an hour, or ask at the Citizen Service Desk.")
     found = None
     for _, find in READERS.values():
         found = await find(db, ctx.tenant_id, number)
         if found:
             break
-    if found and citizen:
-        theirs = found["_owner"] == ctx.username.lower() or (found["_mobile"] and found["_mobile"] == _digits(mobile))
-        if not theirs:
-            theirs = any(x["number"] == found["number"] for x in await my_things(db, ctx.tenant_id, ctx.username))
-        found = found if theirs else None
+    if not ctx.can("status.find"):
+        own = found is not None and (found["_owner"] == ctx.username.lower() or any(x["number"] == found["number"] for x in await my_things(db, ctx.tenant_id, ctx.username)))
+        if not own:  # guessing at other people's numbers is limited; their own always opens
+            hour_ago = utcnow() - datetime.timedelta(hours=1)
+            wrong = await db.scalar(select(func.count()).select_from(GrvStatusQuery).where(
+                GrvStatusQuery.tenant_id == ctx.tenant_id, GrvStatusQuery.asked_by == ctx.username, GrvStatusQuery.found.is_(False), GrvStatusQuery.at >= hour_ago)) or 0
+            if wrong >= WRONG_TRIES_PER_HOUR:
+                raise bad_request("Too many numbers that did not match. Try again in an hour, or ask at the Citizen Service Desk.")
+            if not (found and found["_mobile"] and found["_mobile"] == _digits(mobile)):
+                found = None
     db.add(GrvStatusQuery(tenant_id=ctx.tenant_id, number=number[:60], module_code=found["moduleCode"] if found else None, found=found is not None,
                           channel=channel, asked_by=ctx.username, at=utcnow()))
     return found

@@ -1,0 +1,130 @@
+<app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
+<div class="ptx-subtabs" role="group" aria-label="Show">
+  <button type="button" [class.active]="tab() === 'articles'" [attr.aria-pressed]="tab() === 'articles'" (click)="show('articles')">Guides and answers</button>
+  <button type="button" [class.active]="tab() === 'questions'" [attr.aria-pressed]="tab() === 'questions'" (click)="show('questions')">Questions not answered</button>
+</div>
+
+@if (tab() === 'articles') {
+  @let r = articles;
+  <section class="ptx-register" aria-label="Guides and answers">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search the guides" placeholder="Words in the title or text" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+      <button type="button" class="pj-btn pj-btn-main" (click)="writing.set({ question: null })"><app-icon name="ri-add-line" [size]="18"></app-icon> Write one</button>
+    </div>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="What it is">
+          <select class="pj-input" (change)="r.setFilter('kind', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['kind']">Any</option>
+            @for (k of kinds; track k.code) { <option [value]="k.code" [selected]="r.filters()['kind'] === k.code">{{ k.text }}</option> }
+          </select>
+        </pj-field>
+        <pj-field label="Show">
+          <select class="pj-input" (change)="r.setFilter('view', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['view']">All</option>
+            @for (v of views; track v.value) { <option [value]="v.value" [selected]="r.filters()['view'] === v.value">{{ v.label }}</option> }
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) { <pj-error-state heading="We could not load the guides" (retry)="r.load()" /> }
+    @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Guides and answers, {{ r.total() }} found</caption>
+          <thead><tr><th scope="col">Title</th><th scope="col" class="pj-col-md">Kept by</th><th scope="col" class="pj-col-lg">Did it help?</th><th scope="col" class="pj-col-md">Look over by</th><th scope="col">Status</th></tr></thead>
+          @if (r.loading()) { <tbody pjSkeletonRows [rows]="8" [columns]="5" [hideFrom]="{ md: [1, 3], lg: [2] }"></tbody> }
+          @else {
+            <tbody>
+              @for (a of r.rows(); track a.id) {
+                <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === a.id">
+                  <td><button type="button" class="pj-row-link" (click)="open(a)">{{ a.titleEn }}</button><span class="ptx-cell-note">{{ kindText(a.kind) }}</span></td>
+                  <td class="pj-col-md">{{ a.departmentEn || 'The grievance cell' }}</td>
+                  <td class="pj-col-lg">@if (a.helpfulYes || a.helpfulNo) { {{ a.helpfulYes }} yes, {{ a.helpfulNo }} no } @else { – }</td>
+                  <td class="pj-col-md" [class.grv-late]="a.reviewDue">{{ dayText(a.reviewDueAt) }}</td>
+                  <td><pj-tag [tone]="tag(a).tone">{{ tag(a).text }}</pj-tag></td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-book-read-line" [heading]="r.narrowed() ? 'Nothing matches' : 'Nothing written yet'">
+            @if (r.narrowed()) { <button type="button" class="pj-btn pj-btn-secondary" (click)="r.clear()">Clear the search and filters</button> }
+          </pj-empty-state>
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="guide" many="guides" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+} @else {
+  @let r = questions;
+  <section class="ptx-register" aria-label="Questions not answered">
+    <div class="ptx-register-bar">
+      <pj-filter-bar searchLabel="Search the questions" placeholder="Words in the question" [(query)]="r.search" (search)="r.reload()"
+        [filters]="r.chips()" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    </div>
+    @if (r.filtersOpen()) {
+      <div class="ptx-filter-panel" role="group" aria-label="Filters">
+        <pj-field label="Show">
+          <select class="pj-input" (change)="r.setFilter('view', $any($event.target).value)">
+            <option value="" [selected]="!r.filters()['view']">Waiting</option>
+            <option value="dealt" [selected]="r.filters()['view'] === 'dealt'">Dealt with</option>
+            <option value="all" [selected]="r.filters()['view'] === 'all'">All</option>
+          </select>
+        </pj-field>
+        <div class="ptx-filter-panel-actions"><button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button></div>
+      </div>
+    }
+    @if (r.failed()) { <pj-error-state heading="We could not load the questions" (retry)="r.load()" /> }
+    @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Questions not answered, {{ r.total() }} found</caption>
+          <thead><tr><th scope="col">Question</th><th scope="col" class="pj-col-md">Asked</th><th scope="col">What to do</th></tr></thead>
+          @if (r.loading()) { <tbody pjSkeletonRows [rows]="6" [columns]="3" [hideFrom]="{ md: [1], lg: [] }"></tbody> }
+          @else {
+            <tbody>
+              @for (q of r.rows(); track q.id) {
+                <tr>
+                  <td>{{ q.text }}<span class="ptx-cell-note">{{ q.answerKind === 'NONE' ? 'No answer found' : q.article ? 'Answered with “' + q.article + '”, which did not help' : 'The answer did not help' }}</span></td>
+                  <td class="pj-col-md">{{ dayText(q.at) }}</td>
+                  <td>
+                    @if (q.dealtAt) { <pj-tag tone="done">Dealt with</pj-tag> }
+                    @else {
+                      <span class="pj-btn-row">
+                        <button type="button" class="pj-btn pj-btn-secondary" (click)="writing.set({ question: q })">Write the answer</button>
+                        <button type="button" class="pj-btn pj-btn-tertiary" (click)="dealt(q)">Take off the list</button>
+                      </span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) { <pj-empty-state icon="ri-checkbox-circle-line" [heading]="r.narrowed() ? 'Nothing matches' : 'No question is waiting'" [text]="r.narrowed() ? '' : 'Questions the assistant cannot answer come here.'" /> }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="question" many="questions" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}
+
+<pj-side-panel [open]="articles.panelOpen()" [heading]="articles.panelRow()?.titleEn || ''" (closed)="articles.closePanel()">
+  @if (articles.panelRow(); as a) {
+    <pj-tag pjPanelTag [tone]="tag(a).tone">{{ tag(a).text }}</pj-tag>
+    @if (editing()) { <app-grv-article-edit [article]="a" [access]="access" (saved)="saved($event)" (cancelled)="editing.set(false)" /> }
+    @else {
+      <app-grv-article-view [article]="a" [reader]="false" />
+      <p class="ptx-cell-note">Last saved {{ dayText(a.updatedAt) }} by {{ a.updatedByName }}. Look it over by {{ dayText(a.reviewDueAt) }}.</p>
+    }
+  }
+  <div pjPanelFoot class="pj-btn-row">
+    @if (articles.panelRow()?.mayChange && !editing()) { <button type="button" class="pj-btn pj-btn-main" (click)="editing.set(true)">Look it over or change it</button> }
+  </div>
+</pj-side-panel>
+<pj-side-panel [open]="!!writing()" heading="Write a guide or an answer" (closed)="writing.set(null)">
+  @if (writing(); as w) { <app-grv-article-edit [question]="w.question" [access]="access" (saved)="saved($event)" (cancelled)="writing.set(null)" /> }
+</pj-side-panel>

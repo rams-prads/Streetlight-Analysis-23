@@ -62,6 +62,12 @@ async def my_work(ctx: GrvContext = Depends(grv_context), db: AsyncSession = Dep
     if ctx.can("referral.manage"):
         from .referrals import letters_due
         work["letters"] = {"count": len(await letters_due(db, ctx.tenant_id)), "late": 0}
+    if ctx.can("suggestion.view"):
+        from .suggestions import suggestion_work
+        work.update(await suggestion_work(db, ctx))
+    if ctx.can("knowledge.manage"):
+        from .knowledge import knowledge_work
+        work.update(await knowledge_work(db, ctx))
     from .petitions import petition_work
     work.update(await petition_work(db, ctx))
     from .rti import rti_work

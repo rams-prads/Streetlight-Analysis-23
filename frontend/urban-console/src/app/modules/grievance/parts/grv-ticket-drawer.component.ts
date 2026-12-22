@@ -12,6 +12,7 @@ import {
 } from '../grv-utils';
 import { rupees } from '../rti-utils';
 import { limitText, requestTypeText } from '../kind-utils';
+import { GrvFacesComponent } from './grv-faces.component';
 import { GrvPhotoComponent } from './grv-photo.component';
 import { GrvPetitionFieldsComponent, noPetition, petitionBody } from './grv-petition-fields.component';
 import { hearingText, petitionTag } from '../petition-utils';
@@ -39,7 +40,7 @@ interface Choice {
 @Component({
   selector: 'app-grv-ticket-drawer',
   standalone: true,
-  imports: [FormsModule, IconComponent, FieldComponent, MiniMapComponent, TagComponent, PtxOutcomeComponent, GrvPhotoComponent, GrvReferFieldsComponent, GrvPetitionFieldsComponent],
+  imports: [FormsModule, IconComponent, FieldComponent, MiniMapComponent, TagComponent, PtxOutcomeComponent, GrvPhotoComponent, GrvFacesComponent, GrvReferFieldsComponent, GrvPetitionFieldsComponent],
   templateUrl: './grv-ticket-drawer.component.html',
 })
 export class GrvTicketDrawerComponent implements OnInit {
@@ -78,7 +79,6 @@ export class GrvTicketDrawerComponent implements OnInit {
   readonly uploading = signal(false);
   readonly locating = signal(false);
   f: any = {};
-  readonly moods = HAPPINESS;
   readonly happinessText = happinessText;
   readonly moodIcon = (level: string) => HAPPINESS.find((h) => h.level === level)?.icon || 'ri-emotion-line';
 

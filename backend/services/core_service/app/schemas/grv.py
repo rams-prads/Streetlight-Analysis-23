@@ -74,6 +74,105 @@ class StatusFind(CamelModel):
         return clean_mobile(v)
 
 
+class ArticlePaper(CamelModel):
+    en: str = Field(..., min_length=2, max_length=200)
+    te: Optional[str] = Field(None, max_length=300)
+
+
+class ArticleIn(CamelModel):
+    """An article of the knowledge base (SRS GRV-FR-026)."""
+    kind: Literal["FAQ", "GUIDE", "CHECKLIST"] = "FAQ"
+    department_code: Optional[str] = Field(None, max_length=30)
+    module_code: Optional[str] = Field(None, max_length=10, description="The service whose page the reader goes to next")
+    title_en: str = Field(..., min_length=5, max_length=200)
+    title_te: Optional[str] = Field(None, max_length=300)
+    body_en: str = Field(..., min_length=10, max_length=5000)
+    body_te: Optional[str] = Field(None, max_length=8000)
+    documents: List[ArticlePaper] = Field(default_factory=list, max_length=30)
+    keywords: List[str] = Field(default_factory=list, max_length=40, description="Words people use when they ask this, in either language")
+    published: bool = False
+    answers_question_id: Optional[str] = Field(None, description="The question to the assistant this was written for")
+
+    @field_validator("keywords")
+    @classmethod
+    def _keywords(cls, v):
+        if any(len(k) > 60 for k in v):
+            raise ValueError("Keep each word or phrase under 60 letters.")
+        return v
+
+
+class ArticleVoteIn(CamelModel):
+    helpful: bool
+
+
+class ChatAsk(CamelModel):
+    text: str = Field(..., min_length=2, max_length=500)
+    language: Literal["en", "te"] = "en"
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Type your question.")
+        return v
+
+
+class SuggestionSendIn(CamelModel):
+    department_code: str = Field(..., max_length=30)
+    note: Optional[str] = Field(None, max_length=500)
+
+
+class SuggestionReplyIn(CamelModel):
+    """The city's answer to a suggestion (SRS GRV-FR-027)."""
+    outcome: Literal["ADOPTED", "CONSIDERED", "DECLINED"]
+    text: str = Field(..., max_length=2000)
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 10:
+            raise ValueError("Tell the citizen what will be done, or why not (10 letters or more).")
+        return v
+
+
+class SurveyOption(CamelModel):
+    en: str = Field(..., min_length=1, max_length=120)
+    te: Optional[str] = Field(None, max_length=200)
+
+
+class SurveyQuestion(CamelModel):
+    type: Literal["FACES", "CHOICE", "TEXT"]
+    en: str = Field(..., min_length=5, max_length=250)
+    te: Optional[str] = Field(None, max_length=400)
+    options: List[SurveyOption] = Field(default_factory=list, max_length=8)
+
+
+class SurveyIn(CamelModel):
+    title_en: str = Field(..., min_length=5, max_length=200)
+    title_te: Optional[str] = Field(None, max_length=300)
+    intro_en: Optional[str] = Field(None, max_length=500)
+    intro_te: Optional[str] = Field(None, max_length=700)
+    questions: List[SurveyQuestion] = Field(..., min_length=1, max_length=12)
+    ward_ids: List[str] = Field(default_factory=list, max_length=500, description="Empty: every ward")
+    target_per_ward: int = Field(30, ge=1, le=10000)
+    opens_on: datetime.date
+    closes_on: datetime.date
+
+
+class SurveyAnswerIn(CamelModel):
+    ward_id: str = Field(..., max_length=36)
+    answers: Dict[str, int | str] = Field(..., max_length=20, description="Question id: a face, the number of a choice, or text")
+    channel: Literal["DOORSTEP", "CALL"] = "DOORSTEP"
+    mobile: Optional[str] = Field(None, description="Staff asking someone: only used to stop a second answer")
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, v):
+        return clean_mobile(v)
+
+
 Office = Literal["COUNCILLOR", "MAYOR", "MLA", "MLC", "MP", "MINISTER", "OTHER"]
 
 

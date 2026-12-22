@@ -204,12 +204,7 @@
               @case ('RATE') {
                 <fieldset class="pj-choices">
                   <legend>{{ L('How do you feel about the way it was handled?', 'దీన్ని పరిష్కరించిన తీరు మీకు ఎలా అనిపించింది?') }}</legend>
-                  <div class="grv-moods">
-                    @for (h of moods; track h.level) {
-                      <button type="button" class="grv-mood-btn" [class]="h.level.toLowerCase()" [attr.aria-pressed]="f.level === h.level" (click)="f.level = h.level">
-                        <app-icon [name]="h.icon" [size]="32"></app-icon> {{ L(h.en, h.te) }}</button>
-                    }
-                  </div>
+                  <app-grv-faces [(value)]="f.level" />
                   @if (err('level')) { <p class="grv-error" role="alert">{{ err('level') }}</p> }
                 </fieldset>
               }

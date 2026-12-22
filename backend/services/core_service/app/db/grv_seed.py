@@ -475,6 +475,7 @@ async def _seed_demo(db: AsyncSession) -> None:
 
 
 async def seed_grv_data(db: AsyncSession) -> None:
+    from app.db.grv_insight_seed import seed_articles
     from app.db.grv_rti_seed import seed_rti_data
     created = await _seed_reference(db)
     if created:
@@ -482,6 +483,7 @@ async def seed_grv_data(db: AsyncSession) -> None:
     await _seed_rules(db)
     await _seed_taxonomy(db)
     await _seed_asset_types(db)
+    await seed_articles(db)
     if settings.ENVIRONMENT != "development":
         await seed_rti_data(db, development=False)
         return

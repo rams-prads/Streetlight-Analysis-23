@@ -202,7 +202,33 @@ pj-summary-list + app-rti-penalty-status, pj-summary-list + app-rti-input-answer
 :is(app-rti-penalties, app-rti-inputs, app-rti-third-parties):empty { display: none; }
 
 /* Answering "where does it stand" (SRS GRV-FR-025) */
-.grv-lookup { max-width: 46rem; }
+.grv-card-title { margin: 0 0 var(--pj-space-3); font-size: var(--pj-text-heading); color: var(--pj-navy); }
 .grv-answer { margin-top: var(--pj-space-4); padding: var(--pj-space-4); border: 1px solid var(--pj-line); border-left: 4px solid var(--pj-water-deep); border-radius: var(--pj-radius-md); }
 .grv-answer h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2); margin: 0; color: var(--pj-navy); }
 .grv-answer-text { margin: var(--pj-space-2) 0 var(--pj-space-3); }
+
+/* The knowledge base and the assistant (SRS GRV-FR-026) */
+.grv-guides { margin: var(--pj-space-3) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--pj-line);
+  li { border-bottom: 1px solid var(--pj-line); }
+  summary { display: flex; align-items: center; gap: var(--pj-space-2); min-height: var(--pj-touch-min); padding: var(--pj-space-2) 0; cursor: pointer; font-weight: var(--pj-weight-bold); color: var(--pj-navy); }
+  summary:hover { color: var(--pj-water-deep); }
+  details > div { padding: 0 0 var(--pj-space-4); } }
+.grv-article-text { margin: 0; white-space: pre-line; }
+.grv-papers { margin: var(--pj-space-3) 0 0; padding-left: var(--pj-space-5); li + li { margin-top: var(--pj-space-1); } }
+.grv-guides .grv-papers li { border: 0; }
+.grv-chat { display: flex; flex-direction: column; gap: var(--pj-space-3); }
+.grv-chat-log { display: flex; flex-direction: column; gap: var(--pj-space-3); min-height: 12rem; max-height: 26rem; overflow-y: auto; margin: 0; padding: var(--pj-space-1); list-style: none; scroll-behavior: smooth; }
+.grv-chat-me { align-self: flex-end; max-width: 85%; padding: var(--pj-space-2) var(--pj-space-3); border-radius: var(--pj-radius-md); background: var(--pj-navy); color: var(--pj-surface); overflow-wrap: anywhere; }
+.grv-chat-it { align-self: stretch; padding: var(--pj-space-3); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); background: var(--pj-canvas);
+  > p { margin: 0; white-space: pre-line; }
+  .pj-btn-row { margin-top: var(--pj-space-3); } }
+.grv-chat-ask { display: flex; gap: var(--pj-space-2); .pj-input { flex: 1; min-width: 0; } }
+.grv-chat-helpful { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-3); margin-top: var(--pj-space-3); font-size: var(--pj-text-small); color: var(--pj-slate); }
+@media (prefers-reduced-motion: reduce) { .grv-chat-log { scroll-behavior: auto; } }
+
+/* Surveys (SRS GRV-FR-027) */
+.grv-question { margin: 0; padding: 0; border: 0; min-width: 0; legend { padding: 0; margin-bottom: var(--pj-space-2); font-weight: var(--pj-weight-bold); color: var(--pj-navy); } }
+.grv-q-edit { display: flex; flex-direction: column; gap: var(--pj-space-3); padding: var(--pj-space-3); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); }
+.grv-score { display: flex; align-items: baseline; gap: var(--pj-space-2); margin: 0; b { font-size: var(--pj-text-title); color: var(--pj-navy); font-variant-numeric: tabular-nums; } }
+.grv-wards-pick { max-height: 14rem; overflow-y: auto; }
+

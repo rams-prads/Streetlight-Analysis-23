@@ -884,3 +884,97 @@ export interface GrvMyThings {
   limit: number;
   totals: { open: number; finished: number; needsYou: number; amountDue: number };
 }
+
+/** A piece of the knowledge base (SRS GRV-FR-026). */
+export interface GrvArticle {
+  id: string;
+  kind: 'FAQ' | 'GUIDE' | 'CHECKLIST';
+  titleEn: string;
+  titleTe: string | null;
+  bodyEn: string;
+  bodyTe: string | null;
+  documents: { en: string; te: string | null }[];
+  moduleCode: string | null;
+  departmentCode: string | null;
+  departmentEn: string | null;
+  departmentTe: string | null;
+  updatedAt: string;
+  // the content team only
+  keywords?: string[];
+  published?: boolean;
+  reviewDueAt?: string;
+  reviewDue?: boolean;
+  translated?: boolean;
+  helpfulYes?: number;
+  helpfulNo?: number;
+  updatedByName?: string;
+  mayChange?: boolean;
+}
+export interface GrvChatAnswer {
+  id: string;
+  kind: 'STATUS' | 'MINE' | 'ARTICLE' | 'REPORT' | 'NONE';
+  language: 'en' | 'te';
+  text: string;
+  things?: GrvThing[];
+  more?: number;
+  article?: GrvArticle;
+  also?: { id: string; titleEn: string; titleTe: string | null }[];
+  categoryCode?: string;
+  askPerson?: boolean;
+  lookUp?: boolean;
+}
+export interface GrvUnanswered {
+  id: string;
+  text: string;
+  language: 'en' | 'te';
+  answerKind: GrvChatAnswer['kind'];
+  article: string | null;
+  at: string;
+  dealtAt: string | null;
+}
+
+/** A citizen's suggestion and the city's answer (SRS GRV-FR-027). */
+export type GrvSuggestionOutcome = 'ADOPTED' | 'CONSIDERED' | 'DECLINED';
+export interface GrvSuggestion extends GrvTicket {
+  reply: { outcome: GrvSuggestionOutcome; outcomeText: string; text: string; at: string; byName?: string } | null;
+  mayReply: boolean;
+}
+export interface GrvSurveyQuestion {
+  id: string;
+  type: 'FACES' | 'CHOICE' | 'TEXT';
+  en: string;
+  te: string | null;
+  options: { en: string; te: string | null }[];
+}
+export interface GrvSurvey {
+  surveyNo: string;
+  titleEn: string;
+  titleTe: string | null;
+  introEn: string | null;
+  introTe: string | null;
+  questions: GrvSurveyQuestion[];
+  /** Empty: every ward. */
+  wardIds: string[];
+  targetPerWard: number;
+  opensOn: string;
+  closesOn: string;
+  state: 'DRAFT' | 'SCHEDULED' | 'OPEN' | 'CLOSED';
+  /** People at work only. */
+  answers?: number;
+  /** Citizens: they have answered it. */
+  answered?: boolean;
+}
+export interface GrvSurveyResults extends GrvSurvey {
+  answers: number;
+  leastAnswers: number;
+  score: number | null;
+  shown: number;
+  wards: { wardId: string; wardNumber: number | null; wardName: string | null; answers: number; score: number | null }[];
+  results: (GrvSurveyQuestion & { counts: { key: GrvHappiness | number; count: number }[] })[];
+  channels: Record<string, number>;
+}
+export interface GrvSurveyComment {
+  text: string;
+  wardNumber: number | null;
+  wardName: string | null;
+}
