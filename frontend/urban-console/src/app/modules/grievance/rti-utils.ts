@@ -1,4 +1,4 @@
-import { RtiAppeal, RtiApplication, RtiThirdParty } from '../../core/models/grv.model';
+import { RtiAppeal, RtiApplication, RtiInput, RtiThirdParty } from '../../core/models/grv.model';
 import { PjTone } from '../../shared/ui';
 import { dayText } from './grv-utils';
 
@@ -53,6 +53,16 @@ export function thirdPartyTag(t: Pick<RtiThirdParty, 'waiting' | 'response' | 'o
   return t.waiting ? { tone: 'pending', text: 'Waiting for their answer' } : { tone: 'neutral', text: 'No answer in time' };
 }
 
+/** Where a PIO's question to a department stands. */
+export function rtiInputTag(i: Pick<RtiInput, 'status' | 'late'>): { tone: PjTone; text: string } {
+  switch (i.status) {
+    case 'ANSWERED': return { tone: 'done', text: 'Answered' };
+    case 'NOT_HELD': return { tone: 'neutral', text: 'Not held there' };
+    case 'CLOSED': return { tone: 'neutral', text: 'No longer needed' };
+    default: return i.late ? { tone: 'problem', text: 'Late' } : { tone: 'pending', text: 'Waiting for an answer' };
+  }
+}
+
 /** Today's date in India as a date field holds it, whatever the computer's clock is set to. */
 export function todayInIndia(): string {
   return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -80,6 +90,7 @@ const ACTIONS: { [k: string]: [string, string] } = {
   SECOND_APPEAL: ['Second appeal', 'రెండవ అప్పీలు'], HEARING: ['Hearing set', 'విచారణ నిర్ణయం'],
   APPEAL_EXTENDED: ['More time to decide', 'నిర్ణయానికి అదనపు సమయం'], APPEAL_DECIDED: ['Appeal decided', 'అప్పీలుపై నిర్ణయం'],
   APPEAL_ORDER: ['Back with the PIO', 'తిరిగి PIOకి'], SIC_UPDATE: ['Information Commission', 'సమాచార కమిషన్'],
+  INPUT_ASKED: ['Department asked', 'విభాగాన్ని అడిగారు'], INPUT_ANSWERED: ['Department answered', 'విభాగం సమాధానం'],
   THIRD_PARTY_NOTICE: ['Third party written to', 'మూడవ పక్షానికి నోటీసు'], THIRD_PARTY_TIME: ['More time to reply', 'సమాధానానికి అదనపు సమయం'],
   THIRD_PARTY_ANSWER: ['Third party answered', 'మూడవ పక్షం సమాధానం'], THIRD_PARTY_DECIDED: ['Third party told', 'మూడవ పక్షానికి తెలిపారు'],
 };

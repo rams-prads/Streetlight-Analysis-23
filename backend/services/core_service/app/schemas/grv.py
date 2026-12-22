@@ -226,6 +226,18 @@ class RtiThirdPartyAnswerIn(CamelModel):
     received_on: Optional[datetime.date] = None
 
 
+class RtiInputIn(CamelModel):
+    department_code: str = Field(..., max_length=30)
+    question: str = Field(..., min_length=10, max_length=2000)
+    due_on: Optional[datetime.date] = Field(None, description="Earlier or later than the usual days, but before the reply is due")
+
+
+class RtiInputAnswerIn(CamelModel):
+    held: bool = Field(True, description="False when the department does not hold the information")
+    answer: str = Field(..., min_length=3, max_length=5000)
+    documents: List[RtiDocument] = Field(default_factory=list, max_length=20)
+
+
 class RtiAppealIn(CamelModel):
     level: Literal[1, 2]
     grounds: str = Field(..., min_length=10, max_length=5000)

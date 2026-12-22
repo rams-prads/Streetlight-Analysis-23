@@ -467,6 +467,27 @@ class GrvRtiThirdParty(Base):
     outcome_at = Column(DateTime, nullable=True)
 
 
+class GrvRtiInput(Base):
+    """Information a PIO asks a department for, to answer an RTI application (Section 5(4), SRS GRV-FR-022): the question, who is
+    to answer and by when, and what they sent. The department never sees who applied."""
+    __tablename__ = "grv_rti_inputs"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    application_id = Column(String(36), nullable=False, index=True)
+    department_code = Column(String(30), nullable=False, index=True)
+    asked_to = Column(String(150), nullable=False, index=True)  # the department's officer when it was asked
+    question = Column(Text, nullable=False)
+    asked_by = Column(String(150), nullable=False)
+    asked_at = Column(DateTime, default=utcnow, nullable=False)
+    due_at = Column(DateTime, nullable=False)
+    status = Column(String(12), nullable=False, default="ASKED")  # ASKED, ANSWERED, NOT_HELD, CLOSED (the reply went out first)
+    answer = Column(Text, nullable=True)
+    documents_json = Column(Text, nullable=False, default="[]")
+    answered_by = Column(String(150), nullable=True)
+    answered_at = Column(DateTime, nullable=True)
+
+
 class GrvRtiAppeal(Base):
     """A first appeal to the corporation's appellate authority (GRV-G23) or a second appeal to the State Information
     Commission (GRV-G24, sent through a stand-in until the Commission's system is linked)."""

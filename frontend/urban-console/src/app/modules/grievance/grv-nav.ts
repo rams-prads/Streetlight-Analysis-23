@@ -58,6 +58,8 @@ export const GRV_NAV: GrvNavGroup[] = [
         hint: 'Every RTI application not yet answered: waiting for a fee, with the PIO, or waiting for a fee for copies' },
       { section: 'rti', view: 'late', icon: 'ri-alarm-warning-line', en: 'Past the RTI time limit', te: 'RTI గడువు దాటినవి', anyOf: ['rti.view'],
         hint: 'No reply within the time limit: the law treats these as refused, and the applicant may appeal' },
+      { section: 'rti-inputs', icon: 'ri-questionnaire-line', en: 'Asked of departments', te: 'విభాగాలను అడిగినవి', anyOf: ['rti.input'],
+        hint: 'Information a Public Information Officer needs from a department to answer an RTI application' },
       { section: 'rti-appeals', icon: 'ri-scales-3-line', en: 'Appeals', te: 'అప్పీళ్లు', anyOf: ['rti.view'],
         hint: 'First appeals to the appellate authority, and second appeals with the Information Commission' },
       { section: 'rti', view: 'all', icon: 'ri-file-list-3-line', en: 'All applications', te: 'అన్ని దరఖాస్తులు', anyOf: ['rti.view', 'rti.apply'], hideWith: ['citizen.self'],

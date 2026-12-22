@@ -13,6 +13,7 @@ const TIME_NAMES: { [k: string]: string } = {
   transferDays: 'Days to transfer to another office', firstAppealWithinDays: 'Days to file a first appeal', firstAppealDecideDays: 'Days to decide a first appeal',
   firstAppealMaxDays: 'Most days to decide, with reasons', secondAppealWithinDays: 'Days to file a second appeal',
   complianceDays: 'Days for the PIO to comply with an appeal order', reminderDays: 'Remind the PIO this many days before',
+  departmentDays: 'Days a department has to answer a PIO',
   thirdPartyNoticeDays: 'Days to write to a third party', thirdPartyAnswerDays: 'Days a third party has to answer', thirdPartyReplyDays: 'Days to reply when a third party is asked',
 };
 

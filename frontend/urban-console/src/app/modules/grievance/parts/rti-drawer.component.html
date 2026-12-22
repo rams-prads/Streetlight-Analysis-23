@@ -75,6 +75,7 @@
     }
 
     @if (staff()) {
+      <app-rti-inputs [app]="a" [time]="setup()?.time ?? {}" (saved)="updated($event)" (failed)="notice.set($event)" (download)="download($event)" />
       <app-rti-third-parties [app]="a" [time]="setup()?.time ?? {}" (saved)="updated($event)" (failed)="notice.set($event)" />
     }
 
@@ -173,6 +174,14 @@
               </fieldset>
             }
             @if (err('parties')) { <p class="grv-error" role="alert">{{ err('parties') }}</p> }
+            @if (departmentDocs().length) {
+              <fieldset class="pj-choices">
+                <legend>Send on from departments</legend>
+                @for (d of departmentDocs(); track d.ref) {
+                  <label class="pj-choice"><input type="checkbox" [checked]="hasDoc(d)" (change)="toggleDoc(d)" /><span>{{ d.name }}</span></label>
+                }
+              </fieldset>
+            }
             <pj-field label="Documents" [optional]="true" [hint]="uploading() ? 'Adding the file…' : 'PDF or photos, 5 MB each. The applicant downloads them.'">
               <input class="pj-input" type="file" accept="application/pdf,image/*" (change)="attach($event, 'documents')" />
             </pj-field>

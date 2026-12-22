@@ -6,6 +6,7 @@ import { GrvService } from '../../../core/services/grv.service';
 import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { FieldComponent, TagComponent } from '../../../shared/ui';
+import { RtiInputsComponent } from './rti-inputs.component';
 import { RtiThirdPartiesComponent } from './rti-third-parties.component';
 import { PtxOutcome, PtxOutcomeComponent } from '../../property-tax/shared/ptx-register';
 import { dayText, grvErrorText, whenText } from '../grv-utils';
@@ -34,7 +35,7 @@ interface Choice {
 @Component({
   selector: 'app-rti-drawer',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, IconComponent, FieldComponent, TagComponent, PtxOutcomeComponent, RtiThirdPartiesComponent],
+  imports: [FormsModule, NgTemplateOutlet, IconComponent, FieldComponent, TagComponent, PtxOutcomeComponent, RtiInputsComponent, RtiThirdPartiesComponent],
   templateUrl: './rti-drawer.component.html',
 })
 export class RtiDrawerComponent implements OnInit {
@@ -76,6 +77,8 @@ export class RtiDrawerComponent implements OnInit {
   readonly otherUnits = computed(() => (this.setup()?.units ?? []).filter((u) => u.isActive && u.code !== this.a()?.unitCode));
   /** Third parties whose information has not been given yet: a part reply says whose is. */
   readonly openParties = computed(() => (this.a()?.thirdParties ?? []).filter((t) => t.outcome !== 'GIVEN'));
+  /** Documents departments sent, which the reply can pass on. */
+  readonly departmentDocs = computed(() => (this.a()?.inputs ?? []).flatMap((i) => i.documents));
   readonly groundName = (code: string) => this.setup()?.refusalGrounds.find((g) => g.code === code)?.en || '';
 
   /** The actions on the application, the main one first; appeal actions sit with each appeal. */
@@ -254,6 +257,15 @@ export class RtiDrawerComponent implements OnInit {
         this.notice.set({ tone: 'error', text: `The file was not added: ${grvErrorText(e)}` });
       },
     });
+  }
+
+  hasDoc(d: RtiDocument): boolean {
+    return this.f.documents.some((x: RtiDocument) => x.ref === d.ref);
+  }
+
+  /** Puts a department's document into the reply, or takes it out. */
+  toggleDoc(d: RtiDocument): void {
+    this.f.documents = this.hasDoc(d) ? this.f.documents.filter((x: RtiDocument) => x.ref !== d.ref) : [...this.f.documents, { ref: d.ref, name: d.name }];
   }
 
   removeDoc(d: RtiDocument): void {

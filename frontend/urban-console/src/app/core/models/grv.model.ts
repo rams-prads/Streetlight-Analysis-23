@@ -495,7 +495,36 @@ export interface RtiThirdParty {
   outcome: 'GIVEN' | 'WITHHELD' | null;
   canRecord: boolean;
 }
+/** What a PIO asked a department for, and what it answered. Never says who applied. */
+export interface RtiInput {
+  id: string;
+  rtiNo: string;
+  subject: string;
+  departmentCode: string;
+  departmentEn: string;
+  departmentTe: string | null;
+  askedToName: string;
+  askedByName: string;
+  question: string;
+  askedAt: string;
+  dueAt: string;
+  status: 'ASKED' | 'ANSWERED' | 'NOT_HELD' | 'CLOSED';
+  late: boolean;
+  answer: string | null;
+  documents: RtiDocument[];
+  answeredAt: string | null;
+  answeredByName: string | null;
+  answeredLate: boolean;
+  canAnswer: boolean;
+}
+export interface RtiInputDepartment {
+  code: string;
+  nameEn: string;
+  nameTe: string;
+  officerName: string;
+}
 export interface RtiAbilities {
+  askDepartment: boolean;
   thirdParty: boolean;
   pay: boolean;
   recordFee: boolean;
@@ -514,6 +543,7 @@ export interface RtiApplicationDetail extends RtiApplication {
   appeals: RtiAppeal[];
   timeline: RtiEvent[];
   thirdParties?: RtiThirdParty[];
+  inputs?: RtiInput[];
   can: RtiAbilities;
 }
 

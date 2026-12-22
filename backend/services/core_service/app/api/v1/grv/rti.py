@@ -40,7 +40,7 @@ from .common import (
 
 router = APIRouter(prefix="/rti")
 
-from . import rti_third_party as third_party  # noqa: E402  (it uses the helpers below)
+from . import rti_inputs as inputs, rti_third_party as third_party  # noqa: E402  (they use the helpers below)
 
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 OPEN = ("FEE_DUE", "WITH_PIO", "COPY_FEE_DUE")
@@ -512,6 +512,7 @@ def abilities(ctx: GrvContext, a: GrvRtiApplication, appeals: List[GrvRtiAppeal]
         "askCopyFee": ctx.can("rti.reply") and is_pio(ctx, a) and a.status == "WITH_PIO" and a.copy_fee_status is None,
         "reply": ctx.can("rti.reply") and is_pio(ctx, a) and a.status == "WITH_PIO",
         "thirdParty": ctx.can("rti.reply") and is_pio(ctx, a) and a.status == "WITH_PIO",
+        "askDepartment": ctx.can("rti.reply") and is_pio(ctx, a) and a.status in ("WITH_PIO", "COPY_FEE_DUE"),
         "note": not ctx.is_citizen_only and ctx.can("rti.view"),
         "firstAppeal": (owner or staff_for_applicant) and may_first,
         "firstAppealLate": bool(may_first and first_base and now > first_base + datetime.timedelta(days=int(time["firstAppealWithinDays"]))),
@@ -544,6 +545,7 @@ async def get_application(rti_no: str, ctx: GrvContext = Depends(grv_context), d
     data["can"] = abilities(ctx, a, list(appeals), time)
     if not public:
         data["thirdParties"] = await third_party.listed(db, ctx, a)
+        data["inputs"] = await inputs.listed(db, ctx, a)
     return data
 
 
@@ -655,6 +657,8 @@ async def act_on_application(rti_no: str, payload: RtiActionIn, ctx: GrvContext 
         await tell_applicant(db, a, "RTI_REPLIED", f"{DECISION_TEXT[payload.decision].lower()}. See it on the portal."
                              + (f" Not satisfied? Appeal to {appellate} within 30 days." if appellate else ""),
                              "సమాధానం వచ్చింది. పోర్టల్‌లో చూడండి.")
+    if act in ("REPLY", "TRANSFER_OUT"):
+        await inputs.close_open(db, a)
     await db.commit()
     if not may_see(ctx, a):  # sent to another unit: this person no longer has it
         return (await describe(db, ctx.tenant_id, [a], public=False))[0]
@@ -913,6 +917,8 @@ async def rti_work(db: AsyncSession, ctx: GrvContext) -> Dict[str, Dict[str, int
         mine = [A.tenant_id == ctx.tenant_id, A.status == "WITH_PIO", or_(A.pio_username == ctx.username, A.unit_code.in_(sorted(ctx.pio_of)))]
         work["rtiMine"] = {"count": await db.scalar(select(func.count()).select_from(A).where(*mine)) or 0,
                            "late": await db.scalar(select(func.count()).select_from(A).where(*mine, A.due_at < now)) or 0}
+    if ctx.can("rti.input") and ctx.officer_of:
+        work["rtiInputs"] = await inputs.waiting(db, ctx, now)
     if ctx.can("rti.view_all"):
         work["rtiLate"] = {"count": await db.scalar(select(func.count()).select_from(A).where(
             A.tenant_id == ctx.tenant_id, A.status == "WITH_PIO", A.due_at < now)) or 0, "late": 0}
@@ -1012,6 +1018,7 @@ async def run_rti_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") 
     A, P = GrvRtiApplication, GrvRtiAppeal
     out = {"deemedRefusals": 0, "reminders": 0, "lateAppeals": 0, "disclosureReviews": 0}
     out["thirdPartySilent"] = await third_party.remind_pios(db, tenant_id, now)
+    out["inputsLate"] = await inputs.remind_departments(db, tenant_id, now)
     rows = (await db.execute(select(A).where(A.tenant_id == tenant_id, A.status == "WITH_PIO"))).scalars().all()
     for a in rows:
         if a.due_at and now > a.due_at and not a.deemed_refusal:

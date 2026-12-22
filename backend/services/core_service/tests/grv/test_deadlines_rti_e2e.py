@@ -260,3 +260,65 @@ def test_rti_third_party_notice(run):  # GRV-FR-021
         seen = await api.get(f"{R}/{own['rtiNo']}", ANITHA)
         assert "thirdParties" not in seen and party["name"] not in str(seen) and "Section 11" in str(seen["timeline"])
     run(steps)
+
+
+def test_rti_information_from_a_department(run):  # GRV-FR-022
+    async def steps(api):
+        no = (await ask(api, applicantName="Zubeda Begum"))["rtiNo"]
+        ask_ee = {"departmentCode": "ENGINEERING", "question": "The drain cleaning bills for ward 14 in 2026, with dates."}
+        url = f"{R}/{no}/inputs"
+        await api.post(url, ask_ee, NODAL, expect=403)  # the PIO asks
+        await api.post(url, {**ask_ee, "departmentCode": "NOTHING"}, HEALTH, expect=404)
+        await api.post(url, {**ask_ee, "departmentCode": "SANITATION"}, HEALTH, expect=400)  # that is the PIO themself
+        await api.post(url, {**ask_ee, "dueOn": day(1)}, HEALTH, expect=400)
+        await api.post(url, {**ask_ee, "dueOn": day(-60)}, HEALTH, expect=400)  # after the reply is due
+        choices = await api.get("/rti/input-departments", HEALTH)
+        assert "ENGINEERING" in [c["code"] for c in choices] and "SANITATION" not in [c["code"] for c in choices]
+        d = await api.post(url, ask_ee, HEALTH)
+        q = d["inputs"][0]
+        assert q["status"] == "ASKED" and days_between(q["askedAt"], q["dueAt"]) == 7 and not q["canAnswer"]
+        await api.post(url, ask_ee, HEALTH, expect=409)  # one open question to a department at a time
+        assert [n["recipient"] for n in await inbox(api, no, "RTI_INPUT_ASKED")] == [EE]
+
+        # ---- the department sees the question, never who applied, and cannot see other departments' ----
+        mine = await api.get("/rti/inputs", EE, search=no)
+        assert mine["total"] == 1 and mine["items"][0]["canAnswer"] and "Zubeda" not in str(mine)
+        assert (await api.get("/dashboard/work", EE))["rtiInputs"]["count"] >= 1
+        await api.get("/rti/inputs", CITIZEN, expect=403)
+        await api.get(f"{R}/{no}", EE, expect=404)
+        assert (await api.get("/rti/inputs", HEALTH, search=no))["total"] == 0
+        assert (await api.get("/rti/inputs", NODAL, search=no))["total"] == 1  # the RTI cell follows them all
+
+        # ---- reminded, then late ----
+        await move_back("GrvRtiInput", 6.5, "asked_at", "due_at", id=q["id"])
+        await api.post("/jobs/run", {}, NODAL)
+        assert len(await inbox(api, no, "RTI_INPUT_DUE")) == 1
+        await move_back("GrvRtiInput", 1, "asked_at", "due_at", id=q["id"])
+        await api.post("/jobs/run", {}, NODAL)
+        await api.post("/jobs/run", {}, NODAL)
+        assert sorted(n["recipient"] for n in await inbox(api, no, "RTI_INPUT_LATE")) == sorted([EE, HEALTH])
+        assert (await api.get("/rti/inputs", EE, view="late", search=no))["total"] == 1
+
+        # ---- answered with a document, which the PIO sends on in the reply ----
+        doc = await api.c.post(G + "/uploads", headers=api.h(EE), files={"file": ("bills.pdf", b"%PDF-1.4 bills", "application/pdf")})
+        assert doc.status_code == 201, doc.text
+        papers = [{"ref": doc.json()["ref"], "name": "Drain cleaning bills.pdf"}]
+        answer = f"/rti/inputs/{q['id']}/answer"
+        await api.post(answer, {"answer": "Bills attached."}, NODAL, expect=403)
+        done = await api.post(answer, {"answer": "Four bills, attached.", "documents": papers}, EE)
+        assert done["status"] == "ANSWERED" and done["answeredLate"]
+        await api.post(answer, {"answer": "Again."}, EE, expect=409)
+        assert [n["recipient"] for n in await inbox(api, no, "RTI_INPUT_ANSWERED")] == [HEALTH]
+        await api.post(url, {"departmentCode": "REVENUE", "question": "Any tax set off against these bills."}, HEALTH)
+        d = await act_rti(api, no, HEALTH, action="REPLY", decision="GRANTED", remark="The bills are attached.", documents=papers)
+        assert d["documents"][0]["name"] == "Drain cleaning bills.pdf"
+        assert [x["status"] for x in d["inputs"]] == ["ANSWERED", "CLOSED"]  # nobody still waits on the other one
+        # the applicant's own view has nothing of what went on between offices
+        own = await api.post(R, {"applicantName": "K. Anitha", "address": "H.No 5-9-21, Nakkalagutta, Hanamkonda", "mobile": "9100000103", "isBpl": True, "bplCardNo": "W-1",
+                                 "subject": "Garbage bills again", "information": "The garbage bills paid for ward 14 in 2025."}, ANITHA)
+        if own["unitCode"] != "HEALTH":
+            await act_rti(api, own["rtiNo"], NODAL, action="ROUTE", unitCode="HEALTH")
+        await api.post(f"{R}/{own['rtiNo']}/inputs", ask_ee, HEALTH)
+        seen = await api.get(f"{R}/{own['rtiNo']}", ANITHA)
+        assert "inputs" not in seen and ask_ee["question"] not in str(seen)
+    run(steps)

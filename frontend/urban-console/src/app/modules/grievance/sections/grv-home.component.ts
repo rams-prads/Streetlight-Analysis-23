@@ -20,6 +20,7 @@ const TASKS: { key: string; en: string; te: string; go: string }[] = [
   { key: 'vip', en: 'VIP references open', te: 'VIP సూచనలు', go: 'complaints/vip' },
   { key: 'waitingRating', en: 'Fixed, waiting for the citizen’s answer', te: 'పౌరుడి సమాధానం కోసం', go: 'complaints/rating' },
   { key: 'rtiMine', en: 'RTI applications waiting for my reply', te: 'నా సమాధానం కోసం RTI దరఖాస్తులు', go: 'rti/mine' },
+  { key: 'rtiInputs', en: 'RTI questions to your department', te: 'మీ విభాగానికి RTI ప్రశ్నలు', go: 'rti-inputs' },
   { key: 'rtiLate', en: 'RTI applications past the time limit', te: 'గడువు దాటిన RTI దరఖాస్తులు', go: 'rti/late' },
   { key: 'rtiAppeals', en: 'RTI appeals to decide', te: 'నిర్ణయించాల్సిన RTI అప్పీళ్లు', go: 'rti-appeals' },
   { key: 'rtiSic', en: 'Second appeals with the Information Commission', te: 'సమాచార కమిషన్ వద్ద రెండవ అప్పీళ్లు', go: 'rti-appeals' },
@@ -108,6 +109,8 @@ export class GrvHomeComponent implements OnInit {
     if (late?.count) return `${plural(late.count, 'open complaint')} past the time limit.`;
     const rti = w['rtiMine'];
     if (rti?.count) return `${plural(rti.count, 'RTI application')} waiting for your reply${rti.late ? `, ${rti.late} past the time limit` : ''}.`;
+    const asked = w['rtiInputs'];
+    if (asked?.late) return `${plural(asked.late, 'RTI question')} to your department past the date to answer.`;
     const appeals = w['rtiAppeals'];
     if (appeals?.count) return `${plural(appeals.count, 'RTI appeal')} for you to decide${appeals.late ? `, ${appeals.late} past the time to decide` : ''}.`;
     return 'Nothing is past its time limit.';
