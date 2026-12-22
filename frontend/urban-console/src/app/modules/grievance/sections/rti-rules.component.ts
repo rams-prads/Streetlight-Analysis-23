@@ -50,6 +50,16 @@ const TIME_NAMES: { [k: string]: string } = {
           @if (canManage) { <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" (click)="save('rti.secondAppeal', sic)">Save</button></div> }
         </section>
 
+        <section class="ptx-home-panel wtr-section" aria-labelledby="rti-r-pen">
+          <h2 class="wtr-block-title" id="rti-r-pen">Penalties on officers</h2>
+          <p class="ptx-muted">{{ describe('rti.penalty') }}</p>
+          <div class="wtr-form-grid">
+            <pj-field label="For each day of delay (Rs)"><input class="pj-input short" type="number" min="0" [(ngModel)]="penalty.perDay" [disabled]="!canManage" /></pj-field>
+            <pj-field label="At most (Rs)"><input class="pj-input short" type="number" min="0" [(ngModel)]="penalty.maximum" [disabled]="!canManage" /></pj-field>
+          </div>
+          @if (canManage) { <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" (click)="save('rti.penalty', penalty)">Save</button></div> }
+        </section>
+
         <section class="ptx-home-panel wtr-section" aria-labelledby="rti-r-time">
           <h2 class="wtr-block-title" id="rti-r-time">Time limits</h2>
           <p class="ptx-muted">{{ describe('rti.time') }}</p>
@@ -99,6 +109,7 @@ export class RtiRulesComponent implements OnInit {
   timeKeys: string[] = [];
   grounds: RtiGround[] = [];
   sic: any = {};
+  penalty: any = {};
 
   get canManage(): boolean {
     return this.access.permissions.includes('settings.manage');
@@ -119,6 +130,7 @@ export class RtiRulesComponent implements OnInit {
         this.timeKeys = Object.keys(this.time);
         this.grounds = v('rti.refusalGrounds') || [];
         this.sic = v('rti.secondAppeal') || {};
+        this.penalty = v('rti.penalty') || {};
         this.loaded.set(true);
       },
       error: () => this.failed.set(true),
@@ -148,7 +160,7 @@ export class RtiRulesComponent implements OnInit {
 
   save(key: string, raw: any): void {
     let value = raw;
-    if (key === 'rti.fees' || key === 'rti.time') {
+    if (key === 'rti.fees' || key === 'rti.time' || key === 'rti.penalty') {
       value = Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, typeof x === 'boolean' ? x : Number(x)]));
       if (Object.values(value).some((x) => typeof x === 'number' && !(x >= 0))) {
         this.notice.set({ tone: 'error', text: 'Every number has to be zero or more.' });

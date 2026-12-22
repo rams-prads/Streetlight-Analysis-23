@@ -40,7 +40,7 @@ from .common import (
 
 router = APIRouter(prefix="/rti")
 
-from . import rti_inputs as inputs, rti_third_party as third_party  # noqa: E402  (they use the helpers below)
+from . import rti_inputs as inputs, rti_penalties as penalties, rti_third_party as third_party  # noqa: E402  (they use the helpers below)
 
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 OPEN = ("FEE_DUE", "WITH_PIO", "COPY_FEE_DUE")
@@ -524,7 +524,8 @@ def abilities(ctx: GrvContext, a: GrvRtiApplication, appeals: List[GrvRtiAppeal]
 def appeal_abilities(ctx: GrvContext, ap: GrvRtiAppeal, a: GrvRtiApplication) -> Dict[str, bool]:
     first_open = ap.level == 1 and ap.status in ("FILED", "HEARING") and ctx.can("rti.appeal_decide") and is_authority(ctx, ap, a)
     return {"hearing": first_open, "extend": first_open and not ap.extended, "decide": first_open,
-            "sicUpdate": ap.level == 2 and ap.status == "WITH_SIC" and ctx.can("rti.sic_record")}
+            "sicUpdate": ap.level == 2 and ap.status == "WITH_SIC" and ctx.can("rti.sic_record"),
+            "penalty": ap.level == 2 and ctx.can("rti.sic_record")}
 
 
 @router.get("/applications/{rti_no}")
@@ -546,6 +547,7 @@ async def get_application(rti_no: str, ctx: GrvContext = Depends(grv_context), d
     if not public:
         data["thirdParties"] = await third_party.listed(db, ctx, a)
         data["inputs"] = await inputs.listed(db, ctx, a)
+        data["penalties"] = await penalties.listed(db, ctx, a)
     return data
 
 
@@ -1018,6 +1020,7 @@ async def run_rti_jobs(db: AsyncSession, tenant_id: str, actor: str = "system") 
     A, P = GrvRtiApplication, GrvRtiAppeal
     out = {"deemedRefusals": 0, "reminders": 0, "lateAppeals": 0, "disclosureReviews": 0}
     out["thirdPartySilent"] = await third_party.remind_pios(db, tenant_id, now)
+    out["hearingReminders"] = await penalties.remind_hearings(db, tenant_id, now)
     out["inputsLate"] = await inputs.remind_departments(db, tenant_id, now)
     rows = (await db.execute(select(A).where(A.tenant_id == tenant_id, A.status == "WITH_PIO"))).scalars().all()
     for a in rows:

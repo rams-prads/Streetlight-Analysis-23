@@ -231,6 +231,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         {"code": "7(9)", "en": "Asked-for form would divert resources disproportionately (offered in another form)"},
         {"code": "2(f)", "en": "Not information as defined in the Act (an opinion, a question why, or something to be created)"},
     ],
+    "rti.penalty": {"perDay": 250, "maximum": 25000},
     "rti.secondAppeal": {"commission": "Telangana State Information Commission", "linked": False},
 }
 
@@ -249,8 +250,9 @@ SETTING_DESCRIPTIONS: Dict[str, str] = {
     "guarantee": "The state's services guarantee law, where there is one: its name, and the day from which complaints count",
     "otp": "One-time code validity, codes per mobile per hour, and wrong tries allowed",
     "rti.fees": "RTI fees in rupees: the application fee, the fee per page copied, and whether people below the poverty line pay nothing",
-    "rti.time": "RTI time limits in days: reply (or hours where life or liberty is at stake), extra days when an assistant PIO receives it, transfer to another office, appeals, complying with an appeal order, and the notice to a third party whose information is asked for, and a department's answer to a PIO",
+    "rti.time": "RTI time limits in days: reply (or hours where life or liberty is at stake), extra days when an assistant PIO receives it, transfer to another office, appeals, complying with an appeal order, the notice to a third party whose information is asked for, and a department's answer to a PIO",
     "rti.refusalGrounds": "Grounds a PIO may give for refusing information, in whole or in part (Sections 8, 9, 7(9) and 2(f) of the Act)",
+    "rti.penalty": "The most the Information Commission may charge an officer under Section 20, in rupees: for each day of delay, and in all",
     "rti.secondAppeal": "The Information Commission that hears second appeals, and whether its system is linked (until then a stand-in records them)",
 }
 

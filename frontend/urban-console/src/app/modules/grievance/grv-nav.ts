@@ -62,6 +62,8 @@ export const GRV_NAV: GrvNavGroup[] = [
         hint: 'Information a Public Information Officer needs from a department to answer an RTI application' },
       { section: 'rti-appeals', icon: 'ri-scales-3-line', en: 'Appeals', te: 'అప్పీళ్లు', anyOf: ['rti.view'],
         hint: 'First appeals to the appellate authority, and second appeals with the Information Commission' },
+      { section: 'rti-penalties', icon: 'ri-auction-line', en: 'Penalties', te: 'జరిమానాలు', anyOf: ['rti.view_all'],
+        hint: 'Penalties the Information Commission put on officers, and whether each has been recovered' },
       { section: 'rti', view: 'all', icon: 'ri-file-list-3-line', en: 'All applications', te: 'అన్ని దరఖాస్తులు', anyOf: ['rti.view', 'rti.apply'], hideWith: ['citizen.self'],
         hint: 'Every RTI application, with search and filters' },
       { section: 'rti-take', icon: 'ri-file-add-line', en: 'Take an RTI application', te: 'RTI దరఖాస్తు స్వీకరణ', anyOf: ['rti.apply'], hideWith: ['citizen.self'],

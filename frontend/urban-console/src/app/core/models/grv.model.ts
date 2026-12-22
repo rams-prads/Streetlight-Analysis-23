@@ -464,7 +464,7 @@ export interface RtiAppeal {
   unitCode: string | null;
   decidedByName?: string | null;
   filedByName?: string | null;
-  can?: { hearing: boolean; extend: boolean; decide: boolean; sicUpdate: boolean };
+  can?: { hearing: boolean; extend: boolean; decide: boolean; sicUpdate: boolean; penalty: boolean };
 }
 
 export interface RtiEvent {
@@ -494,6 +494,32 @@ export interface RtiThirdParty {
   respondedAt: string | null;
   outcome: 'GIVEN' | 'WITHHELD' | null;
   canRecord: boolean;
+}
+/** A penalty the Information Commission put on an officer (Section 20). */
+export interface RtiPenalty {
+  id: string;
+  appealNo: string;
+  rtiNo: string;
+  subject: string;
+  officerUsername: string;
+  officerName: string;
+  days: number | null;
+  amount: number;
+  disciplinary: boolean;
+  orderRef: string;
+  orderDate: string;
+  reason: string;
+  status: 'IMPOSED' | 'RECOVERED' | 'STAYED' | 'SET_ASIDE';
+  statusDate: string | null;
+  statusRef: string | null;
+  recordedByName: string;
+  recordedAt: string;
+  canUpdate: boolean;
+}
+export interface RtiPenaltyChoices {
+  officers: { username: string; name: string }[];
+  perDay: number;
+  maximum: number;
 }
 /** What a PIO asked a department for, and what it answered. Never says who applied. */
 export interface RtiInput {
@@ -544,6 +570,7 @@ export interface RtiApplicationDetail extends RtiApplication {
   timeline: RtiEvent[];
   thirdParties?: RtiThirdParty[];
   inputs?: RtiInput[];
+  penalties?: RtiPenalty[];
   can: RtiAbilities;
 }
 

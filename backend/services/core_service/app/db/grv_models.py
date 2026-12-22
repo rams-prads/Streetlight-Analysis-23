@@ -8,7 +8,7 @@ changed by the grievance cell), never code. The ticket's history (grv_ticket_eve
 import datetime
 import uuid
 
-from sqlalchemy import Boolean, Column, DateTime, Float, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, Index, Integer, Numeric, String, Text, UniqueConstraint
 
 from app.db.session import Base
 
@@ -515,6 +515,31 @@ class GrvRtiAppeal(Base):
     decided_by = Column(String(150), nullable=True)
     sic_reference = Column(String(60), nullable=True)
     sic_status = Column(String(40), nullable=True)
+
+
+class GrvRtiPenalty(Base):
+    """A penalty the Information Commission put on an officer (Section 20, SRS GRV-FR-023), as its order says, and whether it has
+    been recovered from the officer, stayed or set aside."""
+    __tablename__ = "grv_rti_penalties"
+    __table_args__ = (UniqueConstraint("appeal_id", "officer_username", name="uq_grv_rti_penalty"),)
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    tenant_id = Column(String(50), nullable=False, index=True)
+    application_id = Column(String(36), nullable=False, index=True)
+    appeal_id = Column(String(36), nullable=False, index=True)
+    officer_username = Column(String(150), nullable=False, index=True)
+    days = Column(Integer, nullable=True)  # the days of delay the Commission counted, when it gave them
+    amount = Column(Numeric(12, 2), nullable=False)  # 0 when only disciplinary action was recommended
+    disciplinary = Column(Boolean, nullable=False, default=False)  # Section 20(2): action under the service rules recommended
+    order_ref = Column(String(80), nullable=False)
+    order_date = Column(Date, nullable=False)
+    reason = Column(Text, nullable=False)
+    status = Column(String(12), nullable=False, default="IMPOSED", index=True)  # IMPOSED, RECOVERED, STAYED, SET_ASIDE
+    status_date = Column(Date, nullable=True)
+    status_ref = Column(String(120), nullable=True)  # challan, court order
+    status_by = Column(String(150), nullable=True)
+    recorded_by = Column(String(150), nullable=False)
+    recorded_at = Column(DateTime, default=utcnow, nullable=False)
 
 
 class GrvRtiEvent(Base):

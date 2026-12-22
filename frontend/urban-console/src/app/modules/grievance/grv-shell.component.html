@@ -73,6 +73,7 @@
               @case ('citizen') { <app-grv-citizen [access]="a" [part]="view()" [greeting]="greeting()" (navigate)="go($event)" /> }
               @case ('rti') { <app-rti-applications [access]="a" [part]="view()" /> }
               @case ('rti-inputs') { <app-rti-inputs-list [access]="a" /> }
+              @case ('rti-penalties') { <app-rti-penalties-list [access]="a" /> }
               @case ('rti-appeals') { <app-rti-appeals [access]="a" /> }
               @case ('rti-take') { <app-rti-apply [access]="a" (navigate)="go($event)" /> }
               @case ('rti-register') { <app-rti-disclosures [access]="a" /> }

@@ -322,3 +322,55 @@ def test_rti_information_from_a_department(run):  # GRV-FR-022
         seen = await api.get(f"{R}/{own['rtiNo']}", ANITHA)
         assert "inputs" not in seen and ask_ee["question"] not in str(seen)
     run(steps)
+
+
+def test_rti_commission_hearing_and_penalty(run):  # GRV-FR-023
+    async def steps(api):
+        await api.login(APPELLATE)
+        # ---- no reply in time, a first appeal dismissed, then the Commission ----
+        no = (await ask(api, subject="Garbage vehicles in ward 14"))["rtiNo"]
+        await act_rti(api, no, HEALTH, action="REPLY", decision="REFUSED", remark="The information is not given.", grounds=["8(1)(j)"])
+        first = await api.post(f"{R}/{no}/appeals", {"level": 1, "grounds": "Nothing personal was asked for."}, CSC)
+        await api.post(f"/rti/appeals/{first['openAppealNo']}/actions", {"action": "DECIDE", "decision": "DISMISSED", "remark": "The reply stands as given."}, APPELLATE)
+        order = {"officerUsername": HEALTH, "amount": "2500.50", "days": 12, "orderRef": "SIC/2026/88", "orderDate": day(0), "reason": "The reply was given late and without a reason."}
+        await api.post(f"/rti/appeals/{first['openAppealNo']}/penalties", order, NODAL, expect=404)  # only the Commission's to impose
+        second = (await api.post(f"{R}/{no}/appeals", {"level": 2, "grounds": "The refusal has no basis in law."}, CSC))["openAppealNo"]
+
+        # ---- the hearing: the PIO and the RTI cell are reminded once ----
+        when = (datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30))) + datetime.timedelta(days=2)).replace(tzinfo=None, microsecond=0)
+        await api.post(f"/rti/appeals/{second}/actions", {"action": "SIC_UPDATE", "sicStatus": "Hearing listed", "hearingAt": when.isoformat()}, NODAL)
+        await api.post("/jobs/run", {}, NODAL)
+        await api.post("/jobs/run", {}, NODAL)
+        assert sorted(n["recipient"] for n in await inbox(api, no, "RTI_HEARING_SOON")) == sorted([HEALTH, NODAL])
+
+        # ---- the order: recorded as the Commission wrote it, within what the Act allows ----
+        url = f"/rti/appeals/{second}/penalties"
+        await api.get(f"/rti/appeals/{second}/officers", HEALTH, expect=403)
+        who = await api.get(f"/rti/appeals/{second}/officers", NODAL)
+        assert [o["username"] for o in who["officers"]] == [HEALTH] and (who["perDay"], who["maximum"]) == (250, 25000)
+        await api.post(url, order, HEALTH, expect=403)
+        for wrong in ({"amount": "25000.01", "days": None}, {"days": 10}, {"amount": "0"}, {"orderDate": day(-1)}, {"orderDate": day(5)}, {"officerUsername": EE}):
+            await api.post(url, {**order, **wrong}, NODAL, expect=400)
+        await api.post(url, {**order, "amount": "10.005"}, NODAL, expect=422)
+        d = await api.post(url, {**order, "disciplinary": True}, NODAL)
+        p = d["penalties"][0]
+        assert (p["amount"], p["status"], p["disciplinary"], p["canUpdate"]) == (2500.5, "IMPOSED", True, True)
+        await api.post(url, order, NODAL, expect=409)
+        assert [n["recipient"] for n in await inbox(api, no, "RTI_PENALTY")] == [HEALTH]
+
+        # ---- the officer sees their own; other officers and the applicant's counter do not ----
+        assert (await api.get("/rti/penalties", HEALTH, search="SIC/2026/88"))["total"] == 1
+        assert (await api.get("/rti/penalties", EE))["total"] == 0
+        assert (await api.get(f"{R}/{no}", CSC))["penalties"] == []
+        await api.get("/rti/penalties", CITIZEN, expect=403)
+
+        # ---- stayed by a court, then recovered ----
+        change = f"/rti/penalties/{p['id']}/status"
+        await api.post(change, {"status": "RECOVERED", "on": day(0), "reference": "Challan 77"}, HEALTH, expect=403)
+        await api.post(change, {"status": "RECOVERED", "on": day(3), "reference": "Challan 77"}, NODAL, expect=400)  # before the order
+        await api.post(change, {"status": "STAYED", "on": day(0), "reference": "WP 1123/2026"}, NODAL)
+        assert (await api.get("/rti/penalties", NODAL, view="stayed", search=no))["total"] == 1
+        done = await api.post(change, {"status": "RECOVERED", "on": day(0), "reference": "Challan 77"}, NODAL)
+        assert (done["status"], done["statusRef"], done["canUpdate"]) == ("RECOVERED", "Challan 77", False)
+        await api.post(change, {"status": "SET_ASIDE", "on": day(0), "reference": "WP 1123/2026"}, NODAL, expect=409)
+    run(steps)

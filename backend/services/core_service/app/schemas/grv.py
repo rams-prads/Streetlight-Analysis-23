@@ -226,6 +226,22 @@ class RtiThirdPartyAnswerIn(CamelModel):
     received_on: Optional[datetime.date] = None
 
 
+class RtiPenaltyIn(CamelModel):
+    officer_username: str = Field(..., max_length=150)
+    amount: Decimal = Field(..., ge=0, max_digits=12, decimal_places=2)
+    days: Optional[int] = Field(None, ge=1, le=3650)
+    disciplinary: bool = False
+    order_ref: str = Field(..., min_length=2, max_length=80)
+    order_date: datetime.date
+    reason: str = Field(..., min_length=10, max_length=2000)
+
+
+class RtiPenaltyStatusIn(CamelModel):
+    status: Literal["RECOVERED", "STAYED", "SET_ASIDE", "IMPOSED"]
+    on: datetime.date
+    reference: str = Field(..., min_length=2, max_length=120, description="Challan or order number")
+
+
 class RtiInputIn(CamelModel):
     department_code: str = Field(..., max_length=30)
     question: str = Field(..., min_length=10, max_length=2000)

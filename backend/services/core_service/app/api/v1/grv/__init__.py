@@ -9,7 +9,7 @@ through a stand-in sender that logs each message.
 """
 from fastapi import APIRouter
 
-from . import admin, dashboard, guarantee, quality, rti, rti_inputs, rti_third_party, tickets
+from . import admin, dashboard, guarantee, quality, rti, rti_inputs, rti_penalties, rti_third_party, tickets
 
 router = APIRouter(prefix="/grv")
 router.include_router(admin.router, tags=["Grievance - Access, code lists and settings"])
@@ -19,4 +19,5 @@ router.include_router(quality.router, tags=["Grievance - Quality checks"])
 router.include_router(guarantee.router, tags=["Grievance - Services guarantee"])
 router.include_router(rti_third_party.router, tags=["Grievance - RTI third parties"])
 router.include_router(rti_inputs.router, tags=["Grievance - RTI department inputs"])
+router.include_router(rti_penalties.router, tags=["Grievance - RTI penalties"])
 router.include_router(rti.router, tags=["Grievance - Right to Information"])

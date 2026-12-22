@@ -7,6 +7,7 @@ import { GrvI18nService } from '../../../core/services/grv-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { FieldComponent, TagComponent } from '../../../shared/ui';
 import { RtiInputsComponent } from './rti-inputs.component';
+import { RtiPenaltiesComponent } from './rti-penalties.component';
 import { RtiThirdPartiesComponent } from './rti-third-parties.component';
 import { PtxOutcome, PtxOutcomeComponent } from '../../property-tax/shared/ptx-register';
 import { dayText, grvErrorText, whenText } from '../grv-utils';
@@ -35,7 +36,7 @@ interface Choice {
 @Component({
   selector: 'app-rti-drawer',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, IconComponent, FieldComponent, TagComponent, PtxOutcomeComponent, RtiInputsComponent, RtiThirdPartiesComponent],
+  imports: [FormsModule, NgTemplateOutlet, IconComponent, FieldComponent, TagComponent, PtxOutcomeComponent, RtiInputsComponent, RtiPenaltiesComponent, RtiThirdPartiesComponent],
   templateUrl: './rti-drawer.component.html',
 })
 export class RtiDrawerComponent implements OnInit {

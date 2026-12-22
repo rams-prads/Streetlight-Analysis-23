@@ -1,4 +1,4 @@
-import { RtiAppeal, RtiApplication, RtiInput, RtiThirdParty } from '../../core/models/grv.model';
+import { RtiAppeal, RtiApplication, RtiInput, RtiPenalty, RtiThirdParty } from '../../core/models/grv.model';
 import { PjTone } from '../../shared/ui';
 import { dayText } from './grv-utils';
 
@@ -63,6 +63,17 @@ export function rtiInputTag(i: Pick<RtiInput, 'status' | 'late'>): { tone: PjTon
   }
 }
 
+/** What became of a penalty from the Information Commission. */
+export function penaltyTag(n: Pick<RtiPenalty, 'status' | 'amount'>): { tone: PjTone; text: string } {
+  if (!n.amount) return { tone: 'pending', text: 'Action recommended' };
+  switch (n.status) {
+    case 'RECOVERED': return { tone: 'done', text: 'Recovered' };
+    case 'STAYED': return { tone: 'neutral', text: 'Stayed' };
+    case 'SET_ASIDE': return { tone: 'neutral', text: 'Set aside' };
+    default: return { tone: 'problem', text: 'To be recovered' };
+  }
+}
+
 /** Today's date in India as a date field holds it, whatever the computer's clock is set to. */
 export function todayInIndia(): string {
   return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -90,6 +101,7 @@ const ACTIONS: { [k: string]: [string, string] } = {
   SECOND_APPEAL: ['Second appeal', 'రెండవ అప్పీలు'], HEARING: ['Hearing set', 'విచారణ నిర్ణయం'],
   APPEAL_EXTENDED: ['More time to decide', 'నిర్ణయానికి అదనపు సమయం'], APPEAL_DECIDED: ['Appeal decided', 'అప్పీలుపై నిర్ణయం'],
   APPEAL_ORDER: ['Back with the PIO', 'తిరిగి PIOకి'], SIC_UPDATE: ['Information Commission', 'సమాచార కమిషన్'],
+  PENALTY: ['Penalty from the Commission', 'కమిషన్ జరిమానా'],
   INPUT_ASKED: ['Department asked', 'విభాగాన్ని అడిగారు'], INPUT_ANSWERED: ['Department answered', 'విభాగం సమాధానం'],
   THIRD_PARTY_NOTICE: ['Third party written to', 'మూడవ పక్షానికి నోటీసు'], THIRD_PARTY_TIME: ['More time to reply', 'సమాధానానికి అదనపు సమయం'],
   THIRD_PARTY_ANSWER: ['Third party answered', 'మూడవ పక్షం సమాధానం'], THIRD_PARTY_DECIDED: ['Third party told', 'మూడవ పక్షానికి తెలిపారు'],

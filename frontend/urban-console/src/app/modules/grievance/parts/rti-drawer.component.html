@@ -117,6 +117,8 @@
       </section>
     }
 
+    @if (staff()) { <app-rti-penalties [app]="a" (saved)="updated($event)" (failed)="notice.set($event)" /> }
+
     <section class="ptx-home-panel wtr-section" aria-labelledby="rti-history">
       <h3 id="rti-history" class="wtr-block-title">{{ L('What happened', 'ఏమి జరిగింది') }}</h3>
       <ol class="grv-timeline">
