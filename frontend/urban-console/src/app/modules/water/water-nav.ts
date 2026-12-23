@@ -51,6 +51,10 @@ export const WATER_NAV: WaterNavGroup[] = [
         hint: 'Every kind of call, how urgent it is, and by when it is reached and fixed' },
       { section: 'complaints', view: 'illegal', icon: 'ri-error-warning-line', labelKey: 'illegalConnections', en: 'Illegal connections', anyOf: ['complaint.work', 'reports.view'],
         hint: 'Suspected illegal connections, from inspection to decision' },
+      { section: 'service', view: 'road-cuts', icon: 'ri-road-map-line', en: 'Road cuts', anyOf: ['roadcut.decide', 'roadcut.work'],
+        hint: 'Permission to open a road, its repair, and the check that it is sound again' },
+      { section: 'service', view: 'holders', icon: 'ri-user-shared-line', en: 'New holders', anyOf: ['connection.edit'],
+        hint: 'When a property changes hands in Property Tax, its water connection follows' },
     ],
   },
   {
@@ -60,6 +64,10 @@ export const WATER_NAV: WaterNavGroup[] = [
         hint: 'Routes, meter readings, the review queue and the meter register' },
       { section: 'field', icon: 'ri-walk-line', labelKey: 'field', en: 'Field app', anyOf: ['reading.capture', 'field.execute'],
         hint: 'Download your route, then read meters or log leaks, even with no signal' },
+      { section: 'door-bill', icon: 'ri-bill-line', en: 'Bill at the door', anyOf: ['spot.bill'], hideWith: ['tariff.approve'],
+        hint: 'Read the meter, give the bill and take the payment in one visit' },
+      { section: 'service', view: 'special', icon: 'ri-calendar-check-line', en: 'Special readings', anyOf: ['reading.capture', 'connection.edit'],
+        hint: 'Readings people asked for outside the usual round' },
       { section: 'trips', view: 'mine', icon: 'ri-steering-2-line', en: 'My trips', anyOf: ['trip.drive'], hideWith: ['trip.dispatch'], hint: 'The trips given to you: start, show the way, and add the proof' },
     ],
   },
@@ -71,6 +79,13 @@ export const WATER_NAV: WaterNavGroup[] = [
       { section: 'network', view: 'assets', icon: 'ri-node-tree', en: 'Pipes and equipment', anyOf: ['network.view'], hint: 'Pipes, valves, bulk meters, hydrants, reservoirs and treatment plants' },
       { section: 'supply', view: 'times', icon: 'ri-time-line', en: 'Supply times', anyOf: ['network.view'], hint: 'When each area gets water; people are told when it changes' },
       { section: 'supply', view: 'shutdowns', icon: 'ri-pause-circle-line', en: 'Planned shutdowns', anyOf: ['network.view'], hint: 'Say when the water will be off, and everyone affected is told' },
+    ],
+  },
+  {
+    key: 'sewer', en: 'Sewerage', te: 'మురుగునీటి వ్యవస్థ',
+    items: [
+      { section: 'service', view: 'sewer', icon: 'ri-drop-line', en: 'Sewer connections', anyOf: ['sewer.manage', 'reports.view'], hint: 'Which houses are joined to the sewer, and which are late' },
+      { section: 'service', view: 'sewer-areas', icon: 'ri-node-tree', en: 'Sewer areas', anyOf: ['sewer.manage', 'reports.view'], hint: 'Where a sewer is ready, by when houses must join, and how many have' },
     ],
   },
   {
@@ -103,6 +118,10 @@ export const WATER_NAV: WaterNavGroup[] = [
     items: [
       { section: 'connections', icon: 'ri-drop-line', labelKey: 'connections', en: 'Connections', anyOf: ['connection.view'],
         hint: 'Find any connection by number, name, mobile, address or UPIN' },
+      { section: 'apartments', icon: 'ri-building-2-line', en: 'Apartment buildings', anyOf: ['bulk.read'],
+        hint: 'Buildings on one bulk connection, the homes in each, and how the bill is shared' },
+      { section: 'service', view: 'temporary', icon: 'ri-time-line', en: 'Temporary connections', anyOf: ['connection.edit', 'reports.view'],
+        hint: 'Building work and events: when each ends, more time, and closing with the refund' },
       { section: 'map', icon: 'ri-map-2-line', labelKey: 'map', en: 'GIS map', anyOf: ['connection.view'], hint: 'Connections and collection on the city map' },
     ],
   },
@@ -138,6 +157,10 @@ export const WATER_NAV: WaterNavGroup[] = [
         hint: 'Who owes what, and for how long' },
       { section: 'arrears', view: 'orders', icon: 'ri-mail-send-line', en: 'Notices and disconnection', anyOf: ['arrears.manage', 'field.execute'],
         hint: 'Notices, disconnection and reconnection orders, and their field proof' },
+      { section: 'service', view: 'hearings', icon: 'ri-scales-3-line', en: 'Notices and hearings', anyOf: ['hearing.report', 'hearing.manage', 'hearing.decide'],
+        hint: 'Tampered meters and answers to disconnection notices, heard before anything is decided' },
+      { section: 'service', view: 'settlement', icon: 'ri-hand-coin-line', en: 'Settlement schemes', anyOf: ['settlement.propose', 'tariff.approve'],
+        hint: 'Waive part of the late penalty for those who clear their dues in time' },
     ],
   },
   {

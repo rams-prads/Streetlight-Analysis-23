@@ -8,6 +8,7 @@ Run from backend/services/core_service:
 import asyncio
 import datetime
 import json
+import sys
 from decimal import Decimal
 
 import httpx
@@ -32,10 +33,16 @@ def when(hours):
     return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=hours)).isoformat()
 
 
+async def _no_demo_services(db):
+    """These tests make their own sewers, buildings and road cuts, and count them; the demo ones have a test file of their own."""
+
+
 @pytest.fixture(scope="module")
-def run():
+def run(request):
     with asyncio.Runner() as runner:
         async def start():
+            if not getattr(request.module, "DEMO_SERVICES", False):
+                sys.modules["app.main"].seed_water_service = _no_demo_services
             lifespan = app.router.lifespan_context(app)
             await lifespan.__aenter__()
             client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", timeout=120)

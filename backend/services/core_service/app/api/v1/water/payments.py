@@ -27,6 +27,9 @@ from .common import (
     water_context,
 )
 
+from .charges import lines_of
+from .settlement import settle_with
+
 router = APIRouter(route_class=WaterAPIRoute)
 
 ONLINE_MODES = {"ONLINE", "UPI", "BBPS"}
@@ -81,12 +84,16 @@ async def _current_split(db: AsyncSession, conn: WaterConnection, part: Decimal)
     if bill is None or money(bill.current_demand) <= 0:
         return [("WATER_CHARGE", part)]
     total = money(bill.current_demand)
-    cess = money(part * money(bill.cess) / total)
-    fixed = money(part * money(bill.fixed_charge) / total)
-    water = money(part - cess - fixed)
-    if water < 0:  # only possible for a few paise; keep the whole amount on one head
-        return [("WATER_CHARGE", part)]
-    return [(c, v) for c, v in (("WATER_CHARGE", water), ("FIXED_CHARGE", fixed), ("CESS", cess)) if v > 0]
+    # a concession lowers the water charge, so it does not share in a payment
+    extra = {x["component"]: Decimal(str(x["amount"])) for x in (await lines_of(db, [bill.id])).get(bill.id, []) if x["amount"] > 0}
+    heads = {"FIXED_CHARGE": money(bill.fixed_charge), "CESS": money(bill.cess), **extra}
+    pieces = {c: money(part * v / total) for c, v in heads.items()}
+    first = "WATER_CHARGE" if money(bill.water_charge) > 0 else max(heads, key=heads.get)
+    rest = money(part - sum((v for c, v in pieces.items() if c != first), Decimal("0")))
+    if rest < 0:  # only possible for a few paise; keep the whole amount on one head
+        return [(first, part)]
+    pieces[first] = rest
+    return [(c, pieces[c]) for c in ("WATER_CHARGE", *heads) if pieces.get(c, 0) > 0]
 
 
 async def take_payment(db: AsyncSession, ctx: WaterContext, *, conn: Optional[WaterConnection], app: Optional[WaterApplication],
@@ -127,6 +134,7 @@ async def take_payment(db: AsyncSession, ctx: WaterContext, *, conn: Optional[Wa
 
     if conn is not None:
         bal = await balances(db, ctx.tenant_id, connection_id=conn.id)
+        bal = await settle_with(db, ctx, conn, receipt, bal)
         order = await get_setting(db, ctx.tenant_id, "payment.allocationOrder")
         try:
             applied = allocate_payment(amount, bal, order)

@@ -114,6 +114,9 @@
                   @case ('tanks') { <app-water-tanks [access]="a" /> }
                 }
               }
+              @case ('apartments') { <app-water-apartments [access]="a" /> }
+              @case ('door-bill') { <app-water-door-bill [access]="a" /> }
+              @case ('service') { <app-water-service-list [access]="a" [kind]="$any(view())" /> }
               @case ('performance') { <app-water-performance [access]="a" /> }
               @case ('approvals') { <app-water-approvals [access]="a"></app-water-approvals> }
               @case ('admin') { <app-water-admin [access]="a" [part]="view()"></app-water-admin> }

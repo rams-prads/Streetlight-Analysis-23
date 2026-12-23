@@ -12,6 +12,8 @@
       <button type="button" class="pj-btn pj-btn-main" (click)="filing.set(true)">
         <app-icon name="ri-add-line" [size]="18"></app-icon> New connection
       </button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="temporary()">Temporary connection</button>
+      <button type="button" class="pj-btn pj-btn-secondary" (click)="sewerOnly()">Sewer only</button>
     }
   </div>
 
@@ -107,6 +109,8 @@
   <app-water-application-form [access]="access" (closed)="filed($event)" />
 }
 
+@if (asking(); as q) { <pj-ask [ask]="q" [api]="water" (closed)="asked($event)" /> }
+
 @if (selected(); as a) {
   <div class="wtr-drawer-backdrop" (click)="close()"></div>
   <aside class="wtr-drawer" role="dialog" aria-modal="true" [attr.aria-label]="'Application ' + a.applicationNo" (keydown.escape)="close()">
@@ -132,6 +136,7 @@
       <div><dt>{{ i18n.t('ward') }}</dt><dd>{{ a.wardNumber ?? '–' }}@if (a.wardName) { · {{ a.wardName }} }</dd></div>
       <div><dt>Filed</dt><dd>{{ dateText(a.createdAt) }}, {{ channelText(a.channel) }}</dd></div>
       <div><dt>Documents</dt><dd>{{ a.documents.length ? a.documents.length + ' attached' : 'None attached' }}</dd></div>
+      @for (x of factsOf(a); track x.label) { <div><dt>{{ x.label }}</dt><dd>{{ x.value }}</dd></div> }
     </dl>
 
     @if (a.warnings.length) {
@@ -190,15 +195,33 @@
               <pj-field label="Road to be cut (metres)" hint="Charged by the metre; 0 if none">
                 <input class="pj-input short" type="number" min="0" name="roadCutting" [(ngModel)]="act.roadCuttingMetres" />
               </pj-field>
+              @if (act.roadCuttingMetres > 0) {
+                <pj-field label="What the road is made of" hint="Permission to cut it is asked for as you save">
+                  <select class="pj-input short" name="roadSurface" [(ngModel)]="act.roadSurface">@for (s of access.roadSurfaces || []; track s.code) { <option [value]="s.code">{{ i18n.lang() === 'te' ? s.te : s.en }}</option> }</select>
+                </pj-field>
+              }
+              @if (a.appType === 'SEWER_CONNECTION') {
+                <div class="wtr-form-grid">
+                  <pj-field label="Plot area (sq m)" hint="The development charge is worked out on it"><input class="pj-input short" type="number" min="1" name="plotAreaSqm" [(ngModel)]="act.plotAreaSqm" /></pj-field>
+                  <pj-field label="Sewer line it joins" [optional]="true"><input class="pj-input short" name="sewerLineNo" [(ngModel)]="act.sewerLineNo" /></pj-field>
+                </div>
+              }
+            }
+            @if (step.code === 'WORK_ORDER' && a.roadCut && a.roadCut.state === 'ASKED') { <p class="ptx-alert warn">Permission to cut the road ({{ a.roadCut.cutNo }}) is not given yet, so this step cannot be finished.</p> }
+            @if (takesOut(a, step.code)) {
+              <pj-field label="Last reading of the meter taken out"><input class="pj-input short" type="number" min="0" name="lastReading" [(ngModel)]="act.finalReading" /></pj-field>
             }
             @if (step.code === 'WORK_ORDER' && a.details?.isMetered) {
               <div class="wtr-form-grid">
                 <pj-field [label]="i18n.t('serialNo')"><input class="pj-input" name="serialNo" [(ngModel)]="act.meter.serialNo" /></pj-field>
-                <pj-field [label]="i18n.t('make')"><input class="pj-input" name="make" [(ngModel)]="act.meter.make" /></pj-field>
+                <pj-field [label]="i18n.t('make')"><select class="pj-input" name="make" [(ngModel)]="act.meter.make"><option value="">Choose</option>@for (m of access.meterMakes || []; track m) { <option [value]="m">{{ m }}</option> }</select></pj-field>
                 <pj-field label="Size (mm)"><input class="pj-input short" type="number" name="sizeMm" [(ngModel)]="act.meter.sizeMm" /></pj-field>
                 <pj-field label="Seal number" [optional]="true"><input class="pj-input" name="sealNo" [(ngModel)]="act.meter.sealNo" /></pj-field>
                 <pj-field label="Reading when fixed"><input class="pj-input short" type="number" name="initialReading" [(ngModel)]="act.meter.initialReading" /></pj-field>
                 <pj-field label="Fixed on"><input class="pj-input short" type="date" name="fixedOn" [(ngModel)]="act.meter.fixedOn" /></pj-field>
+                <pj-field label="Belongs to"><select class="pj-input" name="owner" [(ngModel)]="act.meter.owner"><option value="CITY">The city</option><option value="PRIVATE">The consumer</option></select></pj-field>
+                <pj-field label="Accuracy class" [optional]="true"><input class="pj-input short" name="accuracyClass" [(ngModel)]="act.meter.accuracyClass" /></pj-field>
+                <pj-field label="Under warranty until" [optional]="true"><input class="pj-input short" type="date" name="warrantyUntil" [(ngModel)]="act.meter.warrantyUntil" /></pj-field>
               </div>
             }
             @if (step.code === 'FIELD_EXECUTION' && a.appType === 'PERM_DISCONNECTION') {

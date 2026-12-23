@@ -11,6 +11,7 @@ from fastapi import APIRouter
 from . import (
     admin, applications, approvals, arrears, billing, calls, complaints, connections, incidents, losses, meters, network, payments, performance, property_link, quality, reports,
     supply, trips,
+    hearings, related, roadcuts, settlement, sewer, spot, temporary,
 )
 
 router = APIRouter(prefix="/water")
@@ -31,5 +32,12 @@ router.include_router(quality.router, tags=["Water - Quality"])
 router.include_router(trips.router, tags=["Water - Tankers & desludging"])
 router.include_router(performance.router, tags=["Water - Performance"])
 router.include_router(reports.router, tags=["Water - Reports & GIS"])
+router.include_router(sewer.router, tags=["Water - Sewerage"])
+router.include_router(related.router, tags=["Water - Buildings, holders & concessions"])
+router.include_router(temporary.router, tags=["Water - Temporary connections"])
+router.include_router(roadcuts.router, tags=["Water - Road cuts"])
+router.include_router(hearings.router, tags=["Water - Hearings"])
+router.include_router(settlement.router, tags=["Water - Settlement"])
+router.include_router(spot.router, tags=["Water - At the door"])
 router.include_router(admin.router, tags=["Water - Administration & Integration"])
 router.include_router(property_link.router, tags=["Water - Property Tax link"])

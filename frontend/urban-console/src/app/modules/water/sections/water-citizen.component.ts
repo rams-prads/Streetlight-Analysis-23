@@ -21,6 +21,10 @@ import { callName } from '../call-utils';
 import { waterComplaintTag } from '../dialogs/complaint-panel/water-complaint-panel.component';
 import { WaterDocumentComponent } from '../water-document.component';
 import { errorText } from '../water-utils';
+import { CitizenServiceAnswer } from '../../../core/models/water-service.model';
+import { Ask, AskDialogComponent } from '../../../shared/register';
+import { changeAsk } from '../dialogs/service/application-asks';
+import { WaterCitizenNoticesComponent, noticeAsk, specialReadingAsk } from '../dialogs/service/water-citizen-notices.component';
 import { WaterCitizenDashboardComponent } from './water-citizen-dashboard.component';
 
 const FOUND_KEY = 'urban_wtr_citizen';
@@ -43,6 +47,7 @@ interface BillLine {
   selector: 'app-water-citizen',
   standalone: true,
   imports: [
+    AskDialogComponent, WaterCitizenNoticesComponent,
     OweComponent, ItemListComponent, ServiceTilesComponent, EmptyStateComponent, PtxOutcomeComponent, WaterDocumentComponent,
     WaterCitizenDashboardComponent, WaterCitizenApplyComponent, WaterCitizenComplaintComponent, WaterCitizenFindComponent, WaterCitizenAnswerComponent, WaterKnownProblemsComponent,
     WaterCitizenPayComponent, WaterCitizenReadingComponent, WaterCitizenSupplyComponent, WaterCitizenTripsComponent,
@@ -57,7 +62,7 @@ export class WaterCitizenComponent implements OnInit {
     this.bill.set(null);
     this.notice.set(null);
   }
-  private water = inject(WaterService);
+  readonly water = inject(WaterService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   readonly i18n = inject(WaterI18nService);
@@ -68,6 +73,9 @@ export class WaterCitizenComponent implements OnInit {
   readonly notice = signal<PtxOutcome | null>(null);
   /** The citizen's properties (from Property Tax) and the water connection on each, loaded as soon as the portal opens. */
   readonly mine = signal<{ enabled: boolean; properties: any[]; connections: any[] } | null>(null);
+  /** Its sewer, notices, settlement offer and the like. */
+  readonly service = signal<CitizenServiceAnswer | null>(null);
+  readonly asking = signal<Ask | null>(null);
   /** The property whose details fill in the application form. */
   readonly applyProperty = signal<any>(null);
   /** The mobile that proved the open connection. */
@@ -134,6 +142,7 @@ export class WaterCitizenComponent implements OnInit {
         this.mobile = mobile;
         this.account.set(a);
         this.save();
+        this.loadService();
       },
       error: (e) => {
         if (quiet) this.forget();
@@ -180,6 +189,7 @@ export class WaterCitizenComponent implements OnInit {
   private change(): void {
     this.forget();
     this.account.set(null);
+    this.service.set(null);
     this.bill.set(null);
     this.go('connection');
   }
@@ -272,6 +282,15 @@ export class WaterCitizenComponent implements OnInit {
       list.push({ id: 'complaints', icon: 'ri-feedback-line', title: this.L('Report a problem', 'సమస్య తెలపండి'), sub: this.L('Leak, no supply or billing', 'లీకేజ్, నీరు రాకపోవడం లేదా బిల్లు'),
         count: (a.complaints || []).filter((c: any) => c.status !== 'CLOSED').length });
     }
+    const s = this.service();
+    if (s?.sewerAvailable && a.status === 'ACTIVE' && this.can('application.create')) {
+      list.push({ id: 'sewer', icon: 'ri-node-tree', title: this.L('Join the sewer', 'మురుగు కాలువకు కలపండి'),
+        sub: s.sewer?.connectBy ? this.L(`Before ${dateText(s.sewer.connectBy)}`, `${dateText(s.sewer.connectBy)} లోపు`) : this.L('It is ready in your street', 'మీ వీధిలో సిద్ధంగా ఉంది') });
+    }
+    if (s?.specialReading.canAsk) {
+      const fee = moneyExact(s.specialReading.fee);
+      list.push({ id: 'special', icon: 'ri-calendar-check-line', title: this.L('Ask for a reading', 'రీడింగ్ కోరండి'), sub: this.L(`On a day you choose, ${fee}`, `మీరు కోరిన రోజున, ${fee}`) });
+    }
     if (a.supply) list.push({ id: 'supply', icon: 'ri-time-line', title: this.L('Supply times', 'సరఫరా సమయాలు'), sub: this.L('Shutdowns and water tests too', 'నిలిపివేతలు, నీటి పరీక్షలు') });
     if (this.can('trip.book')) list.push({ id: 'vehicles', icon: 'ri-truck-line', title: this.L('Tanker or septic tank', 'ట్యాంకర్ లేదా సెప్టిక్ ట్యాంక్'), sub: this.L('Book a vehicle and follow it', 'వాహనం బుక్ చేసి చూడండి') });
     if (this.can('application.create')) {
@@ -305,6 +324,8 @@ export class WaterCitizenComponent implements OnInit {
     if (id.startsWith('apply:')) this.applyFor((this.mine()?.properties || []).find((p) => p.upin === id.slice(6)));
     else if (id === 'apply') this.applyFor(null);
     else if (id === 'change') this.change();
+    else if (id === 'special') this.asking.set(specialReadingAsk(this.account().consumerNo, this.mobile, this.service()!.specialReading.fee, this.i18n.lang() === 'te'));
+    else if (id === 'sewer') this.asking.set(changeAsk('SEWER_CONNECTION', { ...this.account(), service: this.service() }, this.access, { te: this.i18n.lang() === 'te', channel: 'PORTAL' }));
     else if (id === 'map') this.router.navigate(['/gis'], { queryParams: { focus: `connection:${this.account().consumerNo}` } });
     else this.go(id);
   }
@@ -327,9 +348,30 @@ export class WaterCitizenComponent implements OnInit {
 
   refresh(): void {
     this.water.get('/citizen/lookup', { consumerNo: this.account().consumerNo, mobile: this.mobile }).subscribe({
-      next: (a) => this.account.set(a),
+      next: (a) => { this.account.set(a); this.loadService(); },
       error: (e) => this.notice.set({ tone: 'warn', text: `The page could not be refreshed: ${errorText(e)}` }),
     });
+  }
+
+  /** Without it the page still works: these are extra cards and services. */
+  private loadService(): void {
+    const { consumerNo } = this.account();
+    this.water.get<CitizenServiceAnswer>('/citizen/service', { consumerNo, mobile: this.mobile }).subscribe({
+      next: (s) => { if (this.account()?.consumerNo === consumerNo) this.service.set(s); },
+      error: () => this.service.set(null),
+    });
+  }
+
+  /** Answer to a notice or a case, from its card. */
+  answer(e: { kind: 'notice' | 'case'; no: string }): void {
+    this.asking.set(noticeAsk(e.kind, e.no, this.mobile, this.i18n.lang() === 'te'));
+  }
+
+  asked(done: { text: string } | null): void {
+    this.asking.set(null);
+    if (!done) return;
+    this.notice.set({ tone: 'ok', text: done.text });
+    this.refresh();
   }
 
   private save(): void {

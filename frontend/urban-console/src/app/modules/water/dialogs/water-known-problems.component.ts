@@ -7,6 +7,7 @@ import { whenText } from '../call-utils';
 @Component({
   selector: 'app-water-known-problems',
   standalone: true,
+  host: { style: 'display: contents' },
   template: `
     @for (i of incidents(); track i.ref) {
       <p class="pj-citizen-note" role="status">{{ L('We know about this: ', 'ఇది మాకు తెలుసు: ') }}<b>{{ i.title }}</b>. {{ i.etaPassed ? L('The work is taking longer than expected.', 'పనికి అనుకున్నదానికంటే ఎక్కువ సమయం పడుతోంది.') : L('Expected to be fixed by ' + whenText(i.etaAt) + '.', whenText(i.etaAt) + ' లోపు సరిచేస్తాం.') }}</p>

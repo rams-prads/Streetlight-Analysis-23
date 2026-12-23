@@ -7,6 +7,12 @@ import { PjSummaryRow, PjTone, SidePanelComponent, SummaryListComponent, TagComp
 /** What each kind of application is, in plain words. */
 export const APPLICATION_TYPES: { value: string; label: string }[] = [
   { value: 'NEW_CONNECTION', label: 'New connection' },
+  { value: 'TEMP_CONNECTION', label: 'Temporary connection' },
+  { value: 'SEWER_CONNECTION', label: 'Sewer connection' },
+  { value: 'PART_CONNECTION', label: 'Connection for a part' },
+  { value: 'ADDITIONAL_CONNECTION', label: 'Another connection' },
+  { value: 'SHIFTING', label: 'Move the connection' },
+  { value: 'METER_CONVERSION', label: 'Put in or take out a meter' },
   { value: 'OWNER_CHANGE', label: 'Change of owner' },
   { value: 'CATEGORY_CHANGE', label: 'Change of use' },
   { value: 'PIPE_SIZE_CHANGE', label: 'Change of pipe size' },
@@ -17,6 +23,33 @@ export const APPLICATION_TYPES: { value: string; label: string }[] = [
 
 export function applicationTypeText(code: string): string {
   return APPLICATION_TYPES.find((t) => t.value === code)?.label || code;
+}
+
+/** What was asked for, beyond the name and place. */
+export function applicationFacts(a: Pick<WaterApplication, 'appType' | 'details' | 'roadCut'>, categoryName: (code: string) => string): { label: string; value: string }[] {
+  const d = a.details || {};
+  const out: { label: string; value: string }[] = [];
+  const add = (label: string, value: unknown) => { if (value != null && value !== '' && value !== false) out.push({ label, value: String(value) }); };
+  add('Building or event', d.purpose && (d.purpose === 'CONSTRUCTION' ? 'Building work' : 'An event'));
+  add('Its permission', d.permitNo && `${d.permitNo}${d.permitFound ? `, ${d.permitFound.project || 'found in Building Permissions'}` : ''}`);
+  add('Wanted', d.validFrom && `${dateText(d.validFrom)} to ${dateText(d.validTo)}`);
+  add('Water', d.sewerOnly && 'Has its own source; joins the sewer only');
+  add('From the connection', d.parentNo);
+  add('In the name of', d.holderName);
+  add('For the part', d.label);
+  add('Area of the part', d.areaSqft && `${d.areaSqft} sq ft`);
+  add('Used for', a.appType !== 'SEWER_CONNECTION' && d.categoryCode && categoryName(d.categoryCode));
+  add('Changes to', d.toCategory && categoryName(d.toCategory));
+  add('Pipe', (d.toPipeSizeMm || d.pipeSizeMm) && `${d.toPipeSizeMm || d.pipeSizeMm} mm`);
+  add('Meter', d.toMetered === true ? 'To be put in' : d.toMetered === false ? 'To be taken out' : '');
+  add('New owner', d.newOwnerName);
+  add('Moves to', d.toAddress && [d.toDoorNo, d.toAddress].filter((x) => x).join(', '));
+  add('Plot area', d.plotAreaSqm && `${d.plotAreaSqm} sq m`);
+  add('Sewer line', d.sewerLineNo);
+  add('Road to cut', d.roadCuttingMetres && `${d.roadCuttingMetres} m`);
+  add('Road permission', a.roadCut && `${a.roadCut.cutNo}: ${a.roadCut.stateText}${a.roadCut.permissionNo ? `, ${a.roadCut.permissionNo}` : ''}`);
+  add('Reason', d.reason);
+  return out;
 }
 
 /** Where the application has got to, as the counter would say it. */

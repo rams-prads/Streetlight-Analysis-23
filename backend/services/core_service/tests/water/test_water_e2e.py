@@ -161,6 +161,9 @@ async def scenario():
                            user=CASHIER, expect=400)  # must be paid in full
             await api.post("/payments", {"applicationNo": no, "amount": 7400, "paymentMode": "CASH", "idempotencyKey": key()}, user=CASHIER)
             await api.post(f"/applications/{no}/actions", {"action": "COMPLETE_STEP", "remark": "Paid"}, user=OFFICER)
+            cut = (await api.get(f"/applications/{no}", OFFICER))["roadCut"]  # the inspection asked for it; no road is cut before it is granted
+            assert cut["state"] == "ASKED"
+            await api.post(f"/road-cuts/{cut['cutNo']}/decide", {"grant": True, "permissionNo": "ENG/RC/1"}, user=OFFICER)
             await api.post(f"/applications/{no}/actions", {"action": "COMPLETE_STEP", "remark": "Laid", "data": {"meter": {
                 "serialNo": "TEST-MTR-1", "make": "Itron", "sizeMm": 15, "fixedOn": str(datetime.date.today()), "initialReading": 0}}}, user=FIELD)
             done = await api.post(f"/applications/{no}/actions", {"action": "COMPLETE_STEP", "remark": "Activated"}, user=OFFICER)

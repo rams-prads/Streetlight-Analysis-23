@@ -6,7 +6,7 @@ import { WaterService } from '../../../../core/services/water.service';
 import { IconComponent } from '../../../../shared/components/icon/icon.component';
 import { PJ_UI, PjSummaryRow } from '../../../../shared/ui';
 import { dateText } from '../../call-utils';
-import { ASSET_LOOK, assetTag, FAULT_WORDS, faultTag, wardOf } from '../../network-utils';
+import { ASSET_LOOK, assetTag, FAULT_WORDS, faultTag, isLine, wardOf } from '../../network-utils';
 import { MapPick, WaterNetMapComponent } from '../../parts/water-net-map.component';
 
 /** The network on the map, with a key that is also the switch for each layer, and what was clicked beside it (SRS WTR-FR-001, 023). */
@@ -52,10 +52,10 @@ export class WaterNetworkMapComponent implements OnInit {
   readonly key = computed(() => {
     const d = this.data();
     const count = (k: string) => (d?.assets || []).filter((a) => a.kind === k && a.status !== 'RETIRED').length;
-    const names: Record<AssetKind, string> = { PIPE: 'Pipes', VALVE: 'Valves', BULK_METER: 'Bulk meters', SAMPLING_POINT: 'Sampling points', HYDRANT: 'Fire hydrants', RESERVOIR: 'Reservoirs', FILLING_POINT: 'Tanker filling points', PLANT: 'Treatment plants' };
+    const names: Record<AssetKind, string> = { PIPE: 'Pipes', VALVE: 'Valves', BULK_METER: 'Bulk meters', SAMPLING_POINT: 'Sampling points', HYDRANT: 'Fire hydrants', RESERVOIR: 'Reservoirs', FILLING_POINT: 'Tanker filling points', PLANT: 'Treatment plants', SEWER_LINE: 'Sewer lines', MANHOLE: 'Manholes' };
     return [
       { id: 'AREAS', text: 'Zones and DMAs', letter: '', shape: 'area', token: '--pj-water', count: d?.areas.length || 0 },
-      ...(Object.keys(names) as AssetKind[]).map((k) => ({ id: k, text: names[k], letter: ASSET_LOOK[k].letter, shape: k === 'PIPE' ? 'line' : 'dot', token: ASSET_LOOK[k].token, count: count(k) })).filter((k) => k.count),
+      ...(Object.keys(names) as AssetKind[]).map((k) => ({ id: k, text: names[k], letter: ASSET_LOOK[k].letter, shape: isLine(k) ? 'line' : 'dot', token: ASSET_LOOK[k].token, count: count(k) })).filter((k) => k.count),
       { id: 'FAULTS', text: 'Open leaks and bursts', letter: '!', shape: 'square', token: '--pj-problem-ink', count: d?.faults.length || 0 },
     ];
   });

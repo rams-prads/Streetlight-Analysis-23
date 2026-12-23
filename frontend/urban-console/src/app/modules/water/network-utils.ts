@@ -53,8 +53,13 @@ export const ASSET_LOOK: Record<AssetKind, { letter: string; token: string; icon
   HYDRANT: { letter: 'H', token: '--pj-svc-fnc', icon: 'ri-fire-line' },
   RESERVOIR: { letter: 'R', token: '--pj-water-deep', icon: 'ri-water-flash-line' },
   FILLING_POINT: { letter: 'F', token: '--pj-svc-eng', icon: 'ri-truck-line' },
+  SEWER_LINE: { letter: '', token: '--pj-svc-swm', icon: 'ri-route-line' },
+  MANHOLE: { letter: 'N', token: '--pj-svc-swm', icon: 'ri-focus-3-line' },
   PLANT: { letter: 'T', token: '--pj-svc-prk', icon: 'ri-recycle-line' },
 };
+
+/** The kinds drawn as a line. */
+export const isLine = (kind: string) => kind === 'PIPE' || kind === 'SEWER_LINE';
 
 /** A colour of the design system, for the map's canvas. */
 export function tokenColour(token: string): string {

@@ -21,16 +21,19 @@ from app.db.water_models import (
 )
 from app.schemas.water import ApplicationAction, ApplicationCreate
 from .common import (
-    ADMIN, WaterAPIRoute, WaterContext, audit, bad_request, balances, conflict, dues_total, dumps,
+    ADMIN, DEFAULT_SETTINGS, WaterAPIRoute, WaterContext, audit, bad_request, balances, conflict, dues_total, dumps,
     emit_event, get_setting, load_connection, loads, new_consumer_no, new_doc_no, not_found, notify, page, paginate,
     post_ledger, timeline, today, ward_maps, water_context,
 )
+from . import app_kinds, roadcuts
+from .charges import change_from_next_period
 from .connections import find_duplicates, record_change
 from .network import place_connections
+from .related import charge_new_holder, check_meter
 
 router = APIRouter(route_class=WaterAPIRoute)
 
-CHANGE_TYPES_REQUIRING_ACTIVE = {"OWNER_CHANGE", "CATEGORY_CHANGE", "PIPE_SIZE_CHANGE", "TEMP_DISCONNECTION"}
+CHANGE_TYPES_REQUIRING_ACTIVE = {"OWNER_CHANGE", "CATEGORY_CHANGE", "PIPE_SIZE_CHANGE", "TEMP_DISCONNECTION"} | app_kinds.ON_CONNECTION
 
 
 def _now() -> datetime.datetime:
@@ -76,6 +79,9 @@ def application_dict(app: WaterApplication, wards: Dict, consumer_no: Optional[s
     }
 
 
+CHANNEL_TEXT = {"COUNTER": "At the counter", "CSC": "At a service centre", "PORTAL": "Online", "APP": "On the app", "FIELD": "In the field"}
+
+
 @router.post("/applications", status_code=201)
 async def create_application(payload: ApplicationCreate, ctx: WaterContext = Depends(water_context),
                              db: AsyncSession = Depends(get_write_db)):
@@ -86,11 +92,13 @@ async def create_application(payload: ApplicationCreate, ctx: WaterContext = Dep
     conn: Optional[WaterConnection] = None
     warnings: List[Dict] = []
 
-    if payload.app_type == "NEW_CONNECTION":
+    sewer_only = payload.app_type == "SEWER_CONNECTION" and not payload.consumer_no  # a property with its own water
+    if payload.app_type in app_kinds.NEW_PLACE or sewer_only:
         missing = [name for name, value in (
             ("applicant name", payload.applicant_name), ("mobile number", payload.mobile_number),
-            ("ward", payload.ward_id), ("address", payload.address), ("pipe size", payload.pipe_size_mm),
-            ("metered / non-metered", payload.is_metered),
+            ("ward", payload.ward_id), ("address", payload.address),
+            *(() if sewer_only else (("pipe size", payload.pipe_size_mm),)),
+            *((("metered / non-metered", payload.is_metered),) if payload.app_type == "NEW_CONNECTION" else ()),
         ) if value in (None, "")]
         if missing:
             raise bad_request("Please fill in: " + ", ".join(missing) + ".")
@@ -99,14 +107,17 @@ async def create_application(payload: ApplicationCreate, ctx: WaterContext = Dep
             raise bad_request("Ward not found.")
         ctx.ensure_scope(ward.id)
         fees = await get_setting(db, ctx.tenant_id, "fees.connection")
-        if str(payload.pipe_size_mm) not in fees.get("byPipeSizeMm", {}):
+        if not sewer_only and str(payload.pipe_size_mm) not in fees.get("byPipeSizeMm", {}):
             raise bad_request(f"Pipe size {payload.pipe_size_mm} mm is not in the fee table. Allowed: {', '.join(sorted(fees['byPipeSizeMm'], key=int))} mm.")
+        temporary = await app_kinds.new_place_details(db, ctx, payload) if payload.app_type == "TEMP_CONNECTION" else {}
         details = {
-            "categoryCode": await _validate_category(db, ctx.tenant_id, payload.category_code),
-            "pipeSizeMm": payload.pipe_size_mm, "isMetered": payload.is_metered, "locality": payload.locality,
+            "categoryCode": await _validate_category(db, ctx.tenant_id, temporary.get("categoryCode") or payload.category_code),
+            "pipeSizeMm": payload.pipe_size_mm or 0, "isMetered": bool(payload.is_metered) and not sewer_only, "locality": payload.locality,
             "pincode": payload.pincode, "oldAssessmentNo": payload.old_assessment_no, "upin": payload.upin,
-            "supplyArea": payload.supply_area, "zoneId": ward.zone_id,
+            "supplyArea": payload.supply_area, "zoneId": ward.zone_id, **temporary,
         }
+        if sewer_only:
+            details.update(sewerOnly=True, plotAreaSqm=payload.plot_area_sqm)
         warnings = await find_duplicates(db, ctx.tenant_id, address=payload.address, door_no=payload.door_no,
                                          latitude=payload.latitude, longitude=payload.longitude)
         ward_id, address, door_no = ward.id, payload.address, payload.door_no
@@ -140,6 +151,8 @@ async def create_application(payload: ApplicationCreate, ctx: WaterContext = Dep
             if payload.pipe_size_mm == conn.pipe_size_mm:
                 raise bad_request("The connection already has this pipe size.")
             details = {"fromPipeSizeMm": conn.pipe_size_mm, "toPipeSizeMm": payload.pipe_size_mm}
+        elif payload.app_type in app_kinds.ON_CONNECTION:
+            details = await app_kinds.change_details(db, ctx, conn, payload, _validate_category)
         else:
             details = {}
         open_same = await db.scalar(select(WaterApplication.application_no).where(
@@ -158,7 +171,8 @@ async def create_application(payload: ApplicationCreate, ctx: WaterContext = Dep
             raise bad_request(str(exc))
 
     workflow = await get_setting(db, ctx.tenant_id, "workflow")
-    template = workflow.get(payload.app_type)
+    # a city that stored its workflow before a kind existed gets that kind's shipped steps
+    template = workflow.get(payload.app_type) or DEFAULT_SETTINGS["workflow"].get(payload.app_type)
     if not template:
         raise bad_request(f"No workflow is configured for {payload.app_type}.")
     steps = [{**s, "status": "PENDING" if s.get("enabled", True) else "SKIPPED"} for s in template]
@@ -167,7 +181,8 @@ async def create_application(payload: ApplicationCreate, ctx: WaterContext = Dep
         tenant_id=ctx.tenant_id, sub_tenant_id=ctx.sub_tenant_id,
         application_no=await new_doc_no(db, ctx.tenant_id, "WAP", "application"),
         app_type=payload.app_type, connection_id=conn.id if conn else None, channel=payload.channel,
-        applicant_name=payload.applicant_name, mobile_number=payload.mobile_number, email=payload.email,
+        applicant_name=payload.applicant_name or (conn.consumer_name if conn and payload.app_type in app_kinds.ON_CONNECTION else None),
+        mobile_number=payload.mobile_number or (conn.mobile_number if conn and payload.app_type in app_kinds.ON_CONNECTION else None), email=payload.email,
         aadhaar_hash=aadhaar_hash, aadhaar_last4=aadhaar_last4, consent_recorded=True,
         ward_id=ward_id, address=address, door_no=door_no, latitude=lat, longitude=lng,
         details_json=dumps(details), documents_json=dumps(payload.documents), warnings_json=dumps(warnings),
@@ -177,7 +192,7 @@ async def create_application(payload: ApplicationCreate, ctx: WaterContext = Dep
     app.steps_json = dumps(steps)
     db.add(app)
     await db.flush()
-    timeline(db, ctx, "application", app.id, "FILED", f"{payload.app_type} via {payload.channel}")
+    timeline(db, ctx, "application", app.id, "FILED", CHANNEL_TEXT.get(payload.channel, payload.channel))
     audit(db, ctx, "APPLICATION_FILED", "application", app.id, None,
           {"applicationNo": app.application_no, "type": app.app_type, "consumerNo": conn.consumer_no if conn else None})
     await notify(db, ctx.tenant_id, recipient=payload.mobile_number or (conn.mobile_number if conn else None),
@@ -239,19 +254,23 @@ async def get_application(application_no: str, ctx: WaterContext = Depends(water
     result["timeline"] = [{"action": e.action, "remark": e.remark, "actor": e.actor, "at": e.at} for e in events]
     bal = await balances(db, ctx.tenant_id, application_id=app.id)
     result["amountOutstanding"] = float(max(dues_total(bal), Decimal("0")))
+    result["roadCut"] = await roadcuts.brief(db, app)
     return result
 
 
 async def _post_estimate(db: AsyncSession, ctx: WaterContext, app: WaterApplication) -> None:
     """Works out charges from the fee table and raises them against the application (WB-05)."""
     details = loads(app.details_json, {})
-    fees = await get_setting(db, ctx.tenant_id, "fees.connection")
-    metres = Decimal(str(details.get("roadCuttingMetres", 0) or 0))
-    pipe = details.get("pipeSizeMm") if app.app_type == "NEW_CONNECTION" else details.get("toPipeSizeMm")
-    lines = [
-        {"component": "CONNECTION_FEE", "label": f"Connection charge ({pipe} mm)", "amount": money(fees["byPipeSizeMm"][str(pipe)])},
-        {"component": "ROAD_CUTTING", "label": f"Road cutting ({metres} m)", "amount": money(metres * Decimal(str(fees.get("roadCuttingPerMetre", 0))))},
-    ]
+    if app.app_type in app_kinds.ON_CONNECTION | {"TEMP_CONNECTION"}:
+        lines = await app_kinds.estimate(db, ctx, app, details)
+    else:
+        fees = await get_setting(db, ctx.tenant_id, "fees.connection")
+        metres = Decimal(str(details.get("roadCuttingMetres", 0) or 0))
+        pipe = details.get("pipeSizeMm") if app.app_type == "NEW_CONNECTION" else details.get("toPipeSizeMm")
+        lines = [
+            {"component": "CONNECTION_FEE", "label": f"Connection charge ({pipe} mm)", "amount": money(fees["byPipeSizeMm"][str(pipe)])},
+            {"component": "ROAD_CUTTING", "label": f"Road cutting ({metres} m)", "amount": money(metres * await roadcuts.rate_of(db, ctx.tenant_id, details.get("roadSurface")))},
+        ]
     if app.app_type == "NEW_CONNECTION":
         deposit = fees.get("depositByCategory", {}).get(details["categoryCode"])
         if deposit is None:
@@ -277,10 +296,14 @@ async def _activate_connection(db: AsyncSession, ctx: WaterContext, app: WaterAp
     warnings = await find_duplicates(db, ctx.tenant_id, address=app.address, door_no=app.door_no,
                                      latitude=app.latitude, longitude=app.longitude)
     app.warnings_json = dumps(warnings)
+    parent = await db.get(WaterConnection, app.connection_id) if app.connection_id else None  # a part or additional connection hangs on this one
+    if parent is not None:
+        details = {**details, "locality": parent.locality, "pincode": parent.pincode, "oldAssessmentNo": parent.old_assessment_no, "upin": parent.upin, "zoneId": parent.zone_id,
+                   "supplyArea": parent.supply_area}
     conn = WaterConnection(
         tenant_id=ctx.tenant_id, sub_tenant_id=app.sub_tenant_id,
         consumer_no=await new_consumer_no(db, ctx.tenant_id),
-        consumer_name=app.applicant_name, mobile_number=app.mobile_number, email=app.email,
+        consumer_name=details.get("holderName") or app.applicant_name, mobile_number=details.get("holderMobile") or app.mobile_number, email=app.email,
         aadhaar_hash=app.aadhaar_hash, aadhaar_last4=app.aadhaar_last4,
         door_no=app.door_no, address=app.address, locality=details.get("locality"), pincode=details.get("pincode"),
         old_assessment_no=details.get("oldAssessmentNo"), upin=details.get("upin"),
@@ -296,6 +319,7 @@ async def _activate_connection(db: AsyncSession, ctx: WaterContext, app: WaterAp
     await db.flush()
     app.connection_id = conn.id
     await place_connections(db, ctx.tenant_id, ctx.username)
+    await app_kinds.connection_made(db, ctx, app, conn, details, parent.id if parent else None)
 
     # application charges stay on the application; the deposit is now held against the connection
     deposit_paid = Decimal("0.00")
@@ -310,12 +334,15 @@ async def _activate_connection(db: AsyncSession, ctx: WaterContext, app: WaterAp
 
     meter_data = details.get("meter")
     if conn.is_metered and meter_data:
-        db.add(WaterMeter(
+        meter = WaterMeter(
             tenant_id=ctx.tenant_id, connection_id=conn.id, serial_no=meter_data["serialNo"], make=meter_data["make"],
             size_mm=int(meter_data["sizeMm"]), seal_no=meter_data.get("sealNo"),
             initial_reading=Decimal(str(meter_data.get("initialReading", 0))),
             fixed_on=datetime.date.fromisoformat(str(meter_data["fixedOn"])), status="ACTIVE", created_by=ctx.username,
-        ))
+        )
+        db.add(meter)
+        await db.flush()
+        await app_kinds.meter_details(db, ctx, meter, meter_data)
         emit_event(db, ctx.tenant_id, "meter.fixed", conn.id, {"consumerNo": conn.consumer_no, "serialNo": meter_data["serialNo"],
                                                               "make": meter_data["make"], "sizeMm": meter_data["sizeMm"]})
     emit_event(db, ctx.tenant_id, "connection.created", conn.id, {
@@ -348,36 +375,49 @@ async def _apply_step(db: AsyncSession, ctx: WaterContext, app: WaterApplication
         if metres < 0:
             raise bad_request("Road cutting length cannot be negative.")
         details["roadCuttingMetres"] = metres
+        details["roadSurface"] = str(data.get("roadSurface") or "BLACK_TOP").upper()
+        app_kinds.inspected(app, details, data)
         details["inspection"] = {"remark": payload.remark, "photoRef": payload.photo_ref, "by": ctx.username,
                                  "latitude": payload.latitude, "longitude": payload.longitude}
-        if app.app_type == "NEW_CONNECTION" and payload.latitude is not None and payload.longitude is not None:
+        if app.connection_id is None and payload.latitude is not None and payload.longitude is not None:
             app.latitude, app.longitude = payload.latitude, payload.longitude
+        await roadcuts.ask(db, ctx, app, metres, details["roadSurface"])
     elif code == "ESTIMATE_PAYMENT":
         bal = await balances(db, ctx.tenant_id, application_id=app.id)
         if dues_total(bal) > 0:
             raise bad_request(f"Estimate not fully paid yet: ₹{dues_total(bal)} outstanding.")
     elif code == "WORK_ORDER":
+        app_kinds.before_meter_goes(details, data)
         if details.get("isMetered"):
             meter = data.get("meter") or {}
             required = [k for k in ("serialNo", "make", "sizeMm", "fixedOn") if not meter.get(k)]
             if required:
                 raise bad_request("Meter details missing: " + ", ".join(required) + ".")
+            if meter.get("owner") not in (None, "", "CITY", "PRIVATE"):
+                raise bad_request("The meter belongs to the city or to the consumer.")
+            await check_meter(db, ctx.tenant_id, str(meter["make"]), meter.get("owner"))
             exists = await db.scalar(select(WaterMeter.id).where(WaterMeter.tenant_id == ctx.tenant_id,
                                                                  WaterMeter.serial_no == str(meter["serialNo"]).strip()))
             if exists:
                 raise conflict(f"Meter serial {meter['serialNo']} is already registered.")
             try:
                 datetime.date.fromisoformat(str(meter["fixedOn"]))
+                if meter.get("warrantyUntil"):
+                    datetime.date.fromisoformat(str(meter["warrantyUntil"]))
                 float(meter.get("initialReading", 0))
                 int(meter["sizeMm"])
             except (TypeError, ValueError):
                 raise bad_request("Meter fixed date must be YYYY-MM-DD, size and initial reading must be numbers.")
             meter["serialNo"] = str(meter["serialNo"]).strip()
             details["meter"] = meter
+        await roadcuts.before_work(db, ctx, app)
         details["workOrder"] = {"remark": payload.remark, "photoRef": payload.photo_ref, "by": ctx.username}
     elif code == "ACTIVATION":
         app.details_json = dumps(details)
-        await _activate_connection(db, ctx, app)
+        if app.app_type == "SEWER_CONNECTION" and conn is not None:
+            await app_kinds.sewer_joined(db, ctx, app, conn, details, "WITH_WATER")
+        else:
+            await _activate_connection(db, ctx, app)
         return
     elif code == "APPROVAL":
         if conn is None:
@@ -394,14 +434,17 @@ async def _apply_step(db: AsyncSession, ctx: WaterContext, app: WaterApplication
                 record_change(db, ctx, conn, "aadhaar_last4", app.aadhaar_last4, reason)
             emit_event(db, ctx.tenant_id, "connection.owner_changed", conn.id,
                        {"consumerNo": conn.consumer_no, "applicationNo": app.application_no})
+            await charge_new_holder(db, ctx, conn, app.application_no)
             audit(db, ctx, "OWNER_CHANGED", "connection", conn.id, old_owner, {"name": conn.consumer_name})
         elif app.app_type == "CATEGORY_CHANGE":
             await _validate_category(db, ctx.tenant_id, details["toCategory"])
-            record_change(db, ctx, conn, "category_code", details["toCategory"], f"{app.application_no}: {payload.remark}")
-            emit_event(db, ctx.tenant_id, "connection.changed", conn.id, {"consumerNo": conn.consumer_no, "fields": ["category_code"]})
+            change = await change_from_next_period(db, ctx, conn, "category_code", details["toCategory"], app.application_no, payload.remark)
+            details["effectiveFrom"] = change.effective_from.isoformat()
         elif app.app_type == "PIPE_SIZE_CHANGE":
             record_change(db, ctx, conn, "pipe_size_mm", int(details["toPipeSizeMm"]), f"{app.application_no}: {payload.remark}")
             emit_event(db, ctx.tenant_id, "connection.changed", conn.id, {"consumerNo": conn.consumer_no, "fields": ["pipe_size_mm"]})
+        elif app.app_type in app_kinds.ON_CONNECTION:
+            await app_kinds.approved(db, ctx, app, conn, details, payload.remark)
         elif app.app_type == "PERM_DISCONNECTION":
             bal = await balances(db, ctx.tenant_id, connection_id=conn.id)
             if dues_total(bal) > 0:
@@ -458,6 +501,7 @@ async def act_on_application(application_no: str, payload: ApplicationAction, ct
         app.current_step = None
         app.completed_at = _now()
         app.steps_json = dumps(steps)
+        await roadcuts.not_needed(db, ctx, app)
         timeline(db, ctx, "application", app.id, "REJECTED", payload.remark)
         audit(db, ctx, "APPLICATION_REJECTED", "application", app.id, None, {"step": step["code"], "remark": payload.remark})
         await notify(db, ctx.tenant_id, recipient=app.mobile_number, template="APPLICATION_REJECTED", ref_no=app.application_no,

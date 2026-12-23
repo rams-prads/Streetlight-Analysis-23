@@ -17,6 +17,7 @@ import {
 import { PtxRegister, wardText } from '../../property-tax/shared/ptx-register';
 import { ConnectionPanelComponent, addressText, connectionTag } from '../dialogs/connection-panel/connection-panel.component';
 import { WaterPlaceFormComponent } from '../dialogs/network/water-place-form.component';
+import { WaterServiceBlockComponent } from '../dialogs/service/water-service-block.component';
 import { WaterDocumentComponent } from '../water-document.component';
 import { dmy, errorText, saveBlob, todayIso } from '../water-utils';
 
@@ -31,6 +32,7 @@ import { dmy, errorText, saveBlob, todayIso } from '../water-utils';
   imports: [
     CommonModule, FormsModule, IconComponent, PjMoneyPipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent,
     EmptyStateComponent, ErrorStateComponent, PaginationComponent, ConnectionPanelComponent, WaterDocumentComponent, WaterPlaceFormComponent,
+    WaterServiceBlockComponent,
   ],
   templateUrl: './water-connections.component.html',
 })
@@ -85,7 +87,6 @@ export class WaterConnectionsComponent implements OnInit {
 
   edit: any = {};
   meterForm: any = {};
-  change: any = {};
 
   private destroyRef = inject(DestroyRef);
 
@@ -165,8 +166,6 @@ export class WaterConnectionsComponent implements OnInit {
           reason: '' };
         this.meterForm = { serialNo: '', make: '', sizeMm: c.pipeSizeMm, sealNo: '', initialReading: 0, fixedOn: todayIso(),
           finalReadingOfOld: null, reason: '' };
-        this.change = { appType: 'OWNER_CHANGE', applicantName: '', mobileNumber: '', categoryCode: c.categoryCode,
-          pipeSizeMm: c.pipeSizeMm, reason: '', documents: '' };
         this.setTab(this.tab());
       },
       error: (e) => this.dialog.showToast(errorText(e), 'error'),
@@ -265,29 +264,10 @@ export class WaterConnectionsComponent implements OnInit {
     });
   }
 
-  fileChange(): void {
-    const c = this.selected()!;
-    const ch = this.change;
-    const body: any = { appType: ch.appType, consumerNo: c.consumerNo, channel: 'COUNTER', consent: true, reason: ch.reason,
-      documents: (ch.documents || '').split(',').map((d: string) => d.trim()).filter((d: string) => d) };
-    if (ch.appType === 'OWNER_CHANGE') Object.assign(body, { applicantName: ch.applicantName, mobileNumber: ch.mobileNumber });
-    if (ch.appType === 'CATEGORY_CHANGE') body.categoryCode = ch.categoryCode;
-    if (ch.appType === 'PIPE_SIZE_CHANGE') body.pipeSizeMm = Number(ch.pipeSizeMm);
-    this.water.post('/applications', body).subscribe({
-      next: (a) => this.dialog.showToast(`Application ${a.applicationNo} filed. Track it under Applications.`, 'success'),
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
-  }
-
-  async uploadDoc(ev: Event): Promise<void> {
-    const file = (ev.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    this.water.upload(file, file.name).subscribe({
-      next: (r) => {
-        this.change.documents = [this.change.documents, r.ref].filter((x) => x).join(', ');
-        this.dialog.showToast('Document uploaded', 'success');
-      },
-      error: (e) => this.dialog.showToast(errorText(e), 'error'),
-    });
+  /** Something about the connection was saved in one of its own forms. */
+  told(text: string): void {
+    this.dialog.showToast(text, 'success');
+    this.open(this.selected()!.consumerNo);
+    this.list.load();
   }
 }

@@ -213,6 +213,13 @@ export class WaterCitizenDashboardComponent {
     if (rest > CENT) raw.push({ key: 'other', color: 'other', label: this.L('Other water charge', 'ఇతర నీటి ఛార్జీ'), note: '', amount: rest });
     if (b.fixedCharge > CENT) raw.push({ key: 'fixed', color: 'fixed', label: this.L('Fixed charge', 'స్థిర ఛార్జీ'), note: this.L('Same every month', 'ప్రతి నెలా ఒకటే'), amount: b.fixedCharge });
     if (b.cess > CENT) raw.push({ key: 'cess', color: 'other', label: this.L('Cess', 'సెస్'), note: '', amount: b.cess });
+    for (const l of b.lines || []) {
+      if (l.amount > CENT) raw.push({ key: l.component, color: 'other', label: this.L(l.labelEn, l.labelTe), note: '', amount: l.amount });
+    }
+    // a concession comes off the water, so the parts still add up to the bill
+    const less = (b.lines || []).reduce((n: number, l: { amount: number }) => n + Math.min(0, l.amount), 0);
+    const water = raw.find((p) => p.color === 'water');
+    if (less < 0 && water) Object.assign(water, { amount: Math.max(0, round(water.amount + less)), note: this.L('After your concession', 'మీ రాయితీ తర్వాత') });
     const total = raw.reduce((n, p) => n + p.amount, 0) || 1;
     return raw.map((p) => ({ ...p, share: (p.amount / total) * 100 }));
   });

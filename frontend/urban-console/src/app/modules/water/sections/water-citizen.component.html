@@ -48,6 +48,7 @@
         @case ('connection') {
           <pj-owe [label]="due() > 0 ? L('You owe', 'మీరు చెల్లించాల్సింది') : L('Nothing to pay', 'చెల్లించాల్సింది లేదు')" [amount]="due()"
             [tag]="dueTag().text" [tone]="dueTag().tone" [line]="dueLine()" [payLabel]="due() > 0 ? L('Pay my bill', 'బిల్లు చెల్లించండి') : ''" (pay)="go('pay')" />
+          @if (service(); as s) { <app-water-citizen-notices [service]="s" [consumerNo]="a.consumerNo" [mobile]="mobile" (answer)="answer($event)" (pay)="go('pay')" /> }
           <app-water-known-problems [incidents]="a.areaIncidents || []" />
           @if (a.supply) { <app-water-citizen-supply [supply]="a.supply" [lang]="i18n.lang()" [compact]="true" /> }
           @for (c of toAnswer(); track c.complaintNo) { <app-water-citizen-answer [complaint]="c" (answered)="answered($event)" /> }
@@ -144,4 +145,5 @@
       }
     }
   }
+  @if (asking(); as q) { <pj-ask [ask]="q" [api]="water" (closed)="asked($event)" /> }
 </div>

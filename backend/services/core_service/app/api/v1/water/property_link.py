@@ -11,6 +11,8 @@ property's details filled in.
 This is the one file in Water that reads Property Tax tables, so the link is easy to see, test and switch off: setting
 'integrationLinks' > 'PTX-CITIZEN' (switching it off never stops the module's own work, WB-IR-08).
 """
+import datetime
+import json
 import re
 from typing import Dict, List, Optional, Tuple
 
@@ -19,9 +21,10 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.water_calc import payment_status
-from app.db.ptx_models import PtxCitizenLink, PtxParty, PtxProperty
+from app.db.ptx_models import PtxCitizenLink, PtxEvent, PtxParty, PtxProperty
 from app.db.session import get_read_db, get_write_db
-from app.db.water_models import WaterConnection
+from app.db.water_models import WaterConnection, utcnow
+from app.db.water_service_models import WaterHolderChange
 from .common import (
     DEFAULT_SETTINGS, WaterAPIRoute, WaterContext, audit, balances, dues_summary, get_setting, ward_maps, water_context,
 )
@@ -114,6 +117,61 @@ async def my_connections(ctx: WaterContext = Depends(water_context), db: AsyncSe
                 "upin": prop.upin, "relation": link.relation, "contactMobile": link.mobile_number,
             })
     return {"enabled": True, "properties": properties, "connections": connections}
+
+
+# ------------------------------------------------------------------------------------------------
+# A property changes hands (SRS WTR-FR-007, link I-06). ptx/cases.py calls this when it approves a mutation.
+# ------------------------------------------------------------------------------------------------
+
+def _name(value: Optional[str]) -> str:
+    return re.sub(r"[^a-z0-9\u0c00-\u0c7f]", "", (value or "").lower())
+
+
+async def property_changed_hands(db: AsyncSession, tenant_id: str, upin: str, source_no: str, *, actor: str) -> int:
+    """
+    Every water connection on the property gets a change of holder: made at once when the old owner held the connection, left for an
+    officer when somebody else did (a tenant keeps their own connection). Does not commit. Safe to run again for the same mutation.
+    """
+    from .related import make_holder
+    mode = (await get_setting(db, tenant_id, "holderChange")).get("onMutation", "AUTO")
+    prop = await db.scalar(select(PtxProperty).where(PtxProperty.tenant_id == tenant_id, PtxProperty.upin == upin))
+    if mode == "OFF" or prop is None:
+        return 0
+    parties = (await db.execute(select(PtxParty).where(PtxParty.property_id == prop.id, PtxParty.role == "OWNER").order_by(PtxParty.share_percent.desc(), PtxParty.full_name))).scalars().all()
+    new = [p for p in parties if p.is_current]
+    before = [p for p in parties if not p.is_current]
+    if not new:
+        return 0
+    ctx = WaterContext(tenant_id=tenant_id, sub_tenant_id=None, user={}, username=actor, roles=set(), ip=None)
+    conns = (await db.execute(select(WaterConnection).where(WaterConnection.tenant_id == tenant_id, WaterConnection.status != "CLOSED", _on_property(prop)))).scalars().all()
+    made = 0
+    for c in conns:
+        if await db.scalar(select(WaterHolderChange.id).where(WaterHolderChange.connection_id == c.id, WaterHolderChange.source_no == source_no)):
+            continue
+        if _name(c.consumer_name) in {_name(p.full_name) for p in new}:
+            continue  # already in the new owner's name
+        h = WaterHolderChange(tenant_id=tenant_id, connection_id=c.id, source_no=source_no, upin=upin, old_name=c.consumer_name, new_name=new[0].full_name, new_mobile=_digits(new[0].mobile_number) or None)
+        db.add(h)
+        await db.flush()
+        held_by_owner = _name(c.consumer_name) in {_name(p.full_name) for p in before} or (
+            _digits(c.mobile_number) and _digits(c.mobile_number) in {_digits(p.mobile_number) for p in before})
+        if mode == "AUTO" and held_by_owner:
+            await make_holder(db, ctx, c, h)
+        else:
+            h.note = None if held_by_owner else "The connection was not in the old owner's name. Check who uses it."
+        made += 1
+    return made
+
+
+async def missed_mutations(db: AsyncSession, ctx: WaterContext) -> int:
+    """Daily: mutations approved in the last month that no connection has heard of, for example because the UPIN was put on it since."""
+    since = utcnow() - datetime.timedelta(days=31)
+    made = 0
+    for payload in (await db.execute(select(PtxEvent.payload_json).where(PtxEvent.tenant_id == ctx.tenant_id, PtxEvent.event_type == "mutation.approved", PtxEvent.created_at >= since)
+                                     .order_by(PtxEvent.created_at))).scalars().all():
+        e = json.loads(payload)
+        made += await property_changed_hands(db, ctx.tenant_id, e["upin"], e["applicationNo"], actor="system")
+    return made
 
 
 # ------------------------------------------------------------------------------------------------

@@ -43,8 +43,11 @@ from .incidents import area_notices
 from .losses import monthly_balance_job
 from .network import place_connections
 from .payments import reconcile_pending_intents
-from .property_link import citizen_may_open
+from .charges import apply_due_changes, lines_of
+from .property_link import citizen_may_open, missed_mutations
+from .sewer import cover_new_connections
 from .supply import shutdown_reminders, supply_for
+from .temporary import temporary_job
 from .trips import trips_job
 
 router = APIRouter(route_class=WaterAPIRoute)
@@ -411,10 +414,11 @@ async def citizen_lookup(consumer_no: str = Query(..., alias="consumerNo"), mobi
     since = utcnow() - datetime.timedelta(days=float(await get_setting(db, ctx.tenant_id, "complaint.reopenDays")))
     for c, item in zip(complaints, told):  # is it fixed? asked of the person who complained, here only when they complained here
         item["canAnswer"] = c.created_by == ctx.username and c.status == "CLOSED" and not item["ticketNo"] and item["answer"] in (None, "WAITING") and c.closed_at >= since
+    extra = await lines_of(db, [b.id for b in bills])
     return {
         "consumerNo": conn.consumer_no, "consumerName": conn.consumer_name, "address": conn.address, "status": conn.status,
         "category": conn.category_code, "isMetered": conn.is_metered, "dues": dues_summary(bal), "paymentStatus": payment_status(bal),
-        "bills": [bill_dict(b) for b in bills],
+        "bills": [bill_dict(b, lines=extra.get(b.id)) for b in bills],
         "receipts": [{"receiptNo": r.receipt_no, "amount": float(r.amount), "date": r.receipt_date, "mode": r.payment_mode,
                       "status": r.status, "verificationCode": r.verification_code} for r in receipts],
         "complaints": told, "areaIncidents": await area_notices(db, ctx.tenant_id, conn.ward_id, conn_id=conn.id), "supply": await supply_for(db, conn),
@@ -458,6 +462,10 @@ async def run_daily_jobs(ctx: WaterContext = Depends(water_context), db: AsyncSe
     result["complaintsUnanswered"] = await close_unanswered(db, ctx.tenant_id)
     result["applicationEscalations"] = await escalate_overdue_applications(db, ctx)
     result["connectionsPlaced"] = await place_connections(db, ctx.tenant_id)
+    result["changesApplied"] = await apply_due_changes(db, ctx)
+    result["toldToJoinSewer"] = await cover_new_connections(db, ctx)
+    result["temporary"] = await temporary_job(db, ctx)
+    result["newHolders"] = await missed_mutations(db, ctx)
     await db.commit()
     result["waterBalance"] = await monthly_balance_job(db, ctx.tenant_id)
     result["shutdownReminders"] = await shutdown_reminders(db, ctx.tenant_id)

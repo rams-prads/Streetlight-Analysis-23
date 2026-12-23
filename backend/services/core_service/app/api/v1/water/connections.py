@@ -127,6 +127,7 @@ async def my_water_access(ctx: WaterContext = Depends(water_context), db: AsyncS
     ward_list = sorted(
         [w for w in wards.values() if ctx.in_scope(w["wardId"])], key=lambda w: w["wardNumber"]
     )
+    cut, temporary = await get_setting(db, ctx.tenant_id, "roadCut"), await get_setting(db, ctx.tenant_id, "temporary")
     return {
         "username": ctx.username,
         "roles": sorted(ctx.roles),
@@ -140,6 +141,10 @@ async def my_water_access(ctx: WaterContext = Depends(water_context), db: AsyncS
         "upi": await get_setting(db, ctx.tenant_id, "upi"),
         "staffTimeoutMinutes": await get_setting(db, ctx.tenant_id, "session.staffTimeoutMinutes"),
         "settingKeys": sorted(DEFAULT_SETTINGS.keys()),
+        "pipeSizes": sorted(int(k) for k in (await get_setting(db, ctx.tenant_id, "fees.connection")).get("byPipeSizeMm") or {}),
+        "meterMakes": (await get_setting(db, ctx.tenant_id, "meters")).get("approvedMakes") or [],
+        "roadSurfaces": [{"code": s["code"], "en": s["en"], "te": s["te"]} for s in cut.get("surfaces") or []],
+        "temporaryMaxDays": int(temporary.get("maxDays") or 0),
     }
 
 
@@ -227,6 +232,7 @@ async def get_connection(consumer_no: str, ctx: WaterContext = Depends(water_con
     base = summary_of(conn, wards, bal)
     meter = await db.scalar(select(WaterMeter).where(WaterMeter.connection_id == conn.id, WaterMeter.status.in_(["ACTIVE", "FAULTY"])))
     route = await db.get(WaterRoute, conn.route_id) if conn.route_id else None
+    from .related import meter_facts, service_of
     return ConnectionDetail(
         **base.model_dump(),
         email=conn.email, aadhaar_masked=f"XXXX-XXXX-{conn.aadhaar_last4}" if conn.aadhaar_last4 else None,
@@ -238,8 +244,9 @@ async def get_connection(consumer_no: str, ctx: WaterContext = Depends(water_con
         meter=None if meter is None else {
             "id": meter.id, "serialNo": meter.serial_no, "make": meter.make, "sizeMm": meter.size_mm,
             "sealNo": meter.seal_no, "initialReading": float(meter.initial_reading), "fixedOn": meter.fixed_on,
-            "status": meter.status,
+            "status": meter.status, **await meter_facts(db, meter),
         },
+        service=await service_of(db, conn),
         network=await place_dict(db, conn),
         created_at=conn.created_at,
     )
@@ -253,7 +260,7 @@ async def get_dues(consumer_no: str, ctx: WaterContext = Depends(water_context),
     return await dues_status_of(db, conn)
 
 
-def bill_dict(b: WaterBill, adjustments: Decimal = Decimal("0")) -> Dict:
+def bill_dict(b: WaterBill, adjustments: Decimal = Decimal("0"), lines: Optional[List[Dict]] = None) -> Dict:
     import json
     return {
         "id": b.id, "billNo": b.bill_no, "cycle": b.cycle, "periodFrom": b.period_from, "periodTo": b.period_to,
@@ -261,7 +268,7 @@ def bill_dict(b: WaterBill, adjustments: Decimal = Decimal("0")) -> Dict:
         "previousReading": float(b.previous_reading) if b.previous_reading is not None else None,
         "currentReading": float(b.current_reading) if b.current_reading is not None else None,
         "consumptionKl": float(b.consumption_kl), "slabBreakup": json.loads(b.slab_breakup_json or "[]"),
-        "waterCharge": float(b.water_charge), "fixedCharge": float(b.fixed_charge), "cess": float(b.cess),
+        "waterCharge": float(b.water_charge), "fixedCharge": float(b.fixed_charge), "cess": float(b.cess), "lines": lines or [],
         "currentDemand": float(b.current_demand), "arrears": float(b.arrears), "penalty": float(b.penalty),
         "otherDues": float(b.other_dues), "advanceAdjusted": float(b.advance_adjusted),
         "totalPayable": float(b.total_payable), "approvedAdjustments": float(adjustments),
@@ -284,7 +291,9 @@ async def bill_history(consumer_no: str, limit: int = Query(24, ge=1, le=240),
         .group_by(WaterLedger.bill_id)
     )).all()
     adjustments = {bill_id: money(total) for bill_id, total in adj_rows}
-    return [bill_dict(b, adjustments.get(b.id, Decimal("0"))) for b in bills]
+    from .charges import lines_of
+    extra = await lines_of(db, [b.id for b in bills])
+    return [bill_dict(b, adjustments.get(b.id, Decimal("0")), extra.get(b.id)) for b in bills]
 
 
 @router.get("/connections/{consumer_no}/ledger")

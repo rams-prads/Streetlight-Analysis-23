@@ -101,50 +101,7 @@ export function printArea(): void {
   setTimeout(() => window.print(), 50);
 }
 
-export function currentPosition(): Promise<{ lat: number; lng: number }> {
-  return new Promise((resolve, reject) => {
-    if (!('geolocation' in navigator)) {
-      reject(new Error('This device cannot share its location.'));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }),
-      () => reject(new Error('Location is off or not allowed. Turn on location and try again.')),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
-    );
-  });
-}
-
-/** Shrinks a camera photo to at most 1280 px so it stores offline and syncs quickly on 4G (WB-NF-05). */
-export function compressPhoto(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read the photo.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('The file is not a photo.'));
-      img.onload = () => {
-        const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-export function dataUrlToBlob(dataUrl: string): Blob {
-  const [head, body] = dataUrl.split(',');
-  const mime = head.match(/data:(.*?);/)?.[1] || 'image/jpeg';
-  const bin = atob(body);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Blob([bytes], { type: mime });
-}
+export { compressPhoto, currentPosition, dataUrlToBlob } from '../../shared/device/device';
 
 /**
  * Offline store for field readings and photos (WB-13, WB-NF-33). Records stay on the device in IndexedDB

@@ -20,8 +20,10 @@ from .common import (
     ADMIN, WaterAPIRoute, WaterContext, audit, bad_request, get_setting, loads, not_found, today, water_context,
 )
 from .payments import post_refund, reverse_receipt
+from .settlement import decide_scheme
 
 router = APIRouter(route_class=WaterAPIRoute)
+BY_COMMISSIONER = ("TARIFF", "SETTLEMENT_SCHEME")  # a rule for everybody, not an amount for one consumer
 
 
 async def approval_limit(db: AsyncSession, ctx: WaterContext) -> Optional[Decimal]:
@@ -53,7 +55,7 @@ def approval_dict(a: WaterApproval, consumer_no: Optional[str], can_decide: bool
 async def _can_decide(db: AsyncSession, ctx: WaterContext, a: WaterApproval) -> bool:
     if a.status != "PENDING" or a.requested_by == ctx.username:
         return False
-    if a.approval_type == "TARIFF":
+    if a.approval_type in BY_COMMISSIONER:
         return ctx.can("tariff.approve")
     if not ctx.can("approval.decide"):
         return False
@@ -97,7 +99,7 @@ async def decide(approval_id: str, body: ApprovalDecision, ctx: WaterContext = D
     if a.connection_id:
         conn = await db.get(WaterConnection, a.connection_id)
         ctx.ensure_scope(conn.ward_id)
-    if a.approval_type == "TARIFF":
+    if a.approval_type in BY_COMMISSIONER:
         ctx.require("tariff.approve")
     else:
         ctx.require("approval.decide")
@@ -125,11 +127,15 @@ async def decide(approval_id: str, body: ApprovalDecision, ctx: WaterContext = D
             await post_refund(db, ctx, a)
         elif a.approval_type in ("WAIVER", "WRITE_OFF"):
             await post_waiver(db, ctx, a)
+        elif a.approval_type == "SETTLEMENT_SCHEME":
+            await decide_scheme(db, a.ref_id, True)
         else:
             raise bad_request(f"Unknown approval type {a.approval_type}.")
     elif a.approval_type == "TARIFF":
         tariff = await db.get(WaterTariff, a.ref_id)
         tariff.status = "REJECTED"
+    elif a.approval_type == "SETTLEMENT_SCHEME":
+        await decide_scheme(db, a.ref_id, False)
 
     a.status = "APPROVED" if body.decision == "APPROVE" else "REJECTED"
     a.decided_by = ctx.username

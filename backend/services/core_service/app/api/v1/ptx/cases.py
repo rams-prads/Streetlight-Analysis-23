@@ -496,6 +496,9 @@ async def _approve(db: AsyncSession, ctx: PtxContext, app: PtxApplication) -> Op
         emit_event(db, ctx.tenant_id, "mutation.approved", prop.id, {"upin": prop.upin, "applicationNo": app.application_no,
                                                                      "reason": details["transfer"]["reason"],
                                                                      "newOwners": [o["fullName"] for o in details["owners"]]})
+        from app.api.v1.water.property_link import property_changed_hands
+        await db.flush()
+        await property_changed_hands(db, ctx.tenant_id, prop.upin, app.application_no, actor=ctx.username)  # the water connection follows (I-06)
         audit(db, ctx, "MUTATION_APPROVED", "property", prop.id, {"owners": details.get("previousOwners")},
               {"owners": [o["fullName"] for o in details["owners"]]})
         app.result_json = dumps({"upin": prop.upin, "newOwners": [o["fullName"] for o in details["owners"]]})

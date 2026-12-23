@@ -16,11 +16,15 @@ from app.db.water_models import (
     WaterApproval, WaterBill, WaterBillRun, WaterCategory, WaterConnection, WaterLedger, WaterReading,
     WaterRoute, WaterTariff, utcnow,
 )
+from app.db.water_service_models import WaterBulkAccount, WaterRelated
 from app.schemas.water import BillAdjustmentRequest, BillRunRequest, TariffProposal
 from .common import (
     WaterAPIRoute, WaterContext, apply_advance_credit, audit, bad_request, balances, conflict, dumps,
     emit_event, get_setting, loads, new_doc_no, not_found, notify, page, paginate, post_ledger, today,
     ward_maps, water_context,
+)
+from .charges import (
+    apply_due_changes, concession_on, extra_lines, free_quantity, lines_of, sewer_of, split_money, store_lines, terms_on, unit_weights, units_of, without_reading,
 )
 from .connections import bill_dict
 
@@ -131,21 +135,31 @@ async def preview_bill(payload: Dict, ctx: WaterContext = Depends(water_context)
 # ------------------------------------------------------------------------------------------------
 
 async def _bill_one(db: AsyncSession, ctx: WaterContext, conn: WaterConnection, cycle: str, bill_date: datetime.date,
-                    cycle_months: int, due_days: int, order: List[str], avg_method: Dict, run_id: str) -> Dict:
+                    cycle_months: int, due_days: int, order: List[str], avg_method: Dict, run_id: Optional[str]) -> Dict:
     """Raises one bill, or returns why it is held. Never bills a connection twice for a cycle."""
     if await db.scalar(select(WaterBill.id).where(WaterBill.connection_id == conn.id, WaterBill.cycle == cycle)):
         return {"result": "ALREADY_BILLED"}
     period_from, period_to = cycle_period(cycle, cycle_months)
     if conn.connection_date > period_to:
         return {"result": "SKIPPED", "reason": "Connection started after this cycle"}
-    tariff = await tariff_in_force(db, ctx.tenant_id, conn.category_code, period_to)
+    related = await db.get(WaterRelated, conn.id)
+    if related is not None and related.kind == "UNIT" and related.is_active:
+        return {"result": "SKIPPED", "reason": "Billed with its building"}
+    category, metered = await terms_on(db, conn, period_from)
+    sewer = await sewer_of(db, conn.id)
+    sewer_only = sewer is not None and sewer.kind == "SEWER_ONLY"
+    tariff = await tariff_in_force(db, ctx.tenant_id, category, period_to)
     if tariff is None:
-        return {"result": "HELD", "reason": f"No approved tariff for {conn.category_code} on {period_to}"}
+        return {"result": "HELD", "reason": f"No approved tariff for {category} on {period_to}"}
 
-    reading = None
+    reading, note = None, None
     basis = "FLAT"
     consumption = Decimal("0")
-    if conn.is_metered:
+    if sewer_only:
+        basis = "SEWER"
+    elif conn.status == "TEMP_DISCONNECTED":
+        basis = "MINIMUM"  # closed for a time at the consumer's request, in a city where the minimum goes on
+    elif metered:
         reading = await db.scalar(select(WaterReading).where(
             WaterReading.connection_id == conn.id, WaterReading.cycle == cycle,
             WaterReading.status.in_(["ACCEPTED", "PENDING_REVIEW"])).order_by(WaterReading.reading_at.desc()).limit(1))
@@ -155,39 +169,92 @@ async def _bill_one(db: AsyncSession, ctx: WaterContext, conn: WaterConnection, 
             basis = "ACTUAL"
             consumption = qty(reading.consumption_kl)
         else:
-            basis = "AVERAGE"
-            history = [r[0] for r in (await db.execute(select(WaterBill.consumption_kl).where(
-                WaterBill.connection_id == conn.id, WaterBill.basis == "ACTUAL", WaterBill.cycle < cycle)
-                .order_by(WaterBill.cycle.desc()).limit(int(avg_method.get("n", 3))))).all()]
-            avg = average_consumption(history, avg_method)
-            consumption = avg if avg is not None else Decimal("0")
-    try:
-        amounts = compute_bill_amounts(
-            basis=basis, consumption_kl=consumption, pipe_size_mm=conn.pipe_size_mm,
-            slabs=loads(tariff.slabs_json, []), flat_rates=loads(tariff.flat_rates_json, {}),
-            minimum_charge=tariff.minimum_charge, fixed_charge=tariff.fixed_charge,
-            cess_percent=tariff.cess_percent, free_allowance_kl=tariff.free_allowance_kl, cycle_months=cycle_months)
-    except ValueError as exc:
-        return {"result": "HELD", "reason": str(exc)}
-    if basis == "AVERAGE":
-        amounts["breakup"].insert(0, {"label": "AVERAGE_BASIS", "method": avg_method,
-                                      "reason": reading.no_reading_reason if reading else "NO_READING"})
+            why = reading.no_reading_reason if reading else "NO_READING"
+            instead = await without_reading(db, conn, cycle, category, cycle_months)
+            if instead is not None:
+                basis, consumption = instead
+                note = {"label": f"{basis}_BASIS", "reason": why, "units": float(consumption)}
+            else:
+                basis = "AVERAGE"
+                history = [r[0] for r in (await db.execute(select(WaterBill.consumption_kl).where(
+                    WaterBill.connection_id == conn.id, WaterBill.basis == "ACTUAL", WaterBill.cycle < cycle)
+                    .order_by(WaterBill.cycle.desc()).limit(int(avg_method.get("n", 3))))).all()]
+                avg = average_consumption(history, avg_method)
+                consumption = avg if avg is not None else Decimal("0")
+                note = {"label": "AVERAGE_BASIS", "method": avg_method, "reason": why}
+    if sewer_only:
+        amounts = {"waterCharge": Decimal("0.00"), "fixedCharge": Decimal("0.00"), "cess": Decimal("0.00"), "breakup": []}
+    else:
+        free, why_not = await free_quantity(db, conn, tariff.free_allowance_kl, metered)
+        bpl = await concession_on(db, conn, category, period_from)
+        if bpl and metered:
+            free += Decimal(str(bpl.get("extraFreeKl") or 0))
+        try:
+            amounts = compute_bill_amounts(
+                basis="FLAT" if basis == "FLAT" else "ACTUAL", consumption_kl=consumption, pipe_size_mm=conn.pipe_size_mm,
+                slabs=loads(tariff.slabs_json, []), flat_rates=loads(tariff.flat_rates_json, {}),
+                minimum_charge=tariff.minimum_charge, fixed_charge=tariff.fixed_charge,
+                cess_percent=tariff.cess_percent, free_allowance_kl=free, cycle_months=cycle_months)
+        except ValueError as exc:
+            return {"result": "HELD", "reason": str(exc)}
+        if why_not:
+            amounts["breakup"].insert(0, {"label": "NO_FREE_ALLOWANCE", "reason": why_not})
+    if note:
+        amounts["breakup"].insert(0, note)
+    lines = await extra_lines(db, conn, category=category, metered=metered and not sewer_only, period_from=period_from, water_charge=amounts["waterCharge"],
+                              months=cycle_months, sewer=sewer)
+    if sewer_only and not lines:
+        return {"result": "SKIPPED", "reason": "The sewer charge has not started"}
+    parts = {"WATER_CHARGE": amounts["waterCharge"], "FIXED_CHARGE": amounts["fixedCharge"], "CESS": amounts["cess"]}
+    common = {"cycle": cycle, "period": (period_from, period_to), "bill_date": bill_date, "due_days": due_days, "order": order, "run_id": run_id,
+              "tariff": tariff, "category": category}
 
+    account = await db.get(WaterBulkAccount, conn.id)
+    units = await units_of(db, conn.id) if account is not None and account.bill_to == "UNITS" else []
+    if units:
+        weights, missing = await unit_weights(db, account, units, cycle)
+        if weights is None:
+            return {"result": "HELD", "reason": missing}
+        total = money(sum(parts.values(), Decimal("0")) + sum((x["amount"] for x in lines), Decimal("0")))
+        shares = {k: split_money(v, weights) for k, v in parts.items()}
+        line_shares = [split_money(x["amount"], weights) for x in lines]
+        # the building's own bill keeps the reading and the workings; the money is on the units' bills
+        bill = await _raise_bill(db, ctx, conn, basis=basis, consumption=consumption, reading=reading, parts=dict.fromkeys(parts, Decimal("0.00")), lines=[],
+                                 breakup=[*amounts["breakup"], {"label": "SHARED_OVER_UNITS", "units": len(units), "splitBy": account.split_by, "amount": float(total)}],
+                                 quiet=True, **common)
+        for i, (rel, unit) in enumerate(units):
+            percent = (weights[i] * 100 / sum(weights)).quantize(Decimal("0.01"))
+            await _raise_bill(db, ctx, unit, basis="SHARED", consumption=Decimal("0"), reading=None, parts={k: v[i] for k, v in shares.items()},
+                              lines=[{**x, "amount": line_shares[n][i]} for n, x in enumerate(lines)],
+                              breakup=[{"label": "SHARE_OF_BUILDING", "building": conn.consumer_no, "buildingBillNo": bill.bill_no, "buildingKl": float(consumption),
+                                        "buildingAmount": float(total), "percent": float(percent), "splitBy": account.split_by}], **common)
+        return {"result": "BILLED", "billNo": bill.bill_no, "basis": basis, "amount": float(total), "units": len(units)}
+
+    bill = await _raise_bill(db, ctx, conn, basis=basis, consumption=consumption, reading=reading, parts=parts, lines=lines, breakup=amounts["breakup"], **common)
+    return {"result": "BILLED", "billNo": bill.bill_no, "basis": basis, "amount": float(bill.current_demand)}
+
+
+async def _raise_bill(db: AsyncSession, ctx: WaterContext, conn: WaterConnection, *, cycle: str, period, bill_date: datetime.date, due_days: int, order: List[str],
+                      run_id: Optional[str], tariff: WaterTariff, category: str, basis: str, consumption: Decimal, reading: Optional[WaterReading],
+                      parts: Dict[str, Decimal], lines: List[Dict], breakup: List[Dict], quiet: bool = False) -> WaterBill:
+    """Writes a bill and its ledger entries, moves what was current to arrears, uses any advance, and tells the consumer."""
+    demand = money(sum(parts.values(), Decimal("0")) + sum((x["amount"] for x in lines), Decimal("0")))
     bill_no = await new_doc_no(db, ctx.tenant_id, "WBL", "bill")
     bill = WaterBill(
         tenant_id=ctx.tenant_id, bill_no=bill_no, connection_id=conn.id, ward_id=conn.ward_id, cycle=cycle,
-        period_from=period_from, period_to=period_to, bill_date=bill_date,
-        due_date=bill_date + datetime.timedelta(days=due_days), tariff_id=tariff.id, category_code=conn.category_code,
+        period_from=period[0], period_to=period[1], bill_date=bill_date,
+        due_date=bill_date + datetime.timedelta(days=due_days), tariff_id=tariff.id, category_code=category,
         basis=basis, reading_id=reading.id if reading is not None and basis == "ACTUAL" else None,
         previous_reading=reading.previous_value if basis == "ACTUAL" else None,
         current_reading=reading.reading_value if basis == "ACTUAL" else None,
         consumption_kl=consumption if basis != "FLAT" else Decimal("0"),
-        slab_breakup_json=dumps(amounts["breakup"]), water_charge=amounts["waterCharge"],
-        fixed_charge=amounts["fixedCharge"], cess=amounts["cess"], current_demand=amounts["currentDemand"],
+        slab_breakup_json=dumps(breakup), water_charge=parts["WATER_CHARGE"],
+        fixed_charge=parts["FIXED_CHARGE"], cess=parts["CESS"], current_demand=demand,
         total_payable=Decimal("0"), verification_code="PENDING", run_id=run_id, created_by=ctx.username,
     )
     db.add(bill)
     await db.flush()
+    await store_lines(db, bill, lines)
 
     # 1. what was 'current' on the last bill becomes arrears
     bal = await balances(db, ctx.tenant_id, connection_id=conn.id)
@@ -198,10 +265,10 @@ async def _bill_one(db: AsyncSession, ctx: WaterContext, conn: WaterConnection, 
         await post_ledger(db, ctx, tenant_id=ctx.tenant_id, connection_id=conn.id, txn_type="ROLLOVER", component="ARREAR",
                           bucket="ARREAR", amount=bal["CURRENT"], ward_id=conn.ward_id, bill_id=bill.id, entry_date=bill_date,
                           narration=f"Unpaid current dues moved to arrears on bill {bill_no}")
-    # 2. this cycle's demand, by account head (WB-IR-05)
-    for component, amount in (("WATER_CHARGE", amounts["waterCharge"]), ("FIXED_CHARGE", amounts["fixedCharge"]), ("CESS", amounts["cess"])):
-        if amount > 0:
-            await post_ledger(db, ctx, tenant_id=ctx.tenant_id, connection_id=conn.id, txn_type="DEMAND", component=component,
+    # 2. this cycle's demand, by account head (WB-IR-05); a concession is let off against it
+    for component, amount in [*parts.items(), *((x["component"], x["amount"]) for x in lines)]:
+        if amount != 0:
+            await post_ledger(db, ctx, tenant_id=ctx.tenant_id, connection_id=conn.id, txn_type="DEMAND" if amount > 0 else "WAIVER", component=component,
                               bucket="CURRENT", amount=amount, ward_id=conn.ward_id, bill_id=bill.id, reference_no=bill_no,
                               entry_date=bill_date, narration=f"{cycle} {component.replace('_', ' ').lower()}")
     await db.flush()
@@ -220,13 +287,20 @@ async def _bill_one(db: AsyncSession, ctx: WaterContext, conn: WaterConnection, 
         "consumerNo": conn.consumer_no, "billNo": bill_no, "cycle": cycle, "currentDemand": float(bill.current_demand),
         "totalPayable": float(bill.total_payable), "dueDate": bill.due_date.isoformat(), "wardId": conn.ward_id,
     })
-    await notify(db, ctx.tenant_id, recipient=conn.mobile_number, channel="WHATSAPP", template="BILL_RAISED",
-                 connection_id=conn.id, ref_no=bill_no, dedupe_key=f"bill:{bill.id}",
-                 message_en=(f"GWMC Water bill {bill_no} for {conn.consumer_no}: Rs {bill.total_payable} due by "
-                             f"{bill.due_date.strftime('%d-%m-%Y')}. View and pay: /water/bill/{bill_no}"),
-                 message_te=(f"జీడబ్ల్యూఎంసీ నీటి బిల్లు {bill_no} ({conn.consumer_no}): రూ. {bill.total_payable}, "
-                             f"చెల్లింపు గడువు {bill.due_date.strftime('%d-%m-%Y')}. చూడండి, చెల్లించండి: /water/bill/{bill_no}"))
-    return {"result": "BILLED", "billNo": bill_no, "basis": basis, "amount": float(bill.current_demand)}
+    if not (quiet and bill.total_payable <= 0):
+        await notify(db, ctx.tenant_id, recipient=conn.mobile_number, channel="WHATSAPP", template="BILL_RAISED",
+                     connection_id=conn.id, ref_no=bill_no, dedupe_key=f"bill:{bill.id}",
+                     message_en=(f"GWMC Water bill {bill_no} for {conn.consumer_no}: Rs {bill.total_payable} due by "
+                                 f"{bill.due_date.strftime('%d-%m-%Y')}. View and pay: /water/bill/{bill_no}"),
+                     message_te=(f"జీడబ్ల్యూఎంసీ నీటి బిల్లు {bill_no} ({conn.consumer_no}): రూ. {bill.total_payable}, "
+                                 f"చెల్లింపు గడువు {bill.due_date.strftime('%d-%m-%Y')}. చూడండి, చెల్లించండి: /water/bill/{bill_no}"))
+    return bill
+
+
+async def bill_now(db: AsyncSession, ctx: WaterContext, conn: WaterConnection, cycle: str) -> Dict:
+    """One connection's bill for a cycle, outside a run: at the door, or the last bill of a temporary connection."""
+    return await _bill_one(db, ctx, conn, cycle, today(), int(await get_setting(db, ctx.tenant_id, "billing.cycleMonths")), int(await get_setting(db, ctx.tenant_id, "billing.dueDays")),
+                           await get_setting(db, ctx.tenant_id, "payment.allocationOrder"), await get_setting(db, ctx.tenant_id, "billing.averageMethod"), None)
 
 
 @router.post("/billing/run")
@@ -252,6 +326,9 @@ async def run_billing(payload: BillRunRequest, ctx: WaterContext = Depends(water
     order = await get_setting(db, ctx.tenant_id, "payment.allocationOrder")
     avg_method = await get_setting(db, ctx.tenant_id, "billing.averageMethod")
 
+    billed_states = ["ACTIVE"] + (["TEMP_DISCONNECTED"] if await get_setting(db, ctx.tenant_id, "billing.closedMinimum") else [])
+    await apply_due_changes(db, ctx)
+
     route_stmt = select(WaterRoute).where(WaterRoute.tenant_id == ctx.tenant_id, WaterRoute.is_active.is_(True))
     if payload.route_ids:
         route_stmt = route_stmt.where(WaterRoute.id.in_(payload.route_ids))
@@ -273,7 +350,7 @@ async def run_billing(payload: BillRunRequest, ctx: WaterContext = Depends(water
             await db.flush()
         run.status = "RUNNING"
         conn_stmt = select(WaterConnection).where(
-            WaterConnection.tenant_id == ctx.tenant_id, WaterConnection.status == "ACTIVE",
+            WaterConnection.tenant_id == ctx.tenant_id, WaterConnection.status.in_(billed_states),
             ctx.ward_filter(WaterConnection.ward_id))
         conn_stmt = conn_stmt.where(WaterConnection.route_id.is_(None) if route_key == "UNROUTED" else WaterConnection.route_id == route_key)
         conns = (await db.execute(conn_stmt.order_by(WaterConnection.route_sequence, WaterConnection.consumer_no))).scalars().all()
@@ -334,7 +411,8 @@ async def list_bills(cycle: Optional[str] = Query(None), ward_id: Optional[str] 
         like = f"%{text}%"
         stmt = stmt.where(WaterBill.bill_no.ilike(like) | WaterConnection.consumer_no.ilike(like) | WaterConnection.consumer_name.ilike(like))
     rows, total = await paginate(db, stmt.order_by(WaterBill.bill_date.desc(), WaterBill.bill_no.desc()), skip, limit)
-    return page([{**bill_dict(b), "consumerNo": c.consumer_no, "consumerName": c.consumer_name} for b, c in rows], total, skip, limit)
+    extra = await lines_of(db, [b.id for b, _ in rows])
+    return page([{**bill_dict(b, lines=extra.get(b.id)), "consumerNo": c.consumer_no, "consumerName": c.consumer_name} for b, c in rows], total, skip, limit)
 
 
 async def printable_bill(db: AsyncSession, tenant_id: str, bill: WaterBill, conn: WaterConnection) -> Dict:
@@ -348,7 +426,7 @@ async def printable_bill(db: AsyncSession, tenant_id: str, bill: WaterBill, conn
     amount = bill.total_payable
     upi_uri = f"upi://pay?pa={upi['vpa']}&pn={upi['payeeName'].replace(' ', '%20')}&am={amount}&cu=INR&tn={bill.bill_no}"
     return {
-        **bill_dict(bill, adjustments),
+        **bill_dict(bill, adjustments, (await lines_of(db, [bill.id])).get(bill.id)),
         "consumerNo": conn.consumer_no, "consumerName": conn.consumer_name, "address": conn.address, "doorNo": conn.door_no,
         "wardNumber": ward.get("wardNumber"), "wardName": ward.get("wardName"), "zoneName": ward.get("zoneName"),
         "pipeSizeMm": conn.pipe_size_mm, "isMetered": conn.is_metered, "tariffVersion": tariff.version if tariff else None,

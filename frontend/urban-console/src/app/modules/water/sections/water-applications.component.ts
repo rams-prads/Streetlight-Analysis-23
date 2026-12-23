@@ -6,6 +6,7 @@ import { WaterService } from '../../../core/services/water.service';
 import { WaterI18nService } from '../../../core/services/water-i18n.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { dateText, moneyExact } from '../../../shared/format/pj-format';
+import { Ask, AskDialogComponent } from '../../../shared/register';
 import { PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
 import {
   ConfirmDialogComponent, EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent,
@@ -14,8 +15,9 @@ import {
 import { PtxOutcome, PtxOutcomeComponent, PtxRegister, wardText } from '../../property-tax/shared/ptx-register';
 import { WaterApplicationFormComponent } from '../dialogs/application-form/water-application-form.component';
 import {
-  APPLICATION_TYPES, ApplicationPanelComponent, applicationTag, applicationTypeText, channelText, currentStep, stepOverdue,
+  APPLICATION_TYPES, ApplicationPanelComponent, applicationFacts, applicationTag, applicationTypeText, channelText, currentStep, stepOverdue,
 } from '../dialogs/application-panel/application-panel.component';
+import { sewerOnlyAsk, temporaryAsk } from '../dialogs/service/application-asks';
 import { currentPosition, errorText, newKey, todayIso } from '../water-utils';
 
 /**
@@ -27,14 +29,14 @@ import { currentPosition, errorText, newKey, todayIso } from '../water-utils';
   selector: 'app-water-applications',
   standalone: true,
   imports: [
-    FormsModule, IconComponent, PjMoneyPipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent, EmptyStateComponent,
+    AskDialogComponent, FormsModule, IconComponent, PjMoneyPipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent, EmptyStateComponent,
     ErrorStateComponent, PaginationComponent, ConfirmDialogComponent, PtxOutcomeComponent, ApplicationPanelComponent, WaterApplicationFormComponent,
   ],
   templateUrl: './water-applications.component.html',
 })
 export class WaterApplicationsComponent implements OnInit {
   @Input() access!: WaterAccess;
-  private water = inject(WaterService);
+  readonly water = inject(WaterService);
   private route = inject(ActivatedRoute);
   i18n = inject(WaterI18nService);
 
@@ -63,6 +65,11 @@ export class WaterApplicationsComponent implements OnInit {
   );
 
   readonly filing = signal(false);
+  /** The other two kinds asked for without a connection. */
+  readonly asking = signal<Ask | null>(null);
+  readonly temporary = () => this.asking.set(temporaryAsk(this.access));
+  readonly sewerOnly = () => this.asking.set(sewerOnlyAsk(this.access));
+  readonly factsOf = (a: WaterApplication) => applicationFacts(a, (code) => this.access.categories.find((c) => c.code === code)?.nameEn || code);
   readonly notice = signal<PtxOutcome | null>(null);
 
   /** The full application, opened from the panel. */
@@ -98,6 +105,11 @@ export class WaterApplicationsComponent implements OnInit {
     this.openFull(a.applicationNo);
   }
 
+  asked(done: { text: string; answer: WaterApplication } | null): void {
+    this.asking.set(null);
+    if (done) this.filed({ ...done.answer, warnings: done.answer.warnings || [] });
+  }
+
   openFull(no: string): void {
     this.list.closePanel();
     this.stepNotice.set(null);
@@ -110,8 +122,8 @@ export class WaterApplicationsComponent implements OnInit {
   private show(a: WaterApplication): void {
     this.selected.set(a);
     this.act = {
-      remark: '', roadCuttingMetres: 0, photoRef: '', latitude: null, longitude: null, finalReading: null,
-      meter: { serialNo: '', make: '', sizeMm: a.details?.pipeSizeMm || 15, sealNo: '', initialReading: 0, fixedOn: todayIso() },
+      remark: '', roadCuttingMetres: a.details?.roadCuttingMetres || 0, roadSurface: this.access.roadSurfaces?.[0]?.code || '', plotAreaSqm: a.details?.plotAreaSqm || null, sewerLineNo: '', photoRef: '', latitude: null, longitude: null, finalReading: null,
+      meter: { serialNo: '', make: '', sizeMm: a.details?.pipeSizeMm || a.details?.sizeMm || 15, sealNo: '', initialReading: 0, fixedOn: todayIso(), owner: 'CITY', accuracyClass: '', warrantyUntil: '' },
     };
   }
 
@@ -170,6 +182,11 @@ export class WaterApplicationsComponent implements OnInit {
     });
   }
 
+  /** The work order that takes a meter out needs its last reading. */
+  takesOut(a: WaterApplication, step: string): boolean {
+    return step === 'WORK_ORDER' && a.details?.toMetered === false;
+  }
+
   remarkError(): string {
     return (this.act.remark || '').trim().length >= 3 ? '' : 'Write a short note on what was done or found (3 letters or more)';
   }
@@ -182,10 +199,16 @@ export class WaterApplicationsComponent implements OnInit {
       return;
     }
     const data: any = {};
-    if (step.code === 'SITE_INSPECTION') data.roadCuttingMetres = Number(this.act.roadCuttingMetres || 0);
-    if (step.code === 'WORK_ORDER' && a.details?.isMetered) {
-      data.meter = { ...this.act.meter, sizeMm: Number(this.act.meter.sizeMm), initialReading: Number(this.act.meter.initialReading) };
+    if (step.code === 'SITE_INSPECTION') {
+      data.roadCuttingMetres = Number(this.act.roadCuttingMetres || 0);
+      if (data.roadCuttingMetres > 0) data.roadSurface = this.act.roadSurface;
+      if (a.appType === 'SEWER_CONNECTION') Object.assign(data, { plotAreaSqm: Number(this.act.plotAreaSqm) || null, sewerLineNo: this.act.sewerLineNo || null });
     }
+    if (step.code === 'WORK_ORDER' && a.details?.isMetered) {
+      data.meter = { ...this.act.meter, sizeMm: Number(this.act.meter.sizeMm), initialReading: Number(this.act.meter.initialReading),
+        accuracyClass: this.act.meter.accuracyClass || null, warrantyUntil: this.act.meter.warrantyUntil || null };
+    }
+    if (this.takesOut(a, step.code) && this.act.finalReading != null && this.act.finalReading !== '') data.finalReading = Number(this.act.finalReading);
     if (step.code === 'FIELD_EXECUTION' && this.act.finalReading !== null && this.act.finalReading !== '') data.finalReading = Number(this.act.finalReading);
     const body = { action, remark: this.act.remark, data, photoRef: this.act.photoRef || null, latitude: this.act.latitude, longitude: this.act.longitude };
     this.busy.set(true);

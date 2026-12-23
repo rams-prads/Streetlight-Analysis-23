@@ -25,7 +25,9 @@
       "MODE:CASH": "4501001", "MODE:CHEQUE": "4501002", "MODE:ONLINE": "4501003", "OPENING": "3101001", "REFUNDS_PAYABLE": "3508001", "SUSPENSE": "3509001",
       "AH-WTR-1101": "1401101", "AH-WTR-1102": "1401102", "AH-WTR-1103": "1401103", "AH-WTR-1104": "1401101", "AH-WTR-1201": "1805001",
       "AH-WTR-1300": "1404003", "AH-WTR-1301": "1401105", "AH-WTR-1302": "1401106", "AH-WTR-1303": "1401107", "AH-WTR-1304": "1404001",
-      "AH-WTR-1305": "1404002", "AH-WTR-1306": "1401108", "AH-WTR-1307": "1401109", "AH-WTR-2101": "2701003", "AH-WTR-2102": "2702001", "AH-WTR-2103": "2703001", "AH-WTR-3401": "3504102",
+      "AH-WTR-1305": "1404002", "AH-WTR-1306": "1401108", "AH-WTR-1307": "1401109", "AH-WTR-1105": "1401110", "AH-WTR-1106": "1401111",
+      "AH-WTR-1308": "1401112", "AH-WTR-1309": "1401112", "AH-WTR-1310": "1401104", "AH-WTR-1311": "1404003", "AH-WTR-1312": "1401101", "AH-WTR-1313": "1404003",
+      "AH-WTR-2104": "2701002", "AH-WTR-2105": "2701003", "AH-WTR-2101": "2701003", "AH-WTR-2102": "2702001", "AH-WTR-2103": "2703001", "AH-WTR-3401": "3504102",
       "AH-WTR-3402": "3504101", "AH-WTR-3403": "3508001"
     }},
     "TRL": {"fund": "GEN", "function": "REV", "bankHead": "4502101", "heads": {
@@ -121,6 +123,9 @@
     ["1401107", "Water reconnection fees", "INCOME", "1400000", "", ""],
     ["1401108", "Water tanker charges", "INCOME", "1400000", "", ""],
     ["1401109", "Septic tank and sewer cleaning charges", "INCOME", "1400000", "", ""],
+    ["1401110", "Sewerage charges", "INCOME", "1400000", "", ""],
+    ["1401111", "Water meter rent", "INCOME", "1400000", "", ""],
+    ["1401112", "Sewer connection and development charges", "INCOME", "1400000", "", ""],
     ["1402001", "Trade licence fees", "INCOME", "1400000", "", ""],
     ["1402002", "Trade licence late fees", "INCOME", "1400000", "", ""],
     ["1402003", "Temporary trade licence fees", "INCOME", "1400000", "", ""],

@@ -7,7 +7,7 @@ import { WaterService } from '../../core/services/water.service';
 import { dmy, printArea } from './water-utils';
 
 const HEADS: Record<string, string> = {
-  PENALTY: 'Late payment surcharge', FEE: 'Fees', FEES: 'Fees', ARREAR: 'Arrears', CURRENT: 'Current bill', ADVANCE: 'Paid in advance', TANKER_CHARGE: 'Water tanker', DESLUDGING_CHARGE: 'Septic tank or sewer cleaning',
+  PENALTY: 'Late payment surcharge', FEE: 'Fees', FEES: 'Fees', ARREAR: 'Arrears', CURRENT: 'Current bill', ADVANCE: 'Paid in advance', TANKER_CHARGE: 'Water tanker', DESLUDGING_CHARGE: 'Septic tank or sewer cleaning', DEPOSIT: 'Deposit',
 };
 
 /**
@@ -62,6 +62,7 @@ const HEADS: Record<string, string> = {
           <div><span>{{ i18n.both('waterCharge') }}</span><b>₹{{ b.waterCharge | number: '1.2-2' }}</b></div>
           <div><span>{{ i18n.both('fixedCharge') }}</span><b>₹{{ b.fixedCharge | number: '1.2-2' }}</b></div>
           <div><span>{{ i18n.both('cess') }}</span><b>₹{{ b.cess | number: '1.2-2' }}</b></div>
+          @for (l of b.lines || []; track l.component) { <div><span>{{ l.labelTe }} / {{ l.labelEn }}</span><b>{{ l.amount < 0 ? '- ' : '' }}₹{{ abs(l.amount) | number: '1.2-2' }}</b></div> }
           <div class="em"><span>{{ i18n.both('currentDemand') }}</span><b>₹{{ b.currentDemand | number: '1.2-2' }}</b></div>
           <div><span>{{ i18n.both('arrearsLabel') }}</span><b>₹{{ b.arrears | number: '1.2-2' }}</b></div>
           <div><span>{{ i18n.both('penalty') }}</span><b>₹{{ b.penalty | number: '1.2-2' }}</b></div>
@@ -141,6 +142,8 @@ export class WaterDocumentComponent implements OnChanges {
     if (s.label === 'FREE_ALLOWANCE') return `Free allowance 0–${s.toKl} kL`;
     return s.label;
   }
+
+  readonly abs = Math.abs;
 
   /** What the money was for, in words. */
   headName(code: string): string {

@@ -31,8 +31,9 @@ KINDS: Dict[str, Tuple[str, str, str]] = {
     "PIPE": ("Pipe", "పైపు", "P"), "VALVE": ("Valve", "వాల్వ్", "V"), "BULK_METER": ("Bulk meter", "బల్క్ మీటర్", "BM"),
     "SAMPLING_POINT": ("Sampling point", "నమూనా కేంద్రం", "SP"), "HYDRANT": ("Fire hydrant", "అగ్నిమాపక హైడ్రాంట్", "H"),
     "RESERVOIR": ("Reservoir", "రిజర్వాయర్", "R"), "FILLING_POINT": ("Tanker filling point", "ట్యాంకర్ నింపే కేంద్రం", "F"),
-    "PLANT": ("Treatment plant", "శుద్ధి కేంద్రం", "TP"),
+    "PLANT": ("Treatment plant", "శుద్ధి కేంద్రం", "TP"), "SEWER_LINE": ("Sewer line", "మురుగు లైను", "SL"), "MANHOLE": ("Manhole", "మ్యాన్‌హోల్", "MH"),
 }
+LINES = ("PIPE", "SEWER_LINE")  # drawn as a line, not a point
 SAME_HYDRANT_M = 30.0
 
 
@@ -421,10 +422,10 @@ async def _new_asset_no(db: AsyncSession, tenant_id: str, kind: str) -> str:
 
 
 async def _save_asset(db: AsyncSession, ctx: WaterContext, x: WaterAsset, payload: AssetIn, areas: Dict[str, WaterArea]) -> None:
-    line = payload.line if payload.kind == "PIPE" else None
-    if payload.kind == "PIPE":
+    line = payload.line if payload.kind in LINES else None
+    if payload.kind in LINES:
         if not _valid_line(line):
-            raise bad_request("Draw the pipe on the map: at least its two ends.")
+            raise bad_request("Draw the line on the map: at least its two ends.")
         lng, lat = geo.along(line["coordinates"], 0.5)
     else:
         lng, lat = payload.longitude, payload.latitude
@@ -461,7 +462,7 @@ async def add_asset(payload: AssetIn, ctx: WaterContext = Depends(water_context)
     x.asset_no = no or await _new_asset_no(db, ctx.tenant_id, x.kind)
     db.add(x)
     await db.flush()
-    if x.kind == "PIPE":
+    if x.kind in LINES:
         await _marks_again(db, ctx.tenant_id)
     audit(db, ctx, "ASSET_ADDED", "asset", x.id, None, {"assetNo": x.asset_no, "kind": x.kind, "name": x.name})
     await db.commit()
@@ -476,7 +477,7 @@ async def change_asset(asset_no: str, payload: AssetIn, ctx: WaterContext = Depe
         raise bad_request("What it is cannot be changed. Retire it and add another.")
     old = {"name": x.name, "latitude": x.latitude, "longitude": x.longitude, "sizeMm": x.size_mm}
     await _save_asset(db, ctx, x, payload, await areas_of(db, ctx.tenant_id))
-    if x.kind == "PIPE":
+    if x.kind in LINES:
         await db.flush()
         await _marks_again(db, ctx.tenant_id)
     audit(db, ctx, "ASSET_CHANGED", "asset", x.id, old, payload.model_dump(exclude={"line"}))
@@ -515,8 +516,8 @@ async def import_assets(payload: AssetImport, ctx: WaterContext = Depends(water_
         kind, no = str(props.get("kind") or payload.kind or "").upper(), str(props.get("assetNo") or "").strip().upper()
         try:
             coords = shape.get("coordinates") or [None, None]
-            body = AssetIn(kind=kind, asset_no=no or None, name=str(props.get("name") or (KINDS[kind][0] if kind in KINDS else "")), line=shape if kind == "PIPE" else None,
-                           longitude=None if kind == "PIPE" else coords[0], latitude=None if kind == "PIPE" else coords[1], size_mm=props.get("sizeMm"),
+            body = AssetIn(kind=kind, asset_no=no or None, name=str(props.get("name") or (KINDS[kind][0] if kind in KINDS else "")), line=shape if kind in LINES else None,
+                           longitude=None if kind in LINES else coords[0], latitude=None if kind in LINES else coords[1], size_mm=props.get("sizeMm"),
                            material=props.get("material"), laid_year=props.get("laidYear"), sample_every_days=props.get("sampleEveryDays"),
                            into_area_id=by_code.get(str(props.get("intoArea") or "").upper()), from_area_id=by_code.get(str(props.get("fromArea") or "").upper()))
             x = have.get(no) if no else None

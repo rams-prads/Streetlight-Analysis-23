@@ -13,6 +13,7 @@ Channel = Literal["COUNTER", "FIELD", "CSC", "PORTAL", "APP", "BBPS", "WHATSAPP"
 ApplicationType = Literal[
     "NEW_CONNECTION", "OWNER_CHANGE", "CATEGORY_CHANGE", "PIPE_SIZE_CHANGE",
     "TEMP_DISCONNECTION", "TEMP_RECONNECTION", "PERM_DISCONNECTION",
+    "SEWER_CONNECTION", "TEMP_CONNECTION", "PART_CONNECTION", "ADDITIONAL_CONNECTION", "SHIFTING", "METER_CONVERSION",
 ]
 ComplaintType = Literal["LEAK", "NO_SUPPLY", "DIRTY_WATER", "METER", "BILLING", "OTHER"]
 
@@ -97,6 +98,7 @@ class ConnectionDetail(ConnectionSummary):
     source: str
     dues: DuesStatus
     meter: Optional[Dict[str, Any]] = None
+    service: Optional[Dict[str, Any]] = None  # sewer, building, related and temporary connections, concession, planned changes
     network: Optional[Dict[str, Any]] = None  # its DMA, pressure zone and building (SRS WTR-FR-001)
     created_at: datetime.datetime
 
@@ -160,6 +162,15 @@ class ApplicationCreate(CamelModel):
     pipe_size_mm: Optional[int] = None
     is_metered: Optional[bool] = None
     supply_area: Optional[str] = None
+    # sewer, temporary, part and additional connections (SRS WTR-FR-003, 006 and 008)
+    plot_area_sqm: Optional[float] = Field(default=None, gt=0, le=10_000_000)
+    purpose: Optional[Literal["CONSTRUCTION", "EVENT"]] = None
+    permit_no: Optional[str] = Field(default=None, max_length=60)
+    valid_from: Optional[datetime.date] = None
+    valid_to: Optional[datetime.date] = None
+    area_sqft: Optional[float] = Field(default=None, gt=0, le=10_000_000)
+    segment_no: Optional[str] = Field(default=None, max_length=40)
+    label: Optional[str] = Field(default=None, max_length=80)
     reason: Optional[str] = None
     documents: List[str] = Field(default_factory=list)
 
@@ -190,6 +201,9 @@ class MeterFix(CamelModel):
     initial_reading: float = Field(ge=0)
     fixed_on: datetime.date
     final_reading_of_old: Optional[float] = Field(default=None, ge=0)  # required when replacing (WB-11)
+    owner: Literal["CITY", "PRIVATE"] = "CITY"
+    accuracy_class: Optional[str] = Field(default=None, max_length=10)
+    warranty_until: Optional[datetime.date] = None
     reason: str = Field(min_length=3)
 
 

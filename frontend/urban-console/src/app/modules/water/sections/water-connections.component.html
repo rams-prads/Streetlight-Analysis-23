@@ -148,7 +148,7 @@
           <div><span>{{ i18n.t('ward') }} / {{ i18n.t('zone') }}</span>{{ c.wardNumber }} {{ c.wardName }} / {{ c.zoneName }}</div>
           <div><span>Supply area</span>{{ c.supplyArea || '-' }}</div>
           <div><span>Old assessment no.</span>{{ c.oldAssessmentNo || '-' }}</div>
-          <div><span>UPIN (not linked in R1)</span>{{ c.upin || '-' }} {{ c.upinSource ? '(' + c.upinSource + ')' : '' }}</div>
+          <div><span>Property number (UPIN)</span>{{ c.upin || '-' }} {{ c.upinSource ? '(' + c.upinSource + ')' : '' }}</div>
           <div><span>Map location</span>{{ c.latitude ?? '-' }}, {{ c.longitude ?? '-' }}</div>
           <div><span>{{ i18n.t('category') }}</span>{{ c.categoryCode }} · {{ c.pipeSizeMm }} mm · {{ c.isMetered ? i18n.t('metered') : i18n.t('nonMetered') }}</div>
           <div><span>Connected on</span>{{ dmy(c.connectionDate) }}</div>
@@ -165,6 +165,7 @@
             </div>
           </div>
         }
+        <app-water-service-block [connection]="c" [access]="access" (changed)="told($event)" />
         @if (can('connection.edit') && c.status !== 'CLOSED') {
           <div class="ptx-card">
             <h3>Correct the record</h3>
@@ -277,7 +278,7 @@
             }
             <div class="ptx-form">
               <label>{{ i18n.t('serialNo') }} * <input [(ngModel)]="meterForm.serialNo" /></label>
-              <label>{{ i18n.t('make') }} * <input [(ngModel)]="meterForm.make" /></label>
+              <label>{{ i18n.t('make') }} * <select [(ngModel)]="meterForm.make"><option value="">Choose</option>@for (m of access.meterMakes || []; track m) { <option [value]="m">{{ m }}</option> }</select></label>
               <label>Size (mm) * <input type="number" [(ngModel)]="meterForm.sizeMm" /></label>
               <label>Seal no. <input [(ngModel)]="meterForm.sealNo" /></label>
               <label>Initial reading * <input type="number" min="0" [(ngModel)]="meterForm.initialReading" /></label>
@@ -290,34 +291,7 @@
         }
       }
       @case ('requests') {
-        <div class="ptx-card">
-          <h3>File a change request (WB-06)</h3>
-          <div class="ptx-form">
-            <label>Request
-              <select [(ngModel)]="change.appType">
-                <option value="OWNER_CHANGE">Change of owner</option>
-                <option value="CATEGORY_CHANGE">Change of category</option>
-                <option value="PIPE_SIZE_CHANGE">Change of pipe size</option>
-                <option value="TEMP_DISCONNECTION">Temporary disconnection</option>
-                <option value="TEMP_RECONNECTION">Restore after temporary disconnection</option>
-                <option value="PERM_DISCONNECTION">Permanent disconnection</option>
-              </select>
-            </label>
-            @if (change.appType === 'OWNER_CHANGE') {
-              <label>New owner name * <input [(ngModel)]="change.applicantName" /></label>
-              <label>New owner mobile * <input [(ngModel)]="change.mobileNumber" /></label>
-              <label>Ownership documents * <input type="file" accept="image/*,application/pdf" (change)="uploadDoc($event)" /><small>{{ change.documents }}</small></label>
-            }
-            @if (change.appType === 'CATEGORY_CHANGE') {
-              <label>New category
-                <select [(ngModel)]="change.categoryCode">@for (k of access.categories; track k.code) { <option [value]="k.code">{{ k.nameEn }}</option> }</select>
-              </label>
-            }
-            @if (change.appType === 'PIPE_SIZE_CHANGE') { <label>New pipe size (mm) <input type="number" [(ngModel)]="change.pipeSizeMm" /></label> }
-            <label>{{ i18n.t('reason') }} <input [(ngModel)]="change.reason" /></label>
-          </div>
-          <button class="ptx-btn teal" (click)="fileChange()">{{ i18n.t('submit') }}</button>
-        </div>
+        <app-water-service-block part="requests" [connection]="c" [access]="access" (changed)="told($event)" />
       }
     }
   </aside>

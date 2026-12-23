@@ -8,7 +8,7 @@ from pydantic import Field, field_validator
 from app.schemas.property import CamelModel
 from app.schemas.water import _mobile
 
-AssetKind = Literal["PIPE", "VALVE", "BULK_METER", "SAMPLING_POINT", "HYDRANT", "RESERVOIR", "FILLING_POINT", "PLANT"]
+AssetKind = Literal["PIPE", "VALVE", "BULK_METER", "SAMPLING_POINT", "HYDRANT", "RESERVOIR", "FILLING_POINT", "PLANT", "SEWER_LINE", "MANHOLE"]
 AssetStatus = Literal["WORKING", "NOT_WORKING", "RETIRED"]
 Service = Literal["TANKER", "DESLUDGING", "JETTING"]
 Clock = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")

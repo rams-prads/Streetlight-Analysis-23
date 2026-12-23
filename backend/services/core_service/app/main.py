@@ -23,6 +23,7 @@ from app.db.ptx_seed import seed_ptx_data
 from app.api.v1.gis import router as gis_router
 from app.db.gis_seed import seed_gis_data
 from app.db.water_network_seed import seed_water_network
+from app.db.water_service_seed import seed_water_service
 from app.api.v1.fin import router as fin_router
 from app.db.fin_seed import seed_fin_data
 from app.api.v1.trl import router as trl_router
@@ -144,6 +145,13 @@ async def lifespan(app: FastAPI):
             await seed_water_network(session)
     except Exception:
         logger.exception("Water demo network seed failed; the rest of the service continues.")
+
+    # Sewerage, a building, a temporary connection and the like, on the demo connections; development only
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_water_service(session)
+    except Exception:
+        logger.exception("Water demo services seed failed; the rest of the service continues.")
 
     # Trade licences on the map: sample positions for demo trades with no property plot, once the ward outlines exist
     try:

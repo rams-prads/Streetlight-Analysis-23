@@ -256,7 +256,9 @@ async def run_disconnection(db: AsyncSession, ctx: WaterContext, as_of: datetime
                                     f"{notice.notice_until.strftime('%d-%m-%Y')} లోపు చెల్లించకపోతే సరఫరా నిలిపివేయబడుతుంది.")
             issued.append(conn.consumer_no)
 
-    # 2. notices past their period go on the disconnection list; paid ones are withdrawn
+    # 2. notices past their period go on the disconnection list; paid ones are withdrawn, answered ones wait for the decision
+    from .hearings import held_back
+    waiting = await held_back(db, ctx.tenant_id, [n.id for n in open_notices])
     for notice in open_notices:
         conn = await db.get(WaterConnection, notice.connection_id)
         due = dues_total(await balances(db, ctx.tenant_id, connection_id=conn.id))
@@ -269,7 +271,7 @@ async def run_disconnection(db: AsyncSession, ctx: WaterContext, as_of: datetime
             notice.status = "WITHDRAWN"
             timeline(db, ctx, "order", notice.id, "WITHDRAWN", "Dues cleared" if due <= 0 else f"Connection {conn.status}")
             withdrawn.append(conn.consumer_no)
-        elif notice.status == "OPEN" and as_of >= notice.notice_until:
+        elif notice.status == "OPEN" and as_of >= notice.notice_until and notice.id not in waiting:
             notice.status = "LISTED"
             order = WaterOrder(tenant_id=ctx.tenant_id, order_no=await new_doc_no(db, ctx.tenant_id, "WDO", "order_no"),
                                order_type="DISCONNECTION", connection_id=conn.id, ward_id=conn.ward_id, status="PENDING",
@@ -280,8 +282,8 @@ async def run_disconnection(db: AsyncSession, ctx: WaterContext, as_of: datetime
             timeline(db, ctx, "order", order.id, "LISTED_FOR_DISCONNECTION", order.remark)
             listed.append(conn.consumer_no)
     if issued or listed or withdrawn:
-        audit(db, ctx, "DISCONNECTION_RUN", "order", None, None, {"asOf": as_of, "issued": issued, "listed": listed, "withdrawn": withdrawn})
-    return {"noticesIssued": issued, "listedForDisconnection": listed, "withdrawn": withdrawn}
+        audit(db, ctx, "DISCONNECTION_RUN", "order", None, None, {"asOf": as_of, "issued": issued, "listed": listed, "withdrawn": withdrawn, "heardFirst": len(waiting)})
+    return {"answersToDecide": len(waiting), "noticesIssued": issued, "listedForDisconnection": listed, "withdrawn": withdrawn}
 
 
 @router.post("/arrears/disconnection-run")

@@ -21,6 +21,7 @@ from app.db.water_models import WaterBill, WaterComplaint, WaterConnection, Wate
 from app.db.water_network_models import (
     WaterArea, WaterAsset, WaterBalance, WaterConnectionPlace, WaterDrive, WaterFault, WaterInflow, WaterUnbilled,
 )
+from app.db.water_service_models import WaterRelated, WaterSewerService
 from app.schemas.water_network import BalanceRun, DriveDone, DriveIn, FaultIn, InflowIn, UnbilledIn
 from .common import (
     WaterAPIRoute, WaterContext, audit, bad_request, get_setting, new_doc_no, not_found, notify, page, paginate, today, ward_maps, water_context,
@@ -205,12 +206,14 @@ async def compute_balances(db: AsyncSession, tenant_id: str, first: datetime.dat
     areas, inflow = await areas_of(db, tenant_id), await _inflow_by_area(db, tenant_id, first)
     P, C, B = WaterConnectionPlace, WaterConnection, WaterBill
     connections = dict((await db.execute(select(P.dma_id, func.count()).join(C, C.id == P.connection_id).where(
-        P.tenant_id == tenant_id, C.status == "ACTIVE", P.dma_id.is_not(None)).group_by(P.dma_id))).all())
+        P.tenant_id == tenant_id, C.status == "ACTIVE", P.dma_id.is_not(None),
+        C.id.not_in(select(WaterRelated.connection_id).where(WaterRelated.tenant_id == tenant_id, WaterRelated.kind == "UNIT")),  # counted once, with their building
+        C.id.not_in(select(WaterSewerService.connection_id).where(WaterSewerService.tenant_id == tenant_id, WaterSewerService.kind == "SEWER_ONLY"))).group_by(P.dma_id))).all())
     metered: Dict[str, Decimal] = {}
     unmetered: Dict[str, Decimal] = {}
     billed: Dict[str, int] = {}
     for dma_id, basis, category, n, kl in (await db.execute(select(P.dma_id, B.basis, B.category_code, func.count(), func.coalesce(func.sum(B.consumption_kl), 0))
-                                                            .join(P, P.connection_id == B.connection_id).where(B.tenant_id == tenant_id, B.cycle == cycle, P.dma_id.is_not(None))
+                                                            .join(P, P.connection_id == B.connection_id).where(B.tenant_id == tenant_id, B.cycle == cycle, B.basis.not_in(["SHARED", "SEWER"]), P.dma_id.is_not(None))
                                                             .group_by(P.dma_id, B.basis, B.category_code))).all():
         billed[dma_id] = billed.get(dma_id, 0) + n
         if basis == "FLAT":

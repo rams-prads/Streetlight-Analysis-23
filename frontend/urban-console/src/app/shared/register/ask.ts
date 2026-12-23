@@ -1,0 +1,127 @@
+import { Observable } from 'rxjs';
+
+/** One step a person can take on a record, as a form: what is asked, and where the answers are sent. */
+
+export interface AskOption { value: string; text: string; help?: string }
+
+export type AskKind = 'text' | 'long' | 'mobile' | 'date' | 'moment' | 'number' | 'money' | 'select' | 'choice' | 'many' | 'tick' | 'files' | 'proof';
+export type AskValues = Record<string, any>;
+
+export interface AskField {
+  /** The name it is sent under. A proof is sent as photoRef, latitude and longitude. */
+  key: string;
+  label: string;
+  kind: AskKind;
+  hint?: string;
+  value?: any;
+  optional?: boolean;
+  options?: AskOption[];
+  /** For options that come from the server. */
+  load?: () => Observable<AskOption[]>;
+  /** Letters for text, amounts for numbers, days for dates (yyyy-mm-dd). */
+  min?: number | string;
+  max?: number | string;
+  /** Shown, checked and sent only when this holds. */
+  when?: (v: AskValues) => boolean;
+  /** The words shown when it is left empty, when the usual ones do not fit. */
+  missing?: string;
+  /** For a proof: whether the photo and the place are needed. */
+  photo?: 'needed' | 'optional';
+  place?: 'needed' | 'optional';
+}
+
+export interface Ask {
+  heading: string;
+  /** A sentence or two above the questions. */
+  intro?: string;
+  saveText: string;
+  danger?: boolean;
+  method?: 'post' | 'put';
+  /** Where it is sent; from the answers when one of them names the record. */
+  path: string | ((v: AskValues) => string);
+  fields: AskField[];
+  /** Rules over more than one answer: [is it wrong?, the field, what to do]. */
+  rules?: (v: AskValues) => [boolean, string, string][];
+  /** When what is sent is not simply the answers by name. */
+  body?: (v: AskValues) => any;
+  /** What to say once it is saved; the server's own message when left out. */
+  done?: (answer: any, v: AskValues) => string;
+  te?: boolean;
+}
+
+/** What a register or a form needs of its module's API client. */
+export interface RegisterApi {
+  get<T = any>(path: string, query?: Record<string, any>): Observable<T>;
+  post<T = any>(path: string, body?: any): Observable<T>;
+  put<T = any>(path: string, body: any): Observable<T>;
+  upload(blob: Blob, name: string): Observable<{ ref: string }>;
+}
+
+const NUMBERS: AskKind[] = ['number', 'money'];
+const isEmpty = (v: any) => v == null || (Array.isArray(v) ? !v.length : String(v).trim() === '');
+
+export function askStart(fields: AskField[]): AskValues {
+  const v: AskValues = {};
+  for (const f of fields) {
+    v[f.key] = f.kind === 'proof' ? { photoRef: '', latitude: null, longitude: null } : (f.value ?? (f.kind === 'many' || f.kind === 'files' ? [] : f.kind === 'tick' ? false : ''));
+  }
+  return v;
+}
+
+export function askShown(ask: Ask, v: AskValues): AskField[] {
+  return ask.fields.filter((f) => !f.when || f.when(v));
+}
+
+function lower(label: string): string {
+  return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
+}
+
+/** What is still wrong, one line per field, in the order asked. */
+export function askProblems(ask: Ask, v: AskValues): { fieldId: string; text: string }[] {
+  const te = !!ask.te;
+  const out: { fieldId: string; text: string }[] = [];
+  const add = (f: AskField, text: string) => out.push({ fieldId: f.key, text });
+  for (const f of askShown(ask, v)) {
+    const x = v[f.key];
+    if (f.kind === 'proof') {
+      if (f.photo !== 'optional' && !x.photoRef) add(f, te ? 'ఫోటో జతచేయండి' : 'Add the photo');
+      if (f.place !== 'optional' && x.latitude == null) add({ ...f, key: `${f.key}-place` }, te ? 'స్థానాన్ని జతచేయండి' : 'Add this phone’s location');
+      continue;
+    }
+    if (f.kind === 'tick') {
+      if (!f.optional && !x) add(f, f.missing || (te ? 'దీన్ని నిర్ధారించండి' : 'Confirm this to go on'));
+      continue;
+    }
+    if (isEmpty(x)) {
+      if (!f.optional) add(f, f.missing || (te ? `${f.label}: నమోదు చేయండి` : `${['select', 'choice', 'many', 'date', 'moment'].includes(f.kind) ? 'Choose' : f.kind === 'files' ? 'Attach' : 'Enter'} ${/^(the|who|what|why|how|when|where)\b/i.test(f.label) ? lower(f.label) : `the ${lower(f.label)}`}`));
+      continue;
+    }
+    if (f.kind === 'mobile' && !/^[6-9]\d{9}$/.test(String(x).trim())) add(f, te ? '10 అంకెల మొబైల్ సంఖ్య నమోదు చేయండి' : 'Enter a 10-digit mobile number');
+    if (NUMBERS.includes(f.kind)) {
+      const n = Number(x);
+      if (Number.isNaN(n) || (f.min != null && n < Number(f.min)) || (f.max != null && n > Number(f.max))) {
+        add(f, f.min != null && f.max != null ? `Enter from ${f.min} to ${f.max}` : f.min != null ? `Enter ${f.min} or more` : f.max != null ? `Enter ${f.max} or less` : 'Enter a number');
+      }
+    }
+    if (['text', 'long'].includes(f.kind) && f.min && String(x).trim().length < Number(f.min)) add(f, te ? `కనీసం ${f.min} అక్షరాలు రాయండి` : `Write ${f.min} letters or more`);
+    if (f.kind === 'date' && ((f.min && x < f.min) || (f.max && x > f.max))) add(f, f.min && x < f.min ? (f.missing || 'Choose a later day') : (f.missing || 'Choose an earlier day'));
+  }
+  for (const [wrong, fieldId, text] of ask.rules?.(v) || []) if (wrong && !out.some((o) => o.fieldId === fieldId)) out.push({ fieldId, text });
+  return out;
+}
+
+/** The answers as they are sent: text trimmed, nothing as null, a moment in the person's own time as UTC, money kept as text. */
+export function askBody(ask: Ask, v: AskValues): any {
+  const out: AskValues = {};
+  for (const f of askShown(ask, v)) {
+    const x = v[f.key];
+    if (f.kind === 'proof') Object.assign(out, { photoRef: x.photoRef || null, latitude: x.latitude, longitude: x.longitude });
+    else if (f.kind === 'files') out[f.key] = x.map((d: { ref: string }) => d.ref);
+    else if (f.kind === 'tick' || f.kind === 'many') out[f.key] = x;
+    else if (isEmpty(x)) out[f.key] = null;
+    else if (f.kind === 'number') out[f.key] = Number(x);
+    else if (f.kind === 'moment') out[f.key] = new Date(x).toISOString();
+    else out[f.key] = String(x).trim();
+  }
+  return ask.body ? ask.body(out) : out;
+}

@@ -109,6 +109,9 @@ async def fix_or_replace_meter(consumer_no: str, payload: MeterFix, ctx: WaterCo
     serial = payload.serial_no.strip()
     if await db.scalar(select(WaterMeter.id).where(WaterMeter.tenant_id == ctx.tenant_id, WaterMeter.serial_no == serial)):
         raise conflict(f"Meter serial {serial} is already registered.")
+    from .charges import change_from_next_period
+    from .related import check_meter, save_meter_info
+    await check_meter(db, ctx.tenant_id, payload.make, payload.owner)
     cycle_months = int(await get_setting(db, ctx.tenant_id, "billing.cycleMonths"))
     old = await active_meter(db, conn.id)
     carry = Decimal("0")
@@ -134,8 +137,10 @@ async def fix_or_replace_meter(consumer_no: str, payload: MeterFix, ctx: WaterCo
         carry_over_kl=carry, fixed_on=payload.fixed_on, status="ACTIVE", created_by=ctx.username,
     )
     db.add(meter)
-    if not conn.is_metered:
-        record_change(db, ctx, conn, "is_metered", True, f"Meter {serial} fixed: {payload.reason}")
+    await db.flush()
+    await save_meter_info(db, ctx, meter, payload.owner, payload.accuracy_class, payload.warranty_until)
+    if not conn.is_metered:  # this period stays on the flat rate; the first metered bill counts from the opening reading
+        await change_from_next_period(db, ctx, conn, "is_metered", True, serial, f"Meter {serial} fixed: {payload.reason}")
     audit(db, ctx, "METER_REPLACED" if old else "METER_FIXED", "meter", conn.id,
           {"serialNo": old.serial_no, "finalReading": float(old.final_reading)} if old else None,
           {"serialNo": serial, "initialReading": payload.initial_reading, "carryOverKl": float(carry), "reason": payload.reason})

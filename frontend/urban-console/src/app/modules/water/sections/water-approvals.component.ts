@@ -28,7 +28,7 @@ import { dmy, errorText } from '../water-utils';
           <tbody>
             @for (a of rows(); track a.id) {
               <tr>
-                <td><b>{{ a.approvalType }}</b></td>
+                <td><b>{{ kind(a.approvalType) }}</b></td>
                 <td>{{ a.refNo }}{{ a.consumerNo && a.consumerNo !== a.refNo ? ' · ' + a.consumerNo : '' }}<br /><small class="ptx-muted">{{ summary(a) }}</small></td>
                 <td class="num">{{ a.amount !== null && a.amount !== undefined ? '₹' + (a.amount | number: '1.2-2') : '-' }}</td>
                 <td>{{ a.reason }}</td>
@@ -67,17 +67,23 @@ export class WaterApprovalsComponent implements OnInit {
     this.water.approvals(this.status).subscribe({ next: (r) => this.rows.set(r), error: (e) => this.dialog.showToast(errorText(e), 'error') });
   }
 
+  /** The kind of request, in words. */
+  kind(code: string): string {
+    return code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, ' ');
+  }
+
   summary(a: WaterApproval): string {
     const d = a.details || {};
     if (a.approvalType === 'TARIFF') return `${d.categoryCode} v${d.version} from ${dmy(d.effectiveFrom)}: ${(d.slabs || []).map((s: any) => `≤${s.uptoKl ?? '∞'}@${s.ratePerKl}`).join(', ')}`;
     if (a.approvalType === 'REFUND') return `${d.refundType} · ${d.mode}`;
     if (a.approvalType === 'WAIVER' || a.approvalType === 'WRITE_OFF') return `on ${d.bucket}`;
+    if (a.approvalType === 'SETTLEMENT_SCHEME') return `${d.name}: ${d.waivePercent}% of the late penalty waived, ${dmy(d.fromDate)} to ${dmy(d.toDate)}, order ${d.orderRef}`;
     if (a.approvalType === 'BILL_ADJUSTMENT') return `bill ${d.billNo}`;
     return '';
   }
 
   async decide(a: WaterApproval, decision: 'APPROVE' | 'REJECT'): Promise<void> {
-    const remark = await this.dialog.prompt({ title: `${decision === 'APPROVE' ? 'Approve' : 'Reject'} ${a.approvalType} ${a.refNo || ''}`,
+    const remark = await this.dialog.prompt({ title: `${decision === 'APPROVE' ? 'Approve' : 'Reject'} ${this.kind(a.approvalType).toLowerCase()} ${a.refNo || ''}`,
       inputLabel: 'Remark (recorded)', required: true });
     if (!remark) return;
     this.water.post(`/approvals/${a.id}/decide`, { decision, remark }).subscribe({

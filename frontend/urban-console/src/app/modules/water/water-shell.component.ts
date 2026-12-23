@@ -46,6 +46,9 @@ import { WaterSamplesComponent } from './sections/quality/water-samples.componen
 import { WaterTripsComponent } from './sections/trips/water-trips.component';
 import { WaterFleetComponent } from './sections/trips/water-fleet.component';
 import { WaterTanksComponent } from './sections/trips/water-tanks.component';
+import { WaterApartmentsComponent } from './sections/service/water-apartments.component';
+import { WaterDoorBillComponent } from './sections/service/water-door-bill.component';
+import { WaterServiceListComponent } from './sections/service/water-service-list.component';
 import { WaterPerformanceComponent } from './sections/water-performance.component';
 
 /** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
@@ -68,6 +71,7 @@ const PIN_KEY = 'urban_nav_pinned';
     WaterNetworkMapComponent, WaterAreasComponent, WaterAssetsComponent, WaterSupplyTimesComponent, WaterShutdownsComponent, WaterBalanceComponent,
     WaterInflowsComponent, WaterUnbilledComponent, WaterFaultsComponent, WaterDrivesComponent, WaterSamplingComponent, WaterSamplesComponent,
     WaterTripsComponent, WaterFleetComponent, WaterTanksComponent, WaterPerformanceComponent,
+    WaterApartmentsComponent, WaterServiceListComponent, WaterDoorBillComponent,
   ],
   templateUrl: './water-shell.component.html',
   styleUrls: ['../property-tax/ptx.scss', './water.scss'],

@@ -19,7 +19,7 @@ export interface WaterArea extends AreaBrief {
   boundary?: GeoShape | null;
 }
 
-export type AssetKind = 'PIPE' | 'VALVE' | 'BULK_METER' | 'SAMPLING_POINT' | 'HYDRANT' | 'RESERVOIR' | 'FILLING_POINT' | 'PLANT';
+export type AssetKind = 'PIPE' | 'VALVE' | 'BULK_METER' | 'SAMPLING_POINT' | 'HYDRANT' | 'RESERVOIR' | 'FILLING_POINT' | 'PLANT' | 'SEWER_LINE' | 'MANHOLE';
 export type AssetStatus = 'WORKING' | 'NOT_WORKING' | 'RETIRED';
 
 export interface WaterAssetKind { kind: AssetKind; nameEn: string; nameTe: string; count: number; notWorking: number }

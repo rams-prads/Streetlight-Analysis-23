@@ -62,7 +62,7 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "payment.online": STAFF | CITIZEN,
     "payment.cheque_return": CASHIER,
     "payment.reconcile": CASHIER,
-    "dayclose.submit": CASHIER | FIELD | CSC | OFFICER,
+    "dayclose.submit": CASHIER | FIELD | CSC | OFFICER | READER,
     "dayclose.verify": CASHIER,
     "approval.request": OFFICER | CASHIER,
     "approval.decide": OFFICER | COMMISSIONER,
@@ -93,6 +93,18 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "settings.manage": ADMIN,
     "audit.view": ADMIN | COMMISSIONER,
     "migration.run": ADMIN,
+    # sewerage, connections that belong together, hearings and settlements (SRS WTR-FR-003 to 021)
+    "sewer.manage": OFFICER,
+    "bulk.read": READER | FIELD | OFFICER,
+    "roadcut.decide": OFFICER,
+    "roadcut.work": FIELD | OFFICER,
+    "spot.bill": READER | OFFICER,
+    "spot.collect": READER,
+    "hearing.report": READER | FIELD | OFFICER,
+    "hearing.manage": OFFICER,
+    "hearing.decide": OFFICER | COMMISSIONER,
+    "hearing.reply": CSC | CITIZEN | OFFICER,
+    "settlement.propose": OFFICER,
 }
 
 
@@ -266,7 +278,9 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     # Placeholder values pending GWMC's written rates (SRS Appendix A, items 2-5, 9, 10).
     "billing.cycleMonths": 1,
     "billing.dueDays": 15,
-    "billing.averageMethod": {"type": "LAST_N_ACTUAL", "n": 3},
+    "billing.averageMethod": {"type": "LAST_N_ACTUAL", "n": 12},
+    "billing.averageLimit": {"cycles": 2, "then": "ASSESSED", "assessedKlPerMonth": {"DOMESTIC": 25, "NON_DOMESTIC": 50, "INDUSTRIAL": 150, "BULK": 400}},
+    "billing.closedMinimum": False,
     "reading.checks": {"highPercent": 100, "lowPercent": 50, "minHistory": 1, "n": 3, "zeroBaseHighKl": 10},
     "reading.noReadingReasons": ["DOOR_LOCKED", "METER_FAULTY", "METER_MISSING", "METER_NOT_ACCESSIBLE", "READING_NOT_VISIBLE"],
     "payment.allocationOrder": ["PENALTY", "FEE", "ARREAR", "CURRENT"],
@@ -281,6 +295,25 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "fees.chequeReturnCharge": 300,
     "fees.regularisationPenalty": {"DOMESTIC": 5000, "NON_DOMESTIC": 10000, "INDUSTRIAL": 25000, "BULK": 25000},
     "connection.duplicateRadiusM": 15,
+    # sewerage and the rest of a connection's terms; placeholders until the city gives its own rates
+    "sewer": {"basis": "PERCENT", "percentOfWater": {"DOMESTIC": 60, "NON_DOMESTIC": 60, "INDUSTRIAL": 60, "BULK": 60},
+              "flatPerMonth": {"DOMESTIC": 80, "NON_DOMESTIC": 250, "INDUSTRIAL": 800, "BULK": 2000},
+              "ownSourcePerMonth": {"DOMESTIC": 120, "NON_DOMESTIC": 400, "INDUSTRIAL": 1200, "BULK": 3000}, "chargeBeforeJoining": True, "joinWithinDays": 90,
+              "connectionFee": {"DOMESTIC": 2500, "NON_DOMESTIC": 5000, "INDUSTRIAL": 12000, "BULK": 20000}, "developmentChargePerSqm": 20},
+    "meters": {"approvedMakes": ["Itron", "Kranti", "Elster", "Zenner", "Kamstrup"], "privateAllowed": True, "rentPerMonth": {}},
+    "concession.BPL": {"percentOfWater": 50, "extraFreeKl": 0, "categories": ["DOMESTIC"]},
+    "freeWater": {"meteredOnly": False, "propertyLinked": False, "oneConnection": False, "maxArrears": None},
+    "temporary": {"maxDays": 180, "remindDays": 7, "fee": 1500, "depositByPurpose": {"CONSTRUCTION": 10000, "EVENT": 5000},
+                  "categoryByPurpose": {"CONSTRUCTION": "NON_DOMESTIC", "EVENT": "NON_DOMESTIC"}},
+    "fees.changes": {"holder": 0, "shifting": 1500, "conversion": 1000},
+    "holderChange": {"onMutation": "AUTO"},
+    "roadCut": {"permissionNeeded": True, "repairDays": 15, "surfaces": [
+        {"code": "BLACK_TOP", "en": "Black-top road", "te": "తారు రోడ్డు", "perMetre": None}, {"code": "CONCRETE", "en": "Concrete road", "te": "సిమెంటు రోడ్డు", "perMetre": 1800},
+        {"code": "PAVER", "en": "Paver blocks", "te": "పేవర్ బ్లాకులు", "perMetre": 900}, {"code": "EARTH", "en": "Earth road", "te": "మట్టి రోడ్డు", "perMetre": 300}]},
+    "hearing": {"replyDays": 7, "hearingNoticeDays": 3, "penalty": {"DOMESTIC": 5000, "NON_DOMESTIC": 15000, "INDUSTRIAL": 50000, "BULK": 50000}, "assessMonths": 3},
+    "specialReading": {"fee": 100},
+    "spotBill": {"collect": ["UPI", "CASH"]},
+    "combinedBill": {"enabled": False},
     "complaint.slaHours": {"LEAK": 24, "NO_SUPPLY": 12, "DIRTY_WATER": 24, "METER": 72, "BILLING": 72, "OTHER": 72},
     "complaint.assignment": {"default": "water.fieldstaff@gwmc.gov.in", "byWardNumber": {}},
     "complaint.escalation": ["water.officer@gwmc.gov.in", "commissioner@gwmc.gov.in"],
@@ -334,6 +367,9 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "ARREAR": "AH-WTR-1104", "PENALTY": "AH-WTR-1201", "FEES": "AH-WTR-1300", "CONNECTION_FEE": "AH-WTR-1301",
         "ROAD_CUTTING": "AH-WTR-1302", "RECONNECTION_FEE": "AH-WTR-1303", "CHEQUE_RETURN_CHARGE": "AH-WTR-1304",
         "REGULARISATION_PENALTY": "AH-WTR-1305", "TANKER_CHARGE": "AH-WTR-1306", "DESLUDGING_CHARGE": "AH-WTR-1307",
+        "SEWER_CHARGE": "AH-WTR-1105", "METER_RENT": "AH-WTR-1106", "SEWER_CONNECTION_FEE": "AH-WTR-1308", "DEVELOPMENT_CHARGE": "AH-WTR-1309",
+        "HOLDER_CHANGE_FEE": "AH-WTR-1310", "TAMPER_PENALTY": "AH-WTR-1311", "ASSESSED_CHARGE": "AH-WTR-1312", "SPECIAL_READING_FEE": "AH-WTR-1313",
+        "SETTLEMENT": "AH-WTR-2104", "CONCESSION": "AH-WTR-2105",
         "DEPOSIT": "AH-WTR-3401", "ADVANCE": "AH-WTR-3402",
         "WAIVER": "AH-WTR-2101", "WRITE_OFF": "AH-WTR-2102", "ADJUSTMENT": "AH-WTR-2103", "REFUND": "AH-WTR-3403",
     },
@@ -390,6 +426,46 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
             {"code": "APPROVAL", "label": "Dues clearance and approval", "slaHours": 72, "roles": _OFFICER_ROLES, "enabled": True},
             {"code": "FIELD_EXECUTION", "label": "Field disconnection and meter removal", "slaHours": 72, "roles": _FIELD_ROLES, "enabled": True},
         ],
+        "SEWER_CONNECTION": [
+            {"code": "DOC_CHECK", "label": "Document check", "slaHours": 48, "roles": _OFFICER_ROLES, "enabled": True},
+            {"code": "SITE_INSPECTION", "label": "Site inspection: sewer line and plot area", "slaHours": 72, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "ESTIMATE_PAYMENT", "label": "Estimate and payment", "slaHours": 168, "roles": _OFFICER_ROLES, "enabled": True},
+            {"code": "WORK_ORDER", "label": "Work order: join the house line to the sewer", "slaHours": 168, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "ACTIVATION", "label": "Start the sewer service", "slaHours": 24, "roles": _OFFICER_ROLES, "enabled": True},
+        ],
+        "TEMP_CONNECTION": [
+            {"code": "DOC_CHECK", "label": "Permission and document check", "slaHours": 24, "roles": _OFFICER_ROLES, "enabled": True},
+            {"code": "SITE_INSPECTION", "label": "Site inspection", "slaHours": 24, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "ESTIMATE_PAYMENT", "label": "Charges and deposit", "slaHours": 72, "roles": _OFFICER_ROLES, "enabled": True},
+            {"code": "WORK_ORDER", "label": "Work order: lay the connection", "slaHours": 24, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "ACTIVATION", "label": "Activation", "slaHours": 24, "roles": _OFFICER_ROLES, "enabled": True},
+        ],
+        "PART_CONNECTION": [
+            {"code": "DOC_CHECK", "label": "Document check: the part in commercial use", "slaHours": 48, "roles": _OFFICER_ROLES, "enabled": True},
+            {"code": "SITE_INSPECTION", "label": "Site inspection", "slaHours": 72, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "ESTIMATE_PAYMENT", "label": "Estimate and payment", "slaHours": 168, "roles": _OFFICER_ROLES, "enabled": True},
+            {"code": "WORK_ORDER", "label": "Work order: lay the connection, fix the meter", "slaHours": 168, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "ACTIVATION", "label": "Activation", "slaHours": 24, "roles": _OFFICER_ROLES, "enabled": True},
+        ],
+        "ADDITIONAL_CONNECTION": [
+            {"code": "DOC_CHECK", "label": "Document check", "slaHours": 48, "roles": _OFFICER_ROLES, "enabled": True},
+            {"code": "SITE_INSPECTION", "label": "Feasibility and site inspection", "slaHours": 72, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "ESTIMATE_PAYMENT", "label": "Estimate and payment", "slaHours": 168, "roles": _OFFICER_ROLES, "enabled": True},
+            {"code": "WORK_ORDER", "label": "Work order: lay the connection, fix the meter", "slaHours": 168, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "ACTIVATION", "label": "Activation", "slaHours": 24, "roles": _OFFICER_ROLES, "enabled": True},
+        ],
+        "SHIFTING": [
+            {"code": "SITE_INSPECTION", "label": "Feasibility of the new place", "slaHours": 72, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "ESTIMATE_PAYMENT", "label": "Estimate and payment", "slaHours": 168, "roles": _OFFICER_ROLES, "enabled": True},
+            {"code": "WORK_ORDER", "label": "Work order: move the connection", "slaHours": 168, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "APPROVAL", "label": "Record the new place", "slaHours": 48, "roles": _OFFICER_ROLES, "enabled": True},
+        ],
+        "METER_CONVERSION": [
+            {"code": "SITE_INSPECTION", "label": "Feasibility", "slaHours": 72, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "ESTIMATE_PAYMENT", "label": "Estimate and payment", "slaHours": 168, "roles": _OFFICER_ROLES, "enabled": True},
+            {"code": "WORK_ORDER", "label": "Work order: fix or take out the meter", "slaHours": 168, "roles": _FIELD_ROLES, "enabled": True},
+            {"code": "APPROVAL", "label": "Change the billing basis", "slaHours": 48, "roles": _OFFICER_ROLES, "enabled": True},
+        ],
     },
 }
 
@@ -397,6 +473,20 @@ SETTING_DESCRIPTIONS: Dict[str, str] = {
     "billing.cycleMonths": "Billing cycle length in months (must divide 12)",
     "billing.dueDays": "Days from bill date to due date",
     "billing.averageMethod": "Average billing method when no reading (WB-16)",
+    "billing.averageLimit": "After this many billing periods in a row without a reading, the bill is on the assessed use in kL a month (ASSESSED) or the minimum charge (MINIMUM)",
+    "billing.closedMinimum": "Whether the minimum charge goes on while a connection is closed for a time at the consumer's request",
+    "sewer": "Sewer charge: a percentage of the water charge or a flat rate, the rate for a property with its own water, connection fee, and the one-time development charge by plot area",
+    "meters": "Approved meter makes, whether people may bring their own meter, and the monthly rent of a city meter by size in mm",
+    "concession.BPL": "Concession for households below the poverty line: percent off the water charge, extra free kL, and the categories it is for",
+    "freeWater": "Who gets the free quantity in the tariff: only with a meter, only when linked to a property, only one connection a property, and only below these arrears",
+    "temporary": "Temporary connections: longest period, days before the end the holder is reminded, charge, and deposit and category by purpose",
+    "fees.changes": "Charges for a new holder, for moving a connection, and for changing between metered and non-metered",
+    "holderChange": "When a property changes hands in Property Tax: AUTO changes the water holder too, REVIEW leaves it to an officer, OFF does nothing",
+    "roadCut": "Whether the road must be permitted before it is cut, days to repair it, and the charge a metre by surface",
+    "hearing": "Show-cause notices: days to answer, notice of a hearing, the penalty for tampering by category, and the months of use assessed",
+    "specialReading": "Charge for a meter reading outside the round",
+    "spotBill": "How a meter reader may take payment at the door",
+    "combinedBill": "Whether water and property tax are shown on one bill for a property",
     "reading.checks": "Reading checks: flag if consumption is above/below usual by these percentages (WB-15)",
     "reading.noReadingReasons": "Reasons a reader can pick when no reading is taken (WB-14)",
     "payment.allocationOrder": "Order in which a payment clears dues (WB-32)",
@@ -478,6 +568,12 @@ async def get_setting(db: AsyncSession, tenant_id: str, key: str, as_of: Optiona
     if key not in DEFAULT_SETTINGS:
         raise KeyError(key)
     return json.loads(json.dumps(DEFAULT_SETTINGS[key]))
+
+
+async def setting_part(db: AsyncSession, tenant_id: str, key: str, name: str, as_of: Optional[datetime.date] = None) -> Any:
+    """One entry of a setting made of many; the shipped one when the city stored the setting before this entry existed."""
+    stored = await get_setting(db, tenant_id, key, as_of)
+    return stored[name] if name in stored else json.loads(json.dumps(DEFAULT_SETTINGS[key].get(name)))
 
 
 async def account_head(db: AsyncSession, tenant_id: str, component: str) -> str:

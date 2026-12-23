@@ -1,6 +1,7 @@
 // Module 2 (WTR) - Water & Utility Billing view models. Keys match the API (camelCase).
 
 import type { AreaBrief, ConnectionPlace } from './water-network.model';
+import type { ConnectionService } from './water-service.model';
 
 export interface WaterWard {
   wardId: string;
@@ -29,6 +30,10 @@ export interface WaterAccess {
   cycleMonths: number;
   upi: { vpa: string; payeeName: string };
   staffTimeoutMinutes: number;
+  pipeSizes?: number[];
+  meterMakes?: string[];
+  roadSurfaces?: { code: string; en: string; te: string }[];
+  temporaryMaxDays?: number;
 }
 
 export type PaymentState = 'PAID' | 'DUE' | 'ARREARS';
@@ -74,6 +79,7 @@ export interface DuesStatus {
 
 export interface ConnectionDetail extends ConnectionSummary {
   network?: ConnectionPlace;
+  service?: ConnectionService;
   email?: string;
   aadhaarMasked?: string;
   citizenId?: string;
@@ -98,6 +104,10 @@ export interface ConnectionDetail extends ConnectionSummary {
     initialReading: number;
     fixedOn: string;
     status: string;
+    owner?: 'CITY' | 'PRIVATE';
+    accuracyClass?: string | null;
+    warrantyUntil?: string | null;
+    inWarranty?: boolean | null;
   } | null;
   createdAt: string;
 }
@@ -132,6 +142,8 @@ export interface WaterBill {
   waterCharge: number;
   fixedCharge: number;
   cess: number;
+  /** Charges and concessions beside the water itself: sewer, meter rent and the like. */
+  lines?: { component: string; labelEn: string; labelTe: string; amount: number }[];
   currentDemand: number;
   arrears: number;
   penalty: number;
@@ -276,6 +288,7 @@ export interface WaterApplication {
   escalationLevel: number;
   createdAt: string;
   timeline?: TimelineEntry[];
+  roadCut?: { cutNo: string; state: string; stateText: string; permissionNo: string | null } | null;
 }
 
 export interface TimelineEntry {
