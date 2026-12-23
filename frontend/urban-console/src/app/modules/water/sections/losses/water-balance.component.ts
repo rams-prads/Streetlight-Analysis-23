@@ -12,7 +12,7 @@ import { WaterDriveFormComponent } from '../../dialogs/losses/water-drive-form.c
 import { klText, monthName, pastMonths, percentText } from '../../network-utils';
 import { errorText } from '../../water-utils';
 
-type BalancePage = Page<WaterBalance> & { month: string; alertPercent: number; unmeteredKlPerMonth: number; city: CityBalance; trend: CityBalance[] };
+type BalancePage = Page<WaterBalance> & { month: string; alertPercent: number; unmeteredKlPerMonth: Record<string, number>; city: CityBalance; trend: CityBalance[] };
 
 /** Water put in against water accounted for, month by month: where it is being lost (SRS WTR-FR-022). */
 @Component({
@@ -73,7 +73,7 @@ type BalancePage = Page<WaterBalance> & { month: string; alertPercent: number; u
         </div>
       }
     </section>
-    @if (page(); as p) { <p class="ptx-muted">A connection with no working meter counts as {{ p.unmeteredKlPerMonth }} kL a month. A loss above {{ p.alertPercent }}% is marked high.</p> }
+    @if (page(); as p) { <p class="ptx-muted">A connection with no working meter counts as {{ guesses(p.unmeteredKlPerMonth) }}. A loss above {{ p.alertPercent }}% is marked high.</p> }
     <pj-side-panel [open]="r.panelOpen()" [heading]="r.panelRow()?.area?.name || ''" (closed)="r.closePanel()">
       <pj-summary-list [rows]="facts()" />
       @if (history().length > 1) {
@@ -98,6 +98,11 @@ export class WaterBalanceComponent implements OnInit {
   readonly history = signal<WaterBalance[]>([]);
   readonly starting = signal<{ areaId: string; name: string; month: string; percent: number | null } | null>(null);
   readonly list = new PtxRegister<WaterBalance, { month: string; kind: string }>((q) => this.water.get<BalancePage>('/losses/balances', q).pipe(tap((p) => this.page.set(p))), { month: this.months[0].value, kind: 'DMA' }, {});
+  /** "15 kL a month if domestic, 30 kL if non-domestic": the city's own figure for each kind of use. */
+  guesses(by: Record<string, number>): string {
+    return Object.entries(by).map(([k, kl], i) => `${klText(kl)}${i ? '' : ' a month'} if ${k.toLowerCase().replace(/_/g, '-')}`).join(', ');
+  }
+
   readonly trend = computed(() => (this.page()?.trend || []).filter((t) => t.lossPercent != null));
 
   readonly facts = computed<PjSummaryRow[]>(() => {
