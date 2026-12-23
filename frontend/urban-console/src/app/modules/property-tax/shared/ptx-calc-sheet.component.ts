@@ -52,17 +52,20 @@ import { dmy } from '../ptx-utils';
                 <thead>
                   <tr>
                     <th>{{ i18n.t('floor') }}</th><th>{{ i18n.t('usage') }}</th><th>{{ i18n.t('construction') }}</th>
-                    <th class="num">Sq ft</th><th class="num">₹/sq ft/month</th><th class="num">Factor</th>
-                    <th class="num">Rental value</th><th class="num">Less wear</th><th class="num">Tax %</th><th class="num">Tax</th>
+                    <th class="num">Sq ft</th><th class="num">{{ rateHead() }}</th><th class="num">Factor</th>
+                    <th class="num">{{ valueHead() }}</th><th class="num">Less wear</th><th class="num">Tax %</th><th class="num">Tax</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (l of floorLines(); track $index) {
                     <tr>
-                      <td>{{ l['floorNo'] === 0 ? 'Ground' : l['floorNo'] }}{{ rowTag(l) }}</td><td>{{ l['usage'] }}</td><td>{{ l['kind'] === 'ROOFTOP' ? l['installation'] : l['construction'] }}</td>
-                      <td class="num">{{ l['builtupSqft'] }}</td><td class="num">{{ l['monthlyRatePerSqft'] }}</td>
+                      <td>{{ l['floorNo'] === 0 ? 'Ground' : l['floorNo'] }}{{ rowTag(l) }}</td><td>{{ l['usage'] }}@if (l['occupant']) { <br /><small class="ptx-muted">{{ l['occupant'] }}</small> }</td><td>{{ l['kind'] === 'ROOFTOP' ? l['installation'] : l['construction'] }}</td>
+                      <td class="num">{{ l['builtupSqft'] }}</td>
+                      @if (l['chargedBy'] === 'INSTALLATION') { <td class="num" colspan="6">A fixed yearly charge</td> } @else {
+                      <td class="num">{{ l['monthlyRatePerSqft'] }}</td>
                       <td class="num">{{ l['occupancyFactor'] }}</td><td class="num">{{ l['grossArv'] | number: '1.0-2' }}</td>
                       <td class="num">{{ l['depreciationPercent'] }}%</td><td class="num">{{ l['taxRatePercent'] }}%</td>
+                      }
                       <td class="num">{{ l['tax'] | number: '1.2-2' }}</td>
                     </tr>
                   }
@@ -70,6 +73,11 @@ import { dmy } from '../ptx-utils';
               </table>
             </div>
           }
+        }
+        @if (extras().length) {
+          <ul class="ptx-extras">
+            @for (x of extras(); track $index) { <li><span>{{ x.text }}</span><b>{{ x.sign }}₹{{ x.amount | number: '1.2-2' }}</b></li> }
+          </ul>
         }
         @if (s.rateTableVersion) {
           <p class="ptx-muted small">
@@ -88,6 +96,30 @@ export class PtxCalcSheetComponent {
 
   floorLines() {
     return (this.sheet?.lines || []).filter((l) => l.kind === 'FLOOR' || l.kind === 'ROOFTOP');
+  }
+
+  valueHead(): string {
+    const v = this.sheet?.valueName || 'rental value';
+    return v === v.toUpperCase() ? v : v.charAt(0).toUpperCase() + v.slice(1);
+  }
+
+  rateHead(): string {
+    return this.sheet?.method === 'ARV' || !this.sheet?.method ? '₹/sq ft/month' : '₹/sq ft';
+  }
+
+  /** What was taken off or added after the floors: reliefs, penalties and the limit on a general revision, each with its amount. */
+  extras(): { text: string; amount: number; sign: string }[] {
+    const words: Record<string, string> = { EXEMPTION: 'Exemption', CONCESSION: 'Concession', SCHEME: 'Scheme benefit', RAINWATER: 'Rainwater harvesting rebate' };
+    return (this.sheet?.lines || []).flatMap((l) => {
+      if (l.kind === 'EXEMPTION') return [{ text: `${words[l['reliefKind']] || 'Relief'}: ${l['name'] || l['code']}, ${l['percent']}% off`, amount: l['relief'], sign: '− ' }];
+      if (l.kind === 'SETBACK') return [{ text: `Setback short by ${l['shortfallFt']} ft: ${l['percentOfTax']}% added`, amount: l['amount'], sign: '+ ' }];
+      if (l.kind === 'RAINWATER') return [{ text: `No rainwater harvesting: ${l['percentOfTax']}% added`, amount: l['amount'], sign: '+ ' }];
+      if (l.kind === 'REVISION_LIMIT') {
+        const gap = l['fullTax'] - l['annualTax'];
+        return [{ text: `A revision may ${gap >= 0 ? 'raise' : 'lower'} the tax by at most ${l['percent']}%`, amount: Math.abs(gap), sign: gap >= 0 ? '− ' : '+ ' }];
+      }
+      return [];
+    });
   }
 
   /** What kind of row this is, shown beside the floor number. */

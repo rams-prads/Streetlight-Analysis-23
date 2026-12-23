@@ -188,6 +188,8 @@ async def scenario():
             plot = await api.get(f"/properties/{vacant}", OFFICER)
             lng, lat = plot["longitude"], plot["latitude"]
             await api.post("/parcels/split-preview", {"upin": vacant, "lines": [{"start": [70.0, 10.0], "end": [70.1, 10.0]}]}, OFFICER, expect=400)
+            whole = await api.post("/parcels/split-preview", {"upin": vacant, "lines": []}, OFFICER)                                      # the plot before any cut
+            assert len(whole["parts"]) == 1 and whole["parts"][0]["areaSqyd"] == plot["siteAreaSqyd"], whole
             cut = await api.post("/parcels/split-preview", {"upin": vacant, "lines": [{"start": [lng, lat - 0.0003], "end": [lng, lat + 0.0003]}]}, OFFICER)
             assert len(cut["parts"]) == 2 and abs(sum(p["areaSqyd"] for p in cut["parts"]) - plot["siteAreaSqyd"]) < 0.001, cut
             q = await api.get(f"/properties/{vacant}/payable", CASHIER)

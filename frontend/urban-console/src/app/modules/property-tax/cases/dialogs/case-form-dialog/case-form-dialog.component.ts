@@ -8,6 +8,7 @@ import { PtxI18nService } from '../../../../../core/services/ptx-i18n.service';
 import { DialogService } from '../../../../../core/services/dialog.service';
 import { PtxFloorsEditorComponent } from '../../../shared/ptx-floors-editor.component';
 import { PtxCalcSheetComponent } from '../../../shared/ptx-calc-sheet.component';
+import { DrawnPlot, PlotDrawingComponent } from '../plot-drawing.component';
 import { CASE_TYPES, CaseTypeInfo } from '../../case-types';
 import { currentPosition, errorText, todayIso } from '../../../ptx-utils';
 
@@ -42,6 +43,8 @@ interface PartForm {
   siteAreaSqyd: number | null;
   floors: Floor[];
   owners: PartyForm[];
+  /** Drawn on the map. */
+  outline?: any;
 }
 
 /**
@@ -51,7 +54,7 @@ interface PartForm {
 @Component({
   selector: 'app-case-form-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, PtxFloorsEditorComponent, PtxCalcSheetComponent],
+  imports: [CommonModule, FormsModule, PtxFloorsEditorComponent, PtxCalcSheetComponent, PlotDrawingComponent],
   templateUrl: './case-form-dialog.component.html',
 })
 export class CaseFormDialogComponent implements OnInit {
@@ -90,6 +93,10 @@ export class CaseFormDialogComponent implements OnInit {
   owners: PartyForm[] = [];
   transfer = { reason: '', deedNo: '', date: '' };
   parts: PartForm[] = [];
+  /** The plots being merged, once shown on the map, and their joined outline. */
+  readonly mergeOf = signal<string[]>([]);
+  private merged: any = null;
+  private cutting: string[] = [];
   units: UnitForm[] = [];
   complexName = '';
   commonAreaSqft: number | null = null;
@@ -157,6 +164,8 @@ export class CaseFormDialogComponent implements OnInit {
     this.units = [];
     this.owners = [this.blankParty()];
     this.parts = [];
+    this.mergeOf.set([]);
+    this.merged = null;
     this.preview.set(null);
     this.partPreviews.set([]);
     this.parcel.set(null);
@@ -203,6 +212,37 @@ export class CaseFormDialogComponent implements OnInit {
       },
       error: (e) => this.say(errorText(e), 'error'),
     });
+  }
+
+  /** The same list for the same property, so the drawing is not started again. */
+  plotOf(upin: string): string[] {
+    if (this.cutting[0] !== upin) this.cutting = [upin];
+    return this.cutting;
+  }
+
+  /** The parts follow the cuts: as many, with the areas drawn; what was typed about each part stays. */
+  onSplit(plots: DrawnPlot[]): void {
+    if (!plots.length) {
+      this.parts.forEach((p) => delete p.outline);
+      return;
+    }
+    this.parts = plots.map((plot, i) => ({ ...(this.parts[i] || { doorNo: '', address: '', floors: [{ ...this.blankFloor(), ...this.floors[0], builtupSqft: 0 }], owners: [] }),
+      siteAreaSqyd: plot.areaSqyd, outline: plot.outline }));
+  }
+
+  private mergeUpins(): string[] {
+    return [...new Set(this.upinsText.split(/[\s,;]+/).map((u) => u.trim().toUpperCase()).filter((u) => u))];
+  }
+
+  showMerged(): void {
+    const upins = this.mergeUpins();
+    if (upins.length < 2) this.say('Enter two or more property numbers first.', 'warning');
+    else this.mergeOf.set(upins);
+  }
+
+  onMerged(plots: DrawnPlot[]): void {
+    this.merged = plots[0]?.outline || null;
+    if (plots.length) this.form.siteAreaSqyd = plots[0].areaSqyd;
   }
 
   localities() {
@@ -390,12 +430,14 @@ export class CaseFormDialogComponent implements OnInit {
       b.units = this.units.map((u) => ({ unitNo: u.unitNo, floors: this.cleanFloors(u.floors), owners: this.parties(u.owners) }));
     }
     if (t === 'SUBDIVISION') {
-      b.parts = this.parts.map((p) => ({ property: { doorNo: p.doorNo || null, address: p.address || null, siteAreaSqyd: Number(p.siteAreaSqyd) },
+      b.parts = this.parts.map((p) => ({ property: { doorNo: p.doorNo || null, address: p.address || null, siteAreaSqyd: Number(p.siteAreaSqyd), ...(p.outline ? { outline: p.outline } : {}) },
         floors: this.cleanFloors(p.floors), owners: this.parties(p.owners) }));
     }
     if (t === 'AMALGAMATION') {
-      b.upins = this.upinsText.split(/[\s,;]+/).map((u) => u.trim().toUpperCase()).filter((u) => u);
-      b.property = { doorNo: this.form.doorNo || null, address: this.form.address || null, siteAreaSqyd: Number(this.form.siteAreaSqyd) };
+      b.upins = this.mergeUpins();
+      // the outline counts only for the numbers it was drawn from
+      const outline = this.merged && this.mergeOf().join() === b.upins.join() ? { outline: this.merged } : {};
+      b.property = { doorNo: this.form.doorNo || null, address: this.form.address || null, siteAreaSqyd: Number(this.form.siteAreaSqyd), ...outline };
       b.floors = this.cleanFloors(this.floors);
       b.owners = this.parties(this.owners);
     }

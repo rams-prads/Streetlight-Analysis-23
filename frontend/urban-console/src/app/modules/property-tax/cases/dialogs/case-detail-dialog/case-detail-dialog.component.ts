@@ -8,6 +8,7 @@ import { PtxI18nService } from '../../../../../core/services/ptx-i18n.service';
 import { DialogService } from '../../../../../core/services/dialog.service';
 import { PtxCalcSheetComponent } from '../../../shared/ptx-calc-sheet.component';
 import { PtxDocumentComponent } from '../../../shared/ptx-document.component';
+import { PtxPlotMapComponent } from '../../../shared/ptx-plot-map.component';
 import { PtxFloorsEditorComponent } from '../../../shared/ptx-floors-editor.component';
 import { compressPhoto, currentPosition, dataUrlToBlob, dmy, errorText, saveBlob } from '../../../ptx-utils';
 
@@ -20,7 +21,7 @@ const ADMIN_ROLES = ['super_admin', 'system_admin'];
 @Component({
   selector: 'app-case-detail-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, PtxCalcSheetComponent, PtxDocumentComponent, PtxFloorsEditorComponent],
+  imports: [CommonModule, FormsModule, PtxCalcSheetComponent, PtxDocumentComponent, PtxFloorsEditorComponent, PtxPlotMapComponent],
   templateUrl: './case-detail-dialog.component.html',
 })
 export class CaseDetailDialogComponent implements OnInit {
@@ -44,6 +45,12 @@ export class CaseDetailDialogComponent implements OnInit {
   measured: { siteAreaSqyd: number | null; floors: Floor[]; lat: number | null; lng: number | null; roadClass: string; approvedSetbackFt: number | null; measuredSetbackFt: number | null } =
     { siteAreaSqyd: null, floors: [], lat: null, lng: null, roadClass: '', approvedSetbackFt: null, measuredSetbackFt: null };
   private changed = false;
+
+  /** The plots drawn when a property is split or merged. */
+  readonly outlines = computed<any[]>(() => {
+    const d = this.c()?.details;
+    return [d?.property?.outline, ...(d?.parts || []).map((p: any) => p.property?.outline)].filter((o) => o);
+  });
 
   current = computed(() => this.c()?.steps.find((s) => s.status === 'CURRENT') ?? null);
   canAct = computed(() => {

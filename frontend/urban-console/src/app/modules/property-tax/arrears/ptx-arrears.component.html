@@ -7,6 +7,7 @@
     <section class="ptx-home-panel ptx-ageing" aria-labelledby="ptx-ageing-title">
       <h2 id="ptx-ageing-title" class="ptx-pay-title">Unpaid tax, by how long it has been owed</h2>
       <p class="ptx-pay-where">As on {{ a.asOf | pjDate }}.@if (a.note) { {{ a.note }} }</p>
+      @if (a.disputed) { <p class="ptx-pay-where">{{ a.disputed | pjMoney: 'exact' }} of this is held in disputes. {{ a.recoverable | pjMoney: 'exact' }} can be recovered now.</p> }
       <div class="ptx-ageing-bands">
         @for (b of a.bands; track b) {
           <pj-figure [label]="b" [value]="a.totals[b] | pjMoney: 'short'" [exact]="a.totals[b] | pjMoney: 'exact'" />
@@ -308,7 +309,7 @@
     }
   </section>
   <app-recovery-panel [row]="r.panelRow()" [open]="r.panelOpen()" [canAct]="can('arrears.manage')" (closed)="r.closePanel()"
-    (advance)="advance($event, false)" (closeCase)="advance($event, true)" />
+    (advance)="advance($event, false)" (closeCase)="advance($event, true)" (showCause)="toShowCause($event)" />
 }
 
 <!-- ===== Daily jobs (restyled only) ===== -->

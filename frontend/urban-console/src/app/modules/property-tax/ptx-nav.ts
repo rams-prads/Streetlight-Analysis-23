@@ -13,7 +13,7 @@ export interface NavItem {
   hint: string;
   anyOf: string[];
   /** Count shown beside the item, loaded by the shell. */
-  badge?: 'applications' | 'approvals' | 'complaints' | 'petitions' | 'surveys' | 'deeds';
+  badge?: 'applications' | 'approvals' | 'complaints' | 'petitions' | 'surveys' | 'deeds' | 'showCauses' | 'occupancy' | 'rooms';
 }
 
 export interface NavGroup {
@@ -40,6 +40,10 @@ export const NAV: NavGroup[] = [
         hint: 'Complaints from owners, each with a time limit' },
       { section: 'cases', view: 'petitions', icon: 'ri-scales-3-line', en: 'Petitions and appeals', te: 'పిటిషన్లు, అప్పీళ్లు', anyOf: ['petition.decide', 'approval.decide'],
         badge: 'petitions', hint: 'Requests to revise a tax, and appeals against the decision' },
+      { section: 'orders', view: 'show-causes', icon: 'ri-questionnaire-line', en: 'Show-cause notices', te: 'షోకాజ్ నోటీసులు', anyOf: ['showcause.manage', 'showcause.decide'], badge: 'showCauses',
+        hint: 'The owner is asked for reasons and heard before any penalty or recovery' },
+      { section: 'orders', view: 'disputes', icon: 'ri-hammer-line', en: 'Disputes and stays', te: 'వివాదాలు, స్టేలు', anyOf: ['dispute.manage'],
+        hint: 'Objections, appeals and court cases, and the money each holds out of recovery' },
       { section: 'field', view: 'review', icon: 'ri-survey-line', en: 'Survey review', te: 'సర్వే పరిశీలన', anyOf: ['survey.review'], badge: 'surveys',
         hint: 'What inspectors found in the field, next to what is on record' },
       { section: 'connections', view: 'deeds', icon: 'ri-contract-line', en: 'Registered deeds', te: 'రిజిస్టర్డ్ దస్తావేజులు', anyOf: ['integration.run'],
@@ -54,11 +58,34 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    key: 'assess', icon: 'ri-ruler-2-line', en: 'Assessment', te: 'మదింపు',
+    items: [
+      { section: 'assess', view: 'occupancy', icon: 'ri-community-line', en: 'New buildings', te: 'కొత్త భవనాలు', anyOf: ['property.edit'], badge: 'occupancy',
+        hint: 'Occupancy certificates from Building Permission, each waiting for its first assessment' },
+      { section: 'assess', view: 'part-uses', icon: 'ri-layout-grid-line', en: 'Part uses', te: 'పాక్షిక వినియోగాలు', anyOf: ['segment.manage'],
+        hint: 'Shops, ATMs and towers inside a building, each taxed at its own rate' },
+      { section: 'assess', view: 'guest-rooms', icon: 'ri-hotel-bed-line', en: 'Guest rooms', te: 'అతిథి గదులు', anyOf: ['segment.manage'], badge: 'rooms',
+        hint: 'Rooms owners let to guests, and rooms on offer that nobody declared' },
+      { section: 'assess', view: 'builders', icon: 'ri-building-2-line', en: 'Apartment projects', te: 'అపార్ట్‌మెంట్ ప్రాజెక్టులు', anyOf: ['builder.manage', 'approval.decide'],
+        hint: 'Unsold flats are taxed in the builder’s name until each is sold' },
+      { section: 'assess', view: 'concessions', icon: 'ri-hand-heart-line', en: 'Concessions', te: 'రాయితీలు', anyOf: ['concession.manage', 'approval.decide'],
+        hint: 'Reliefs from an order or a scheme, with their last dates' },
+      { section: 'assess', view: 'rainwater', icon: 'ri-rainy-line', en: 'Rainwater harvesting', te: 'వర్షపు నీటి సంరక్షణ', anyOf: ['concession.manage'],
+        hint: 'A rebate with a certificate, a notice without one' },
+      { section: 'assess', view: 'setbacks', icon: 'ri-ruler-line', en: 'Setbacks and road land', te: 'సెట్‌బ్యాక్‌లు, రోడ్డు భూమి', anyOf: ['setback.manage'],
+        hint: 'Buildings too near the road, and land given up for road widening' },
+      { section: 'assess', view: 'roads', icon: 'ri-road-map-line', en: 'Roads', te: 'రోడ్లు', anyOf: ['road.manage', 'road.revise'],
+        hint: 'The road in front of each property, and where the tax uses another' },
+    ],
+  },
+  {
     key: 'records', icon: 'ri-building-line', en: 'Records', te: 'రికార్డులు',
     items: [
       { section: 'properties', icon: 'ri-building-line', en: 'Properties', te: 'ఆస్తులు', anyOf: ['property.view'],
         hint: 'Find any property by number, owner, mobile or door number' },
       { section: 'map', icon: 'ri-map-2-line', en: 'Map', te: 'మ్యాప్', anyOf: ['survey.capture', 'notice.serve', 'arrears.manage', 'approval.decide', 'rates.approve'], hint: 'Properties and collection on the city map' },
+      { section: 'parcels', icon: 'ri-shape-line', en: 'Parcels and numbers', te: 'భూభాగాలు, సంఖ్యలు', anyOf: ['property.edit', 'migration.run'],
+        hint: 'Each piece of land with its parcel number, and every number a property has had' },
     ],
   },
   {
@@ -107,6 +134,10 @@ export const NAV: NavGroup[] = [
         hint: 'Collection by day, counter and payment mode' },
       { section: 'reports', view: 'heads', icon: 'ri-book-2-line', en: 'Account heads', te: 'ఖాతా శీర్షికలు', anyOf: ['reports.view'],
         hint: 'Collection split by account head, for Finance' },
+      { section: 'reports', view: 'growth', icon: 'ri-funds-line', en: 'Growth', te: 'వృద్ధి', anyOf: ['reports.view'],
+        hint: 'Yearly growth of the tax beside the state’s own growth' },
+      { section: 'reports', view: 'added', icon: 'ri-home-gear-line', en: 'Properties added', te: 'కొత్తగా చేర్చిన ఆస్తులు', anyOf: ['reports.view'],
+        hint: 'New assessments in a period, and the tax they bring' },
     ],
   },
   {
@@ -120,6 +151,8 @@ export const NAV: NavGroup[] = [
       { section: 'admin', view: 'sms', icon: 'ri-message-2-line', en: 'SMS log', te: 'SMS లాగ్', anyOf: ['audit.view'], hint: 'Every message sent to owners' },
       { section: 'admin', view: 'migration', icon: 'ri-upload-cloud-2-line', en: 'Data migration', te: 'డేటా మైగ్రేషన్', anyOf: ['migration.run'],
         hint: 'Load records from the old system' },
+      { section: 'cutover', icon: 'ri-file-shield-2-line', en: 'Cut-over checks', te: 'మార్పిడి తనిఖీలు', anyOf: ['migration.run', 'cutover.sign'],
+        hint: 'The old system’s totals beside what was loaded, signed by a second officer' },
       { section: 'connections', view: 'switches', icon: 'ri-plug-line', en: 'Connections', te: 'అనుసంధానాలు', anyOf: ['settings.manage', 'integration.run'],
         hint: 'Switch the links to other systems on or off' },
       { section: 'connections', view: 'state', icon: 'ri-government-line', en: 'State platform', te: 'రాష్ట్ర వేదిక', anyOf: ['integration.run'],

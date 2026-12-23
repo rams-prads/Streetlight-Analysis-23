@@ -9,6 +9,7 @@ export const NOTICE_TYPES: { value: Notice['noticeType']; label: string }[] = [
   { value: 'REMINDER', label: 'Reminder' },
   { value: 'RECOVERY', label: 'Recovery notice' },
   { value: 'ASSESSMENT', label: 'Assessment notice' },
+  { value: 'SHOW_CAUSE', label: 'Show-cause notice' },
 ];
 
 export function noticeTypeText(type: string): string {
@@ -60,7 +61,7 @@ export class NoticePanelComponent {
       { label: 'Kind', value: noticeTypeText(n.noticeType) },
       { label: 'Property number (UPIN)', value: n.upin, mono: true },
       { label: 'Address', value: n.doorNo ? `${n.doorNo}, ${n.address}` : n.address },
-      { label: 'Amount', value: moneyExact(n.amount) },
+      ...(n.amount ? [{ label: 'Amount', value: moneyExact(n.amount) }] : []),
       { label: 'Issued', value: `${dateText(n.issuedAt)}, by ${n.issuedBy}` },
     ];
     if (n.servedAt) rows.push({ label: n.serviceStatus === 'SERVED' ? 'Served' : 'Tried', value: n.servedBy ? `${dateText(n.servedAt)}, by ${n.servedBy}` : dateText(n.servedAt) });

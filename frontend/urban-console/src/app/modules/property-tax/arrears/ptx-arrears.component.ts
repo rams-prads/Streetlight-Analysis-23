@@ -1,4 +1,5 @@
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { map, tap } from 'rxjs';
 import { Ageing, Defaulter, Notice, Page, PtxAccess, RecoveryCase } from '../../../core/models/ptx.model';
 import { PtxService } from '../../../core/services/ptx.service';
@@ -42,6 +43,7 @@ export class PtxArrearsComponent implements OnInit {
   @Input({ required: true }) access!: PtxAccess;
   private ptx = inject(PtxService);
   private dialog = inject(DialogService);
+  private router = inject(Router);
   i18n = inject(PtxI18nService);
   noticeTypes = NOTICE_TYPES;
   noticeTypeText = noticeTypeText;
@@ -103,7 +105,7 @@ export class PtxArrearsComponent implements OnInit {
     downloadCsv(`ptx-defaulters-${todayIso()}`, this.defaulters.rows(), [
       { key: 'upin', label: 'UPIN' }, { key: 'ownerNames', label: 'Owner' }, { key: 'address', label: 'Address' }, { key: 'wardNumber', label: 'Ward' },
       { key: 'current', label: 'Current' }, { key: 'arrears', label: 'Arrears' }, { key: 'interest', label: 'Interest' }, { key: 'fees', label: 'Fees' },
-      { key: 'totalDue', label: 'Total due' }, { key: 'oldestAgeDays', label: 'Oldest (days)' }, { key: 'ageBand', label: 'Age band' },
+      { key: 'totalDue', label: 'Total due' }, { key: 'disputed', label: 'Held in dispute' }, { key: 'recoverable', label: 'Can be recovered' }, { key: 'oldestAgeDays', label: 'Oldest (days)' }, { key: 'ageBand', label: 'Age band' },
     ]);
   }
 
@@ -131,6 +133,12 @@ export class PtxArrearsComponent implements OnInit {
       },
       error: (e) => this.outcome.set({ tone: 'error', text: `Recovery case ${c.caseNo} was not changed: ${errorText(e)}` }),
     });
+  }
+
+  /** To the show-cause notice this case waits for, or to preparing it. */
+  toShowCause(c: RecoveryCase): void {
+    this.recovery.closePanel();
+    this.router.navigate(['/modules/ptx', 'orders', 'show-causes'], { queryParams: c.showCauseNo ? { no: c.showCauseNo } : { purpose: 'RECOVERY', ref: c.caseNo } });
   }
 
   async run(kind: 'interest' | 'reminders' | 'recovery' | 'daily'): Promise<void> {

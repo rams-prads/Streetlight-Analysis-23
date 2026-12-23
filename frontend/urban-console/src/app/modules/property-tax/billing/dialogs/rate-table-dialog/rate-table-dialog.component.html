@@ -17,23 +17,38 @@
     </div>
 
     <div class="ptx-card">
-      <h3>Tax on annual rental value (%)</h3>
+      <h3>How property is valued</h3>
       <div class="ptx-form">
-        @for (u of usages(); track u.code) { <label>{{ u.nameEn }} <input type="number" min="0" step="0.01" [(ngModel)]="rules.taxRatePercentOfArv[u.code]" /></label> }
+        <label>Method
+          <select [ngModel]="rules.method" (ngModelChange)="pickMethod($event)">@for (m of methods; track m.value) { <option [value]="m.value">{{ m.label }}</option> }</select>
+        </label>
+        <label>Where the property stands counts
+          <select [(ngModel)]="rules.locationMethod">@for (m of locations; track m.value) { <option [value]="m.value">{{ m.label }}</option> }</select>
+        </label>
+      </div>
+      @if (rules.method !== (base.rules.method || 'ARV')) {
+        <div class="ptx-alert warn">This changes how every property in the city is valued. Fill in the new values below, then see what they would change under Rates before anyone approves them.</div>
+      }
+    </div>
+
+    <div class="ptx-card">
+      <h3>{{ spec().rateText }} (%)</h3>
+      <div class="ptx-form">
+        @for (u of usages(); track u.code) { <label>{{ u.nameEn }} <input type="number" min="0" step="0.01" [(ngModel)]="rules[spec().rates][u.code]" /></label> }
       </div>
       <h3>Other rules</h3>
       <div class="ptx-form">
         <label>Tenant-occupied factor <input type="number" min="0" step="0.01" [(ngModel)]="rules.occupancyFactor.TENANT" /></label>
         <label>Owner-occupied factor <input type="number" min="0" step="0.01" [(ngModel)]="rules.occupancyFactor.OWNER" /></label>
         <label>Minimum annual tax (₹) <input type="number" min="0" [(ngModel)]="rules.minimumAnnualTax" /></label>
-        <label>Small homes exempt up to rental value (₹) <input type="number" min="0" [(ngModel)]="rules.residentialExemptUptoArv" /></label>
+        <label>Small homes exempt up to a value of (₹) <input type="number" min="0" [(ngModel)]="rules.residentialExemptUptoArv" /></label>
         @for (c of rules.cess; track $index) { <label>{{ c.labelEn }} (% of tax) <input type="number" min="0" step="0.01" [(ngModel)]="c.percentOfTax" /></label> }
       </div>
     </div>
 
     @for (z of zones; track z) {
       <div class="ptx-card">
-        <h3>Zone {{ z }}: monthly rental value (₹ per sq ft)</h3>
+        <h3>Zone {{ z }}: {{ spec().valueText }}</h3>
         <div class="ptx-table-wrap">
           <table class="ptx-table compact">
             <thead><tr><th>{{ i18n.t('usage') }}</th>@for (c of constructions(); track c.code) { <th>{{ c.nameEn }}</th> }</tr></thead>
@@ -42,7 +57,7 @@
                 <tr>
                   <td>{{ u.nameEn }}</td>
                   @for (c of constructions(); track c.code) {
-                    <td><input type="number" min="0" step="0.01" style="width: 90px" [(ngModel)]="rules.monthlyRentalValuePerSqft[z][u.code][c.code]" [attr.aria-label]="z + ' ' + u.code + ' ' + c.code" /></td>
+                    <td><input type="number" min="0" step="0.01" style="width: 90px" [(ngModel)]="rules[spec().values][z][u.code][c.code]" [attr.aria-label]="z + ' ' + u.code + ' ' + c.code" /></td>
                   }
                 </tr>
               }
@@ -55,17 +70,44 @@
 
     <div class="ptx-card">
       <h3>Road, rooftop, guest accommodation and setback</h3>
-      <h4>Road the property is on: percent of the rental value (100 = no change)</h4>
+      @if (rules.locationMethod === 'ROAD_CLASS') {
+        <h4>Class of the road: percent of the value (100 = no change)</h4>
+        <div class="ptx-form">
+          @for (c of access.codes.ROAD_CLASS || []; track c.code) { <label>{{ c.nameEn }} <input type="number" min="1" max="300" [(ngModel)]="rules.roadClassFactorPercent[c.code]" /></label> }
+        </div>
+      }
+      @if (rules.locationMethod === 'ROAD_WIDTH') {
+        <h4>Width of the road in front: percent of the value (100 = no change)</h4>
+        @for (b of rules.roadWidthBands; track b; let i = $index; let last = $last) {
+          <div class="ptx-form">
+            <label>{{ last ? 'From ' + bandFrom(i) + ' ft and wider' : 'From ' + bandFrom(i) + ' ft, to less than (ft)' }}
+              @if (!last) { <input type="number" min="1" step="0.1" [(ngModel)]="b.toFt" /> } @else { <input value="No limit" disabled /> }
+            </label>
+            <label>Percent of the value <input type="number" min="1" max="300" [(ngModel)]="b.percent" /></label>
+            @if (rules.roadWidthBands.length > 1) { <button type="button" class="ptx-btn sm ghost" (click)="removeWidth(i)">Remove</button> }
+          </div>
+        }
+        <button type="button" class="ptx-btn sm" (click)="addWidth()">+ Add a width</button>
+      }
+      @if (rules.locationMethod !== 'NONE') {
+        <div class="ptx-form"><label>Corner plot: percent of the value (100 = no change) <input type="number" min="1" max="300" [(ngModel)]="rules.cornerPlotFactorPercent" /></label></div>
+      }
+      <h4>Installations on the roof</h4>
       <div class="ptx-form">
-        @for (c of access.codes.ROAD_CLASS || []; track c.code) { <label>{{ c.nameEn }} <input type="number" min="1" max="300" [(ngModel)]="rules.roadClassFactorPercent[c.code]" /></label> }
+        <label>Charged
+          <select [(ngModel)]="roofFixed" [disabled]="rules.method === 'CAPITAL_VALUE'"><option [ngValue]="false">By area, at the rate of the use chosen</option><option [ngValue]="true">A fixed tax a year for each</option></select>
+        </label>
       </div>
-      <h4>Installations on the roof: monthly rental value per sq ft, taxed at the rate of the use chosen</h4>
       <div class="ptx-form">
         @for (c of access.codes.ROOFTOP_TYPE || []; track c.code) {
-          <label>{{ c.nameEn }} (₹ per sq ft per month) <input type="number" min="0" step="0.01" [(ngModel)]="rules.rooftopInstallations[c.code].monthlyRatePerSqft" /></label>
-          <label>{{ c.nameEn }} taxed as
-            <select [(ngModel)]="rules.rooftopInstallations[c.code].usageCode">@for (u of usages(); track u.code) { <option [value]="u.code">{{ u.nameEn }}</option> }</select>
-          </label>
+          @if (roofFixed) {
+            <label>{{ c.nameEn }} (₹ a year for each) <input type="number" min="0" step="0.01" [(ngModel)]="rules.rooftopInstallations[c.code].annualTaxPerInstallation" /></label>
+          } @else {
+            <label>{{ c.nameEn }} (₹ per sq ft per month) <input type="number" min="0" step="0.01" [(ngModel)]="rules.rooftopInstallations[c.code].monthlyRatePerSqft" /></label>
+            <label>{{ c.nameEn }} taxed as
+              <select [(ngModel)]="rules.rooftopInstallations[c.code].usageCode">@for (u of usages(); track u.code) { <option [value]="u.code">{{ u.nameEn }}</option> }</select>
+            </label>
+          }
         }
       </div>
       <h4>Self-declared guest accommodation (homestay, guest house, PG, lodging)</h4>
@@ -73,12 +115,21 @@
         <label>Charged as
           <select [(ngModel)]="rules.accommodation.usageCode">@for (u of usages(); track u.code) { <option [value]="u.code">{{ u.nameEn }}</option> }</select>
         </label>
-        <label>Percent of that rental value (100 = same) <input type="number" min="1" max="300" [(ngModel)]="rules.accommodation.rateFactorPercent" /></label>
+        <label>Percent of that value (100 = same) <input type="number" min="1" max="300" [(ngModel)]="rules.accommodation.rateFactorPercent" /></label>
       </div>
       <h4>Setback deviation penalty</h4>
       <div class="ptx-form">
         <label>Tolerance (ft) <input type="number" min="0" step="0.1" [(ngModel)]="rules.setbackPenalty.toleranceFt" /></label>
         <label>Penalty (% of the property tax, each year) <input type="number" min="0" max="100" step="0.1" [(ngModel)]="rules.setbackPenalty.percentOfTax" /></label>
+      </div>
+    </div>
+
+    <div class="ptx-card">
+      <h3>Limits on a general revision</h3>
+      <p class="ptx-muted">How far one revision may move a property's yearly tax. Leave blank for no limit. Changes to the building itself are never limited.</p>
+      <div class="ptx-form">
+        <label>May rise by at most (%) <input type="number" min="0" step="0.1" [(ngModel)]="rules.revisionLimits.maxIncreasePercent" /></label>
+        <label>May fall by at most (%) <input type="number" min="0" step="0.1" [(ngModel)]="rules.revisionLimits.maxDecreasePercent" /></label>
       </div>
     </div>
 

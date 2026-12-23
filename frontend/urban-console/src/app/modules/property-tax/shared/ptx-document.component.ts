@@ -72,6 +72,18 @@ type DocKind = 'RECEIPT' | 'DEMAND' | 'NOTICE' | 'CERTIFICATE';
           <div class="total"><span>{{ i18n.both('totalPayable') }}</span><b>₹{{ d.dues.netPayable | number: '1.2-2' }}</b></div>
           <div class="due"><span>{{ i18n.both('dueDate') }}</span><b>{{ dmy(d.dueDate) }}</b></div>
         </div>
+        @if ((d.parts || []).length > 1) {
+          <div class="ptx-table-wrap">
+            <table class="ptx-table compact">
+              <thead><tr><th>Part / భాగం</th><th>{{ i18n.both('usage') }}</th><th class="num">Sq ft</th><th class="num">{{ i18n.both('annualTax') }}</th></tr></thead>
+              <tbody>
+                @for (x of d.parts; track $index) {
+                  <tr><td>{{ floor(x.floorNo) }}@if (x.occupant) { · {{ x.occupant }} }</td><td>{{ x.use }}</td><td class="num">{{ x.areaSqft }}</td><td class="num">₹{{ x.annualTax | number: '1.2-2' }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
         <p class="ptx-doc-note">Interest is added on tax not paid by the due date. / గడువు తేదీలోపు చెల్లించని పన్నుపై వడ్డీ విధించబడుతుంది.</p>
       }
 
@@ -86,8 +98,29 @@ type DocKind = 'RECEIPT' | 'DEMAND' | 'NOTICE' | 'CERTIFICATE';
         </div>
         @if (n.noticeType === 'ASSESSMENT') {
           <p class="ptx-doc-lead">{{ n.content.typeLabel }} · {{ n.content.applicationNo }}</p>
+          @if (n.content.previousCalculation) {
+            <div class="ptx-doc-sums">
+              <div><span>Tax a year until now / ఇప్పటి వరకు వార్షిక పన్ను</span><b>₹{{ n.content.previousAnnualTax | number: '1.2-2' }}</b></div>
+              <div class="total"><span>Tax a year from now / ఇకపై వార్షిక పన్ను</span><b>₹{{ n.content.calculation?.annualTax | number: '1.2-2' }}</b></div>
+            </div>
+            @if (n.content.changes?.length) {
+              <p class="ptx-doc-lead">What changed / ఏమి మారింది</p>
+              <ul class="ptx-steps">@for (c of n.content.changes; track $index) { <li>{{ c }}</li> }</ul>
+            }
+          }
           <app-ptx-calc-sheet [sheet]="n.content.calculation" [detailed]="true"></app-ptx-calc-sheet>
           <p class="ptx-doc-lead">{{ objection('te', n.content.objectionDays) }}<br />{{ objection('en', n.content.objectionDays) }}</p>
+        } @else if (n.noticeType === 'SHOW_CAUSE') {
+          <p class="ptx-doc-lead">{{ n.content.purposeNameTe }}<br />{{ n.content.purposeName }}@if (n.content.refNo && n.content.refNo !== n.upin) { ({{ n.content.refNo }}) }</p>
+          <p>{{ n.content.grounds }}</p>
+          <p><b>{{ n.content.proposed }}</b></p>
+          @if (n.amount) { <div class="ptx-doc-sums"><div class="total"><span>Amount proposed / ప్రతిపాదిత మొత్తం</span><b>₹{{ n.amount | number: '1.2-2' }}</b></div></div> }
+          @if (n.content.warning) { <p>{{ n.content.warning }}</p> }
+          <p class="ptx-doc-lead">
+            ఈ నోటీసు అందిన {{ n.content.replyDays }} రోజులలోపు మీ సమాధానం ఇవ్వండి. మీ వాదన విన్న తర్వాతే నిర్ణయం తీసుకోబడుతుంది.<br />
+            Show cause within {{ n.content.replyDays }} days of receiving this notice why this should not be done. You can reply online or at the office, and ask to be heard. Nothing is charged until an order is given.
+          </p>
+          <p class="ptx-doc-note">Quote {{ n.content.caseNo }} in your reply. / మీ సమాధానంలో {{ n.content.caseNo }} పేర్కొనండి.</p>
         } @else if (n.content?.dues; as dues) {
           <div class="ptx-doc-sums">
             <div><span>{{ i18n.both('current') }}</span><b>₹{{ dues.current | number: '1.2-2' }}</b></div>
@@ -95,6 +128,10 @@ type DocKind = 'RECEIPT' | 'DEMAND' | 'NOTICE' | 'CERTIFICATE';
             <div><span>{{ i18n.both('interest') }}</span><b>₹{{ dues.interest | number: '1.2-2' }}</b></div>
             @if (dues.fees) { <div><span>{{ i18n.both('fees') }}</span><b>₹{{ dues.fees | number: '1.2-2' }}</b></div> }
             <div class="total"><span>{{ i18n.both('totalPayable') }}</span><b>₹{{ dues.netPayable | number: '1.2-2' }}</b></div>
+            @if (n.content.disputed) {
+              <div><span>{{ i18n.both('heldInDispute') }}</span><b>- ₹{{ n.content.disputed | number: '1.2-2' }}</b></div>
+              <div class="total"><span>{{ i18n.both('payNowAmount') }}</span><b>₹{{ n.content.amountAsked | number: '1.2-2' }}</b></div>
+            }
           </div>
           <p class="ptx-doc-lead">
             @if (n.noticeType === 'RECOVERY') {
@@ -214,7 +251,7 @@ export class PtxDocumentComponent implements OnChanges {
       return ({ TAX_PAID: 'taxPaidCertificate', ASSESSMENT_EXTRACT: 'assessmentExtract', NOC: 'nocCertificate' } as any)[this.certificate?.certType || ''] || 'noDuesCertificate';
     }
     const t = this.notice?.noticeType;
-    return t === 'ASSESSMENT' ? 'assessmentNotice' : t === 'REMINDER' ? 'reminderNotice' : t === 'RECOVERY' ? 'recoveryNotice' : 'demandNotice';
+    return t === 'ASSESSMENT' ? 'assessmentNotice' : t === 'REMINDER' ? 'reminderNotice' : t === 'RECOVERY' ? 'recoveryNotice' : t === 'SHOW_CAUSE' ? 'showCauseNotice' : 'demandNotice';
   }
 
   async ngOnChanges(): Promise<void> {
@@ -240,6 +277,10 @@ export class PtxDocumentComponent implements OnChanges {
 
   components(c: { [code: string]: number }): { k: string; v: number }[] {
     return Object.keys(c || {}).map((k) => ({ k, v: c[k] }));
+  }
+
+  floor(n: number): string {
+    return n === 0 ? 'Ground floor' : n < 0 ? `Cellar ${-n}` : `Floor ${n}`;
   }
 
   bucketName(k: string): string {

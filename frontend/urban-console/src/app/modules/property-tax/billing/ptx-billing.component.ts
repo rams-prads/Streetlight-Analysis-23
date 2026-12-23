@@ -17,6 +17,8 @@ import { BillPanelComponent, deliveryTag } from './dialogs/bill-panel/bill-panel
 import { PtxDocumentComponent } from '../shared/ptx-document.component';
 import { RateTableDialogComponent } from './dialogs/rate-table-dialog/rate-table-dialog.component';
 import { BillingRunDialogComponent } from './dialogs/billing-run-dialog/billing-run-dialog.component';
+import { RevisionPreviewDialogComponent } from './dialogs/revision-preview-dialog/revision-preview-dialog.component';
+import { LOCATION_METHODS, methodOf } from './rate-methods';
 import { BillBatchDialogComponent } from './dialogs/bill-batch-dialog/bill-batch-dialog.component';
 import { Pager, dmy, errorText, periodName, periodsBack } from '../ptx-utils';
 
@@ -28,7 +30,7 @@ type Tab = 'bills' | 'rates' | 'jobs';
   standalone: true,
   imports: [
     CommonModule, FormsModule, IconComponent, PtxPagerComponent, PtxDocumentComponent, RateTableDialogComponent, BillingRunDialogComponent,
-    BillBatchDialogComponent, PjMoneyPipe, PjDatePipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent,
+    BillBatchDialogComponent, RevisionPreviewDialogComponent, PjMoneyPipe, PjDatePipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent,
     EmptyStateComponent, ErrorStateComponent, PaginationComponent, PtxOutcomeComponent, BillPanelComponent,
   ],
   templateUrl: './ptx-billing.component.html',
@@ -70,6 +72,9 @@ export class PtxBillingComponent implements OnInit {
   doc = signal<DemandNotice | null>(null);
   tables = signal<RateTable[]>([]);
   viewTable = signal<RateTable | null>(null);
+  /** The version whose effect on every ward is being shown. */
+  readonly previewOf = signal<RateTable | null>(null);
+  readonly methodOf = methodOf;
   jobs = signal<any[]>([]);
   jobPager = new Pager(10);
   rateDialog = signal(false);
@@ -167,12 +172,25 @@ export class PtxBillingComponent implements OnInit {
   }
 
   taxRates(t: RateTable): { k: string; v: number }[] {
-    const r = t.rules?.taxRatePercentOfArv || {};
+    const r = t.rules?.[methodOf(t.rules).rates] || {};
     return Object.keys(r).map((k) => ({ k, v: r[k] }));
   }
 
   zoneNames(t: RateTable): string[] {
-    return Object.keys(t.rules?.monthlyRentalValuePerSqft || {});
+    return Object.keys(t.rules?.[methodOf(t.rules).values] || {});
+  }
+
+  /** How the place of a property counts in this version, in a sentence. */
+  locationText(t: RateTable): string {
+    const how = t.rules?.locationMethod || 'ROAD_CLASS';
+    const corner = Number(t.rules?.cornerPlotFactorPercent ?? 100);
+    return `Location counts ${LOCATION_METHODS.find((m) => m.value === how)!.label.toLowerCase()}${how !== 'NONE' && corner !== 100 ? `, and a corner plot counts ${corner}%` : ''}.`;
+  }
+
+  limitText(t: RateTable): string {
+    const l = t.rules?.revisionLimits || {};
+    const parts = [l.maxIncreasePercent != null && `rise by at most ${l.maxIncreasePercent}%`, l.maxDecreasePercent != null && `fall by at most ${l.maxDecreasePercent}%`].filter(Boolean);
+    return parts.length ? `In one revision a tax may ${parts.join(' and ')}.` : '';
   }
 
   usageName(code: string): string {

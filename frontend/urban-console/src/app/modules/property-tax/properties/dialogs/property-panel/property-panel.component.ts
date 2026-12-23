@@ -92,6 +92,10 @@ export class PropertyPanelComponent {
       if (d.dues.advanceHeld) rows.push({ label: 'Paid ahead', value: inAdvance(d.dues.advanceHeld) });
       if (d.assessment) rows.push({ label: 'Tax for the year', value: moneyExact(d.assessment.annualTax) });
     }
+    if (d?.dispute) {
+      rows.push({ label: d.dispute.stayOrderNo ? 'Stayed by order' : 'In dispute', value: d.dispute.stayOrderNo ? `${d.dispute.stayOrderNo}, ${moneyExact(d.dispute.held)} held` : moneyExact(d.dispute.held) });
+    }
+    if (d?.openShowCauses?.length) rows.push({ label: 'Show-cause notice', value: `${d.openShowCauses.map((s) => s.caseNo).join(', ')}, not yet decided` });
     if (r.locationPending) rows.push({ label: 'Map location', value: 'Still to capture' });
     return rows;
   });

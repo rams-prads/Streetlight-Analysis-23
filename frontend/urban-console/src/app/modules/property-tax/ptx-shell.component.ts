@@ -26,6 +26,19 @@ import { PtxAdminComponent } from './admin/ptx-admin.component';
 import { PtxConnectionsComponent } from './admin/ptx-connections.component';
 import { PtxCitizenComponent } from './citizen/ptx-citizen.component';
 import { PtxFieldComponent } from './field/ptx-field.component';
+import { PtxShowCausesComponent } from './orders/ptx-show-causes.component';
+import { PtxDisputesComponent } from './orders/ptx-disputes.component';
+import { PtxOccupancyComponent } from './assessment/ptx-occupancy.component';
+import { PtxPartUsesComponent } from './assessment/ptx-part-uses.component';
+import { PtxGuestRoomsComponent } from './assessment/ptx-guest-rooms.component';
+import { PtxBuildersComponent } from './assessment/ptx-builders.component';
+import { PtxConcessionsComponent } from './assessment/ptx-concessions.component';
+import { PtxRainwaterComponent } from './assessment/ptx-rainwater.component';
+import { PtxSetbacksComponent } from './assessment/ptx-setbacks.component';
+import { PtxRoadsComponent } from './assessment/ptx-roads.component';
+import { PtxParcelsComponent } from './records/ptx-parcels.component';
+import { PtxCutoverComponent } from './admin/ptx-cutover.component';
+import { PtxGrowthComponent } from './reports/ptx-growth.component';
 
 /** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
 const PIN_KEY = 'urban_nav_pinned';
@@ -42,10 +55,12 @@ const PIN_KEY = 'urban_nav_pinned';
   imports: [
     CommonModule, IconComponent, PageHeaderComponent, PtxOverviewComponent, PtxPropertiesComponent, PtxCasesComponent, PtxBillingComponent,
     PtxCollectionComponent, PtxArrearsComponent, PtxMapComponent, PtxReportsComponent, PtxApprovalsComponent, PtxAdminComponent,
-    PtxConnectionsComponent, PtxCitizenComponent, PtxFieldComponent,
+    PtxConnectionsComponent, PtxCitizenComponent, PtxFieldComponent, PtxShowCausesComponent, PtxDisputesComponent, PtxOccupancyComponent,
+    PtxPartUsesComponent, PtxGuestRoomsComponent, PtxBuildersComponent, PtxConcessionsComponent, PtxRainwaterComponent, PtxSetbacksComponent,
+    PtxRoadsComponent, PtxParcelsComponent, PtxCutoverComponent, PtxGrowthComponent,
   ],
   templateUrl: './ptx-shell.component.html',
-  styleUrl: './ptx.scss',
+  styleUrls: ['./ptx.scss', './ptx-more.scss'],
 })
 export class PtxShellComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
@@ -225,6 +240,13 @@ export class PtxShellComponent implements OnInit, OnDestroy {
     if (p.has('petition.decide')) calls['petitions'] = total('/petitions', { status: 'FILED' });
     if (p.has('survey.review')) calls['surveys'] = total('/surveys', { status: 'SUBMITTED' });
     if (p.has('integration.run')) calls['deeds'] = total('/integration/registration/deeds', { status: 'TO_REVIEW' });
+    if (p.has('showcause.manage') || p.has('showcause.decide')) {
+      calls['showCauses'] = this.ptx.get('/show-causes/summary').pipe(
+        // each officer sees what waits for them: sending and hearing, or deciding
+        map((r: any) => (p.has('showcause.manage') ? r.toSend + r.replied : 0) + (p.has('showcause.decide') ? r.toDecide : 0)), catchError(() => of(0)));
+    }
+    if (p.has('property.edit') && p.has('case.create')) calls['occupancy'] = total('/occupancy-certificates', { status: 'TODO' });
+    if (p.has('segment.manage')) calls['rooms'] = total('/accommodation', { status: 'SUBMITTED' });
     if (!Object.keys(calls).length) return;
     forkJoin(calls).subscribe((r) => this.badges.set(r as { [k: string]: number }));
   }

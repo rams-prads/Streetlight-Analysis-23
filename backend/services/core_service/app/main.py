@@ -18,6 +18,7 @@ from app.api.v1.tenants import router as tenants_router
 from app.api.v1.water import router as water_router
 from app.db.water_seed import seed_water_data
 from app.api.v1.ptx import router as ptx_router
+from app.db.ptx_more_seed import seed_ptx_more
 from app.db.ptx_seed import seed_ptx_data
 from app.api.v1.gis import router as gis_router
 from app.db.gis_seed import seed_gis_data
@@ -157,6 +158,13 @@ async def lifespan(app: FastAPI):
             await seed_city_layers(session)
     except Exception:
         logger.exception("City layer sample failed; the rest of the service continues.")
+
+    # Property Tax's later features: sample notices, disputes, reliefs, flats and numbers, once the sample roads are on the map; development only
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_ptx_more(session)
+    except Exception:
+        logger.exception("Property tax sample notices and records failed; the rest of the service continues.")
 
     # Street vending on the map: sample outlines and spots along each demo zone's road
     try:

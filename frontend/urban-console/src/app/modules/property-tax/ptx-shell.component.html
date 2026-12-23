@@ -76,7 +76,27 @@
                 @case ('collection') { <app-ptx-collection [access]="a" [view]="view()"></app-ptx-collection> }
                 @case ('arrears') { <app-ptx-arrears [access]="a" [view]="view()"></app-ptx-arrears> }
                 @case ('map') { <app-ptx-map [access]="a"></app-ptx-map> }
-                @case ('reports') { <app-ptx-reports [access]="a" [view]="view()"></app-ptx-reports> }
+                @case ('reports') {
+                  @if (view() === 'growth' || view() === 'added') { <app-ptx-growth [view]="view()" /> }
+                  @else { <app-ptx-reports [access]="a" [view]="view()"></app-ptx-reports> }
+                }
+                @case ('orders') {
+                  @if (view() === 'disputes') { <app-ptx-disputes [access]="a" /> } @else { <app-ptx-show-causes [access]="a" /> }
+                }
+                @case ('assess') {
+                  @switch (view()) {
+                    @case ('occupancy') { <app-ptx-occupancy [access]="a" /> }
+                    @case ('part-uses') { <app-ptx-part-uses [access]="a" /> }
+                    @case ('guest-rooms') { <app-ptx-guest-rooms [access]="a" /> }
+                    @case ('builders') { <app-ptx-builders [access]="a" /> }
+                    @case ('concessions') { <app-ptx-concessions [access]="a" /> }
+                    @case ('rainwater') { <app-ptx-rainwater [access]="a" /> }
+                    @case ('setbacks') { <app-ptx-setbacks [access]="a" /> }
+                    @case ('roads') { <app-ptx-roads [access]="a" /> }
+                  }
+                }
+                @case ('parcels') { <app-ptx-parcels [access]="a" /> }
+                @case ('cutover') { <app-ptx-cutover [access]="a" /> }
                 @case ('approvals') { <app-ptx-approvals [access]="a"></app-ptx-approvals> }
                 @case ('admin') { <app-ptx-admin [access]="a" [view]="view()"></app-ptx-admin> }
                 @case ('connections') { <app-ptx-connections [access]="a" [view]="view()"></app-ptx-connections> }

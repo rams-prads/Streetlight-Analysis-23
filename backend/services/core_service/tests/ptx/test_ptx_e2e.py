@@ -26,8 +26,16 @@ os.environ["ENVIRONMENT"] = "development"
 import httpx  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
+from app import main as main_module  # noqa: E402
 from app.main import app  # noqa: E402
 from app.api.v1.ptx import cases as cases_module, showcause as showcause_module  # noqa: E402
+
+
+async def _no_more_samples(db):
+    """These tests count the first demo records; the later samples have their own test (test_ptx_samples.py)."""
+
+
+main_module.seed_ptx_more = _no_more_samples
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 P = "/api/v1/ptx"

@@ -71,8 +71,10 @@
               <div><span>Setback approved / measured</span>{{ x.approvedSetbackFt }} ft / {{ x.measuredSetbackFt ?? 'not measured' }}{{ x.measuredSetbackFt !== null && x.measuredSetbackFt !== undefined && x.approvedSetbackFt - x.measuredSetbackFt > 1 ? ' ft (deviation)' : ' ft' }}</div>
             }
             @if (x.complexName) { <div><span>Apartment building / unit</span>{{ x.complexName }} · unit {{ x.unitNo }}</div> }
-            <div><span>Record source</span>{{ x.source || '-' }}</div>
+            <div><span>Record source</span>{{ sourceText(x.source) }}</div>
+            @if (x.builderProjectNo) { <div><span>Builder's project</span>{{ x.builderProjectNo }}</div> }
           </div>
+          <app-property-more [property]="x" [access]="access" (left)="close()" />
           @if (x.floors.length) {
             <div class="ptx-card">
               <h3>{{ i18n.t('floors') }}</h3>

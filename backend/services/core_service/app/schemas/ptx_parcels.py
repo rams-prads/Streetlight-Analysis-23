@@ -24,7 +24,7 @@ class CutLine(CamelModel):
 
 class SplitPreview(CamelModel):
     upin: str
-    lines: List[CutLine] = Field(min_length=1, max_length=10)
+    lines: List[CutLine] = Field(default_factory=list, max_length=10)  # none yet: the whole plot, to start drawing on
 
 
 class MergePreview(CamelModel):

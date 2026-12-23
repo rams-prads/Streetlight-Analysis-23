@@ -18,12 +18,15 @@ import { PtxCitizenApplyComponent } from './dialogs/citizen-apply/ptx-citizen-ap
 import { PtxCitizenCaseComponent } from './dialogs/citizen-case/ptx-citizen-case.component';
 import { PtxCitizenComplaintComponent } from './dialogs/citizen-complaint/ptx-citizen-complaint.component';
 import { PtxCitizenLookupComponent } from './dialogs/citizen-lookup/ptx-citizen-lookup.component';
+import { PtxCitizenMessagesComponent } from './dialogs/citizen-messages/ptx-citizen-messages.component';
+import { PtxCitizenNoticesComponent } from './dialogs/citizen-notices/ptx-citizen-notices.component';
+import { PtxCitizenRoomsComponent } from './dialogs/citizen-rooms/ptx-citizen-rooms.component';
 import { PtxCitizenPayComponent } from './dialogs/citizen-pay/ptx-citizen-pay.component';
 import { PtxCitizenMapDialogComponent } from './ptx-citizen-map-dialog.component';
 import { errorText, todayIso } from '../ptx-utils';
 
 /** Pages of the portal. 'home' lists the citizen's properties; the rest belong to the property that is open. */
-type Page = 'home' | 'add' | 'find' | 'track' | 'property' | 'pay' | 'bills' | 'tax' | 'certs' | 'apply' | 'complaint' | 'requests' | 'doc' | 'utility';
+type Page = 'home' | 'add' | 'find' | 'track' | 'property' | 'pay' | 'bills' | 'tax' | 'certs' | 'apply' | 'complaint' | 'requests' | 'doc' | 'utility' | 'notices' | 'rooms' | 'messages';
 
 type UtilityKind = 'ELECTRICITY' | 'WATER';
 
@@ -78,6 +81,7 @@ interface MyProperty {
     IconComponent, OweComponent, ItemListComponent, ServiceTilesComponent, EmptyStateComponent, SkeletonComponent, PtxOutcomeComponent,
     PtxCalcSheetComponent, PtxDocumentComponent, PtxCitizenDashboardComponent, PtxCitizenMapDialogComponent, PtxCitizenApplyComponent,
     PtxCitizenCaseComponent, PtxCitizenComplaintComponent, PtxCitizenLookupComponent, PtxCitizenPayComponent,
+    PtxCitizenNoticesComponent, PtxCitizenRoomsComponent, PtxCitizenMessagesComponent,
   ],
   templateUrl: './ptx-citizen.component.html',
 })
@@ -433,6 +437,9 @@ export class PtxCitizenComponent implements OnInit, OnDestroy {
       { id: 'complaint', icon: 'ri-chat-new-line', title: this.L('Raise a complaint', 'ఫిర్యాదు చేయండి'), sub: this.L('Answered within a set time', 'నిర్ణీత సమయంలో జవాబు') },
       { id: 'requests', icon: 'ri-folder-open-line', title: this.L('Your requests', 'మీ అభ్యర్థనలు'), sub: this.L('Applications and complaints', 'దరఖాస్తులు, ఫిర్యాదులు'), count: this.requestCount(a) },
     ];
+    if (a.showCauses?.length) list.unshift({ id: 'notices', icon: 'ri-mail-unread-line', title: this.L('Notices to you', 'మీకు వచ్చిన నోటీసులు'), sub: this.L('Read and answer them', 'చదివి సమాధానం ఇవ్వండి'), count: this.toAnswer(a) || undefined });
+    if (this.isBuilding(a)) list.push({ id: 'rooms', icon: 'ri-hotel-bed-line', title: this.L('Declare guest rooms', 'అతిథి గదులు ప్రకటించండి'), sub: this.L('Homestay, guest house or PG', 'హోమ్‌స్టే, గెస్ట్ హౌస్ లేదా PG') });
+    list.push({ id: 'messages', icon: 'ri-message-2-line', title: this.L('How we message you', 'మీకు సందేశాలు'), sub: this.L('Language, SMS or WhatsApp', 'భాష, SMS లేదా వాట్సాప్') });
     const p = (this.mine() || []).find((m) => m.upin === a.property.upin);
     if (p && p.latitude !== null && p.longitude !== null) list.push({ id: 'pin', icon: 'ri-map-pin-line', title: this.L('See it on the map', 'పటంలో చూడండి'), sub: this.L('Where it is recorded', 'నమోదైన స్థానం') });
     if (p) list.push({ id: 'remove', icon: 'ri-close-circle-line', title: this.L('Remove from my account', 'నా ఖాతా నుండి తొలగించు'), sub: this.L('You can add it again', 'మళ్లీ జోడించవచ్చు') });
@@ -610,6 +617,26 @@ export class PtxCitizenComponent implements OnInit, OnDestroy {
     return b.history.map((h) => ({ id: h.period + h.paidOn, title: h.period,
       sub: `${h.units} ${b.kind === 'ELECTRICITY' ? 'kWh' : 'kL'} · ${this.L('paid on', 'చెల్లించిన తేదీ')} ${dateText(h.paidOn)}`, value: moneyExact(h.amount) }));
   });
+
+  /** Notices still waiting for the owner's answer. */
+  toAnswer(a: CitizenAccount): number {
+    return (a.showCauses || []).filter((n) => n.actions.includes('REPLY')).length;
+  }
+
+  isBuilding(a: CitizenAccount): boolean {
+    return a.property.status === 'ACTIVE' && a.property.floors.length > 0;
+  }
+
+  answered(): void {
+    this.say(this.L('Your answer was received. You will be told the decision by message.', 'మీ సమాధానం అందింది. నిర్ణయం సందేశం ద్వారా తెలియజేస్తాం.'));
+    this.refresh();
+  }
+
+  messagesSaved(text: string): void {
+    this.show('property');
+    this.say(text);
+    this.refresh();
+  }
 
   requestCount(a: CitizenAccount): number {
     return (a.cases?.length || 0) + (a.complaints?.length || 0);

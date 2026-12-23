@@ -134,7 +134,8 @@
               <td><span class="ptx-chip" [ngClass]="t.status">{{ t.status.replace('_', ' ').toLowerCase() }}</span></td>
               <td>{{ t.orderReference || '-' }}<br /><small class="ptx-muted">{{ t.reason }}</small></td>
               <td>{{ t.requestedBy }}<br /><small class="ptx-muted">{{ t.approvedBy || '-' }} {{ dmy(t.approvedAt) }}</small></td>
-              <td><button class="ptx-btn sm" (click)="viewTable.set(viewTable()?.id === t.id ? null : t)">{{ viewTable()?.id === t.id ? 'Hide' : 'See rates' }}</button></td>
+              <td><button class="ptx-btn sm" (click)="viewTable.set(viewTable()?.id === t.id ? null : t)">{{ viewTable()?.id === t.id ? 'Hide' : 'See rates' }}</button>
+                @if (!t.inForce && t.status !== 'REJECTED') { <button class="ptx-btn sm" (click)="previewOf.set(t)">What it would change</button> }</td>
             </tr>
           } @empty { <tr><td colspan="6" class="ptx-muted">{{ i18n.t('noRecords') }}</td></tr> }
         </tbody>
@@ -143,21 +144,22 @@
     @if (viewTable(); as t) {
       <div style="padding: 1rem">
         <h3>Rates in version {{ t.version }}</h3>
+        <p class="ptx-muted">Valued by {{ methodOf(t.rules).label.toLowerCase() }}. {{ locationText(t) }} {{ limitText(t) }}</p>
         <div class="ptx-kpis">
-          @for (r of taxRates(t); track r.k) { <div class="ptx-kpi"><span>Tax on rental value: {{ usageName(r.k) }}</span><b>{{ r.v }}%</b></div> }
+          @for (r of taxRates(t); track r.k) { <div class="ptx-kpi"><span>{{ methodOf(t.rules).rateText }}: {{ usageName(r.k) }}</span><b>{{ r.v }}%</b></div> }
           @for (c of t.rules.cess || []; track c.code) { <div class="ptx-kpi"><span>{{ c.labelEn }}</span><b>{{ c.percentOfTax }}% of tax</b></div> }
           <div class="ptx-kpi"><span>Tenant-occupied factor</span><b>× {{ t.rules.occupancyFactor?.TENANT }}</b></div>
           <div class="ptx-kpi"><span>Minimum annual tax</span><b>₹{{ t.rules.minimumAnnualTax ?? 0 }}</b></div>
-          <div class="ptx-kpi"><span>Small homes exempt up to rental value</span><b>₹{{ t.rules.residentialExemptUptoArv ?? 0 }}</b></div>
+          <div class="ptx-kpi"><span>Small homes exempt up to a value of</span><b>₹{{ t.rules.residentialExemptUptoArv ?? 0 }}</b></div>
         </div>
         @for (z of zoneNames(t); track z) {
-          <h4>Zone {{ z }}: monthly rental value, ₹ per sq ft (vacant land ₹{{ t.rules.vacantLandRatePerSqydPerYear?.[z] }} per sq yd a year)</h4>
+          <h4>Zone {{ z }}: {{ methodOf(t.rules).valueText }} (vacant land ₹{{ t.rules.vacantLandRatePerSqydPerYear?.[z] }} per sq yd a year)</h4>
           <div class="ptx-table-wrap">
             <table class="ptx-table compact">
               <thead><tr><th>{{ i18n.t('usage') }}</th>@for (c of access.codes.CONSTRUCTION || []; track c.code) { <th class="num">{{ c.nameEn }}</th> }</tr></thead>
               <tbody>
                 @for (u of access.codes.USAGE || []; track u.code) {
-                  <tr><td>{{ u.nameEn }}</td>@for (c of access.codes.CONSTRUCTION || []; track c.code) { <td class="num">{{ t.rules.monthlyRentalValuePerSqft[z]?.[u.code]?.[c.code] ?? '-' }}</td> }</tr>
+                  <tr><td>{{ u.nameEn }}</td>@for (c of access.codes.CONSTRUCTION || []; track c.code) { <td class="num">{{ t.rules[methodOf(t.rules).values][z]?.[u.code]?.[c.code] ?? '-' }}</td> }</tr>
                 }
               </tbody>
             </table>
@@ -207,6 +209,9 @@
 }
 @if (rateDialog() && inForce(); as base) {
   <app-rate-table-dialog [access]="access" [base]="base" (closed)="onRateClosed($event)"></app-rate-table-dialog>
+}
+@if (previewOf(); as t) {
+  <app-revision-preview-dialog [table]="t" (closed)="previewOf.set(null)" />
 }
 @if (runDialog(); as kind) {
   <app-billing-run-dialog [access]="access" [kind]="kind" [periods]="periods" [tables]="tables()" (closed)="onRunClosed($event)"></app-billing-run-dialog>

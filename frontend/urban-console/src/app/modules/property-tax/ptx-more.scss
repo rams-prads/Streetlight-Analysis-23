@@ -1,0 +1,61 @@
+// Styles of the newer Property Tax screens (show-cause notices, disputes, part uses, parcels, cut-over). Kept apart from
+// ptx.scss, which is at its size limit. Colours come from tokens.scss only.
+
+.ptx-dialog-title:focus { outline: none; }
+.ptx-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: var(--pj-space-4); align-items: start; min-width: 0; }
+.ptx-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: var(--pj-space-4); margin-bottom: var(--pj-space-5); }
+.ptx-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pj-space-5); margin-bottom: var(--pj-space-4); }
+.ptx-period { max-width: 30rem; margin-bottom: var(--pj-space-4); }
+
+// how many notices stand at each step, in the order a notice moves; pressing one shows only those
+.ptx-steps-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--pj-space-5); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); background: var(--pj-surface); overflow: hidden;
+  button { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pj-space-1); min-height: var(--pj-touch-min); padding: var(--pj-space-3) var(--pj-space-4); border: 0; border-bottom: 3px solid transparent;
+    background: transparent; color: var(--pj-slate); font: inherit; font-size: var(--pj-text-small); text-align: start; cursor: pointer; transition: background var(--pj-motion-fast) var(--pj-ease), border-color var(--pj-motion-fast) var(--pj-ease);
+    b { font-size: var(--pj-text-title); line-height: var(--pj-leading-title); color: var(--pj-navy); font-variant-numeric: tabular-nums; }
+    &:hover { background: var(--pj-canvas); }
+    &:focus-visible { outline: var(--pj-focus-ring); outline-offset: -3px; }
+    &.on { border-bottom-color: var(--pj-teal-ink); color: var(--pj-teal-ink); } } }
+
+// what a person said, set apart from the officer's own words
+.ptx-quote { margin: 0 0 var(--pj-space-4); padding: var(--pj-space-3) var(--pj-space-4); border-inline-start: 3px solid var(--pj-line); background: var(--pj-canvas); white-space: pre-line; overflow-wrap: anywhere;
+  b { display: block; margin-bottom: var(--pj-space-1); color: var(--pj-navy); font-size: var(--pj-text-small); } }
+
+// flats of a project, units on a parcel
+.ptx-units { list-style: none; margin: 0; padding: 0;
+  li { display: flex; align-items: center; justify-content: space-between; gap: var(--pj-space-3); padding: var(--pj-space-3) 0; border-top: 1px solid var(--pj-line); min-width: 0; }
+  li:first-child { border-top: 0; }
+  li > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .ptx-units-sold { text-align: end; color: var(--pj-done-ink); } }
+
+.ptx-scroll-box { max-height: 20rem; overflow: auto; margin-top: var(--pj-space-4); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); }
+.ptx-mono-area { font-family: var(--pj-font-mono); white-space: pre; }
+.pj-table td.ptx-differs { background: var(--pj-problem-bg); }
+
+// the property finder: matches open under the field
+.ptx-find { position: relative; display: block; min-width: 0; }
+.ptx-find-list { position: absolute; inset-inline: 0; top: calc(var(--pj-touch-min) + var(--pj-space-1)); z-index: 5; margin: 0; padding: var(--pj-space-1) 0; list-style: none; max-height: 18rem; overflow: auto;
+  background: var(--pj-surface); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); box-shadow: var(--pj-shadow-float);
+  li { display: flex; flex-direction: column; justify-content: center; min-height: var(--pj-touch-min); padding: var(--pj-space-2) var(--pj-space-4); cursor: pointer;
+    span { color: var(--pj-slate); font-size: var(--pj-text-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    &.on, &:hover { background: var(--pj-canvas); }
+    &.none { color: var(--pj-slate); cursor: default; } } }
+
+@media (min-width: 768px) { .ptx-steps-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) {
+  .ptx-steps-bar { grid-template-columns: repeat(6, minmax(0, 1fr)); button + button { border-inline-start: 1px solid var(--pj-line); } }
+  .ptx-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .ptx-steps-bar button { transition: none; } }
+
+// the plot being split or merged
+.ptx-plot { position: relative; isolation: isolate; border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); overflow: hidden; background: var(--pj-line-soft);
+  &.cutting .maplibregl-canvas-container { cursor: crosshair; } }
+.ptx-plot-canvas { width: 100%; height: 320px; }
+.ptx-plot-note { position: absolute; inset-inline: var(--pj-space-2); top: var(--pj-space-2); margin: 0; padding: var(--pj-space-2) var(--pj-space-3); border-radius: var(--pj-radius-sm); background: var(--pj-surface); color: var(--pj-navy); font-size: var(--pj-text-small); pointer-events: none; }
+.ptx-plot-no { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--pj-radius-full); background: var(--pj-navy); color: var(--pj-surface); font-weight: var(--pj-weight-bold); }
+
+// what was taken off or added after the floors of a calculation
+.ptx-extras { list-style: none; margin: var(--pj-space-3) 0; padding: 0;
+  li { display: flex; justify-content: space-between; gap: var(--pj-space-4); padding: var(--pj-space-2) 0; border-top: 1px solid var(--pj-line); }
+  span { min-width: 0; overflow-wrap: anywhere; }
+  b { font-variant-numeric: tabular-nums; white-space: nowrap; } }

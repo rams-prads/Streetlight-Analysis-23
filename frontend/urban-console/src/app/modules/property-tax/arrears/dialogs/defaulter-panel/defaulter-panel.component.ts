@@ -53,6 +53,10 @@ export class DefaulterPanelComponent {
     if (d.interest) rows.push({ label: 'Interest for late payment', value: moneyExact(d.interest) });
     if (d.fees) rows.push({ label: 'Fees', value: moneyExact(d.fees) });
     rows.push({ label: 'Total owed', value: moneyExact(d.totalDue) });
+    if (d.disputed) {
+      rows.push({ label: d.stay ? 'Held by a stay order' : 'Held in a dispute', value: moneyExact(d.disputed) });
+      rows.push({ label: 'Can be recovered now', value: moneyExact(d.recoverable) });
+    }
     rows.push({ label: 'Oldest unpaid', value: `${plural(d.oldestAgeDays, 'day')} (${d.ageBand})` });
     return rows;
   });

@@ -1,5 +1,7 @@
 /** Module 1 (PTX) Property Tax & Revenue Management - shapes returned by /api/v1/ptx (camelCase). */
 
+import { Concession, PropertyIdentity, Rainwater, RoadFact, Segment, ShowCause, ShowCausePurpose } from './ptx-more.model';
+
 export interface Page<T> {
   items: T[];
   total: number;
@@ -141,6 +143,12 @@ export interface CalcSheet {
   orderReference?: string | null;
   parts?: CalcSheet[];
   unitNo?: string;
+  /** How the city values property: annual rental value, unit area or capital value. */
+  method?: string;
+  methodLabel?: string;
+  /** The value the tax is a percent of, for example "annual rental value". */
+  valueName?: string;
+  locationText?: string | null;
 }
 
 export interface Assessment {
@@ -186,6 +194,15 @@ export interface PropertyDetail extends PropertySummary {
   source?: string;
   createdAt?: string;
   exemptionDocument?: string | null;
+  identity?: PropertyIdentity | null;
+  segments?: Segment[];
+  concessions?: Concession[];
+  rainwater?: Rainwater | null;
+  road?: { inUse: RoadFact | null; proposed: RoadFact | null };
+  builderProjectNo?: string | null;
+  earlierYears?: { financialYear: string; demand: number; collection: number; balance: number }[];
+  dispute?: { disputeNos: string[]; held: number; recoverable: number; stayOrderNo: string | null; stayUntil: string | null } | null;
+  openShowCauses?: { caseNo: string; purpose: ShowCausePurpose; status: string }[];
 }
 
 export interface RelatedProperty {
@@ -364,6 +381,8 @@ export interface DemandNotice extends DemandRow {
   verificationCode: string;
   upiUri: string;
   verifyPath: string;
+  /** The parts with their own use or occupier, each with its share of the yearly tax. */
+  parts?: { segmentNo: string | null; occupant: string | null; use: string; floorNo: number; areaSqft: number; annualTax: number }[];
 }
 
 export interface Receipt {
@@ -443,7 +462,7 @@ export interface Mismatch {
 export interface Notice {
   id: string;
   noticeNo: string;
-  noticeType: 'ASSESSMENT' | 'DEMAND' | 'REMINDER' | 'RECOVERY';
+  noticeType: 'ASSESSMENT' | 'DEMAND' | 'REMINDER' | 'RECOVERY' | 'SHOW_CAUSE';
   upin: string;
   address: string;
   wardNumber: number;
@@ -479,6 +498,16 @@ export interface RecoveryCase {
   openedBy: string;
   openedAt: string;
   closedAt: string | null;
+  nextStage?: string | null;
+  /** The next stage may start only after the owner was asked for reasons and an order was given. */
+  needsShowCause?: boolean;
+  showCauseNo?: string | null;
+  showCauseStatus?: string | null;
+  showCauseOutcome?: string | null;
+  disputed?: number;
+  recoverable?: number;
+  stayOrderNo?: string | null;
+  stayUntil?: string | null;
 }
 
 export interface Approval {
@@ -510,12 +539,19 @@ export interface Defaulter {
   totalDue: number;
   oldestAgeDays: number;
   ageBand: string;
+  /** Held out of recovery by a dispute or a stay. */
+  disputed?: number;
+  recoverable?: number;
+  stay?: boolean;
 }
 
 export interface Ageing {
   asOf: string;
   bands: string[];
   totals: { [band: string]: number };
+  /** Of the total: held out of recovery by a petition, an appeal or a court, and what is left to recover. */
+  disputed?: number;
+  recoverable?: number;
   byWard: any[];
   defaulters: Page<Defaulter>;
   note: string;
@@ -534,6 +570,9 @@ export interface CitizenAccount {
   receipts: { receiptNo: string; date: string; amount: number; mode: string; status: string }[];
   certificates: { certificateNo: string; issuedOn: string; validUntil: string }[];
   cases: { applicationNo: string; type: string; status: string; statusText: string; createdAt: string }[];
+  showCauses?: ShowCause[];
+  disputed?: { held: number; stay: boolean } | null;
+  contactPreference?: { language: string; channel: 'SMS' | 'WHATSAPP' | null } | null;
 }
 
 export interface Complaint {

@@ -64,6 +64,7 @@
         @if (x.details?.transfer; as t) {
           <p>Reason {{ t.reason }} · deed {{ t.deedNo || '-' }} · {{ dmy(t.date) }}. Needed: {{ (t.requiredDocuments || []).join(', ') }}</p>
         }
+        @if (outlines().length) { <app-ptx-plot-map [shapes]="outlines()" label="The plot as drawn in this application" /> }
         @if (x.details?.parts?.length) {
           @for (p of x.details.parts; track $index) { <p>Part {{ $index + 1 }}: {{ p.property.doorNo || '' }} · {{ p.property.siteAreaSqyd }} sq yd · {{ floorText(p.floors) }} · {{ ownersText(p.owners) }}</p> }
         }

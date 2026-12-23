@@ -9,6 +9,7 @@ import { PtxI18nService } from '../../../../../core/services/ptx-i18n.service';
 import { DialogService } from '../../../../../core/services/dialog.service';
 import { PtxCalcSheetComponent } from '../../../shared/ptx-calc-sheet.component';
 import { PtxDocumentComponent } from '../../../shared/ptx-document.component';
+import { PropertyMoreComponent } from '../../record/property-more.component';
 import { PropertyCorrectionDialogComponent } from '../property-correction-dialog/property-correction-dialog.component';
 import { dmy, errorText, fieldLabel, txnLabel } from '../../../ptx-utils';
 
@@ -16,7 +17,7 @@ import { dmy, errorText, fieldLabel, txnLabel } from '../../../ptx-utils';
 @Component({
   selector: 'app-property-detail-dialog',
   standalone: true,
-  imports: [CommonModule, PtxCalcSheetComponent, PtxDocumentComponent, PropertyCorrectionDialogComponent],
+  imports: [CommonModule, PtxCalcSheetComponent, PtxDocumentComponent, PropertyCorrectionDialogComponent, PropertyMoreComponent],
   templateUrl: './property-detail-dialog.component.html',
 })
 export class PropertyDetailDialogComponent implements OnInit {
@@ -99,6 +100,15 @@ export class PropertyDetailDialogComponent implements OnInit {
 
   construction(code: string): string {
     return this.i18n.name(this.access.codes.CONSTRUCTION?.find((c) => c.code === code), code);
+  }
+
+  /** How the record came to be, in words. */
+  sourceText(source?: string | null): string {
+    const words: Record<string, string> = {
+      ASSESSMENT: 'New assessment', APARTMENT: 'Apartment registration', MIGRATION: 'Carried over from the old system', SUBDIVISION: 'Split from another property',
+      AMALGAMATION: 'Merged from other properties', BUILDER_SALE: "Sold from a builder's project",
+    };
+    return source ? words[source] || source : '-';
   }
 
   roadName(code?: string | null): string {

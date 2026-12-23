@@ -53,6 +53,8 @@
           </label>
           <label style="margin-top: 0.5rem">First property, for its details <input [(ngModel)]="upin" (blur)="loadProperty()" placeholder="first number in the list" /></label>
           @if (property(); as p) { <p class="ptx-muted">Ward {{ p.wardNumber }} · {{ p.address }}</p> }
+          <button type="button" class="ptx-btn sm" style="margin-top: 0.5rem" (click)="showMerged()">See the plots together on the map</button>
+          @if (mergeOf().length) { <app-plot-drawing [upins]="mergeOf()" (drawn)="onMerged($event)" /> }
         </div>
       }
 
@@ -245,10 +247,13 @@
       }
 
       @if (type() === 'SUBDIVISION') {
-        @for (part of parts; track $index) {
+        @if (property(); as p) {
+          <div class="ptx-card"><h3>Cut the plot on the map</h3><app-plot-drawing [upins]="plotOf(p.upin)" (drawn)="onSplit($event)" /></div>
+        }
+        @for (part of parts; track part) {
           <div class="ptx-card">
             <div class="ptx-row" style="margin: 0"><h3>Part {{ $index + 1 }}</h3><span class="ptx-spacer"></span>
-              @if (parts.length > 2) { <button class="ptx-btn sm ghost" (click)="parts.splice($index, 1)">Remove part</button> }</div>
+              @if (parts.length > 2 && !part.outline) { <button class="ptx-btn sm ghost" (click)="parts.splice($index, 1)">Remove part</button> }</div>
             <div class="ptx-form">
               <label>{{ i18n.t('doorNo') }} <input [(ngModel)]="part.doorNo" /></label>
               <label>{{ i18n.t('address') }} (leave blank to keep) <input [(ngModel)]="part.address" /></label>
@@ -265,7 +270,7 @@
             <button class="ptx-btn sm" (click)="part.owners.push({ fullName: '', mobileNumber: '', aadhaarNumber: '', sharePercent: null })">+ Owner</button>
           </div>
         }
-        <button class="ptx-btn sm" (click)="parts.push({ doorNo: '', address: '', siteAreaSqyd: null, floors: [{ floorNo: 0, usageCode: floors[0]?.usageCode || '', constructionCode: floors[0]?.constructionCode || '', builtupSqft: 0, occupancy: 'OWNER' }], owners: [] })">+ Add a part</button>
+        <button class="ptx-btn sm" [disabled]="!!parts[0]?.outline" (click)="parts.push({ doorNo: '', address: '', siteAreaSqyd: null, floors: [{ floorNo: 0, usageCode: floors[0]?.usageCode || '', constructionCode: floors[0]?.constructionCode || '', builtupSqft: 0, occupancy: 'OWNER' }], owners: [] })">+ Add a part</button>
         <p class="ptx-muted">Fee ₹{{ fee() }}. Any dues are shared between the parts by site area.</p>
       }
 

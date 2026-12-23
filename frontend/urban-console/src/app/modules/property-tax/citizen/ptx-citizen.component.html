@@ -33,6 +33,12 @@
             <app-icon name="ri-building-line" [size]="20"></app-icon><span class="pj-side-text">{{ a.property.doorNo || a.property.upin }}</span>
             @if (!a.noDues) { <span class="pj-side-badge">₹</span> }
           </button>
+          @if (a.showCauses?.length) {
+            <button type="button" class="pj-side-item" [class.active]="isPage('notices')" [attr.aria-current]="(isPage('notices')) ? 'page' : null" (click)="show('notices')">
+              <app-icon name="ri-mail-unread-line" [size]="20"></app-icon><span class="pj-side-text">{{ L('Notices to you', 'మీకు వచ్చిన నోటీసులు') }}</span>
+              @if (toAnswer(a); as n) { <span class="pj-side-badge">{{ n }}</span> }
+            </button>
+          }
           <button type="button" class="pj-side-item" (click)="openMap(a.property.upin)">
             <app-icon name="ri-map-pin-line" [size]="20"></app-icon><span class="pj-side-text">{{ L('See it on the map', 'పటంలో చూడండి') }}</span>
           </button>
@@ -62,6 +68,14 @@
           <button type="button" class="pj-side-item" [class.active]="isPage('requests')" [attr.aria-current]="(isPage('requests')) ? 'page' : null" (click)="show('requests')">
             <app-icon name="ri-folder-open-line" [size]="20"></app-icon><span class="pj-side-text">{{ L('Your requests', 'మీ అభ్యర్థనలు') }}</span>
             @if (requestCount(a); as n) { <span class="pj-side-badge">{{ n }}</span> }
+          </button>
+          @if (isBuilding(a)) {
+            <button type="button" class="pj-side-item" [class.active]="isPage('rooms')" [attr.aria-current]="(isPage('rooms')) ? 'page' : null" (click)="show('rooms')">
+              <app-icon name="ri-hotel-bed-line" [size]="20"></app-icon><span class="pj-side-text">{{ L('Declare guest rooms', 'అతిథి గదులు ప్రకటించండి') }}</span>
+            </button>
+          }
+          <button type="button" class="pj-side-item" [class.active]="isPage('messages')" [attr.aria-current]="(isPage('messages')) ? 'page' : null" (click)="show('messages')">
+            <app-icon name="ri-message-2-line" [size]="20"></app-icon><span class="pj-side-text">{{ L('How we message you', 'మీకు సందేశాలు') }}</span>
           </button>
         </div>
       }
@@ -187,8 +201,15 @@
 
       @switch (page()) {
         @case ('property') {
+          @if (toAnswer(a)) {
+            <div class="pj-citizen-note warn">{{ L('A notice on this property needs your answer. Nothing is decided until you have had the chance to reply.', 'ఈ ఆస్తిపై ఒక నోటీసుకు మీ సమాధానం కావాలి. మీకు అవకాశం ఇచ్చిన తర్వాతే నిర్ణయం ఉంటుంది.') }}
+              <button type="button" class="pj-link" (click)="show('notices')">{{ L('Read it and answer', 'చదివి సమాధానం ఇవ్వండి') }}</button></div>
+          }
           <pj-owe [label]="a.noDues ? L('Nothing to pay', 'చెల్లించాల్సింది లేదు') : L('Amount due', 'చెల్లించాల్సిన మొత్తం')" [amount]="a.noDues ? 0 : a.payNow"
             [tag]="propertyTag(a).text" [tone]="propertyTag(a).tone" [line]="propertyLine(a)" [payLabel]="a.noDues ? '' : i18n.t('payNow')" (pay)="show('pay')" />
+          @if (a.disputed?.held) {
+            <p class="pj-citizen-note">{{ L(exact(a.disputed!.held) + ' of this is held while it is in dispute, and no recovery is made for it.', 'ఇందులో ' + exact(a.disputed!.held) + ' వివాదంలో ఉంది; అప్పటి వరకు వసూలు చేయబడదు.') }}</p>
+          }
           <section class="pj-citizen-section">
             <h2>{{ L('Services', 'సేవలు') }}</h2>
             <pj-service-tiles [services]="propertyServices(a)" (open)="propertyAct($event.id)" />
@@ -280,6 +301,21 @@
           </section>
           </div>
           @if (tracked()) { <app-ptx-citizen-case [item]="tracked()" [mobile]="trackMobile || mobile" (changed)="track()" /> }
+        }
+
+        @case ('notices') {
+          <header><h1 class="pj-citizen-title">{{ L('Notices to you', 'మీకు వచ్చిన నోటీసులు') }}</h1><p class="pj-citizen-lead">{{ a.property.address }}</p></header>
+          <app-ptx-citizen-notices [items]="a.showCauses || []" [mobile]="mobile" (sent)="answered()" />
+        }
+
+        @case ('rooms') {
+          <header><h1 class="pj-citizen-title">{{ L('Declare guest rooms', 'అతిథి గదులు ప్రకటించండి') }}</h1><p class="pj-citizen-lead">{{ L('If you let rooms to guests, they are taxed for that use. The rest of your home stays as it is.', 'మీరు అతిథులకు గదులు అద్దెకు ఇస్తే, ఆ గదులకు ఆ వినియోగం ప్రకారం పన్ను ఉంటుంది. మిగతా ఇంటికి మార్పు లేదు.') }}</p></header>
+          <app-ptx-citizen-rooms [property]="a.property" [mobile]="mobile" (done)="show('property')" />
+        }
+
+        @case ('messages') {
+          <header><h1 class="pj-citizen-title">{{ L('How we message you', 'మీకు సందేశాలు') }}</h1><p class="pj-citizen-lead">{{ L('For bills, payments, notices and applications on this mobile', 'ఈ మొబైల్‌కు బిల్లులు, చెల్లింపులు, నోటీసులు, దరఖాస్తుల గురించి') }}</p></header>
+          <app-ptx-citizen-messages [account]="a" [mobile]="mobile" (saved)="messagesSaved($event)" />
         }
 
         @case ('utility') {
