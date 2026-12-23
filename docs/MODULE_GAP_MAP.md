@@ -1,10 +1,10 @@
 # Module gap map
 
-What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 23 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 5 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-028 to 030; PTX-FR-031) have been built since and are counted here.
+What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 23 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 6 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 022 to 031 and 034; PTX-FR-031) have been built since and are counted here.
 
 ## 1. Summary
 
-Of the 401 requirements checked, 84 are built, 86 are partly built and 231 are missing. Document Management (31 requirements) is left out, as agreed.
+Of the 401 requirements checked, 93 are built, 83 are partly built and 225 are missing. Document Management (31 requirements) is left out, as agreed.
 
 How to read the marks:
 
@@ -19,7 +19,7 @@ The marks come from reading the code, tables, screens and tests. Building Permis
 | Module | Phase | Build dates in the plan | Planned effort (person-days) | Requirements | Built | Partly | Missing |
 |---|---|---|---|---|---|---|---|
 | PTX Property Tax | 1 | 2026-11-30 to 2027-04-19 | 453 | 38 | 15 | 20 | 3 |
-| WTR Water, Sewerage and Utility Billing | 1 | 2026-11-30 to 2027-04-19 | 398 | 35 | 7 | 17 | 11 |
+| WTR Water, Sewerage and Utility Billing | 1 | 2026-11-30 to 2027-04-19 | 398 | 35 | 16 | 14 | 5 |
 | GRV Grievance and RTI | 1 | 2026-11-30 to 2027-04-19 | 333 | 30 | 18 | 8 | 4 |
 | FIN Finance and Accounting | 1 | 2026-11-30 to 2027-04-19 | 313 | 30 | 24 | 6 | 0 |
 | DMS Document Management | 1 | 2026-11-30 to 2027-04-19 | 330 | 31 | left out |  |  |
@@ -37,7 +37,7 @@ The marks come from reading the code, tables, screens and tests. Building Permis
 | MPM Municipal Property | 4 | 2027-11-05 to 2028-04-19 | 171 | 15 | 0 | 0 | 15 |
 | LGL Legal Cases | 4 | 2027-11-05 to 2028-04-19 | 161 | 17 | 0 | 0 | 17 |
 | GSC Government Schemes | 4 | 2027-11-05 to 2028-04-19 | 166 | 14 | 0 | 0 | 14 |
-| **Total** | | | | **432** | **84** | **86** | **231** |
+| **Total** | | | | **432** | **93** | **83** | **225** |
 
 ## 2. What to know before choosing the order
 
@@ -96,7 +96,7 @@ These can be built only as far as a stand-in until someone provides access: What
 No existing table will be changed without your agreement.
 
 - **RTI fees and Building Permission fees and penalties are stored as floating-point numbers** (`grv_rti_applications`, `bpm_applications`). Correcting that means changing the column type. New work will use exact decimals, but these columns stay as they are until you decide.
-- Everything in batches 1 to 5 below looks possible with new tables only.
+- Everything in Stage A below looks possible with new tables only.
 
 ## 3. Module by module
 
@@ -140,15 +140,15 @@ Tests: one end-to-end file. The billing, collection and recovery core is complet
 
 Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
 
-7 built, 17 partly built, 11 missing.
+16 built, 14 partly built, 5 missing.
 
-Tests: two files. Billing and collection are complete. Service calls, crews and area incidents work. The other operations (network, quality, supply, tankers) and sewerage are not started.
+Tests: three files. Billing, collection and day-to-day operations are complete: service calls, network, supply times, losses, quality, tankers and desludging. What is left is mainly sewerage and changes to a connection.
 
-**Built:** 002 New connection; 004 Regularise unauthorised connections; 015 Bill generation (posts to Finance); 016 Bill corrections with approval; 018 Collection (gateway and BBPS are stand-ins); 020 Permanent closure and deposit refund; 028 Service requests from Grievance (kinds of call with urgency and time limits; the consumer is identified, duplicates are joined and emergencies flagged).
+**Built:** 002 New connection; 004 Regularise unauthorised connections; 015 Bill generation (posts to Finance); 016 Bill corrections with approval; 018 Collection (gateway and BBPS are stand-ins); 020 Permanent closure and deposit refund; 022 Water balance and NRW by zone and DMA (monthly balance from bulk meters, billing and unbilled use. Readings are typed in: no live SCADA feed); 023 Leaks, bursts and illegal connections (logged on the pipe network, with drives to find them); 024 Water quality samples (a failed sample opens an incident and alerts the people served. The limits are defaults the city must confirm); 025 Supply schedules and planned shutdowns; 026 Tanker bookings (free during an incident. The vehicle position comes from the driver's phone); 027 Septic tank desludging and sewer jetting (each load has a manifest, closed at the treatment plant); 028 Service requests from Grievance (kinds of call with urgency and time limits; the consumer is identified, duplicates are joined and emergencies flagged); 030 Area incidents with updates to consumers (by ward, zone or DMA); 031 Dashboards; 034 Fire hydrant register for Fire NOC.
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
-| WTR-FR-001 | Connection register | Partly | Must | Medium | Water connections are complete. No sewer connections, pressure zone or DMA. | needs PTX, TPL* |
+| WTR-FR-001 | Connection register | Partly | Must | Small | Water connections are complete, each with its pressure zone, DMA and map point. No sewer connections yet (batch 7). | needs PTX, TPL* |
 | WTR-FR-003 | Sewerage (UGD) connections and charges | Missing | Must | Large | Nothing yet. | nothing else |
 | WTR-FR-005 | Bulk apartment connections with sub-meters | Missing | Should | Medium | Nothing yet. | nothing else |
 | WTR-FR-006 | Temporary connections with expiry | Missing | Should | Small | Nothing yet. | nothing else |
@@ -163,18 +163,9 @@ Tests: two files. Billing and collection are complete. Service calls, crews and 
 | WTR-FR-017 | Bills and reminders | Partly | Should | Small | Sent through a stand-in sender. No combined bill with property tax (optional in the SRS). | nothing else |
 | WTR-FR-019 | Disconnection for arrears | Partly | Must | Small | Notice, order, disconnection and reconnection work. No show-cause hearing. | needs LGL* |
 | WTR-FR-021 | Settlement, write-off, refund | Partly | Should | Small | Waivers, write-offs and refunds work. No one-time settlement scheme. | feeds FIN |
-| WTR-FR-022 | Water balance and NRW by zone and DMA | Missing | Must | Large | Nothing yet. | needs TPL* |
-| WTR-FR-023 | Leaks, bursts and illegal connections | Partly | Must | Medium | Complaints and illegal cases work. Not logged on a pipe network. | needs GRV, TPL* |
-| WTR-FR-024 | Water quality samples | Missing | Should | Medium | Nothing yet. | nothing else |
-| WTR-FR-025 | Supply schedules and planned shutdowns | Missing | Should | Medium | Nothing yet. | nothing else |
-| WTR-FR-026 | Tanker bookings | Missing | Should | Medium | Nothing yet. | nothing else |
-| WTR-FR-027 | Septic tank desludging and sewer jetting | Missing | Should | Medium | Nothing yet. | nothing else |
 | WTR-FR-029 | Dispatch to the crew on duty | Partly | Must | Small | Goes to the crew on duty by ward and skill; materials, road cutting, photo, place and citizen confirmation are recorded. Duty rosters wait for Payroll and HR, store issues for Inventory, and road repair orders for Engineering. | needs HRM*; feeds INV*, ENG* |
-| WTR-FR-030 | Area incidents with updates to consumers | Partly | Must | Small | Calls become one incident, and everyone in its wards is told when it is raised, updated and fixed. Areas go by ward until DMAs exist (batch 6). | nothing else |
-| WTR-FR-031 | Dashboards | Partly | Must | Medium | DCB, metering, complaints and efficiency are there. NRW by DMA and connection time limits are not. | nothing else |
 | WTR-FR-032 | Documents in Document Management | Partly | Must | Medium | Kept in the module. Waits for the DMS upgrade. | needs DMS* |
 | WTR-FR-033 | State water platform sync | Missing | Should | Large | Nothing yet. | outside access (2.5) |
-| WTR-FR-034 | Fire hydrant register for Fire NOC | Missing | Should | Small | Nothing yet. | feeds FNC |
 | WTR-FR-035 | Elevation for network design | Missing | Should | Large | Needs a platform elevation service. | outside access (2.5) |
 
 ### 3.3 GRV Grievance and RTI
@@ -650,8 +641,8 @@ The order follows the plan's phases, and finishes partly built modules before st
 | 2 (built) | Grievance: deadlines and RTI | GRV-FR-015, 020, 021, 022, 023, 024 | Legal deadlines. The rest of 022 waits for Document Management, and of 023 for Legal Cases (Stage E) |
 | 3 (built) | Grievance: intake and categories | GRV-FR-003, 007, 008, 009 | Referrals, grievance day, sub-categories and QR codes |
 | 4 (built) | Grievance: insight for the Commissioner | GRV-FR-025, 026, 027, 028, 029, 030 | The happiness index needs the ratings, audits and surveys. The rest of 028 waits for the modules that do the work, and of 030 for a social media feed |
-| 5 (built) | Grievance to Water and Property Tax | GRV-FR-011, 014; WTR-FR-028, 029, 030; PTX-FR-031 | One complaint, one place; area incidents. The rest of 011, 014 and 029 waits for modules that have no code yet, and of 030 for zones (batch 6) |
-| 6 | Water operations | WTR-FR-001, 022, 023, 024, 025, 026, 027, 031, 034 | Zones first: schedules, incidents and NRW all rest on them |
+| 5 (built) | Grievance to Water and Property Tax | GRV-FR-011, 014; WTR-FR-028, 029, 030; PTX-FR-031 | One complaint, one place; area incidents. The rest of 011, 014 and 029 waits for modules that have no code yet, and 030 was finished in batch 6 |
+| 6 (built) | Water operations | WTR-FR-001, 022, 023, 024, 025, 026, 027, 031, 034 | Zones first: schedules, incidents and NRW all rest on them |
 | 7 | Water connections and sewerage | WTR-FR-003, 005, 006, 007, 008, 009, 010, 011, 012, 013, 014, 017, 019, 021 | Sewerage first |
 | 8 | Property Tax notices and rules | PTX-FR-008, 009, 011, 012, 013, 014, 015, 016, 022, 026, 027, 032 | Mostly small, and most are legal safeguards |
 | 9 | Property Tax structure and map | PTX-FR-001, 018, 034, 035, 036 | Large; Trade Licences and User Charges use the result |
@@ -689,4 +680,4 @@ PTX-FR-033, WTR-FR-032 and the last part of GRV-FR-022 wait for the Document Man
 
 ### Next pick
 
-Batches 1 to 5 are built. Next is batch 6: Water operations (WTR-FR-001, 022, 023, 024, 025, 026, 027, 031, 034). Zones and district metered areas come first, because supply schedules, area incidents and water losses all rest on them. It needs no outside access.
+Batches 1 to 6 are built. Next is the rest of Property Tax (batches 8 and 9, with PTX-FR-002, 003, 006 and 037 brought forward), so that one whole module is finished. Of the Phase 1 modules it has the most left to do, and Trade Licences and User Charges need its results. Water connections and sewerage (batch 7) follow.
