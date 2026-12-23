@@ -8,7 +8,10 @@ in settings 'integrationLinks' and are off (SRS 3.7).
 """
 from fastapi import APIRouter
 
-from . import admin, applications, approvals, arrears, billing, calls, complaints, connections, incidents, meters, payments, property_link, reports
+from . import (
+    admin, applications, approvals, arrears, billing, calls, complaints, connections, incidents, losses, meters, network, payments, performance, property_link, quality, reports,
+    supply, trips,
+)
 
 router = APIRouter(prefix="/water")
 router.include_router(connections.router, tags=["Water - Connections"])
@@ -21,6 +24,12 @@ router.include_router(approvals.router, tags=["Water - Approvals"])
 router.include_router(complaints.router, tags=["Water - Complaints & Illegal Connections"])
 router.include_router(calls.router, tags=["Water - Call for service"])
 router.include_router(incidents.router, tags=["Water - Area incidents"])
+router.include_router(network.router, tags=["Water - Network"])
+router.include_router(supply.router, tags=["Water - Supply times & shutdowns"])
+router.include_router(losses.router, tags=["Water - Losses"])
+router.include_router(quality.router, tags=["Water - Quality"])
+router.include_router(trips.router, tags=["Water - Tankers & desludging"])
+router.include_router(performance.router, tags=["Water - Performance"])
 router.include_router(reports.router, tags=["Water - Reports & GIS"])
 router.include_router(admin.router, tags=["Water - Administration & Integration"])
 router.include_router(property_link.router, tags=["Water - Property Tax link"])

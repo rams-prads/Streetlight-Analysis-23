@@ -6,13 +6,14 @@ import { WaterService } from '../../../../core/services/water.service';
 import { ErrorSummaryComponent, FieldComponent, MiniMapComponent, PjFormError } from '../../../../shared/ui';
 import { localInput, plural } from '../../call-utils';
 import { errorText } from '../../water-utils';
+import { WaterAreaPickComponent } from '../water-area-pick.component';
 import { WaterWardPickComponent } from '../water-ward-pick.component';
 
 /** Raise one record for a problem in an area; everyone with a connection there is told by when it should be over (SRS WTR-FR-030). */
 @Component({
   selector: 'app-water-incident-form',
   standalone: true,
-  imports: [FormsModule, FieldComponent, ErrorSummaryComponent, MiniMapComponent, WaterWardPickComponent],
+  imports: [FormsModule, FieldComponent, ErrorSummaryComponent, MiniMapComponent, WaterAreaPickComponent, WaterWardPickComponent],
   template: `
     <div class="ptx-modal-backdrop" (click)="cancel()"></div>
     <section class="ptx-modal" role="dialog" aria-modal="true" aria-labelledby="inc-title-h">
@@ -20,7 +21,7 @@ import { WaterWardPickComponent } from '../water-ward-pick.component';
       <div class="ptx-modal-body">
         <form class="ptx-modal-form" (submit)="$event.preventDefault(); save()" novalidate>
           <pj-error-summary [errors]="errors()" />
-          @if (hint(); as h) { <p class="pj-citizen-note">{{ plural(h.calls, 'call') }} from ward {{ h.wardNumber }} will be joined to it.</p> }
+          @if (hint(); as h) { <p class="pj-citizen-note">{{ plural(h.calls, 'call') }} from {{ h.dma ? h.dma.name : 'ward ' + h.wardNumber }} will be joined to it.</p> }
           <div class="wtr-form-grid">
             <pj-field label="What has happened" [error]="err('inc-kind')">
               <select id="inc-kind" class="pj-input" name="kind" [(ngModel)]="f.callCode"><option value="">Choose</option>@for (t of types(); track t.code) { <option [value]="t.code">{{ t.nameEn }}</option> }</select>
@@ -28,7 +29,8 @@ import { WaterWardPickComponent } from '../water-ward-pick.component';
             <pj-field label="Expected to be fixed by" [error]="err('inc-eta')"><input id="inc-eta" class="pj-input" type="datetime-local" name="eta" [(ngModel)]="f.eta" /></pj-field>
           </div>
           <pj-field label="In one line, as people will read it" hint="For example: Burst main near the bus stand, no water in the area" [error]="err('inc-title')"><input id="inc-title" class="pj-input" name="title" maxlength="200" [(ngModel)]="f.title" autocomplete="off" /></pj-field>
-          <pj-field label="Wards without service" hint="Everyone with a connection there gets an SMS" [error]="err('inc-wards')"><app-water-ward-pick fieldId="inc-wards" [wards]="access().wards" [(value)]="f.wardIds" /></pj-field>
+          <pj-field label="Zones and DMAs without service" hint="Everyone with a connection there gets an SMS" [error]="err('inc-areas')"><app-water-area-pick fieldId="inc-areas" [(value)]="f.areaIds" /></pj-field>
+          <pj-field label="Whole wards without service" hint="When it is wider than the DMAs, or they are not drawn yet" [optional]="true"><app-water-ward-pick fieldId="inc-wards" [wards]="access().wards" [(value)]="f.wardIds" /></pj-field>
           <pj-field label="What people should do" hint="For example: tankers come at 6 pm" [optional]="true"><input class="pj-input" name="note" maxlength="300" [(ngModel)]="f.note" autocomplete="off" /></pj-field>
           <pj-field label="Started at" [optional]="true" [error]="err('inc-start')"><input id="inc-start" class="pj-input" type="datetime-local" name="started" [(ngModel)]="f.started" /></pj-field>
           <pj-field label="Where the fault is" [optional]="true" [hint]="f.latitude != null ? 'Marked.' : 'Click the map'">
@@ -52,7 +54,7 @@ export class WaterIncidentFormComponent implements OnInit {
   readonly types = signal<WaterCallType[]>([]);
   readonly errors = signal<PjFormError[]>([]);
   readonly busy = signal(false);
-  f: any = { callCode: '', title: '', wardIds: [], eta: localInput(4), started: '', note: '', latitude: null, longitude: null };
+  f: any = { callCode: '', title: '', wardIds: [], areaIds: [], eta: localInput(4), started: '', note: '', latitude: null, longitude: null };
 
   ngOnInit(): void {
     const h = this.hint();
@@ -63,7 +65,7 @@ export class WaterIncidentFormComponent implements OnInit {
       },
       error: (e) => this.errors.set([{ fieldId: 'inc-kind', text: `The list could not be loaded: ${errorText(e)}` }]),
     });
-    if (h) Object.assign(this.f, { title: `${h.callNameEn} in ward ${h.wardNumber}, ${h.wardName}`, wardIds: [h.wardId] });
+    if (h) Object.assign(this.f, { title: `${h.callNameEn} in ${h.dma ? h.dma.name : `ward ${h.wardNumber}, ${h.wardName}`}`, wardIds: h.dma ? [] : [h.wardId], areaIds: h.dma ? [h.dma.id] : [] });
   }
 
   @HostListener('document:keydown.escape')
@@ -81,13 +83,13 @@ export class WaterIncidentFormComponent implements OnInit {
     if (!f.callCode) list.push({ fieldId: 'inc-kind', text: 'Choose what has happened' });
     if (!f.eta || new Date(f.eta) <= new Date()) list.push({ fieldId: 'inc-eta', text: 'Give a time still to come, by which it should be fixed' });
     if (f.title.trim().length < 5) list.push({ fieldId: 'inc-title', text: 'Say what happened in one line (5 letters or more)' });
-    if (!f.wardIds.length) list.push({ fieldId: 'inc-wards', text: 'Choose at least one ward' });
+    if (!f.wardIds.length && !f.areaIds.length) list.push({ fieldId: 'inc-areas', text: 'Choose at least one DMA, zone or ward' });
     if (f.started && new Date(f.started) > new Date()) list.push({ fieldId: 'inc-start', text: 'The start cannot be still to come' });
     this.errors.set(list);
     if (list.length) return;
     this.busy.set(true);
     this.water.post<{ incidentNo: string; told: number; joined: number }>('/incidents', {
-      callCode: f.callCode, title: f.title.trim(), wardIds: f.wardIds, etaAt: new Date(f.eta).toISOString(), startedAt: f.started ? new Date(f.started).toISOString() : null,
+      callCode: f.callCode, title: f.title.trim(), wardIds: f.wardIds, areaIds: f.areaIds, etaAt: new Date(f.eta).toISOString(), startedAt: f.started ? new Date(f.started).toISOString() : null,
       latitude: f.latitude, longitude: f.longitude, note: f.note.trim() || null, complaintNos: this.hint()?.complaintNos ?? [],
     }).subscribe({
       next: (r) => { this.busy.set(false); this.closed.emit(r); },

@@ -1,5 +1,7 @@
 // Module 2 (WTR) - Water & Utility Billing view models. Keys match the API (camelCase).
 
+import type { AreaBrief, ConnectionPlace } from './water-network.model';
+
 export interface WaterWard {
   wardId: string;
   wardNumber: number;
@@ -71,6 +73,7 @@ export interface DuesStatus {
 }
 
 export interface ConnectionDetail extends ConnectionSummary {
+  network?: ConnectionPlace;
   email?: string;
   aadhaarMasked?: string;
   citizenId?: string;
@@ -158,6 +161,8 @@ export interface WaterReceipt {
   receiptNo: string;
   consumerNo?: string;
   applicationNo?: string;
+  /** A tanker or septic tank booking it paid for. */
+  bookingNo?: string | null;
   consumerName?: string;
   address?: string;
   amount: number;
@@ -406,6 +411,9 @@ export interface WaterIncident {
   title: string;
   wardIds: string[];
   wards: { wardNumber: number; wardName: string }[];
+  areas?: AreaBrief[];
+  /** The failed water sample that opened it. */
+  sampleNo?: string | null;
   status: 'OPEN' | 'CLOSED';
   startedAt: string;
   etaAt: string;
@@ -427,6 +435,8 @@ export interface WaterIncident {
 
 /** Several calls of one kind from one ward: most likely one problem. */
 export interface WaterIncidentHint {
+  /** The DMA all the calls came from, when they share one. */
+  dma?: AreaBrief | null;
   wardId: string;
   wardNumber: number;
   wardName: string;

@@ -155,6 +155,16 @@
           <div><span>Route</span>{{ c.routeCode || '-' }} #{{ c.routeSequence || '-' }}</div>
           <div><span>{{ i18n.t('meter') }}</span>{{ c.meter ? c.meter.serialNo + ' (' + c.meter.status + ')' : '-' }}</div>
         </div>
+        @if (c.network; as n) {
+          <div class="ptx-card">
+            <div class="wtr-section-head"><h3>Place on the network</h3>@if (can('network.manage') && c.status !== 'CLOSED') { <button type="button" class="pj-btn pj-btn-secondary" (click)="placing.set(true)">Change it</button> }</div>
+            <div class="ptx-kv">
+              <div><span>DMA</span>{{ n.dma?.name || 'None' }} <small>{{ { MAP: 'from its place on the map', WARD: 'from its ward', STAFF: 'set by staff', NONE: '' }[n.how] }}</small></div>
+              <div><span>Pressure zone</span>{{ n.pressureZone?.name || '-' }}</div>
+              <div><span>Serves</span>{{ n.serves === 'BUILDING' ? 'The whole of ' + n.buildingName : 'One home or shop' }}@if (n.unitsInBuilding) { <small>{{ n.unitsInBuilding }} on record in the building</small> }</div>
+            </div>
+          </div>
+        }
         @if (can('connection.edit') && c.status !== 'CLOSED') {
           <div class="ptx-card">
             <h3>Correct the record</h3>
@@ -312,3 +322,5 @@
     }
   </aside>
 }
+
+@if (placing() && selected(); as c) { <app-water-place-form [consumerNo]="c.consumerNo" [place]="c.network!" (closed)="placed($event)" /> }

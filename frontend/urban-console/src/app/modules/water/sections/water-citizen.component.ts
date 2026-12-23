@@ -13,6 +13,8 @@ import { WaterCitizenComplaintComponent } from '../dialogs/citizen-complaint/wat
 import { WaterCitizenFindComponent } from '../dialogs/citizen-find/water-citizen-find.component';
 import { WaterCitizenPayComponent } from '../dialogs/citizen-pay/water-citizen-pay.component';
 import { WaterCitizenReadingComponent } from '../dialogs/citizen-reading/water-citizen-reading.component';
+import { WaterCitizenSupplyComponent } from '../dialogs/water-citizen-supply.component';
+import { WaterCitizenTripsComponent } from '../dialogs/trips/water-citizen-trips.component';
 import { WaterKnownProblemsComponent } from '../dialogs/water-known-problems.component';
 import { WaterCitizenAnswerComponent } from '../dialogs/citizen-answer/water-citizen-answer.component';
 import { callName } from '../call-utils';
@@ -22,7 +24,7 @@ import { errorText } from '../water-utils';
 import { WaterCitizenDashboardComponent } from './water-citizen-dashboard.component';
 
 const FOUND_KEY = 'urban_wtr_citizen';
-const PARTS = ['connection', 'pay', 'bills', 'reading', 'complaints', 'apply'];
+const PARTS = ['connection', 'pay', 'bills', 'reading', 'complaints', 'apply', 'supply', 'vehicles'];
 
 /** One bill with how it stands. */
 interface BillLine {
@@ -43,7 +45,7 @@ interface BillLine {
   imports: [
     OweComponent, ItemListComponent, ServiceTilesComponent, EmptyStateComponent, PtxOutcomeComponent, WaterDocumentComponent,
     WaterCitizenDashboardComponent, WaterCitizenApplyComponent, WaterCitizenComplaintComponent, WaterCitizenFindComponent, WaterCitizenAnswerComponent, WaterKnownProblemsComponent,
-    WaterCitizenPayComponent, WaterCitizenReadingComponent,
+    WaterCitizenPayComponent, WaterCitizenReadingComponent, WaterCitizenSupplyComponent, WaterCitizenTripsComponent,
   ],
   templateUrl: './water-citizen.component.html',
 })
@@ -117,6 +119,7 @@ export class WaterCitizenComponent implements OnInit {
       case 'pay': return this.L('Pay my bill', 'బిల్లు చెల్లించండి');
       case 'bills': return this.L('Bills and receipts', 'బిల్లులు, రసీదులు');
       case 'reading': return this.L('Send meter reading', 'మీటర్ రీడింగ్ పంపండి');
+      case 'supply': return this.L('Water supply times', 'నీటి సరఫరా సమయాలు');
       case 'complaints': return this.L('My complaints', 'నా ఫిర్యాదులు');
       default: return greetingText(this.account()?.consumerName || '', this.i18n.lang());
     }
@@ -269,6 +272,8 @@ export class WaterCitizenComponent implements OnInit {
       list.push({ id: 'complaints', icon: 'ri-feedback-line', title: this.L('Report a problem', 'సమస్య తెలపండి'), sub: this.L('Leak, no supply or billing', 'లీకేజ్, నీరు రాకపోవడం లేదా బిల్లు'),
         count: (a.complaints || []).filter((c: any) => c.status !== 'CLOSED').length });
     }
+    if (a.supply) list.push({ id: 'supply', icon: 'ri-time-line', title: this.L('Supply times', 'సరఫరా సమయాలు'), sub: this.L('Shutdowns and water tests too', 'నిలిపివేతలు, నీటి పరీక్షలు') });
+    if (this.can('trip.book')) list.push({ id: 'vehicles', icon: 'ri-truck-line', title: this.L('Tanker or septic tank', 'ట్యాంకర్ లేదా సెప్టిక్ ట్యాంక్'), sub: this.L('Book a vehicle and follow it', 'వాహనం బుక్ చేసి చూడండి') });
     if (this.can('application.create')) {
       const without = (this.mine()?.properties || []).filter((p) => !(p.consumerNos || []).length);
       for (const p of without) list.push({ id: `apply:${p.upin}`, icon: 'ri-file-add-line', title: this.L('Apply for a connection', 'కనెక్షన్‌కు దరఖాస్తు'), sub: p.address });
@@ -285,6 +290,12 @@ export class WaterCitizenComponent implements OnInit {
     .filter((x) => x.bill && x.bill.currentReading !== null && x.bill.currentReading !== undefined)
     .map((x) => ({ id: x.item.id, title: x.item.title, sub: this.L(`From ${x.bill.previousReading} to ${x.bill.currentReading}`, `${x.bill.previousReading} నుండి ${x.bill.currentReading}`),
       value: `${Math.round(x.bill.consumptionKl * 10) / 10} kL` })));
+
+  /** Whose booking it is, when a connection is open. */
+  readonly bookFor = computed(() => {
+    const a = this.account();
+    return a ? { consumerNo: a.consumerNo, mobile: this.mobile, address: a.address } : {};
+  });
 
   private can(p: string): boolean {
     return !!this.access?.permissions.includes(p);

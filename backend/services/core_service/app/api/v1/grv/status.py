@@ -18,6 +18,8 @@ from app.api.v1.ptx.cases import TYPE_LABEL as PTX_CASES, plain_status as ptx_st
 from app.api.v1.ptx.common import balances as ptx_balances, dues_total as ptx_dues
 from app.api.v1.trl.renewals import renewal_quote
 from app.api.v1.water.common import balances as wtr_balances, dues_total as wtr_dues
+from app.api.v1.water.supply import supply_for
+from app.api.v1.water.trips import SERVICES, when_text
 from app.db.bpm_models import BpmApplication
 from app.db.fnc_models import FncApplication
 from app.db.grv_insight_models import GrvStatusQuery
@@ -26,6 +28,7 @@ from app.db.ptx_models import PtxApplication, PtxCitizenLink, PtxDemand, PtxPart
 from app.db.session import get_read_db, get_write_db
 from app.db.trl_models import TrlApplication, TrlCitizenLink, TrlEstablishment
 from app.db.water_models import WaterApplication, WaterBill, WaterComplaint, WaterConnection
+from app.db.water_network_models import WaterBooking
 from app.schemas.grv import StatusFind
 
 from .common import IST, OPEN_STATES, GrvContext, bad_request, grv_context, loads, mask_mobile, not_found, page, short_name
@@ -93,9 +96,20 @@ def _ptx_case(a: PtxApplication) -> Thing:
 async def _connection(db: AsyncSession, c: WaterConnection) -> Thing:
     owed = wtr_dues(await wtr_balances(db, c.tenant_id, connection_id=c.id))
     due_on = await db.scalar(select(func.max(WaterBill.due_date)).where(WaterBill.connection_id == c.id)) if owed > 0 else None
+    supply = await supply_for(db, c)
+    comes = f" Next water: {when_text(supply['next']['startsAt'])}." if supply["next"] and c.status == "ACTIVE" else ""
+    stops = f" No supply from {when_text(supply['shutdowns'][0]['startsAt'])} to {when_text(supply['shutdowns'][0]['endsAt'])}: {supply['shutdowns'][0]['reason']}." if supply["shutdowns"] else ""
     state = {"ACTIVE": "", "DISCONNECTED": " The supply is disconnected.", "CLOSED": " The connection is closed."}.get(c.status, "")
-    return thing("WTR", "DUES", c.consumer_no, "Water bill", ("Water charges are due." if owed > 0 else "No water charges are due.") + state, place=c.address,
+    return thing("WTR", "DUES", c.consumer_no, "Water bill", ("Water charges are due." if owed > 0 else "No water charges are due.") + state + comes + stops, place=c.address,
                  due=owed, due_on=due_on, holder=c.consumer_name, mobile=c.mobile_number)
+
+
+def _trip(b: WaterBooking) -> Thing:
+    slot = f"{when_text(b.slot_starts_at)} to {(b.slot_ends_at + IST):%H:%M}"
+    text = {"TO_PAY": f"Pay to keep the slot of {slot}.", "BOOKED": f"Booked for {slot}.", "SENT": f"Booked for {slot}; a vehicle is chosen.", "ON_WAY": "The vehicle is on its way.",
+            "CANCELLED": f"Cancelled: {b.cancel_reason}."}.get(b.status, f"Done on {_day(b.done_at)}.")
+    return thing("WTR", "APPLICATION", b.booking_no, SERVICES[b.service][0], text, place=b.address, due=b.charge if b.status == "TO_PAY" else None,
+                 finished_at=b.done_at if b.status in ("DONE", "COLLECTED") else b.created_at if b.status == "CANCELLED" else None, holder=b.name, mobile=b.mobile, owner=b.created_by)
 
 
 def _wtr_case(a: WaterApplication) -> Thing:
@@ -146,7 +160,8 @@ async def _wtr_mine(db: AsyncSession, tenant: str, user: str) -> List[Thing]:
                 found[c.id] = c
     cases = (await db.execute(select(WaterApplication).where(WaterApplication.tenant_id == tenant, WaterApplication.created_by == user))).scalars().all()
     told = (await db.execute(select(WaterComplaint).where(WaterComplaint.tenant_id == tenant, WaterComplaint.created_by == user))).scalars().all()
-    return [await _connection(db, c) for c in found.values()] + [_wtr_case(a) for a in cases] + [_wtr_complaint(c) for c in told]
+    trips = (await db.execute(select(WaterBooking).where(WaterBooking.tenant_id == tenant, WaterBooking.created_by == user))).scalars().all()
+    return [await _connection(db, c) for c in found.values()] + [_wtr_case(a) for a in cases] + [_wtr_complaint(c) for c in told] + [_trip(b) for b in trips]
 
 
 async def _wtr_find(db: AsyncSession, tenant: str, number: str) -> Optional[Thing]:
@@ -157,7 +172,10 @@ async def _wtr_find(db: AsyncSession, tenant: str, number: str) -> Optional[Thin
     if a:
         return _wtr_case(a)
     told = await db.scalar(select(WaterComplaint).where(WaterComplaint.tenant_id == tenant, WaterComplaint.complaint_no == number))
-    return _wtr_complaint(told) if told else None
+    if told:
+        return _wtr_complaint(told)
+    trip = await db.scalar(select(WaterBooking).where(WaterBooking.tenant_id == tenant, WaterBooking.booking_no == number))
+    return _trip(trip) if trip else None
 
 
 # ------------------------------------------------------------------------------------------------

@@ -78,6 +78,43 @@
               @case ('call-types') { <app-water-call-types [access]="a"></app-water-call-types> }
               @case ('map') { <app-water-map [access]="a"></app-water-map> }
               @case ('reports') { <app-water-reports [access]="a" [part]="view()"></app-water-reports> }
+              @case ('network') {
+                @switch (view()) {
+                  @case ('map') { <app-water-network-map [access]="a" /> }
+                  @case ('areas') { <app-water-areas [access]="a" /> }
+                  @case ('assets') { <app-water-assets [access]="a" /> }
+                }
+              }
+              @case ('supply') {
+                @switch (view()) {
+                  @case ('times') { <app-water-supply-times [access]="a" /> }
+                  @case ('shutdowns') { <app-water-shutdowns [access]="a" /> }
+                }
+              }
+              @case ('losses') {
+                @switch (view()) {
+                  @case ('balance') { <app-water-balance [access]="a" /> }
+                  @case ('inflows') { <app-water-inflows [access]="a" /> }
+                  @case ('unbilled') { <app-water-unbilled [access]="a" /> }
+                  @case ('faults') { <app-water-faults [access]="a" /> }
+                  @case ('drives') { <app-water-drives [access]="a" /> }
+                }
+              }
+              @case ('quality') {
+                @switch (view()) {
+                  @case ('points') { <app-water-sampling [access]="a" /> }
+                  @case ('samples') { <app-water-samples [access]="a" /> }
+                }
+              }
+              @case ('trips') {
+                @switch (view()) {
+                  @case ('bookings') { <app-water-trips [access]="a" /> }
+                  @case ('mine') { <app-water-trips [access]="a" [mine]="true" /> }
+                  @case ('fleet') { <app-water-fleet [access]="a" /> }
+                  @case ('tanks') { <app-water-tanks [access]="a" /> }
+                }
+              }
+              @case ('performance') { <app-water-performance [access]="a" /> }
               @case ('approvals') { <app-water-approvals [access]="a"></app-water-approvals> }
               @case ('admin') { <app-water-admin [access]="a" [part]="view()"></app-water-admin> }
               @case ('citizen') { <app-water-citizen [access]="a" [part]="view()"></app-water-citizen> }

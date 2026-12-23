@@ -18,7 +18,7 @@ const STAGES = [
 ];
 interface MapData {
   map: MapPoint[];
-  hydrants: { id: string; name: string; lat: number; lng: number }[];
+  hydrants: { id: string; name: string; lat: number; lng: number; status?: 'WORKING' | 'NOT_WORKING' | 'UNKNOWN'; note?: string | null; checkedOn?: string | null; pressureZone?: string | null; sizeMm?: number | null }[];
 }
 
 /**
@@ -314,9 +314,14 @@ export class FncMapComponent implements AfterViewInit, OnDestroy {
     const tip = (html: string): [string, L.TooltipOptions] => [html, { direction: 'top', offset: [0, -8], className: 'fnc-tip', opacity: 1 }];
     this.hydrantLayer = L.layerGroup();
     for (const h of d.hydrants) {
-      L.circle([h.lat, h.lng], { radius: 500, color: water, weight: 1, fillColor: water, fillOpacity: 0.1, interactive: false }).addTo(this.hydrantLayer);
-      L.circleMarker([h.lat, h.lng], { radius: 5, color: white, weight: 1.5, fillColor: water, fillOpacity: 1 })
-        .bindTooltip(...tip(`<strong>Hydrant ${this.escape(h.id)}</strong><span>${this.escape(h.name)}</span>`)).addTo(this.hydrantLayer);
+      // one that does not work covers nobody: hollow and red, with no reach drawn (SRS WTR-FR-034)
+      const off = h.status === 'NOT_WORKING';
+      const line = tokenColour('--pj-problem-ink');
+      if (!off) L.circle([h.lat, h.lng], { radius: 500, color: water, weight: 1, fillColor: water, fillOpacity: 0.1, interactive: false }).addTo(this.hydrantLayer);
+      const state = off ? `Not working${h.note ? `: ${h.note}` : ''}` : h.status === 'WORKING' ? `Working${h.checkedOn ? `, checked ${dayText(h.checkedOn)}` : ''}` : 'Not checked yet';
+      const more = [h.pressureZone, h.sizeMm ? `${h.sizeMm} mm` : ''].filter(Boolean).join(', ');
+      L.circleMarker([h.lat, h.lng], off ? { radius: 5, color: line, weight: 2.5, fillColor: white, fillOpacity: 1 } : { radius: 5, color: white, weight: 1.5, fillColor: water, fillOpacity: 1 })
+        .bindTooltip(...tip(`<strong>Hydrant ${this.escape(h.id)}</strong><span>${this.escape(h.name)}</span><span>${this.escape(state)}</span>${more ? `<span>${this.escape(more)}</span>` : ''}`)).addTo(this.hydrantLayer);
     }
     this.buildingLayer = L.layerGroup().addTo(this.map);
     const pts: L.LatLngTuple[] = [];

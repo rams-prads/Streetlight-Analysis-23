@@ -31,6 +31,22 @@ import { WaterApprovalsComponent } from './sections/water-approvals.component';
 import { WaterAdminComponent } from './sections/water-admin.component';
 import { WaterCitizenComponent } from './sections/water-citizen.component';
 import { WaterFieldComponent } from './sections/water-field.component';
+import { WaterNetworkMapComponent } from './sections/network/water-network-map.component';
+import { WaterAreasComponent } from './sections/network/water-areas.component';
+import { WaterAssetsComponent } from './sections/network/water-assets.component';
+import { WaterSupplyTimesComponent } from './sections/supply/water-supply-times.component';
+import { WaterShutdownsComponent } from './sections/supply/water-shutdowns.component';
+import { WaterBalanceComponent } from './sections/losses/water-balance.component';
+import { WaterInflowsComponent } from './sections/losses/water-inflows.component';
+import { WaterUnbilledComponent } from './sections/losses/water-unbilled.component';
+import { WaterFaultsComponent } from './sections/losses/water-faults.component';
+import { WaterDrivesComponent } from './sections/losses/water-drives.component';
+import { WaterSamplingComponent } from './sections/quality/water-sampling.component';
+import { WaterSamplesComponent } from './sections/quality/water-samples.component';
+import { WaterTripsComponent } from './sections/trips/water-trips.component';
+import { WaterFleetComponent } from './sections/trips/water-fleet.component';
+import { WaterTanksComponent } from './sections/trips/water-tanks.component';
+import { WaterPerformanceComponent } from './sections/water-performance.component';
 
 /** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
 const PIN_KEY = 'urban_nav_pinned';
@@ -49,6 +65,9 @@ const PIN_KEY = 'urban_nav_pinned';
     WaterReadingsComponent, WaterBillingComponent, WaterCollectionComponent, WaterArrearsComponent, WaterComplaintsComponent,
     WaterMapComponent, WaterReportsComponent, WaterApprovalsComponent, WaterAdminComponent, WaterCitizenComponent, WaterFieldComponent,
     WaterIncidentsComponent, WaterCrewsComponent, WaterCallTypesComponent,
+    WaterNetworkMapComponent, WaterAreasComponent, WaterAssetsComponent, WaterSupplyTimesComponent, WaterShutdownsComponent, WaterBalanceComponent,
+    WaterInflowsComponent, WaterUnbilledComponent, WaterFaultsComponent, WaterDrivesComponent, WaterSamplingComponent, WaterSamplesComponent,
+    WaterTripsComponent, WaterFleetComponent, WaterTanksComponent, WaterPerformanceComponent,
   ],
   templateUrl: './water-shell.component.html',
   styleUrls: ['../property-tax/ptx.scss', './water.scss'],

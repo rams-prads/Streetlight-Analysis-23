@@ -14,7 +14,7 @@ interface Dash {
   expiring: FncApplication[];
   upcoming: FncApplication[];
   map: { appNo: string; name: string; lat: number; lng: number; grade: string; status: string }[];
-  hydrants: { id: string; name: string; lat: number; lng: number }[];
+  hydrants: { id: string; name: string; lat: number; lng: number; status?: 'WORKING' | 'NOT_WORKING' | 'UNKNOWN'; note?: string | null; checkedOn?: string | null; pressureZone?: string | null; sizeMm?: number | null }[];
 }
 
 /**
@@ -337,7 +337,7 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
     const white = tokenColour('--pj-surface') || 'white';
     const water = tokenColour('--pj-water');
     for (const h of d.hydrants) {
-      L.circleMarker([h.lat, h.lng], { radius: 2.5, stroke: false, fillColor: water, fillOpacity: 0.9, interactive: false }).addTo(this.mini);
+      L.circleMarker([h.lat, h.lng], { radius: 2.5, stroke: false, fillColor: h.status === 'NOT_WORKING' ? tokenColour('--pj-problem-ink') : water, fillOpacity: 0.9, interactive: false }).addTo(this.mini);
     }
     const pts: L.LatLngTuple[] = [];
     for (const p of d.map) {

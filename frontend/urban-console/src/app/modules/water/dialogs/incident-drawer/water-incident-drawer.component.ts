@@ -28,6 +28,8 @@ import { WaterPhotoComponent } from '../water-photo.component';
       @if (i(); as x) {
         <dl class="wtr-kv ptx-home-panel wtr-section">
           <div><dt>What</dt><dd>{{ x.callNameEn }}</dd></div>
+          @if (x.areas?.length) { <div><dt>Zones and DMAs</dt><dd>@for (a of x.areas; track a.id; let last = $last) { {{ a.name }}{{ last ? '' : ', ' }} }</dd></div> }
+          @if (x.sampleNo) { <div><dt>Failed water sample</dt><dd><span class="pj-mono">{{ x.sampleNo }}</span><span class="ptx-cell-note">It can be closed once the point is tested again and is safe</span></dd></div> }
           <div><dt>Wards</dt><dd>@for (w of x.wards; track w.wardNumber; let last = $last) { {{ w.wardNumber }} · {{ w.wardName }}{{ last ? '' : ', ' }} }</dd></div>
           <div><dt>Started</dt><dd>{{ whenText(x.startedAt) }}<span class="ptx-cell-note">Raised by {{ x.raisedBy }}</span></dd></div>
           @if (x.status === 'OPEN') {
@@ -50,7 +52,7 @@ import { WaterPhotoComponent } from '../water-photo.component';
             </div>
             @if (mode() === 'update') {
               <div class="wtr-inline-form">
-                <pj-field label="Message" hint="Sent by SMS to everyone in the wards" [error]="err('note')"><textarea class="pj-input" rows="2" maxlength="300" [(ngModel)]="f.note"></textarea></pj-field>
+                <pj-field label="Message" hint="Sent by SMS to everyone in the area" [error]="err('note')"><textarea class="pj-input" rows="2" maxlength="300" [(ngModel)]="f.note"></textarea></pj-field>
                 <pj-field label="New time it should be fixed by" hint="Leave empty to keep the time" [optional]="true" [error]="err('eta')"><input class="pj-input" type="datetime-local" [(ngModel)]="f.eta" /></pj-field>
                 <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main" (click)="update()" [disabled]="busy()">Send it</button><button type="button" class="pj-btn pj-btn-tertiary" (click)="choose('')">Cancel</button></div>
               </div>
@@ -58,7 +60,7 @@ import { WaterPhotoComponent } from '../water-photo.component';
             @if (mode() === 'close') {
               <div class="wtr-inline-form">
                 <pj-field label="Cause" [error]="err('cause')"><textarea class="pj-input" rows="2" maxlength="1000" [(ngModel)]="f.cause"></textarea></pj-field>
-                <pj-field label="What was done" hint="Everyone in the wards reads it" [error]="err('note')"><textarea class="pj-input" rows="2" maxlength="300" [(ngModel)]="f.note"></textarea></pj-field>
+                <pj-field label="What was done" hint="Everyone in the area reads it" [error]="err('note')"><textarea class="pj-input" rows="2" maxlength="300" [(ngModel)]="f.note"></textarea></pj-field>
                 <pj-field label="When it was fixed" [error]="err('restored')"><input class="pj-input" type="datetime-local" [(ngModel)]="f.restored" /></pj-field>
                 <pj-field label="Photo of the work done" [hint]="uploading() ? 'Adding the photo…' : f.photoRef ? 'Photo added' : ''" [error]="err('photo')"><input class="pj-input" type="file" accept="image/*" capture="environment" (change)="attach($event)" /></pj-field>
                 @if (x.openCalls) { <label class="pj-choice"><input type="checkbox" [(ngModel)]="f.closeCalls" /><span>Close its {{ plural(x.openCalls, 'open call') }} too</span></label> }
@@ -87,7 +89,7 @@ import { WaterPhotoComponent } from '../water-photo.component';
                   @if (canManage() && x.status === 'OPEN' && c.status !== 'CLOSED') { <button type="button" class="pj-btn pj-btn-tertiary" (click)="takeOut(c.complaintNo)" [disabled]="busy()" [attr.aria-label]="'Take out ' + c.complaintNo">Take out</button> }</li>
               }
             </ul>
-          } @else { <p class="ptx-muted">No calls yet. New ones of this kind from these wards join it by themselves.</p> }
+          } @else { <p class="ptx-muted">No calls yet. New ones of this kind from this area join it by themselves.</p> }
           @if (canManage() && x.status === 'OPEN') {
             <div class="wtr-inline-form">
               <pj-field label="Add a call" hint="Its complaint number" [optional]="true"><input class="pj-input" [(ngModel)]="addNo" autocomplete="off" /></pj-field>

@@ -29,7 +29,16 @@ export function errorText(err: unknown): string {
 }
 
 export function todayIso(): string {
+  return isoDay(new Date());
+}
+
+export function yesterdayIso(): string {
   const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return isoDay(d);
+}
+
+function isoDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 

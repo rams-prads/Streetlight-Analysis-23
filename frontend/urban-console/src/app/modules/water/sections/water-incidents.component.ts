@@ -22,7 +22,7 @@ import { WaterIncidentFormComponent } from '../dialogs/incident-form/water-incid
       <section class="wtr-hints" aria-label="Likely area problems">
         @for (h of hints(); track h.wardId + h.callCode) {
           <div class="wtr-hint">
-            <p><b>{{ plural(h.calls, 'call') }} about {{ h.callNameEn.toLowerCase() }}</b> in ward {{ h.wardNumber }}, {{ h.wardName }}, since {{ whenText(h.firstAt) }}. It may be one problem.</p>
+            <p><b>{{ plural(h.calls, 'call') }} about {{ h.callNameEn.toLowerCase() }}</b> in {{ h.dma ? h.dma.name : 'ward ' + h.wardNumber + ', ' + h.wardName }}, since {{ whenText(h.firstAt) }}. It may be one problem.</p>
             <button type="button" class="pj-btn pj-btn-secondary" (click)="raising.set({ hint: h })">Raise it as one</button>
           </div>
         }
@@ -97,6 +97,7 @@ export class WaterIncidentsComponent implements OnInit {
   }
 
   where(i: WaterIncident): string {
+    if (i.areas?.length) return i.areas.length > 2 ? `${i.areas[0].name} and ${i.areas.length - 1} more` : i.areas.map((a) => a.name).join(' and ');
     return i.wards.length === 1 ? `Ward ${i.wards[0].wardNumber} · ${i.wards[0].wardName}` : wardsText(i.wards.map((w) => w.wardNumber));
   }
 

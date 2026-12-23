@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.water_calc import haversine_m, mask_mobile, money, normalise_address, payment_status
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
+from app.db.water_network_models import WaterConnectionPlace
 from app.db.water_models import (
     WaterBill, WaterCategory, WaterConnection, WaterConnectionHistory, WaterLedger, WaterMeter,
     WaterReading, WaterRoute,
@@ -21,6 +22,7 @@ from .common import (
     DEFAULT_SETTINGS, PERMISSIONS, WaterAPIRoute, WaterContext, audit, bad_request, balances,
     dues_summary, emit_event, get_setting, load_connection, ward_maps, water_context,
 )
+from .network import place_connections, place_dict
 
 router = APIRouter(route_class=WaterAPIRoute)
 
@@ -150,6 +152,7 @@ async def search_connections(
     category: Optional[str] = Query(None),
     payment_state: Optional[str] = Query(None, alias="paymentStatus", description="PAID, DUE or ARREARS"),
     location_pending: Optional[bool] = Query(None, alias="locationPending"),
+    area_id: Optional[str] = Query(None, alias="areaId", description="A DMA or pressure zone"),
     limit: int = Query(50, ge=1, le=500),
     skip: Optional[int] = Query(None, ge=0),
     offset: int = Query(0, ge=0, description="Older name for skip"),
@@ -184,6 +187,9 @@ async def search_connections(
         stmt = stmt.where(WaterConnection.category_code == category.upper())
     if location_pending is not None:
         stmt = stmt.where(WaterConnection.location_pending.is_(location_pending))
+    if area_id:
+        stmt = stmt.where(WaterConnection.id.in_(select(WaterConnectionPlace.connection_id).where(
+            WaterConnectionPlace.tenant_id == ctx.tenant_id, or_(WaterConnectionPlace.dma_id == area_id, WaterConnectionPlace.zone_id == area_id))))
     total = None
     if not payment_state:
         total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
@@ -234,6 +240,7 @@ async def get_connection(consumer_no: str, ctx: WaterContext = Depends(water_con
             "sealNo": meter.seal_no, "initialReading": float(meter.initial_reading), "fixedOn": meter.fixed_on,
             "status": meter.status,
         },
+        network=await place_dict(db, conn),
         created_at=conn.created_at,
     )
 
@@ -375,5 +382,7 @@ async def update_connection(consumer_no: str, payload: ConnectionUpdate, ctx: Wa
     audit(db, ctx, "CONNECTION_UPDATED", "connection", conn.id, old, {k: changes[k] for k in old})
     emit_event(db, ctx.tenant_id, "connection.changed", conn.id,
                {"consumerNo": conn.consumer_no, "fields": sorted(old.keys())})
+    await db.flush()
+    await place_connections(db, ctx.tenant_id, ctx.username)
     await db.commit()
     return {"message": "Connection updated", "consumerNo": conn.consumer_no, "changedFields": sorted(old.keys())}

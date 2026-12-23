@@ -88,7 +88,7 @@
                   <tr class="pj-row" [class.selected]="r.panelOpen() && r.panelRow()?.id === x.id">
                     <td>
                       <button type="button" class="pj-row-link" (click)="r.open(x)">{{ x.receiptNo }}</button>
-                      <span class="pj-cell-sub">{{ x.consumerNo || x.applicationNo || 'No connection' }}</span>
+                      <span class="pj-cell-sub">{{ x.consumerNo || x.applicationNo || x.bookingNo || 'No connection' }}</span>
                     </td>
                     <td class="pj-col-md">{{ x.receiptDate | pjDate }}</td>
                     <td class="pj-col-lg">{{ paidHow(x) }}<span class="ptx-cell-note">{{ x.collectedBy }}</span></td>

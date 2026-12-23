@@ -40,8 +40,12 @@ from .calls import add_calls, close_unanswered
 from .complaints import complaint_dict, escalate_complaints
 from .connections import bill_dict, bulk_balances
 from .incidents import area_notices
+from .losses import monthly_balance_job
+from .network import place_connections
 from .payments import reconcile_pending_intents
 from .property_link import citizen_may_open
+from .supply import shutdown_reminders, supply_for
+from .trips import trips_job
 
 router = APIRouter(route_class=WaterAPIRoute)
 
@@ -303,6 +307,8 @@ async def migrate_connections(payload: MigrationBatch, ctx: WaterContext = Depen
                               reference_no=rec.old_consumer_no, narration="Opening arrears taken over from the old system")
         location_pending += 0 if has_location else 1
         created.append({"oldConsumerNo": rec.old_consumer_no, "consumerNo": conn.consumer_no})
+    await db.flush()
+    await place_connections(db, ctx.tenant_id, ctx.username)
     audit(db, ctx, "MIGRATION_RUN", "migration", None, None, {"created": len(created), "exceptions": len(exceptions)})
     await db.commit()
     return {"created": created, "exceptions": exceptions, "locationPending": location_pending}
@@ -411,7 +417,7 @@ async def citizen_lookup(consumer_no: str = Query(..., alias="consumerNo"), mobi
         "bills": [bill_dict(b) for b in bills],
         "receipts": [{"receiptNo": r.receipt_no, "amount": float(r.amount), "date": r.receipt_date, "mode": r.payment_mode,
                       "status": r.status, "verificationCode": r.verification_code} for r in receipts],
-        "complaints": told, "areaIncidents": await area_notices(db, ctx.tenant_id, conn.ward_id),
+        "complaints": told, "areaIncidents": await area_notices(db, ctx.tenant_id, conn.ward_id, conn_id=conn.id), "supply": await supply_for(db, conn),
     }
 
 
@@ -451,6 +457,11 @@ async def run_daily_jobs(ctx: WaterContext = Depends(water_context), db: AsyncSe
     result["complaintEscalations"] = await escalate_complaints(db, ctx)
     result["complaintsUnanswered"] = await close_unanswered(db, ctx.tenant_id)
     result["applicationEscalations"] = await escalate_overdue_applications(db, ctx)
+    result["connectionsPlaced"] = await place_connections(db, ctx.tenant_id)
+    await db.commit()
+    result["waterBalance"] = await monthly_balance_job(db, ctx.tenant_id)
+    result["shutdownReminders"] = await shutdown_reminders(db, ctx.tenant_id)
+    result["trips"] = await trips_job(db, ctx.tenant_id)
     audit(db, ctx, "DAILY_JOBS_RUN", "job", None, None, {"asOf": as_of})
     await db.commit()
     return result

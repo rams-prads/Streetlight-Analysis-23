@@ -44,7 +44,7 @@ export const WATER_NAV: WaterNavGroup[] = [
       { section: 'complaints', view: 'complaints', icon: 'ri-feedback-line', labelKey: 'complaints', en: 'Complaints', anyOf: ['complaint.work', 'reports.view'],
         hint: 'Leaks, no supply and billing complaints, each with a time limit' },
       { section: 'incidents', icon: 'ri-broadcast-line', labelKey: 'areaIncidents', en: 'Area incidents', anyOf: ['incident.view'],
-        hint: 'One problem behind many calls: raise it once, and everyone in the wards is told' },
+        hint: 'One problem behind many calls: raise it once, and everyone in the area is told' },
       { section: 'crews', icon: 'ri-team-line', labelKey: 'crews', en: 'Crews', anyOf: ['complaint.work'],
         hint: 'Who goes out: what each crew can do, its wards and hours, and its open jobs' },
       { section: 'call-types', icon: 'ri-timer-flash-line', labelKey: 'callTypes', en: 'Calls for service', anyOf: ['complaint.work'],
@@ -60,6 +60,42 @@ export const WATER_NAV: WaterNavGroup[] = [
         hint: 'Routes, meter readings, the review queue and the meter register' },
       { section: 'field', icon: 'ri-walk-line', labelKey: 'field', en: 'Field app', anyOf: ['reading.capture', 'field.execute'],
         hint: 'Download your route, then read meters or log leaks, even with no signal' },
+      { section: 'trips', view: 'mine', icon: 'ri-steering-2-line', en: 'My trips', anyOf: ['trip.drive'], hideWith: ['trip.dispatch'], hint: 'The trips given to you: start, show the way, and add the proof' },
+    ],
+  },
+  {
+    key: 'network', en: 'Network', te: 'నెట్‌వర్క్',
+    items: [
+      { section: 'network', view: 'map', icon: 'ri-road-map-line', en: 'Network map', anyOf: ['network.view'], hint: 'Pressure zones, DMAs, pipes, valves and open leaks on one map' },
+      { section: 'network', view: 'areas', icon: 'ri-shape-line', en: 'Zones and DMAs', anyOf: ['network.view'], hint: 'Where each part of the city gets its water from' },
+      { section: 'network', view: 'assets', icon: 'ri-node-tree', en: 'Pipes and equipment', anyOf: ['network.view'], hint: 'Pipes, valves, bulk meters, hydrants, reservoirs and treatment plants' },
+      { section: 'supply', view: 'times', icon: 'ri-time-line', en: 'Supply times', anyOf: ['network.view'], hint: 'When each area gets water; people are told when it changes' },
+      { section: 'supply', view: 'shutdowns', icon: 'ri-pause-circle-line', en: 'Planned shutdowns', anyOf: ['network.view'], hint: 'Say when the water will be off, and everyone affected is told' },
+    ],
+  },
+  {
+    key: 'losses', en: 'Water losses', te: 'నీటి నష్టాలు',
+    items: [
+      { section: 'losses', view: 'balance', icon: 'ri-scales-3-line', en: 'Water balance', anyOf: ['losses.view'], hint: 'Water put in against water accounted for, by zone and DMA, each month' },
+      { section: 'losses', view: 'faults', icon: 'ri-search-eye-line', en: 'Leaks and illegal use', anyOf: ['losses.view'], hint: 'Leaks, bursts and illegal connections, until each is repaired or decided' },
+      { section: 'losses', view: 'drives', icon: 'ri-route-line', en: 'Leak searches', anyOf: ['losses.view'], hint: 'Searches of the DMAs that lose the most, and what they found' },
+      { section: 'losses', view: 'inflows', icon: 'ri-dashboard-3-line', en: 'Bulk meters', anyOf: ['losses.view'], hint: 'What each bulk meter showed, day by day' },
+      { section: 'losses', view: 'unbilled', icon: 'ri-drop-line', en: 'Allowed, not billed', anyOf: ['losses.view'], hint: 'Water given out without a bill: fire fighting, flushing, free tankers' },
+    ],
+  },
+  {
+    key: 'quality', en: 'Water quality', te: 'నీటి నాణ్యత',
+    items: [
+      { section: 'quality', view: 'points', icon: 'ri-test-tube-line', en: 'Sampling points', anyOf: ['quality.view'], hint: 'Where the water is tested, and which points are due' },
+      { section: 'quality', view: 'samples', icon: 'ri-file-list-3-line', en: 'Samples and results', anyOf: ['quality.view'], hint: 'Every sample. When one fails, the area is told at once' },
+    ],
+  },
+  {
+    key: 'trips', en: 'Tankers and septic tanks', te: 'ట్యాంకర్లు, సెప్టిక్ ట్యాంకులు',
+    items: [
+      { section: 'trips', view: 'bookings', icon: 'ri-truck-line', en: 'Bookings', anyOf: ['trip.view'], hint: 'Tankers, septic tank emptying and sewer cleaning, from booking to proof' },
+      { section: 'trips', view: 'tanks', icon: 'ri-recycle-line', en: 'Septic tanks', anyOf: ['trip.view'], hint: 'Tanks on the emptying cycle, and those that are due' },
+      { section: 'trips', view: 'fleet', icon: 'ri-steering-2-line', en: 'Vehicles and operators', anyOf: ['trip.dispatch'], hint: 'The vehicles, their drivers and the licensed operators' },
     ],
   },
   {
@@ -107,6 +143,7 @@ export const WATER_NAV: WaterNavGroup[] = [
   {
     key: 'reports', en: 'Reports', te: 'నివేదికలు',
     items: [
+      { section: 'performance', icon: 'ri-speed-up-line', en: 'Performance', anyOf: ['reports.view'], hint: 'Dues, metering, water lost, and whether promised times are kept' },
       { section: 'reports', view: 'dcb', icon: 'ri-table-line', en: 'Demand, collection, balance', anyOf: ['reports.view'], hint: 'Opening balance, demand, collection and closing balance for any period' },
       { section: 'reports', view: 'billing', icon: 'ri-bill-line', en: 'Billing', anyOf: ['reports.view'], hint: 'Bills raised in a cycle' },
       { section: 'reports', view: 'reading', icon: 'ri-dashboard-3-line', en: 'Reading completion', anyOf: ['reports.view'], hint: 'How many meters have been read, by reader and route' },
@@ -144,6 +181,10 @@ export const WATER_NAV: WaterNavGroup[] = [
         hint: 'Send the reading shown on your meter, with a photo' },
       { section: 'citizen', view: 'map', route: '/gis', icon: 'ri-map-2-line', en: 'See on the City Map', anyOf: ['payment.online'], hideWith: ['connection.view'],
         hint: 'Your properties and water connections on the city map' },
+      { section: 'citizen', view: 'supply', icon: 'ri-time-line', en: 'Supply times', anyOf: ['payment.online'],
+        hint: 'When water comes, planned shutdowns, and the last test of the water' },
+      { section: 'citizen', view: 'vehicles', icon: 'ri-truck-line', en: 'Tanker or septic tank', anyOf: ['trip.book'], hideWith: ['trip.view'],
+        hint: 'Book a water tanker, the emptying of a septic tank or the cleaning of a sewer' },
       { section: 'citizen', view: 'complaints', icon: 'ri-feedback-line', en: 'My complaints', anyOf: ['complaint.create'],
         hint: 'Report a leak, no supply or a billing problem, and follow it up' },
       { section: 'citizen', view: 'apply', icon: 'ri-file-add-line', en: 'Apply for a connection', anyOf: ['application.create'], hideWith: ['application.view'],

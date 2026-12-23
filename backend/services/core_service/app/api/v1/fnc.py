@@ -22,6 +22,7 @@ from pydantic import Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.water.network import fire_hydrants
 from app.core.auth import get_current_tenant, get_current_user
 from app.db.fnc_models import FncApplication, FncCounter, FncSetting
 from app.db.session import get_read_db, get_write_db
@@ -547,7 +548,7 @@ async def dashboard(ctx: Ctx = Depends(fnc_ctx), db: AsyncSession = Depends(get_
                                                      key=lambda a: a.inspection_at)[:5]],
         "map": [{"appNo": a.app_no, "name": a.building_name, "lat": a.lat, "lng": a.lng, "grade": a.risk_grade, "status": a.status}
                 for a in rows if a.lat and a.lng],
-        "hydrants": s["hydrants"],
+        "hydrants": await fire_hydrants(db, ctx.tenant_id, s["hydrants"]),
     }
 
 

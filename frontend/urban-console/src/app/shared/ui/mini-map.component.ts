@@ -55,7 +55,7 @@ export async function loadBasemaps(gis: GisService): Promise<GisBasemap[]> {
   `,
   styles: [`
     :host { display: block; }
-    .pj-mini-map { position: relative; border: 1px solid var(--pj-line); border-radius: 8px; overflow: hidden; background: var(--pj-line-soft); }
+    .pj-mini-map { position: relative; isolation: isolate; border: 1px solid var(--pj-line); border-radius: 8px; overflow: hidden; background: var(--pj-line-soft); }
     .pj-mini-map.picking { border-color: var(--pj-teal-ink); box-shadow: 0 0 0 2px var(--pj-selected); }
     .pj-mini-map-canvas { height: 220px; width: 100%; }
     .pj-mini-map.picking .pj-mini-map-canvas { cursor: crosshair; }
@@ -130,6 +130,11 @@ export class MiniMapComponent implements AfterViewInit, OnDestroy {
         this.placeDraft(e.lngLat.lng, e.lngLat.lat);
         this.picked.emit({ lng: e.lngLat.lng, lat: e.lngLat.lat });
       });
+      // nothing to show yet: open on the city, not on the world
+      if (this.lat() == null) {
+        const extent = (await loadMapConfig(this.gis)).extent;
+        if (extent && this.lat() == null && !this.draft) this.map.fitBounds(extent, { padding: 16, duration: 0 });
+      }
       this.draw(this.lat(), this.lng(), this.approximate());
     } catch {
       this.failed.set(true);

@@ -15,6 +15,7 @@ from app.db.water_models import (
     WaterApplication, WaterApproval, WaterBill, WaterConnection, WaterDayClose, WaterGatewayStub, WaterLedger, WaterOrder,
     WaterPaymentIntent, WaterReceipt, WaterReconciliation, utcnow,
 )
+from app.db.water_network_models import WaterBooking
 from app.schemas.water import (
     ChequeReturnRequest, DayCloseSubmit, DayCloseVerify, GatewayCallback, OnlineInitiate, PaymentCreate,
     ReceiptCancelRequest, ReconciliationRequest, RefundRequest, StubGatewayPay,
@@ -43,6 +44,15 @@ def receipt_dict(r: WaterReceipt, consumer_no: Optional[str] = None, application
         "createdAt": r.created_at, "dayCloseId": r.day_close_id,
         "verifyPath": f"/api/v1/water/public/verify?type=RECEIPT&no={r.receipt_no}&code={r.verification_code}&tenant={r.tenant_id}",
     }
+
+
+async def bookings_paid(db: AsyncSession, tenant_id: str, receipts: List[WaterReceipt]) -> Dict[str, str]:
+    """receipt number -> the tanker or septic tank booking it paid for."""
+    numbers = [r.receipt_no for r in receipts if not r.connection_id and not r.application_id]
+    if not numbers:
+        return {}
+    return {no: booking for no, booking in (await db.execute(select(WaterBooking.receipt_no, WaterBooking.booking_no).where(
+        WaterBooking.tenant_id == tenant_id, WaterBooking.receipt_no.in_(numbers)))).all()}
 
 
 async def _release_reconnection_orders(db: AsyncSession, ctx: WaterContext, conn: WaterConnection) -> None:
@@ -83,7 +93,7 @@ async def take_payment(db: AsyncSession, ctx: WaterContext, *, conn: Optional[Wa
                        amount: Decimal, mode: str, channel: str, idempotency_key: str, instrument_no: Optional[str] = None,
                        instrument_bank: Optional[str] = None, instrument_date: Optional[datetime.date] = None,
                        gateway_txn_id: Optional[str] = None, payer_name: Optional[str] = None,
-                       payer_mobile: Optional[str] = None, on_date: Optional[datetime.date] = None) -> WaterReceipt:
+                       payer_mobile: Optional[str] = None, on_date: Optional[datetime.date] = None, trip: Optional[WaterBooking] = None) -> WaterReceipt:
     """
     Records a payment and issues its receipt in one transaction. The idempotency key (client request id or
     gateway order id) guarantees a payment is never recorded twice (WB-NF-32).
@@ -95,13 +105,17 @@ async def take_payment(db: AsyncSession, ctx: WaterContext, *, conn: Optional[Wa
     amount = money(amount)
     if amount <= 0:
         raise bad_request("Amount must be more than zero.")
+    if trip is not None:
+        from .trips import check_payable
+        await check_payable(db, trip, amount, online=bool(gateway_txn_id))
+        payer_name, payer_mobile = payer_name or trip.name, payer_mobile or trip.mobile
     if mode in ("CHEQUE", "DD") and not (instrument_no and instrument_bank and instrument_date):
         raise bad_request("Cheque / DD number, bank and date are required.")
 
     receipt = WaterReceipt(
         tenant_id=ctx.tenant_id, receipt_no=await new_doc_no(db, ctx.tenant_id, "WRC", "receipt"),
         connection_id=conn.id if conn else None, application_id=app.id if app else None,
-        ward_id=conn.ward_id if conn else app.ward_id, amount=amount, payment_mode=mode, channel=channel,
+        ward_id=(conn or app or trip).ward_id, amount=amount, payment_mode=mode, channel=channel,
         instrument_no=instrument_no, instrument_bank=instrument_bank, instrument_date=instrument_date,
         gateway_txn_id=gateway_txn_id, idempotency_key=idempotency_key, payer_name=payer_name, payer_mobile=payer_mobile,
         collected_by=ctx.username, receipt_date=on_date or today(), verification_code="PENDING",
@@ -133,6 +147,13 @@ async def take_payment(db: AsyncSession, ctx: WaterContext, *, conn: Optional[Wa
         emit_event(db, ctx.tenant_id, "payment.received", receipt.id, {
             "consumerNo": conn.consumer_no, "receiptNo": receipt.receipt_no, "amount": float(amount), "mode": mode,
             "channel": channel, "allocation": allocation, "wardId": conn.ward_id,
+        })
+    elif trip is not None:
+        from .trips import trip_paid
+        allocation, target_mobile, ref_label = await trip_paid(db, ctx, trip, receipt, on_date), payer_mobile, trip.booking_no
+        emit_event(db, ctx.tenant_id, "payment.received", receipt.id, {
+            "bookingNo": trip.booking_no, "receiptNo": receipt.receipt_no, "amount": float(amount), "mode": mode,
+            "channel": channel, "allocation": allocation, "wardId": trip.ward_id,
         })
     else:
         # application charges are paid in full, component by component, so each lands on its own account head
@@ -247,7 +268,10 @@ async def initiate_online(payload: OnlineInitiate, ctx: WaterContext = Depends(w
 async def _complete_intent(db: AsyncSession, ctx: WaterContext, intent: WaterPaymentIntent, gateway_txn_id: str, via: str) -> WaterReceipt:
     conn = await db.get(WaterConnection, intent.connection_id) if intent.connection_id else None
     app = await db.get(WaterApplication, intent.application_id) if intent.application_id else None
-    receipt = await take_payment(db, ctx, conn=conn, app=app, amount=Decimal(str(intent.amount)),
+    trip = None
+    if conn is None and app is None:
+        trip = await db.scalar(select(WaterBooking).where(WaterBooking.tenant_id == intent.tenant_id, WaterBooking.order_id == intent.order_id).with_for_update())
+    receipt = await take_payment(db, ctx, conn=conn, app=app, trip=trip, amount=Decimal(str(intent.amount)),
                                  mode="ONLINE" if intent.channel != "BBPS" else "BBPS", channel=intent.channel,
                                  idempotency_key=f"ORDER:{intent.order_id}", gateway_txn_id=gateway_txn_id)
     intent.status = "SUCCESS"
@@ -292,7 +316,8 @@ async def gateway_callback(payload: GatewayCallback, ctx: WaterContext = Depends
         raise not_found("Payment order not found.")
     if intent.status == "SUCCESS":
         receipt = await db.get(WaterReceipt, intent.receipt_id)
-        return {"orderId": intent.order_id, "status": "SUCCESS", "receipt": receipt_dict(receipt), "duplicate": True}
+        booking = (await bookings_paid(db, ctx.tenant_id, [receipt])).get(receipt.receipt_no)
+        return {"orderId": intent.order_id, "status": "SUCCESS", "receipt": {**receipt_dict(receipt), "bookingNo": booking}, "duplicate": True}
     stub = await db.get(WaterGatewayStub, intent.order_id)
     if payload.status == "SUCCESS":
         # never trust the callback alone: confirm with the gateway record
@@ -301,7 +326,8 @@ async def gateway_callback(payload: GatewayCallback, ctx: WaterContext = Depends
         receipt = await _complete_intent(db, ctx, intent, stub.gateway_txn_id, "CALLBACK")
         await db.commit()
         conn_no = (await db.get(WaterConnection, intent.connection_id)).consumer_no if intent.connection_id else None
-        return {"orderId": intent.order_id, "status": "SUCCESS", "receipt": receipt_dict(receipt, conn_no)}
+        booking = (await bookings_paid(db, ctx.tenant_id, [receipt])).get(receipt.receipt_no)
+        return {"orderId": intent.order_id, "status": "SUCCESS", "receipt": {**receipt_dict(receipt, conn_no), "bookingNo": booking}}
     intent.status = "FAILED"
     intent.completed_at = utcnow()
     await db.commit()
@@ -377,7 +403,8 @@ async def list_receipts(date_from: Optional[datetime.date] = Query(None, alias="
                               WaterReceipt.payer_name.ilike(like)))
     rows, total = await paginate(db, stmt.order_by(WaterReceipt.created_at.desc()), skip, limit)
     realised = await money_realised(db, ctx.tenant_id, "WTR", [r.id for r, _, _ in rows])
-    return page([{**receipt_dict(r, c, a), "moneyRealisedOn": realised.get(r.id)} for r, c, a in rows], total, skip, limit)
+    booked = await bookings_paid(db, ctx.tenant_id, [r for r, _, _ in rows])
+    return page([{**receipt_dict(r, c, a), "moneyRealisedOn": realised.get(r.id), "bookingNo": booked.get(r.receipt_no)} for r, c, a in rows], total, skip, limit)
 
 
 @router.get("/receipts/{receipt_no}")
@@ -392,6 +419,9 @@ async def get_receipt(receipt_no: str, ctx: WaterContext = Depends(water_context
     data = receipt_dict(receipt, conn.consumer_no if conn else None, app.application_no if app else None)
     data["consumerName"] = conn.consumer_name if conn else (app.applicant_name if app else None)
     data["address"] = conn.address if conn else (app.address if app else None)
+    if conn is None and app is None:
+        trip = await db.scalar(select(WaterBooking).where(WaterBooking.tenant_id == ctx.tenant_id, WaterBooking.receipt_no == receipt.receipt_no))
+        data.update({"consumerName": receipt.payer_name, "address": trip.address if trip else None, "bookingNo": trip.booking_no if trip else None})
     # the day Finance saw this money reach the bank (I-24)
     data["moneyRealisedOn"] = await db.scalar(select(FinRealisation.realised_on).where(
         FinRealisation.tenant_id == receipt.tenant_id, FinRealisation.module == "WTR", FinRealisation.receipt_id == receipt.id))
@@ -432,6 +462,9 @@ async def reverse_receipt(db: AsyncSession, ctx: WaterContext, receipt: WaterRec
                           narration=f"Reversal ({new_status.lower()}): {reason}")
     receipt.status = new_status
     receipt.status_reason = reason
+    if receipt.connection_id is None and receipt.application_id is None:
+        from .trips import trip_unpaid
+        await trip_unpaid(db, ctx, receipt)
     if receipt.application_id:
         app = await db.get(WaterApplication, receipt.application_id)
         app.amount_paid = money((app.amount_paid or 0) - receipt.amount)

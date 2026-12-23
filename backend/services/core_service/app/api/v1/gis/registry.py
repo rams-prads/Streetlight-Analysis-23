@@ -33,6 +33,9 @@ OWED_COLOURS = {"HIGH": ARREARS, "MID": DUE, "LOW": "#E9C46A", "NONE": NONE}
 FIRE_COLOURS = {"LOW": PAID, "MODERATE": DUE, "HIGH": "#C2571A", "SEVERE": ARREARS}
 FIRE_LEGEND = [("Low risk", PAID), ("Moderate", DUE), ("High", "#C2571A"), ("Severe", ARREARS)]
 HYDRANT = "#1565C0"
+HYDRANT_COLOURS = {"WORKING": HYDRANT, "NOT_WORKING": ARREARS, "UNKNOWN": NONE}
+LOSS_COLOURS = {"GOOD": PAID, "NEAR": DUE, "HIGH": ARREARS, "NONE": NONE}
+FAULT_COLOURS = {"LEAK": DUE, "BURST": ARREARS, "ILLEGAL": "#7A2E8E"}
 
 # who may see a layer
 EVERYONE, STAFF, CITIZEN = "everyone", "staff", "citizen"
@@ -121,6 +124,19 @@ LAYERS: List[LayerDef] = [
     LayerDef("wtr-illegal", "Illegal connection cases", "Water & Sewerage", "WTR", "point", STAFF, "connection.view", p.wtr_illegal,
              {"type": "circle", "icon": "flag", "color": "#7A2E8E", "radius": 6, "outline": "#ffffff", "ring": True},
              _legend([("Reported case", "#7A2E8E")], "circle"), "Reported illegal connections and their status", default_on=False),
+    LayerDef("wtr-dmas", "Water losses by DMA", "Water & Sewerage", "WTR", "polygon", STAFF, "network.view", p.wtr_dmas,
+             {"type": "fill", "by": "band", "colors": LOSS_COLOURS, "opacity": 0.22, "outline": "#1565C0", "width": 1.6, "labels": True},
+             _legend([("Within the limit", PAID), ("Close to it", DUE), ("Above it", ARREARS), ("Not known", NONE)], "fill"),
+             "District metered areas by the water they lost in their latest month", default_on=False),
+    LayerDef("wtr-pipes", "Water pipes", "Water & Sewerage", "WTR", "polygon", STAFF, "network.view", p.wtr_pipes,
+             {"type": "line", "by": "status", "colors": {"WORKING": "#1565C0", "NOT_WORKING": ARREARS}, "width": 3},
+             _legend([("In use", "#1565C0"), ("Not working", ARREARS)], "line"), "The mains and distribution pipes on the network register", default_on=False),
+    LayerDef("wtr-assets", "Valves, meters and sampling points", "Water & Sewerage", "WTR", "point", STAFF, "network.view", p.wtr_assets,
+             {"type": "circle", "dot": True, "by": "status", "colors": {"WORKING": "#1565C0", "NOT_WORKING": ARREARS}, "radius": 6, "outline": "#ffffff"},
+             _legend([("Working", "#1565C0"), ("Not working", ARREARS)], "circle"), "What stands on the pipes, with reservoirs, filling points and treatment plants", default_on=False),
+    LayerDef("wtr-faults", "Leaks and illegal connections", "Water & Sewerage", "WTR", "point", STAFF, "losses.view", p.wtr_faults,
+             {"type": "circle", "icon": "alert", "by": "kind", "colors": FAULT_COLOURS, "radius": 6, "outline": "#ffffff", "ring": True},
+             _legend([("Leak", DUE), ("Burst", ARREARS), ("Illegal connection", "#7A2E8E")], "circle"), "Those still open, marked on the network", default_on=False),
 
     # ---- Trade Licences (Module 5) ----
     LayerDef("trl-ward-share", "Licensed share by ward", "Trade Licences", "TRL", "polygon", STAFF, "map.view", p.trl_ward_share,
@@ -195,8 +211,8 @@ LAYERS: List[LayerDef] = [
              {"type": "circle", "icon": "alert", "by": "grade", "colors": FIRE_COLOURS, "radius": 6, "outline": "#ffffff", "cluster": "#B23A2E"},
              _legend(FIRE_LEGEND, "circle"), "Buildings with a Fire NOC or an application, coloured by fire risk grade"),
     LayerDef("fnc-hydrants", "Fire hydrants", "Fire NOC", "FNC", "point", STAFF, None, p.fnc_hydrants,
-             {"type": "circle", "icon": "drop", "color": HYDRANT, "radius": 5, "outline": "#ffffff", "cluster": HYDRANT},
-             _legend([("Hydrant", HYDRANT)], "circle"), "The city's fire hydrants (Fire NOC register; from Water once I-39 is live)",
+             {"type": "circle", "icon": "drop", "by": "status", "colors": HYDRANT_COLOURS, "radius": 5, "outline": "#ffffff", "cluster": HYDRANT},
+             _legend([("Working", HYDRANT), ("Not working", ARREARS), ("Not on the water network yet", NONE)], "circle"), "The city's fire hydrants, from Water's network (I-39)",
              default_on=False),
     LayerDef("my-licences", "My trade licences", "My places", "TRL", "point", CITIZEN, None, p.my_licences,
              {"type": "circle", "icon": "shop", "by": "state", "colors": TRADE_COLOURS, "radius": 7, "outline": "#0B2A5B", "width": 2.5},
@@ -214,7 +230,8 @@ def visible_layers(gctx: GisContext) -> List[LayerDef]:
 # something of its own to show (beyond the ward boundaries).
 VIEWS = [
     ("tax", "Tax collection", "ri-government-line", ["wards", "ptx-parcels", "ptx-properties"]),
-    ("water", "Water network", "ri-drop-line", ["wards", "wtr-connections", "wtr-complaints"]),
+    ("water", "Water network", "ri-drop-line", ["wards", "wtr-dmas", "wtr-pipes", "wtr-assets", "wtr-faults"]),
+    ("water-bills", "Water connections", "ri-drop-line", ["wards", "wtr-connections", "wtr-complaints"]),
     ("issues", "Complaints", "ri-alarm-warning-line", ["wards", "wtr-complaints", "wtr-illegal", "ptx-unassessed", "ptx-mismatch"]),
     ("buildings", "Buildings", "ri-building-2-line", ["wards", "ptx-footprints", "ptx-unassessed", "ptx-mismatch"]),
     ("licences", "Trade licences", "ri-store-2-line", ["wards", "trl-ward-share", "trl-trades", "trl-suspects"]),

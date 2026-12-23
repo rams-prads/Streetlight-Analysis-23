@@ -1,5 +1,6 @@
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { Page } from '../../../core/models/ptx.model';
 import { WaterAccess, WaterCallType, WaterComplaint } from '../../../core/models/water.model';
 import { WaterService } from '../../../core/services/water.service';
@@ -38,6 +39,7 @@ export class WaterComplaintsComponent implements OnInit {
   /** The part of the screen chosen in the sidebar (the :view of the route). */
   @Input() part = '';
   private water = inject(WaterService);
+  private route = inject(ActivatedRoute, { optional: true });
   i18n = inject(WaterI18nService);
 
   readonly types = signal<WaterCallType[]>([]);
@@ -97,6 +99,12 @@ export class WaterComplaintsComponent implements OnInit {
   decision: any = {};
 
   ngOnInit(): void {
+    const wanted = this.route?.snapshot.queryParamMap.get('search') || '';  // one complaint or case, opened from another screen
+    if (wanted) {
+      this.complaints.search.set(wanted);
+      this.complaints.filters.update((f) => ({ ...f, status: '' }));
+      this.cases.search.set(wanted);
+    }
     if (this.part === 'illegal') {
       this.view.set('illegal');
       this.cases.load();

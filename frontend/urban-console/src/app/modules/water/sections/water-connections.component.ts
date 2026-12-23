@@ -16,6 +16,7 @@ import {
 } from '../../../shared/ui';
 import { PtxRegister, wardText } from '../../property-tax/shared/ptx-register';
 import { ConnectionPanelComponent, addressText, connectionTag } from '../dialogs/connection-panel/connection-panel.component';
+import { WaterPlaceFormComponent } from '../dialogs/network/water-place-form.component';
 import { WaterDocumentComponent } from '../water-document.component';
 import { dmy, errorText, saveBlob, todayIso } from '../water-utils';
 
@@ -29,7 +30,7 @@ import { dmy, errorText, saveBlob, todayIso } from '../water-utils';
   standalone: true,
   imports: [
     CommonModule, FormsModule, IconComponent, PjMoneyPipe, FilterBarComponent, FieldComponent, TagComponent, SkeletonRowsComponent,
-    EmptyStateComponent, ErrorStateComponent, PaginationComponent, ConnectionPanelComponent, WaterDocumentComponent,
+    EmptyStateComponent, ErrorStateComponent, PaginationComponent, ConnectionPanelComponent, WaterDocumentComponent, WaterPlaceFormComponent,
   ],
   templateUrl: './water-connections.component.html',
 })
@@ -73,6 +74,7 @@ export class WaterConnectionsComponent implements OnInit {
 
   /** The full record, opened from the panel (or straight away when the connection is not in the list). */
   selected = signal<ConnectionDetail | null>(null);
+  readonly placing = signal(false);
   tab = signal<string>('details');
   bills = signal<WaterBill[]>([]);
   ledger = signal<any[]>([]);
@@ -173,6 +175,13 @@ export class WaterConnectionsComponent implements OnInit {
 
   close(): void {
     this.selected.set(null);
+  }
+
+  placed(done: unknown): void {
+    this.placing.set(false);
+    if (!done) return;
+    this.dialog.showToast('Its place on the network is saved', 'success');
+    this.open(this.selected()!.consumerNo);
   }
 
   /** The connection on the City Map, beside the property it is on and its tax. */

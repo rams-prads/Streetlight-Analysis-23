@@ -806,6 +806,14 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
           tone: p.state === 'OVERDUE' ? 'bad' : p.state === 'OPEN' ? 'warn' : 'ok' };
       case 'wtr-illegal':
         return { title: p.caseNo, detail: String(p.status || '').replace(/_/g, ' ').toLowerCase(), tone: 'warn' };
+      case 'wtr-dmas':
+        return { title: `${p.name}`, detail: p.lossPercent == null ? 'Water lost: not known yet' : `${p.lossPercent}% of the water is lost`, tone: p.band === 'HIGH' ? 'bad' : p.band === 'NEAR' ? 'warn' : p.band === 'GOOD' ? 'ok' : undefined };
+      case 'wtr-pipes':
+        return { title: p.name || p.assetNo, detail: [p.sizeMm ? `${p.sizeMm} mm` : '', String(p.material || '')].filter(Boolean).join(' · ') };
+      case 'wtr-assets':
+        return { title: p.name, detail: `${p.kindName} · ${p.status === 'WORKING' ? 'working' : 'not working'}`, tone: p.status === 'WORKING' ? 'ok' : 'bad' };
+      case 'wtr-faults':
+        return { title: p.faultNo || p.label, detail: String(p.kind || '').replace(/_/g, ' ').toLowerCase(), tone: 'bad' };
       case 'my-properties':
         return { title: this.i18n.t('yours'), ...pay(p.paymentStatus, Number(p.taxDue || 0)) };
       case 'my-connections':

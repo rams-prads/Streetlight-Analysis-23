@@ -97,6 +97,7 @@ class ConnectionDetail(ConnectionSummary):
     source: str
     dues: DuesStatus
     meter: Optional[Dict[str, Any]] = None
+    network: Optional[Dict[str, Any]] = None  # its DMA, pressure zone and building (SRS WTR-FR-001)
     created_at: datetime.datetime
 
 
@@ -481,7 +482,8 @@ class IncidentIn(CamelModel):
     """One problem behind many calls (SRS WTR-FR-030)."""
     call_code: str = Field(..., max_length=30)
     title: str = Field(..., min_length=5, max_length=200)
-    ward_ids: List[str] = Field(..., min_length=1, max_length=500)
+    ward_ids: List[str] = Field(default_factory=list, max_length=500)
+    area_ids: List[str] = Field(default_factory=list, max_length=200, description="DMAs or pressure zones; the wards follow from them")
     eta_at: datetime.datetime
     started_at: Optional[datetime.datetime] = None
     latitude: Optional[float] = Field(None, ge=-90, le=90)

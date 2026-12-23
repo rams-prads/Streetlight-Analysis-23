@@ -61,7 +61,7 @@ describe('Water calls, crews and area incidents', () => {
     Object.assign(c.f, { callCode: 'BURST', title: 'Burst main', eta: '2020-01-01T10:00' });
     c.save();
     expect(sent.length).toBe(0);
-    expect(c.errors().map((e: any) => e.fieldId)).toEqual(['inc-eta', 'inc-wards']);
+    expect(c.errors().map((e: any) => e.fieldId)).toEqual(['inc-eta', 'inc-areas']);
   });
 
   it('opens a complaint again only with a reason', () => {

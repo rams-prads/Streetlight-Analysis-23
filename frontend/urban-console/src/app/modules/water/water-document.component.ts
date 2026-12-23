@@ -6,6 +6,10 @@ import { WaterI18nService } from '../../core/services/water-i18n.service';
 import { WaterService } from '../../core/services/water.service';
 import { dmy, printArea } from './water-utils';
 
+const HEADS: Record<string, string> = {
+  PENALTY: 'Late payment surcharge', FEE: 'Fees', FEES: 'Fees', ARREAR: 'Arrears', CURRENT: 'Current bill', ADVANCE: 'Paid in advance', TANKER_CHARGE: 'Water tanker', DESLUDGING_CHARGE: 'Septic tank or sewer cleaning',
+};
+
 /**
  * Printable bill / receipt (WB-24, WB-31). Always bilingual (Telugu and English), with the GWMC mark,
  * the unique document number, a QR code anyone can scan to check it is genuine and, on bills, a UPI QR code.
@@ -73,14 +77,14 @@ import { dmy, printArea } from './water-utils';
         <div class="wtr-doc-grid">
           <div><span>{{ i18n.both('receiptNo') }}</span><b>{{ r.receiptNo }}</b></div>
           <div><span>{{ i18n.both('date') }}</span><b>{{ dmy(r.createdAt) }}</b></div>
-          <div><span>{{ r.consumerNo ? i18n.both('consumerNo') : i18n.both('applicationNo') }}</span><b>{{ r.consumerNo || r.applicationNo }}</b></div>
+          <div><span>{{ r.consumerNo ? i18n.both('consumerNo') : r.bookingNo ? 'బుకింగ్ సంఖ్య / Booking no.' : i18n.both('applicationNo') }}</span><b>{{ r.consumerNo || r.bookingNo || r.applicationNo }}</b></div>
           <div><span>{{ i18n.both('consumerName') }}</span><b>{{ r.consumerName || r.payerName || '-' }}</b></div>
           <div><span>{{ i18n.both('paymentMode') }}</span><b>{{ r.paymentMode }} · {{ r.channel }}{{ r.instrumentNo ? ' · ' + r.instrumentNo : '' }}</b></div>
           <div><span>{{ i18n.both('status') }}</span><b [class.bad]="r.status !== 'VALID'">{{ r.status }}</b></div>
         </div>
         <div class="wtr-doc-sums">
           @for (a of allocation(r); track a.k) {
-            <div><span>{{ i18n.both('allocation') }}: {{ a.k }}</span><b>₹{{ a.v | number: '1.2-2' }}</b></div>
+            <div><span>{{ i18n.both('allocation') }}: {{ headName(a.k) }}</span><b>₹{{ a.v | number: '1.2-2' }}</b></div>
           }
           <div class="total"><span>{{ i18n.both('receivedWithThanks') }}</span><b>₹{{ r.amount | number: '1.2-2' }}</b></div>
         </div>
@@ -136,6 +140,11 @@ export class WaterDocumentComponent implements OnChanges {
     if (s.label === 'MINIMUM_CHARGE_TOP_UP') return 'Minimum charge top-up';
     if (s.label === 'FREE_ALLOWANCE') return `Free allowance 0–${s.toKl} kL`;
     return s.label;
+  }
+
+  /** What the money was for, in words. */
+  headName(code: string): string {
+    return HEADS[code] || code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, ' ');
   }
 
   allocation(r: WaterReceipt): { k: string; v: number }[] {

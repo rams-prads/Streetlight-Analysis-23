@@ -9,6 +9,14 @@
       <p class="pj-citizen-lead">{{ L('Five short steps. Nothing is sent until you check your answers.', 'ఐదు చిన్న దశలు. మీరు సమాధానాలు సరిచూసే వరకు ఏదీ పంపబడదు.') }}</p>
     </header>
     <app-water-citizen-apply [access]="access" [property]="applyProperty()" />
+  } @else if (view() === 'vehicles') {
+    <!-- a home without a connection books too -->
+    @if (account()) { <button type="button" class="pj-link pj-citizen-back" (click)="go('connection')">{{ L('Back to my connection', 'నా కనెక్షన్‌కు తిరిగి') }}</button> }
+    <header>
+      <h1 class="pj-citizen-title">{{ L('Tanker or septic tank', 'ట్యాంకర్ లేదా సెప్టిక్ ట్యాంక్') }}</h1>
+      <p class="pj-citizen-lead">{{ L('Book a water tanker, the emptying of a septic tank or the cleaning of a sewer.', 'నీటి ట్యాంకర్, సెప్టిక్ ట్యాంక్ లేదా మురుగు కాలువ శుభ్రత బుక్ చేయండి.') }}</p>
+    </header>
+    <app-water-citizen-trips [access]="access" [who]="bookFor()" />
   } @else if (!account()) {
     <header>
       <h1 class="pj-citizen-title">{{ L('Your water connection', 'మీ నీటి కనెక్షన్') }}</h1>
@@ -41,6 +49,7 @@
           <pj-owe [label]="due() > 0 ? L('You owe', 'మీరు చెల్లించాల్సింది') : L('Nothing to pay', 'చెల్లించాల్సింది లేదు')" [amount]="due()"
             [tag]="dueTag().text" [tone]="dueTag().tone" [line]="dueLine()" [payLabel]="due() > 0 ? L('Pay my bill', 'బిల్లు చెల్లించండి') : ''" (pay)="go('pay')" />
           <app-water-known-problems [incidents]="a.areaIncidents || []" />
+          @if (a.supply) { <app-water-citizen-supply [supply]="a.supply" [lang]="i18n.lang()" [compact]="true" /> }
           @for (c of toAnswer(); track c.complaintNo) { <app-water-citizen-answer [complaint]="c" (answered)="answered($event)" /> }
 
           <section class="pj-citizen-section">
@@ -71,6 +80,10 @@
               }
             </section>
           </div>
+        }
+
+        @case ('supply') {
+          @if (a.supply) { <app-water-citizen-supply [supply]="a.supply" [lang]="i18n.lang()" /> }
         }
 
         @case ('pay') {

@@ -1,7 +1,7 @@
 """Leak and service complaints, field-logged leaks and illegal connection cases (WB-50..WB-53). Triage, crews and closing are in
 calls.py, area incidents in incidents.py."""
 import datetime
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import or_, select
@@ -12,12 +12,15 @@ from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
 from app.db.water_call_models import WaterCall, WaterIncident
 from app.db.water_models import WaterCategory, WaterComplaint, WaterConnection, WaterIllegalCase, WaterTimeline, utcnow
+from app.db.water_network_models import WaterFault
 from app.schemas.water import ComplaintAction, ComplaintCreate, IllegalDecision, IllegalInspection, IllegalReport
 from .calls import add_calls, add_work, call_of, call_types, find_consumer, finish, log_complaint, start_work, tell_caller, tell_desk, usual_type
 from .common import (
     OFFICER, WaterAPIRoute, WaterContext, audit, bad_request, dumps, emit_event, get_setting, loads,
     new_consumer_no, new_doc_no, not_found, notify, page, paginate, post_ledger, timeline, today, ward_maps, water_context,
 )
+from .losses import mark_illegal
+from .network import place_connections
 
 router = APIRouter(route_class=WaterAPIRoute)
 
@@ -240,19 +243,25 @@ async def report_illegal(payload: IllegalReport, ctx: WaterContext = Depends(wat
     ctx.require("illegal.report")
     if payload.ward_id and not await db.scalar(select(Ward.id).where(Ward.id == payload.ward_id, Ward.tenant_id == ctx.tenant_id)):
         raise bad_request("Ward not found.")
-    case = WaterIllegalCase(tenant_id=ctx.tenant_id, case_no=await new_doc_no(db, ctx.tenant_id, "WIC", "illegal"),
-                            source=payload.source, ward_id=payload.ward_id, address=payload.address,
-                            description=payload.description, latitude=payload.latitude, longitude=payload.longitude,
-                            photo_ref=payload.photo_ref, status="REPORTED", reported_by=ctx.username)
-    db.add(case)
-    await db.flush()
-    timeline(db, ctx, "illegal_case", case.id, "REPORTED", payload.description)
-    emit_event(db, ctx.tenant_id, "illegal_case.opened", case.id, {"caseNo": case.case_no, "wardId": case.ward_id,
-                                                                     "latitude": case.latitude, "longitude": case.longitude})
-    audit(db, ctx, "ILLEGAL_CASE_REPORTED", "illegal_case", case.id, None, {"caseNo": case.case_no})
+    case, _ = await open_illegal_case(db, ctx, ward_id=payload.ward_id, address=payload.address, description=payload.description, lat=payload.latitude,
+                                      lng=payload.longitude, photo_ref=payload.photo_ref, source=payload.source)
     await db.commit()
     wards, _ = await ward_maps(db, ctx.tenant_id)
     return case_dict(case, wards)
+
+
+async def open_illegal_case(db: AsyncSession, ctx: WaterContext, *, ward_id: Optional[str], address: Optional[str], description: Optional[str], lat: float, lng: float,
+                            photo_ref: str, source: str) -> Tuple[WaterIllegalCase, WaterFault]:
+    """The case and its mark on the network (SRS WTR-FR-023). Does not commit."""
+    case = WaterIllegalCase(tenant_id=ctx.tenant_id, case_no=await new_doc_no(db, ctx.tenant_id, "WIC", "illegal"), source=source, ward_id=ward_id, address=address,
+                            description=description, latitude=lat, longitude=lng, photo_ref=photo_ref, status="REPORTED", reported_by=ctx.username)
+    db.add(case)
+    await db.flush()
+    timeline(db, ctx, "illegal_case", case.id, "REPORTED", description)
+    emit_event(db, ctx.tenant_id, "illegal_case.opened", case.id, {"caseNo": case.case_no, "wardId": case.ward_id,
+                                                                     "latitude": case.latitude, "longitude": case.longitude})
+    audit(db, ctx, "ILLEGAL_CASE_REPORTED", "illegal_case", case.id, None, {"caseNo": case.case_no})
+    return case, await mark_illegal(db, case, ctx.username)
 
 
 @router.get("/illegal-cases")
@@ -372,6 +381,7 @@ async def decide_illegal(case_no: str, payload: IllegalDecision, ctx: WaterConte
                               reference_no=case.case_no, narration=f"Regularisation penalty, case {case.case_no}")
         case.connection_id = conn.id
         case.penalty_amount = penalty
+        await place_connections(db, ctx.tenant_id, ctx.username)
         case.status = "REGULARISED"
         consumer_no = conn.consumer_no
         emit_event(db, ctx.tenant_id, "connection.created", conn.id, {"consumerNo": conn.consumer_no, "wardId": conn.ward_id,

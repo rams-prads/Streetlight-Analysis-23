@@ -15,8 +15,10 @@ from app.api.v1.ptx.reports import gis_layer_data as ptx_layer_data
 from app.api.v1.trl import places as trl_places, vend_geo
 from app.api.v1.trl.common import get_setting as trl_setting
 from app.api.v1.trl.oversight import OPEN_SUSPECTS, ward_rows as trl_ward_rows
-from app.api.v1.water.common import dues_summary as water_dues_summary
+from app.api.v1.water.common import dues_summary as water_dues_summary, get_setting as water_setting
 from app.api.v1.water.connections import bulk_balances as water_bulk_balances
+from app.api.v1.water.losses import open_fault_points
+from app.api.v1.water.network import KINDS, areas_of, asset_dict, fire_hydrants
 from app.api.v1.water.property_link import _my_properties, _on_property, link_enabled
 from app.api.v1.water.reports import gis_layer_data as water_layer_data
 from app.core import geo
@@ -31,6 +33,7 @@ from app.db.ptx_models import PtxFootprint, PtxProperty
 from app.db.trl_models import (TrlApplication, TrlCitizenLink, TrlEstablishment, TrlMobileUnit, TrlPlace, TrlSuspect,
                                TrlTradeCategory, TrlVendAction, TrlVendor)
 from app.db.water_models import WaterComplaint, WaterConnection, utcnow
+from app.db.water_network_models import WaterAsset, WaterBalance
 
 from .context import GisContext
 
@@ -204,6 +207,49 @@ async def wtr_illegal(db, gctx) -> List[Feature]:
     data = await _wtr(db, gctx)
     return [f for f in (feature(f"illegal:{c['caseNo']}", point(c["lng"], c["lat"]), {
         "caseNo": c["caseNo"], "status": c["status"], "label": c["caseNo"]}) for c in data["illegalCases"]) if f]
+
+
+async def _network(db, gctx) -> Dict[str, Any]:
+    async def read():
+        areas = await areas_of(db, gctx.tenant_id)
+        rows = (await db.execute(select(WaterAsset).where(WaterAsset.tenant_id == gctx.tenant_id, WaterAsset.status != "RETIRED"))).scalars().all()
+        return {"areas": areas, "assets": [asset_dict(x, areas, {}) for x in rows]}
+    return await gctx.once("wtr-network", read)
+
+
+async def wtr_dmas(db, gctx) -> List[Feature]:
+    areas = (await _network(db, gctx))["areas"]
+    lost = {b.area_id: b for b in (await db.execute(select(WaterBalance).where(WaterBalance.tenant_id == gctx.tenant_id, WaterBalance.loss_percent.is_not(None))
+                                                    .order_by(WaterBalance.month))).scalars().all()}  # the latest month of each stays
+    alert = float((await water_setting(db, gctx.tenant_id, "losses.rule")).get("alertPercent", 20))
+    out = []
+    for a in areas.values():
+        if a.kind != "DMA" or not a.boundary:
+            continue
+        b = lost.get(a.id)
+        percent = float(b.loss_percent) if b else None
+        out.append(feature(f"dma:{a.id}", a.boundary, {
+            "code": a.code, "name": a.name, "pressureZone": areas[a.parent_id].name if a.parent_id in areas else None, "lossPercent": percent, "month": b.month if b else None,
+            "band": "NONE" if percent is None else "HIGH" if percent > alert else "NEAR" if percent > alert * 0.75 else "GOOD", "approximate": a.is_approximate, "label": a.code}))
+    return [f for f in out if f]
+
+
+async def wtr_pipes(db, gctx) -> List[Feature]:
+    return [f for f in (feature(f"pipe:{x['assetNo']}", x["line"], {
+        "assetNo": x["assetNo"], "name": x["name"], "sizeMm": x["sizeMm"], "material": x["material"], "laidYear": x["laidYear"], "status": x["status"], "label": x["assetNo"]})
+        for x in (await _network(db, gctx))["assets"] if x["kind"] == "PIPE") if f]
+
+
+async def wtr_assets(db, gctx) -> List[Feature]:
+    return [f for f in (feature(f"asset:{x['assetNo']}", point(x["longitude"], x["latitude"]), {
+        "assetNo": x["assetNo"], "name": x["name"], "kind": x["kind"], "kindName": KINDS[x["kind"]][0], "status": x["status"], "label": x["assetNo"]})
+        for x in (await _network(db, gctx))["assets"] if x["kind"] not in ("PIPE", "HYDRANT")) if f]
+
+
+async def wtr_faults(db, gctx) -> List[Feature]:
+    return [f for f in (feature(f"fault:{x['faultNo']}", point(x["longitude"], x["latitude"]), {
+        "faultNo": x["faultNo"], "kind": x["kind"], "complaintNo": x["complaintNo"], "caseNo": x["caseNo"], "pipe": (x["pipe"] or {}).get("name"), "address": x["address"],
+        "status": x["status"], "label": x["faultNo"]}) for x in await open_fault_points(db, gctx.tenant_id)) if f]
 
 
 # ------------------------------------------------------------------------------------------------
@@ -568,6 +614,6 @@ async def fnc_buildings(db, gctx) -> List[Feature]:
 
 async def fnc_hydrants(db, gctx) -> List[Feature]:
     from app.api.v1.fnc import settings_of as fnc_settings
-    hydrants = (await fnc_settings(db, gctx.tenant_id)).get("hydrants") or []
-    return [f for f in (feature(f"hydrant:{h.get('id')}", point(h.get("lng"), h.get("lat")), {"name": h.get("name"), "label": h.get("id")})
-                        for h in hydrants) if f]
+    hydrants = await fire_hydrants(db, gctx.tenant_id, (await fnc_settings(db, gctx.tenant_id)).get("hydrants"))
+    return [f for f in (feature(f"hydrant:{h.get('id')}", point(h.get("lng"), h.get("lat")), {
+        "name": h.get("name"), "status": h["status"], "pressureZone": h["pressureZone"], "note": h["note"], "label": h.get("id")}) for h in hydrants) if f]

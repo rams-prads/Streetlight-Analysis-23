@@ -26,6 +26,7 @@ from .common import (
     post_ledger, timeline, today, ward_maps, water_context,
 )
 from .connections import find_duplicates, record_change
+from .network import place_connections
 
 router = APIRouter(route_class=WaterAPIRoute)
 
@@ -294,6 +295,7 @@ async def _activate_connection(db: AsyncSession, ctx: WaterContext, app: WaterAp
     db.add(conn)
     await db.flush()
     app.connection_id = conn.id
+    await place_connections(db, ctx.tenant_id, ctx.username)
 
     # application charges stay on the application; the deposit is now held against the connection
     deposit_paid = Decimal("0.00")

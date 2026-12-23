@@ -199,7 +199,9 @@ async def log_complaint(db: AsyncSession, ctx: WaterContext, *, kind: Optional[W
     if call.emergency:
         await _alarm(db, c, label)
     from .incidents import join_known
+    from .losses import mark_leak
     await join_known(db, ctx, c, call)
+    await mark_leak(db, c, call, ctx.username)
     emit_event(db, ctx.tenant_id, "complaint.raised", c.id, {
         "complaintNo": c.complaint_no, "type": c.complaint_type, "callCode": call.call_code, "priority": call.priority, "wardId": c.ward_id,
         "consumerNo": conn.consumer_no if conn else None, "ticketNo": ticket_no, "slaDueAt": c.sla_due_at.isoformat()})
@@ -565,6 +567,7 @@ async def triage(complaint_no: str, payload: TriageIn, ctx: WaterContext = Depen
         c.connection_id, call.identified_by = conn.id, "STAFF"
         if c.latitude is None:
             c.latitude, c.longitude = conn.latitude, conn.longitude
+            await _mark(db, c, call, ctx.username)
         remark = f"Consumer {conn.consumer_no}, {conn.consumer_name}"
         message = f"It is about {conn.consumer_no}"
     elif a == "LINK":
@@ -602,6 +605,7 @@ async def triage(complaint_no: str, payload: TriageIn, ctx: WaterContext = Depen
         if len(remark) < 5:
             raise bad_request("Say why the place is changed (5 letters or more).")
         c.latitude, c.longitude = payload.latitude, payload.longitude
+        await _mark(db, c, call, ctx.username)
         await tell_desk(db, c, call, "PLACE", ctx.username, lat=c.latitude, lng=c.longitude, remark=remark)
         message = "Place corrected"
     else:  # RETURN
@@ -634,7 +638,14 @@ async def set_kind(db: AsyncSession, ctx: WaterContext, c: WaterComplaint, call:
         call.crew_id, c.assigned_to = crew.id, crew.lead_username
     if call.emergency and not was:
         await _alarm(db, c, kind.name_en)
+    await _mark(db, c, call, ctx.username)
     await tell_desk(db, c, call, "DUE", ctx.username, due_at=c.sla_due_at)
+
+
+async def _mark(db: AsyncSession, c: WaterComplaint, call: WaterCall, by: str) -> None:
+    """A leak or burst is also marked on the pipe network (losses.py)."""
+    from .losses import mark_leak
+    await mark_leak(db, c, call, by)
 
 
 @router.post("/complaints/{complaint_no}/materials", status_code=201)

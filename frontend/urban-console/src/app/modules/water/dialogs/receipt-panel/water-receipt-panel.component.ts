@@ -70,6 +70,7 @@ export class WaterReceiptPanelComponent {
     const rows: PjSummaryRow[] = [];
     if (r.consumerNo) rows.push({ label: 'Consumer number', value: r.consumerNo, mono: true });
     if (r.applicationNo) rows.push({ label: 'Application number', value: r.applicationNo, mono: true });
+    if (r.bookingNo) rows.push({ label: 'Booking', value: r.bookingNo, mono: true });
     rows.push({ label: 'Date', value: dateText(r.receiptDate) });
     rows.push({ label: 'Amount', value: moneyExact(r.amount) });
     rows.push({ label: 'Paid by', value: waterPaidHow(r) });
