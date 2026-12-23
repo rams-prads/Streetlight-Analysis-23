@@ -52,6 +52,12 @@ export function cityWhen(v: string | null | undefined, lang: 'en' | 'te' = 'en')
   return p ? `${dateText(p.day, lang)}, ${clockText(p.hour, p.minute)}` : '';
 }
 
+/** "24 Dec 2026, 5 pm to 9 pm": from when to when, with the day said once when both are on it. */
+export function citySpan(from: string, to: string, lang: 'en' | 'te' = 'en'): string {
+  const end = parts(to), until = end && cityDay(from) === cityDay(to) ? clockText(end.hour, end.minute) : cityWhen(to, lang);
+  return `${cityWhen(from, lang)} ${lang === 'te' ? 'నుండి' : 'to'} ${until}`;
+}
+
 /** "08:00" as "8 am". */
 export function openText(from: string, to: string, te = false): string {
   const t = (v: string) => clockText(Number(v.slice(0, 2)), Number(v.slice(3, 5)));

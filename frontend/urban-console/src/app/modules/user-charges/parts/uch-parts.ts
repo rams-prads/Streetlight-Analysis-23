@@ -82,3 +82,25 @@ export class UchHistoryComponent {
   readonly lang = input<'en' | 'te'>('en');
   readonly date = dateText;
 }
+
+/** What happened to a record whose page does not bring it along: asked for when the record is opened. */
+@Component({
+  selector: 'app-uch-story',
+  standalone: true,
+  imports: [UchHistoryComponent],
+  template: `@if (rows().length) { <section class="uch-more"><h3>What happened</h3><app-uch-history [rows]="rows()" /></section> }`,
+})
+export class UchStoryComponent {
+  readonly kind = input.required<string>();
+  readonly no = input.required<string>();
+  private api = inject(UchService);
+  readonly rows = signal<{ text: string; at: string; actor?: string }[]>([]);
+
+  constructor() {
+    effect((onCleanup) => {
+      const path = `/history/${this.kind()}`, no = this.no();
+      const sub = this.api.get<{ items: { text: string; at: string; actor?: string }[] }>(path, { no }).subscribe({ next: (x) => this.rows.set(x.items), error: () => this.rows.set([]) });
+      onCleanup(() => sub.unsubscribe());
+    });
+  }
+}

@@ -106,6 +106,8 @@ export const routes: Routes = [
   { path: 'public/licence/:no', loadComponent: () => import('./modules/trade-licences/public/trl-public-check.component').then((m) => m.TrlPublicCheckComponent) },
   // check a receipt or a road permit, open to anyone: where the code printed on it leads
   { path: 'public/charge', loadComponent: () => import('./modules/user-charges/public/uch-public-check.component').then((m) => m.UchPublicCheckComponent) },
+  // the QR code at a parking place (User Charges)
+  { path: 'park/:code', loadComponent: () => import('./modules/user-charges/bay-link').then((m) => m.UchBayLinkComponent) },
   { path: 'public/charge/:no', loadComponent: () => import('./modules/user-charges/public/uch-public-check.component').then((m) => m.UchPublicCheckComponent) },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, ptxHome] },
   { path: 'admin', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },

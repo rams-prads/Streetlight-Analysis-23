@@ -37,7 +37,7 @@ export function refusalText(err: any): string {
               <div [class.wide]="wide(f)">
                 @switch (f.kind) {
                   @case ('long') { <pj-field [label]="f.label" [hint]="f.hint || ''" [optional]="!!f.optional" [error]="err(f.key)"><textarea class="pj-input" rows="3" maxlength="1000" [id]="f.key" [value]="v()[f.key]" (input)="set(f.key, $any($event.target).value)"></textarea></pj-field> }
-                  @case ('select') { <pj-field [label]="f.label" [hint]="hintOf(f)" [optional]="!!f.optional" [error]="err(f.key)"><select class="pj-input" [id]="f.key" (change)="set(f.key, $any($event.target).value)"><option value="">{{ f.optional ? L('None', 'ఏదీ లేదు') : L('Choose', 'ఎంచుకోండి') }}</option>@for (o of optionsOf(f); track o.value) { <option [value]="o.value" [selected]="o.value === v()[f.key]">{{ o.text }}</option> }</select></pj-field> }
+                  @case ('select') { <pj-field [label]="f.label" [hint]="hintOf(f)" [optional]="!!f.optional" [error]="err(f.key)"><select class="pj-input" [id]="f.key" (change)="set(f.key, $any($event.target).value)"><option value="">{{ f.optional ? f.none || L('None', 'ఏదీ లేదు') : L('Choose', 'ఎంచుకోండి') }}</option>@for (o of optionsOf(f); track o.value) { <option [value]="o.value" [selected]="o.value === v()[f.key]">{{ o.text }}</option> }</select></pj-field> }
                   @case ('choice') {
                     <fieldset class="pj-choices" [id]="f.key" tabindex="-1"><legend>{{ f.label }}</legend>
                       @if (f.hint) { <span class="pj-field-hint">{{ f.hint }}</span> }
@@ -80,6 +80,7 @@ export function refusalText(err: any): string {
             <section class="ask-worked" [class.wait]="working()" aria-live="polite" [attr.aria-label]="L('What this comes to', 'మొత్తం వివరాలు')">
               <dl>@for (r of w.rows; track r.label) { <div [class.strong]="r.strong"><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd></div> }</dl>
               @if (w.note) { <p>{{ w.note }}</p> }
+              @for (t of w.warn || []; track $index) { <p class="ask-warn"><b>{{ L('Please note', 'గమనించండి') }}:</b> {{ t }}</p> }
               @if (w.problem) { <p class="ask-error">{{ w.problem }}</p> }
             </section>
           }
@@ -99,6 +100,7 @@ export function refusalText(err: any): string {
     .ask-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--pj-space-4); align-items: end; min-width: 0; }
     .ask-grid > div { min-width: 0; }
     .ask-grid > .wide { grid-column: 1 / -1; }
+    .ask-warn { margin: 0; padding: var(--pj-space-2) var(--pj-space-3); border-radius: var(--pj-radius-sm); background: var(--pj-pending-bg); color: var(--pj-pending-ink); }
     .ask-error { margin: 0; color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
     .ask-place { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2) var(--pj-space-3); margin-top: var(--pj-space-3); }
     .ask-place .ask-error { flex-basis: 100%; }

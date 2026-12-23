@@ -2,9 +2,10 @@ import { Component, OnInit, computed, inject, input, output, signal } from '@ang
 import { UchOptions } from '../../../core/models/uch.model';
 import { UchService } from '../../../core/services/uch.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
-import { dateText } from '../../../shared/format/pj-format';
+import { dateText, moneyShort, monthText } from '../../../shared/format/pj-format';
 import { Ask, AskDialogComponent, fact } from '../../../shared/register';
 import { MiniMapComponent, PJ_UI, PjSummaryRow } from '../../../shared/ui';
+import { UchChartComponent, UchColumn } from '../parts/uch-chart.component';
 import { UchHistoryComponent } from '../parts/uch-parts';
 import { UchToolsComponent } from '../parts/uch-tools.component';
 import { concessionAsk } from '../uch-asks';
@@ -15,7 +16,7 @@ import { BUCKET_TEXT, CYCLE_TEXT, can, billedAs, num, rupees, stateTag } from '.
 @Component({
   selector: 'app-uch-account',
   standalone: true,
-  imports: [...PJ_UI, AskDialogComponent, IconComponent, MiniMapComponent, UchHistoryComponent, UchToolsComponent],
+  imports: [...PJ_UI, UchChartComponent, AskDialogComponent, IconComponent, MiniMapComponent, UchHistoryComponent, UchToolsComponent],
   template: `
     <button type="button" class="pj-link uch-back" (click)="navigate.emit('accounts')"><app-icon name="ri-arrow-left-line" [size]="18"></app-icon> All accounts</button>
     <app-uch-tools #tools [o]="o()" (changed)="load()" />
@@ -32,14 +33,7 @@ import { BUCKET_TEXT, CYCLE_TEXT, can, billedAs, num, rupees, stateTag } from '.
           @if (can(o(), 'payment.collect', 'payment.field') && x.status === 'ACTIVE') { <button type="button" class="pj-btn pj-btn-main" (click)="tools.pay('USER', x.userNo)">Take a payment</button> }</div>
       </header>
       <div class="pj-cols even">
-        <section class="uch-card" aria-labelledby="ua-charge">
-          <h2 id="ua-charge">What it is charged</h2>
-          @if (x.month.missing) { <p class="pj-citizen-note warn">{{ x.month.missing }}</p> } @else { <p class="uch-charge"><b>{{ rupees(x.month.amount) }}</b> a month<small>{{ x.month.working }}</small></p> }
-          <pj-summary-list [rows]="about()" />
-          @if (can(o(), 'users.manage') && x.status === 'ACTIVE') {
-            <div class="pj-btn-row">@if (x.source !== 'VENDOR') { <button type="button" class="pj-btn pj-btn-secondary" (click)="asking.set(changeAsk(x))">Change the kind or size</button> }<button type="button" class="pj-btn pj-btn-tertiary" (click)="asking.set(closeAsk(x))">Close the account</button></div>
-          }
-        </section>
+        <div class="uch-side">
         <section class="uch-card" aria-labelledby="ua-owe">
           <h2 id="ua-owe">What is owed</h2>
           @if (owed().length) { <pj-summary-list [rows]="owed()" /> } @else { <p class="ptx-muted">Nothing is owed.</p> }
@@ -51,6 +45,22 @@ import { BUCKET_TEXT, CYCLE_TEXT, can, billedAs, num, rupees, stateTag } from '.
             @if (can(o(), 'adjust.ask') && +x.due < 0) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="asking.set(adjust('REFUND', 'USER', x.userNo, -x.due))">Ask for a refund</button> }
           </div>
         </section>
+        <section class="uch-card" aria-labelledby="ua-charge">
+          <h2 id="ua-charge">What it is charged</h2>
+          @if (x.month.missing) { <p class="pj-citizen-note warn">{{ x.month.missing }}</p> } @else { <p class="uch-charge"><b>{{ rupees(x.month.amount) }}</b> a month<small>{{ x.month.working }}</small></p> }
+          <pj-summary-list [rows]="about()" />
+          @if (can(o(), 'users.manage') && x.status === 'ACTIVE') {
+            <div class="pj-btn-row">@if (x.source !== 'VENDOR') { <button type="button" class="pj-btn pj-btn-secondary" (click)="asking.set(changeAsk(x))">Change the kind or size</button> }<button type="button" class="pj-btn pj-btn-tertiary" (click)="asking.set(closeAsk(x))">Close the account</button></div>
+          }
+        </section>
+        </div>
+        <div class="uch-side">
+        <section class="uch-card" aria-labelledby="ua-year">
+          <div class="uch-block-head"><h2 id="ua-year">The last 12 months</h2>@if (year().length) { <p class="ptx-muted">{{ yearLine() }}</p> }</div>
+          @if (year().length) { <app-uch-chart [columns]="year()" [series]="['Billed', 'Paid']" about="Billed and paid in each of the last 12 months" first="Month" height="210px" /> } @else if (rows()) { <p class="ptx-muted">Nothing was billed or paid in this time.</p> } @else { <pj-skeleton shape="block" height="210px" /> }
+        </section>
+        @if (x.latitude != null) { <section class="uch-card" aria-labelledby="ua-map"><h2 id="ua-map">Where it is</h2><pj-mini-map [lat]="x.latitude" [lng]="x.longitude" [label]="'Map of ' + x.name" /></section> }
+        </div>
       </div>
       <section class="uch-block" aria-labelledby="ua-st">
         <div class="uch-block-head"><h2 id="ua-st">Every movement</h2><button type="button" class="pj-link" (click)="navigate.emit('bills?state=&search=' + x.userNo)">Its bills</button></div>
@@ -63,10 +73,7 @@ import { BUCKET_TEXT, CYCLE_TEXT, can, billedAs, num, rupees, stateTag } from '.
           } @else { <p class="ptx-muted">Nothing has been billed or paid yet.</p> }
         }
       </section>
-      <div class="pj-cols even">
-        <section class="uch-card" aria-labelledby="ua-hist"><h2 id="ua-hist">What happened</h2>@if (x.history.length) { <app-uch-history [rows]="x.history" /> } @else { <p class="ptx-muted">Nothing yet.</p> }</section>
-        @if (x.latitude != null) { <section class="uch-card" aria-labelledby="ua-map"><h2 id="ua-map">Where it is</h2><pj-mini-map [lat]="x.latitude" [lng]="x.longitude" [label]="'Map of ' + x.name" /></section> }
-      </div>
+      <section class="uch-card" aria-labelledby="ua-hist"><h2 id="ua-hist">What happened</h2>@if (x.history.length) { <app-uch-history [rows]="x.history" /> } @else { <p class="ptx-muted">Nothing yet.</p> }</section>
     } @else { <pj-skeleton shape="block" height="320px" /> }
     @if (asking(); as a) { <pj-ask [ask]="a" [api]="api" (closed)="answered($event)" /> }
   `,
@@ -90,6 +97,16 @@ export class UchAccountComponent implements OnInit {
   readonly tag = (s: string) => stateTag(s, '');
   readonly words = (s: string) => ({ ASKED: 'Asked', GIVEN: 'Given', REFUSED: 'Refused', ENDED: 'Ended' })[s] || s;
   readonly cycle = (c: string) => (CYCLE_TEXT[c] || c).toLowerCase();
+  private readonly months = signal<{ month: string; billed: any; paid: any }[]>([]);
+  /** Empty when nothing happened in the year: twelve bare months say less than a sentence does. */
+  readonly year = computed<UchColumn[]>(() => {
+    const m = this.months();
+    return m.some((x) => num(x.billed) || num(x.paid)) ? m.map((x) => ({ label: monthText(x.month).slice(0, 3), name: monthText(x.month), values: [Number(x.billed), Number(x.paid)] })) : [];
+  });
+  readonly yearLine = computed(() => {
+    const sum = (i: number) => this.year().reduce((n, c) => n + c.values[i], 0);
+    return `${moneyShort(sum(0))} billed, ${moneyShort(sum(1))} paid`;
+  });
   /** Newest first; the server sends them in the order they happened. */
   readonly shown = computed(() => {
     const r = [...(this.rows() || [])].reverse();
@@ -113,7 +130,7 @@ export class UchAccountComponent implements OnInit {
     this.failed.set(false);
     const path = `/users/${encodeURIComponent(this.no())}`;
     this.api.get(path).subscribe({ next: (x) => this.u.set(x), error: () => this.failed.set(true) });
-    this.api.get<{ rows: any[] }>(`${path}/statement`).subscribe({ next: (s) => this.rows.set(s.rows), error: () => this.rows.set([]) });
+    this.api.get<{ rows: any[]; months: any[] }>(`${path}/statement`).subscribe({ next: (s) => { this.months.set(s.months); this.rows.set(s.rows); }, error: () => this.rows.set([]) });
   }
 
   concession(no: string): Ask {

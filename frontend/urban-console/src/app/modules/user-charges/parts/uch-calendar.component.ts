@@ -5,7 +5,7 @@ import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { dateText, monthText } from '../../../shared/format/pj-format';
 import { cityDay, clockText, dayFrom, monthFrom, monthGrid } from '../uch-utils';
 
-interface Day { day: string; n: number; state: 'free' | 'part' | 'full' | 'closed' | 'past'; text: string }
+interface Day { day: string; n: number; state: 'free' | 'part' | 'full' | 'closed' | 'past' | 'soon'; text: string }
 
 /** One place's month (UCH-FR-017): which days are free, partly taken, taken or closed. A free day can be chosen to book. */
 @Component({
@@ -29,7 +29,8 @@ interface Day { day: string; n: number; state: 'free' | 'part' | 'full' | 'close
       @if (problem()) { <p class="uch-bad" role="alert">{{ problem() }}</p> }
       @if (chosen()) {
         <div class="uch-cal-day" aria-live="polite"><b>{{ date(chosen(), te() ? 'te' : 'en') }}</b>
-          @for (t of onDay(); track $index) { <p>{{ t }}</p> } @empty { <p>{{ L('Free all day.', 'రోజంతా ఖాళీగా ఉంది.') }}</p> }
+          @for (t of onDay(); track $index) { <p>{{ t }}</p> } @empty { <p>{{ L('Nothing is booked.', 'బుకింగ్‌లు లేవు.') }}</p> }
+          @if (tooSoon()) { <p>{{ L('Book at least ' + (full()!.leadDays === 1 ? 'a day' : full()!.leadDays + ' days') + ' before.', 'కనీసం ' + full()!.leadDays + ' రోజు ముందు బుక్ చేయండి.') }}</p> }
           @if (canBook()) { <button type="button" class="pj-btn pj-btn-main" (click)="book.emit({ space: full()!, day: chosen() })">{{ L('Book this day', 'ఈ రోజు బుక్ చేయండి') }}</button> }
         </div>
       }
@@ -60,8 +61,10 @@ export class UchCalendarComponent {
   readonly weeks = computed<(Day | null)[][]>(() => monthGrid(this.month()).map((w) => w.map((d) => (d ? this.dayOf(d) : null))));
   readonly canBook = computed(() => {
     const s = this.full(), d = this.chosen();
-    return this.bookable() && !!s && s.isActive && d >= dayFrom(s.leadDays || 0) && d <= dayFrom(s.aheadDays || 180) && !['full', 'closed', 'past'].includes(this.dayOf(d).state);
+    return this.bookable() && !!s && s.isActive && d >= dayFrom(s.leadDays || 0) && d <= dayFrom(s.aheadDays || 180) && !['full', 'closed', 'past', 'soon'].includes(this.dayOf(d).state);
   });
+
+  readonly tooSoon = computed(() => !!this.full() && !!this.chosen() && this.dayOf(this.chosen()).state === 'soon');
 
   constructor() {
     effect((onCleanup) => {
@@ -104,6 +107,7 @@ export class UchCalendarComponent {
     if (day < dayFrom(0)) return { day, n, state: 'past', text: this.L('past', 'గడిచింది') };
     if (this.closedOn(day)) return { day, n, state: 'closed', text: this.L('Closed', 'మూసివేత') };
     const taken = this.takenOn(day);
+    if (s && day < dayFrom(s.leadDays || 0)) return { day, n, state: 'soon', text: this.L('Too soon', 'గడువు లేదు') };
     if (!s || !taken.length) return { day, n, state: 'free', text: this.L('Free', 'ఖాళీ') };
     const from = Number(s.opens.slice(0, 2)), to = Math.max(from + 1, Math.ceil(Number(s.closes.slice(0, 2)) + Number(s.closes.slice(3, 5)) / 60));
     const free = Array.from({ length: to - from }, (_, i) => from + i).some((h) => {

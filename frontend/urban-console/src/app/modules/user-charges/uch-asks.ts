@@ -47,7 +47,7 @@ export function bookingAsk(s: UchSpace, o: UchOptions, api: UchService, te = fal
       ready: (v) => !!v['purpose'] && (month(v) ? !!v['passMonth'] && v['weekdays'].length > 0 && !!v['fromTime'] && v['toTime'] > v['fromTime'] : !!v['startsAt'] && v['endsAt'] > v['startsAt']),
       load: (b) => api.post('/bookings/price', ask(b)).pipe(map((p: any) => ({
         rows: priceRows([[L('Charge', 'రుసుము'), p.charge], [L('Cleaning', 'శుభ్రత'), p.cleaning], ['GST', p.gst], [L('Deposit, returned if nothing is damaged', 'డిపాజిట్, నష్టం లేకపోతే తిరిగి ఇస్తారు'), p.deposit]], [L('To pay', 'చెల్లించాలి'), p.total]),
-        problem: p.problem || undefined, note: p.free ? L('The place is free then.', 'ఆ సమయంలో స్థలం ఖాళీగా ఉంది.') : undefined,
+        problem: p.problem || undefined, warn: p.warnings, note: p.free ? L('The place is free then.', 'ఆ సమయంలో స్థలం ఖాళీగా ఉంది.') : undefined,
       }))),
     },
     rules: (v) => [[once(v) && !!v['endsAt'] && v['endsAt'] <= v['startsAt'], 'endsAt', L('It must end after it starts', 'ముగింపు ప్రారంభం తర్వాత ఉండాలి')], [month(v) && !!v['toTime'] && v['toTime'] <= v['fromTime'], 'toTime', L('It must end after it starts', 'ముగింపు ప్రారంభం తర్వాత ఉండాలి')]],

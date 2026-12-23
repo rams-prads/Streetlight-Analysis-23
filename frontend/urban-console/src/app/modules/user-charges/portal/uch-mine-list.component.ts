@@ -10,7 +10,7 @@ import { UchHistoryComponent } from '../parts/uch-parts';
 import { UchToolsComponent } from '../parts/uch-tools.component';
 import { UchPaperKind } from '../uch-paper';
 import { cancelAsk, policeAsk } from '../uch-asks';
-import { cityWhen, dayFrom, num, rupees, stateTag, unitsText } from '../uch-utils';
+import { citySpan, cityWhen, dayFrom, num, rupees, stateTag, unitsText } from '../uch-utils';
 
 export type UchMine = 'bookings' | 'permits' | 'committees' | 'tickets' | 'passes' | 'parking-fines' | 'pickups' | 'fines';
 type Row = any;
@@ -19,6 +19,8 @@ interface Kind {
   refType: string;
   head: [string, string];
   none: [string, string];
+  /** What to do and what happens next, shown until there is a first one. */
+  steps?: [string, string][];
   one: string;
   many: string;
   id(x: Row): string;
@@ -32,13 +34,15 @@ interface Kind {
 
 const KINDS: Record<UchMine, Kind> = {
   bookings: {
-    refType: 'BOOKING', head: ['Your bookings', 'మీ బుకింగ్‌లు'], none: ['No bookings yet. Choose a place above to see its free days.', 'ఇంకా బుకింగ్‌లు లేవు. ఖాళీ రోజులు చూడడానికి పైన స్థలాన్ని ఎంచుకోండి.'], one: 'booking', many: 'bookings', path: '/bookings/',
-    id: (x) => x.bookingNo, title: (x) => x.title, sub: (x) => `${x.spaceName}. ${x.whenText}`,
+    refType: 'BOOKING', head: ['Your bookings', 'మీ బుకింగ్‌లు'], none: ['No bookings yet. This is how one goes:', 'ఇంకా బుకింగ్‌లు లేవు. ఇలా జరుగుతుంది:'],
+    steps: [['Choose a place and a free day above, and send the request.', 'పైన స్థలం, ఖాళీ రోజు ఎంచుకుని అభ్యర్థన పంపండి.'], ['An officer answers. You get a message and pay here.', 'అధికారి సమాధానం ఇస్తారు. మీకు సందేశం వస్తుంది, ఇక్కడే చెల్లించండి.'], ['The day is yours. The deposit comes back after the place is checked.', 'ఆ రోజు మీదే. స్థలం పరిశీలించాక డిపాజిట్ తిరిగి వస్తుంది.']], one: 'booking', many: 'bookings', path: '/bookings/',
+    id: (x) => x.bookingNo, title: (x) => x.title, sub: (x, te) => `${x.spaceName}. ${x.isPass ? x.whenText : citySpan(x.startsAt, x.endsAt, te ? 'te' : 'en')}`,
     cancel: { when: (x) => ['ASKED', 'CONFIRMED', 'BOOKED'].includes(x.state) && x.endsAt > `${dayFrom(0)}T`, path: '/bookings/', note: ['How much comes back depends on how many days are left. The deposit always comes back.', 'ఎంత తిరిగి వస్తుందో మిగిలిన రోజులపై ఆధారపడి ఉంటుంది. డిపాజిట్ ఎప్పుడూ తిరిగి వస్తుంది.'] },
   },
   permits: {
-    refType: 'EVENT', head: ['Your permits', 'మీ అనుమతులు'], none: ['No road permits yet.', 'ఇంకా రహదారి అనుమతులు లేవు.'], one: 'permit', many: 'permits', path: '/events/', paper: { kind: 'permit', when: (x) => ['PERMITTED', 'CLOSED'].includes(x.state) },
-    id: (x) => x.eventNo, title: (x) => x.title, sub: (x, te) => `${(te && x.kindTextTe) || x.kindText}, ${x.place}. ${x.whenText}`,
+    refType: 'EVENT', head: ['Your permits', 'మీ అనుమతులు'], none: ['No road permits yet. This is how one goes:', 'ఇంకా రహదారి అనుమతులు లేవు. ఇలా జరుగుతుంది:'],
+    steps: [['Draw the route or place, choose the time and send one application.', 'మార్గం లేదా స్థలం గీసి, సమయం ఎంచుకుని ఒకే దరఖాస్తు పంపండి.'], ['The police, traffic and fire services answer the city. You see each answer here.', 'పోలీసు, ట్రాఫిక్, అగ్నిమాపక విభాగాలు నగరానికి సమాధానం ఇస్తాయి. ప్రతి సమాధానం ఇక్కడ కనిపిస్తుంది.'], ['Pay the fee and show the permit on your phone.', 'రుసుము చెల్లించి మీ ఫోన్‌లో అనుమతి చూపండి.']], one: 'permit', many: 'permits', path: '/events/', paper: { kind: 'permit', when: (x) => ['PERMITTED', 'CLOSED'].includes(x.state) },
+    id: (x) => x.eventNo, title: (x) => x.title, sub: (x, te) => `${(te && x.kindTextTe) || x.kindText}, ${x.place}. ${citySpan(x.startsAt, x.endsAt, te ? 'te' : 'en')}`,
     cancel: { when: (x) => ['ASKED', 'AGREED', 'PERMITTED'].includes(x.state) && x.startsAt > `${dayFrom(0)}T`, path: '/events/', note: ['The deposit comes back. The city tells the police and the other departments.', 'డిపాజిట్ తిరిగి వస్తుంది. నగరం పోలీసులకు, ఇతర విభాగాలకు తెలియజేస్తుంది.'] },
   },
   committees: {
@@ -46,11 +50,12 @@ const KINDS: Record<UchMine, Kind> = {
     id: (x) => x.permitNo, title: (x) => x.name, sub: (x, te) => `${x.place}${x.validTo ? `. ${te ? 'వరకు' : 'Valid to'} ${dateText(x.validTo, te ? 'te' : 'en')}` : ''}`,
   },
   tickets: {
-    refType: 'TICKET', head: ['Your parking', 'మీ పార్కింగ్'], none: ['You have not parked by phone yet.', 'మీరు ఇంకా ఫోన్‌తో పార్క్ చేయలేదు.'], one: 'ticket', many: 'tickets', paper: { kind: 'ticket', when: () => true },
+    refType: 'TICKET', head: ['Your parking', 'మీ పార్కింగ్'], none: ['You have not parked by phone yet. This is how it goes:', 'మీరు ఇంకా ఫోన్‌తో పార్క్ చేయలేదు. ఇలా జరుగుతుంది:'],
+    steps: [['Choose a place below, or scan the code at the bay.', 'కింద స్థలం ఎంచుకోండి, లేదా అక్కడి కోడ్ స్కాన్ చేయండి.'], ['Give the vehicle number and the hours, and pay.', 'వాహనం సంఖ్య, గంటలు ఇచ్చి చెల్లించండి.'], ['Press “I am leaving” when you go. Staying longer is paid then.', 'వెళ్లేటప్పుడు “నేను వెళ్తున్నాను” నొక్కండి. ఎక్కువసేపు ఉంటే అప్పుడు చెల్లించండి.']], one: 'ticket', many: 'tickets', paper: { kind: 'ticket', when: () => true },
     id: (x) => x.ticketNo, title: (x) => `${x.vehicleNo}, ${x.placeName}`, sub: (x, te) => (x.leftAt ? `${cityWhen(x.enteredAt, te ? 'te' : 'en')} – ${cityWhen(x.leftAt, te ? 'te' : 'en')}` : `${te ? 'సమయం వరకు' : 'Paid until'} ${cityWhen(x.paidUntil, te ? 'te' : 'en')}`),
   },
   passes: {
-    refType: 'PASS', head: ['Your passes', 'మీ పాసులు'], none: ['No passes yet.', 'ఇంకా పాసులు లేవు.'], one: 'pass', many: 'passes', path: '/parking/passes/',
+    refType: 'PASS', head: ['Your passes', 'మీ పాసులు'], none: ['No passes yet. Open a place above and choose “Ask for a pass” to park there every day.', 'ఇంకా పాసులు లేవు. రోజూ పార్క్ చేయడానికి పైన స్థలం తెరిచి “పాస్ కోసం అడగండి” నొక్కండి.'], one: 'pass', many: 'passes', path: '/parking/passes/',
     id: (x) => x.passNo, title: (x) => `${x.vehicleNo}, ${x.placeName}`, sub: (x, te) => `${(te && x.kindTextTe) || x.kindText}. ${dateText(x.validFrom, te ? 'te' : 'en')} – ${dateText(x.validTo, te ? 'te' : 'en')}`,
     cancel: { when: (x) => ['ASKED', 'TO_PAY'].includes(x.state), path: '/parking/passes/', note: ['You can ask again at any time.', 'మీరు ఎప్పుడైనా మళ్లీ అడగవచ్చు.'] },
   },
@@ -59,7 +64,8 @@ const KINDS: Record<UchMine, Kind> = {
     id: (x) => x.actionNo, title: (x) => `${x.vehicleNo}: ${x.reason}`, sub: (x) => [x.place, x.keptAt ? `Kept at ${x.keptAt}` : ''].filter(Boolean).join('. '),
   },
   pickups: {
-    refType: 'PICKUP', head: ['Your pickups', 'మీ సేకరణలు'], none: ['No pickups yet.', 'ఇంకా సేకరణలు లేవు.'], one: 'pickup', many: 'pickups',
+    refType: 'PICKUP', head: ['Your pickups', 'మీ సేకరణలు'], none: ['No pickups yet. This is how one goes:', 'ఇంకా సేకరణలు లేవు. ఇలా జరుగుతుంది:'],
+    steps: [['Say what it is, how much, and choose a day.', 'ఏమిటి, ఎంత అని చెప్పి రోజు ఎంచుకోండి.'], ['Pay, and keep it ready at your gate that morning.', 'చెల్లించి, ఆ ఉదయం మీ గేటు దగ్గర సిద్ధంగా ఉంచండి.'], ['The crew takes a photo when it is done, and you get a message.', 'పని అయ్యాక సిబ్బంది ఫోటో తీస్తారు, మీకు సందేశం వస్తుంది.']], one: 'pickup', many: 'pickups',
     id: (x) => x.pickupNo, title: (x, te) => `${(te && x.kindTextTe) || x.kindText}, ${unitsText(Number(x.quantity), x.unit, x.unitTe, te)}`, sub: (x, te) => `${dateText(x.pickupOn, te ? 'te' : 'en')}, ${x.address}`,
     cancel: { when: (x) => ['ASKED', 'READY'].includes(x.state) && x.pickupOn > dayFrom(0), path: '/pickups/', note: ['What you paid comes back.', 'మీరు చెల్లించింది తిరిగి వస్తుంది.'] },
   },
@@ -89,7 +95,7 @@ const STATE_TE: Record<string, string> = {
       @if (r.total() > 5 || r.narrowed()) { <pj-filter-bar [searchLabel]="te() ? 'వెతకండి' : 'Search ' + k.many" [placeholder]="te() ? 'పేరు లేదా సంఖ్య' : 'Name or number'" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" /> }
       @if (r.failed()) { <pj-error-state [heading]="te() ? 'తెరవలేకపోయాం' : 'We could not load this list'" (retry)="r.load()" /> }
       @else if (r.loading() && !r.rows().length) { <pj-skeleton shape="block" height="120px" /> }
-      @else if (!r.rows().length) { <p class="uch-none">{{ r.narrowed() ? (te() ? 'ఏదీ దొరకలేదు.' : 'Nothing matches.') : L(k.none) }}</p> }
+      @else if (!r.rows().length) { <p class="uch-none">{{ r.narrowed() ? (te() ? 'ఏదీ దొరకలేదు.' : 'Nothing matches.') : L(k.none) }}</p>@if (k.steps && !r.narrowed()) { <ol class="uch-steps">@for (t of k.steps; track $index) { <li>{{ L(t) }}</li> }</ol> } }
       @else {
         <div class="trl-me-grid" [attr.aria-busy]="r.loading()">@for (x of r.rows(); track idOf(x)) {
           <article class="trl-me-card uch-mine" [class.needs]="owes(x)" [attr.aria-labelledby]="'m-' + k.id(x)">
@@ -176,7 +182,7 @@ export class UchMineListComponent implements OnInit {
 
   facts(x: Row): PjSummaryRow[] {
     const te = this.te(), T = (en: string, t: string) => (te ? t : en), lang = te ? 'te' : 'en';
-    return [...fact(T('Number', 'సంఖ్య'), this.kind().id(x), true), ...fact(T('State', 'స్థితి'), this.tag(x).text), ...fact(T('When', 'ఎప్పుడు'), x.whenText), ...fact(T('Place', 'స్థలం'), x.spaceName || x.placeName || x.place), ...fact(T('People', 'మంది'), x.guests || x.crowd ? String(x.guests || x.crowd) : ''),
+    return [...fact(T('Number', 'సంఖ్య'), this.kind().id(x), true), ...fact(T('State', 'స్థితి'), this.tag(x).text), ...fact(T('When', 'ఎప్పుడు'), x.startsAt && x.endsAt && !x.isPass ? citySpan(x.startsAt, x.endsAt, this.te() ? 'te' : 'en') : x.whenText), ...fact(T('Place', 'స్థలం'), x.spaceName || x.placeName || x.place), ...fact(T('People', 'మంది'), x.guests || x.crowd ? String(x.guests || x.crowd) : ''),
       ...fact(T('Charge', 'రుసుము'), num(x.charge ?? x.fee ?? x.amount) !== null ? rupees(x.charge ?? x.fee ?? x.amount) : ''), ...fact(T('Taken off', 'తగ్గింపు'), num(x.concession) ? rupees(x.concession) : ''), ...fact(T('Cleaning', 'శుభ్రత'), num(x.cleaning) ? rupees(x.cleaning) : ''), ...fact('GST', num(x.gst) ? rupees(x.gst) : ''),
       ...fact(T('Deposit, returned after', 'డిపాజిట్, తర్వాత తిరిగి ఇస్తారు'), num(x.deposit) ? rupees(x.deposit) : ''), ...fact(T('Total', 'మొత్తం'), num(x.total) ? rupees(x.total) : ''), ...fact(T('Decided by', 'నిర్ణయం వచ్చే తేదీ'), x.state === 'ASKED' && x.decideBy ? dateText(x.decideBy, lang) : ''),
       ...fact(T('Pay by', 'చెల్లించాల్సిన సమయం'), ['CONFIRMED'].includes(x.state) && x.payBy ? cityWhen(x.payBy, lang) : ''), ...fact(T('If you cancel today', 'ఈ రోజు రద్దు చేస్తే'), x.refundPercent != null ? T(`${x.refundPercent}% of the charge comes back`, `రుసుములో ${x.refundPercent}% తిరిగి వస్తుంది`) : ''),

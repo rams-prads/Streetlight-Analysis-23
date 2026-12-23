@@ -53,9 +53,9 @@ export const UCH_NAV: UchNavGroup[] = [
       { section: 'accounts', icon: 'ri-home-gear-line', en: 'Accounts', te: 'ఖాతాలు', hint: 'Homes, shops and vendors who are billed, kept in step with Property Tax and Trade Licences', permission: 'users.view' },
       { section: 'bills', icon: 'ri-file-text-line', en: 'Bills', te: 'బిల్లులు', hint: 'Raise the month’s bills and see who has paid', permission: 'bills.view' },
       { section: 'missed', icon: 'ri-calendar-event-line', en: 'Days missed', te: 'సేకరించని రోజులు', hint: 'Days waste was not collected; the next bill takes them off', permission: 'service.record' },
-      { section: 'differences', icon: 'ri-scales-3-line', en: 'Differences', te: 'తేడాలు', hint: 'Places to stay whose rooms or beds differ between registers', permission: 'bulk.manage' },
+      { section: 'differences', icon: 'ri-git-merge-line', en: 'Differences', te: 'తేడాలు', hint: 'Places to stay whose rooms or beds differ between registers', permission: 'bulk.manage' },
       { section: 'bulk', icon: 'ri-recycle-line', en: 'Big generators', te: 'పెద్ద ఉత్పత్తిదారులు', hint: 'Who makes a lot of waste, what they do with it, and their checks', permission: ['bulk.manage', 'home.view'] },
-      { section: 'rates', icon: 'ri-scales-line', en: 'Rates', te: 'రేట్లు', hint: 'What each kind of user pays, by Council resolution', permission: 'rates.view' },
+      { section: 'rates', icon: 'ri-price-tag-2-line', en: 'Rates', te: 'రేట్లు', hint: 'What each kind of user pays, by Council resolution', permission: 'rates.view' },
     ],
   },
   {
@@ -98,6 +98,8 @@ export const UCH_NAV: UchNavGroup[] = [
   {
     key: 'oversee', en: 'Oversight', te: 'పర్యవేక్షణ', items: [
       { section: 'report', icon: 'ri-bar-chart-box-line', en: 'Report', te: 'నివేదిక', hint: 'Billed and received, ward by ward and source by source', permission: 'home.view' },
+      { section: 'activity', icon: 'ri-history-line', en: 'Activity', te: 'కార్యకలాపాలు', hint: 'Who did what, and when, in every part of User Charges', permission: 'activity.view' },
+      { section: 'messages', icon: 'ri-message-2-line', en: 'Messages sent', te: 'పంపిన సందేశాలు', hint: 'Every bill, receipt, reminder and decision people were told of. SMS is not connected yet, so messages are written down here and not delivered', permission: 'activity.view' },
       { section: 'settings', icon: 'ri-settings-3-line', en: 'Settings', te: 'సెట్టింగ్‌లు', hint: 'Fees, days and lists, each change with its reason and date', permission: 'settings.view' },
     ],
   },

@@ -177,14 +177,14 @@ export class UchPickupComponent extends CitizenPage {
       @if (r.failed()) { <pj-error-state [heading]="L('We could not load the places', 'స్థలాలు తెరవలేకపోయాం')" (retry)="r.load()" /> }
       @else if (r.loading() && !r.rows().length) { <pj-skeleton shape="block" height="280px" /> }
       @else {
-        <div class="uch-split book"><div class="uch-block"><ul class="uch-pick">@for (p of places(); track p.code) { <li><button type="button" [attr.aria-pressed]="picked()?.code === p.code" (click)="chosen.set(p.code)"><b>{{ p.name }}</b><span>{{ (te() && p.kindTextTe) || p.kindText }}@if (far(p); as f) {, {{ f }}}</span><span [class.uch-bad]="p.allBays <= p.insideAll">{{ p.allBays > p.insideAll ? p.allBays - p.insideAll + L(' bays free now', ' ఖాళీలు ఇప్పుడు') : L('Full now', 'ఇప్పుడు నిండింది') }}</span></button></li> } @empty { <li><pj-empty-state icon="ri-parking-line" [heading]="L('No place matches', 'ఏ స్థలం దొరకలేదు')" text="" /></li> }</ul>
+        <div class="uch-split book"><div class="uch-block"><ul class="uch-pick">@for (p of places(); track p.code) { <li><button type="button" [attr.aria-pressed]="picked()?.code === p.code" (click)="chosen.set(p.code)"><b>{{ p.name }}</b><span>{{ (te() && p.kindTextTe) || p.kindText }}@if (far(p); as f) {, {{ f }}}</span><span [class.uch-bad]="full(p)">{{ p.runBy !== 'CITY' ? p.allBays + L(' bays, pay at the gate', ' స్థలాలు, గేటు వద్ద చెల్లించండి') : p.allBays > p.insideAll ? p.allBays - p.insideAll + L(' bays free now', ' ఖాళీలు ఇప్పుడు') : L('Full now', 'ఇప్పుడు నిండింది') }}</span></button></li> } @empty { <li><pj-empty-state icon="ri-parking-line" [heading]="L('No place matches', 'ఏ స్థలం దొరకలేదు')" text="" /></li> }</ul>
             @if (r.total() > r.limit()) { <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="place" many="places" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" /> }</div>
           @if (picked(); as p) {
             <section class="uch-card uch-place" [attr.aria-label]="p.name">
               <h2>{{ p.name }}</h2><p class="ptx-muted">{{ open(p.opens, p.closes, te()) }}. {{ p.runBy === 'CITY' ? L('Run by the city', 'నగరం నడుపుతుంది') : L('Run by a contractor; pay at the gate', 'కాంట్రాక్టర్ నడుపుతున్నారు; గేటు వద్ద చెల్లించండి') }}</p>
-              <div class="pj-table-wrap"><table class="pj-table"><caption class="pj-sr-only">{{ L('Free bays and prices', 'ఖాళీలు, ధరలు') }}</caption><thead><tr><th scope="col">{{ L('Vehicle', 'వాహనం') }}</th><th scope="col" class="pj-num">{{ L('Free', 'ఖాళీ') }}</th><th scope="col" class="pj-num">{{ L('First hour', 'మొదటి గంట') }}</th><th scope="col" class="pj-num">{{ L('Each hour after', 'తర్వాత గంటకు') }}</th><th scope="col" class="pj-num">{{ L('A day', 'రోజుకు') }}</th></tr></thead>
-                <tbody>@for (b of p.bays; track b.code) { <tr><td>{{ (te() && b.nameTe) || b.name }}</td><td class="pj-num">{{ b.free }}</td><td class="pj-num">{{ rupees(b.firstHour) }}</td><td class="pj-num">{{ rupees(b.nextHour) }}</td><td class="pj-num">{{ rupees(b.day) }}</td></tr> }</tbody></table></div>
-              @if (p.runBy === 'CITY') { <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main" [disabled]="p.allBays <= p.insideAll" (click)="park(p)">{{ L('Park here now', 'ఇప్పుడు ఇక్కడ పార్క్ చేయండి') }}</button><button type="button" class="pj-btn pj-btn-secondary" (click)="pass(p)">{{ L('Ask for a pass', 'పాస్ కోసం అడగండి') }}</button></div> }
+              <div class="pj-table-wrap"><table class="pj-table"><caption class="pj-sr-only">{{ L('Free bays and prices', 'ఖాళీలు, ధరలు') }}</caption><thead><tr><th scope="col">{{ L('Vehicle', 'వాహనం') }}</th><th scope="col" class="pj-num">{{ p.runBy === 'CITY' ? L('Free', 'ఖాళీ') : L('Bays', 'స్థలాలు') }}</th><th scope="col" class="pj-num">{{ L('First hour', 'మొదటి గంట') }}</th><th scope="col" class="pj-num">{{ L('Each hour after', 'తర్వాత గంటకు') }}</th><th scope="col" class="pj-num">{{ L('A day', 'రోజుకు') }}</th></tr></thead>
+                <tbody>@for (b of p.bays; track b.code) { <tr><td>{{ (te() && b.nameTe) || b.name }}</td><td class="pj-num">{{ p.runBy === 'CITY' ? b.free : b.bays }}</td><td class="pj-num">{{ rupees(b.firstHour) }}</td><td class="pj-num">{{ rupees(b.nextHour) }}</td><td class="pj-num">{{ rupees(b.day) }}</td></tr> }</tbody></table></div>
+              @if (p.runBy === 'CITY') { <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main" [disabled]="full(p)" (click)="park(p)">{{ L('Park here now', 'ఇప్పుడు ఇక్కడ పార్క్ చేయండి') }}</button><button type="button" class="pj-btn pj-btn-secondary" (click)="pass(p)">{{ L('Ask for a pass', 'పాస్ కోసం అడగండి') }}</button></div> }
               <pj-mini-map [lat]="p.latitude" [lng]="p.longitude" [label]="p.name" />
             </section>
           }</div>
@@ -217,6 +217,11 @@ export class UchParkComponent extends CitizenPage implements OnInit {
       (p) => { this.here.set(p.coords); this.chosen.set(''); this.nearNote.set(''); },
       () => this.nearNote.set(this.L('Allow the location for this page, then try again.', 'ఈ పేజీకి స్థానాన్ని అనుమతించి మళ్లీ ప్రయత్నించండి.')), { timeout: 10000, maximumAge: 60000 },
     );
+  }
+
+  /** Only the city's own places are counted as cars come and go. */
+  full(p: UchParkPlace): boolean {
+    return p.runBy === 'CITY' && p.allBays <= p.insideAll;
   }
 
   private metres(p: UchParkPlace): number {

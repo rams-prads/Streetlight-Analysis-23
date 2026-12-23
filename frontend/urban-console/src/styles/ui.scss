@@ -71,6 +71,14 @@
 }
 textarea.pj-input { min-height: 6rem; padding-block: var(--pj-space-2); resize: vertical; }
 select.pj-input { cursor: pointer; }
+// The browser's own file button, made to look like the rest: its words sit on the middle line of the box.
+.pj-input[type='file'], .pj-field .pj-input[type='file'] {
+  padding-left: 3px; line-height: calc(var(--pj-control-height) - 2px); cursor: pointer;
+  &::file-selector-button {
+    height: calc(var(--pj-control-height) - 8px); margin: 0 var(--pj-space-3) 0 0; padding: 0 var(--pj-space-3); border: 0; border-radius: var(--pj-radius-sm);
+    background: var(--pj-canvas); color: var(--pj-navy); font: inherit; font-weight: var(--pj-weight-bold); line-height: 1; vertical-align: middle; cursor: pointer;
+  }
+}
 .pj-field .pj-input.short { max-width: 12rem; }
 
 // ---- checkbox, radio, toggle -------------------------------------------------------------------------------------------

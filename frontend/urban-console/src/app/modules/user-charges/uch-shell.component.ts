@@ -23,6 +23,7 @@ import { UchRatesComponent } from './sections/uch-rates.component';
 import { UchReportComponent } from './sections/uch-report.component';
 import { UchSettingsComponent } from './sections/uch-settings.component';
 import { UchSpacesComponent } from './sections/uch-spaces.component';
+import { takeBay } from './bay-link';
 import { UCH_ALIASES, UCH_CITIZEN_NAV, UCH_CONTRACTOR_NAV, UCH_NAV, UchNavGroup, UchNavItem } from './uch-nav';
 import { UCH_LISTS } from './uch-registers';
 import { can } from './uch-utils';
@@ -81,7 +82,7 @@ export class UchShellComponent implements OnInit, OnDestroy {
   readonly current = computed(() => this.pages().find((i) => i.section === this.section()) || null);
   readonly isList = computed(() => !this.view() && UCH_LISTS.has(this.section()));
   /** Pages with a heading of their own. */
-  readonly ownHeading = computed(() => this.section() === 'mine' || !!this.view());
+  readonly ownHeading = computed(() => ['mine', 'home'].includes(this.section()) || !!this.view());
 
   private sub?: Subscription;
   private tenantHandler = () => this.load();
@@ -137,7 +138,7 @@ export class UchShellComponent implements OnInit, OnDestroy {
   load(): void {
     this.loadError.set('');
     this.options.set(null);
-    this.api.options().subscribe({ next: (o) => { this.options.set(o); this.settleRoute(); }, error: (e) => this.loadError.set(refusalText(e)) });
+    this.api.options().subscribe({ next: (o) => { this.options.set(o); this.settleRoute(); this.openBay(); }, error: (e) => this.loadError.set(refusalText(e)) });
   }
 
   /** A page this person may not see lands on the first one they may. */
@@ -145,6 +146,13 @@ export class UchShellComponent implements OnInit, OnDestroy {
     if (this.current()) return;
     const first = this.pages()[0];
     if (first) this.router.navigate(['/modules/uch', first.section], { replaceUrl: true });
+  }
+
+  /** The code at a parking place was scanned: a driver goes to pay there, the attendant to give a ticket. */
+  private openBay(): void {
+    const code = takeBay();
+    const page = code && ['park', 'attend', 'parking'].find((s) => this.pages().some((i) => i.section === s));
+    if (page) this.router.navigate(['/modules/uch', page], { queryParams: page === 'parking' ? { search: code } : { place: code }, replaceUrl: true });
   }
 
   label(x: { en: string; te: string }): string {

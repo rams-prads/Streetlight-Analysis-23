@@ -38,12 +38,22 @@ interface Waiting { refType: string; refNo: string; title: string; amount: any; 
     @if (done(); as t) { <div class="ptx-alert ptx-notice ok" role="status"><span>{{ t }}</span></div> }
     @if (failed()) { <pj-error-state [heading]="L('We could not open your charges', 'మీ రుసుములు తెరవలేకపోయాం')" (retry)="load()" /> }
     @else if (d(); as h) {
-      @if (h.waiting.length) {
+      @if (toPay().length) {
+        <section class="uch-card uch-topay" [class.late]="lateOnes()" aria-labelledby="uch-total">
+          <div class="uch-topay-sum"><h2 id="uch-total">{{ L('To pay in all', 'మొత్తం చెల్లించాల్సింది') }}</h2><b>{{ rupees(owed()) }}</b>
+            <p>@if (lateOnes(); as n) { <span class="uch-bad">{{ te() ? n + ' గడువు దాటాయి' : n + (n === 1 ? ' is late' : ' are late') }}</span> } @else { {{ L('Nothing is late', 'ఏదీ గడువు దాటలేదు') }} }</p></div>
+          <ul class="uch-lines">@for (w of toPay(); track w.refType + w.refNo; let first = $first) {
+            <li><div><b>{{ w.title }}</b>@if (w.by) { <small [class.uch-bad]="late(w)">{{ late(w) ? L('Was to be paid by', 'గడువు దాటింది:') : L('Pay by', 'గడువు:') }} {{ date(w.by.slice(0, 10), lang()) }}</small> }</div><span>{{ rupees(w.amount) }}</span>
+              <button type="button" class="pj-btn" [class.pj-btn-main]="first" [class.pj-btn-secondary]="!first" (click)="navigate.emit('pay?type=' + w.refType + '&no=' + w.refNo)">{{ L('Pay', 'చెల్లించండి') }}<span class="pj-sr-only"> {{ w.title }}</span></button></li>
+          }</ul>
+        </section>
+      }
+      <section class="trl-me-sect" aria-labelledby="uch-more"><h2 id="uch-more">{{ L('Services', 'సేవలు') }}</h2><pj-service-tiles class="uch-five" [services]="tiles()" (open)="service($event.id)" /></section>
+      @if (toDo().length) {
         <section class="trl-me-sect" aria-labelledby="uch-wait"><h2 id="uch-wait">{{ L('Waiting for you', 'మీ కోసం వేచి ఉన్నవి') }}</h2>
-          <ul class="uch-days">@for (w of h.waiting; track w.refType + w.refNo) {
+          <ul class="uch-days">@for (w of toDo(); track w.refType + w.refNo) {
             <li class="uch-card"><div><b>{{ w.title }}</b>@if (w.by) { <span [class.uch-bad]="late(w)">{{ late(w) ? L('Was to be done by', 'గడువు దాటింది:') : L('By', 'లోపు:') }} {{ date(w.by.slice(0, 10), lang()) }}</span> }</div>
-              @if (w.amount !== null) { <b class="uch-sum">{{ rupees(w.amount) }}</b> }
-              @if (w.pay) { <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit('pay?type=' + w.refType + '&no=' + w.refNo)">{{ L('Pay', 'చెల్లించండి') }}<span class="pj-sr-only"> {{ w.title }}</span></button> } @else { <button type="button" class="pj-btn pj-btn-secondary" (click)="navigate.emit('book')">{{ L('Open it', 'తెరవండి') }}</button> }</li>
+              <button type="button" class="pj-btn pj-btn-secondary" (click)="navigate.emit('book')">{{ L('Open it', 'తెరవండి') }}</button></li>
           }</ul></section>
       }
       @if (h.parked.length || h.coming.length) {
@@ -64,7 +74,6 @@ interface Waiting { refType: string; refNo: string; title: string; amount: any; 
           }</div>
         } @else { <p class="uch-none">{{ L('No account is linked to your mobile number yet. Add one with the number on its bill.', 'మీ మొబైల్‌కు ఇంకా ఖాతా జత కాలేదు. బిల్లుపై ఉన్న సంఖ్యతో జోడించండి.') }}</p> }
       </section>
-      <section class="trl-me-sect" aria-labelledby="uch-more"><h2 id="uch-more">{{ L('Ask the city for', 'నగరాన్ని అడగండి') }}</h2><pj-service-tiles [services]="tiles()" (open)="navigate.emit($event.id)" /></section>
       <app-uch-mine-list what="fines" [o]="o()" (navigate)="navigate.emit($event)" />
     } @else { <pj-skeleton shape="block" height="280px" /> }
     @if (asking(); as a) { <pj-ask [ask]="a" [api]="api" (closed)="answered($event)" /> }
@@ -84,11 +93,23 @@ export class UchMineComponent implements OnInit {
   readonly when = cityWhen;
   readonly lang = computed<'en' | 'te'>(() => (this.i18n.lang() === 'te' ? 'te' : 'en'));
   readonly te = computed(() => this.lang() === 'te');
-  readonly owed = computed(() => (this.d()?.waiting || []).filter((w: Waiting) => w.pay).reduce((sum: number, w: Waiting) => sum + (num(w.amount) || 0), 0));
-  readonly tiles = computed<PjService[]>(() => [
-    { id: 'book', title: this.L('A park, ground or hall', 'పార్కు, మైదానం లేదా హాలు'), sub: this.L('See the free days and book', 'ఖాళీ రోజులు చూసి బుక్ చేయండి'), icon: 'ri-community-line' }, { id: 'road', title: this.L('Use of a road', 'రహదారి వినియోగం'), sub: this.L('Procession, pandal, rally or shoot', 'ఊరేగింపు, మండపం, ర్యాలీ, చిత్రీకరణ'), icon: 'ri-road-map-line' },
-    { id: 'park', title: this.L('A place to park', 'పార్కింగ్ స్థలం'), sub: this.L('Free bays now, tickets and passes', 'ఇప్పుడు ఖాళీ స్థలాలు, టికెట్లు, పాసులు'), icon: 'ri-parking-box-line' }, { id: 'pickup', title: this.L('A waste pickup', 'చెత్త సేకరణ'), sub: this.L('Debris, garden waste, old furniture', 'నిర్మాణ, తోట వ్యర్థాలు, పాత ఫర్నిచర్'), icon: 'ri-truck-line' },
-  ]);
+  /** What is late first, then by the last day to pay; what has no last day comes at the end. */
+  readonly toPay = computed<Waiting[]>(() => (this.d()?.waiting || []).filter((w: Waiting) => w.pay).sort((a: Waiting, b: Waiting) => (a.by || '9999').localeCompare(b.by || '9999')));
+  readonly toDo = computed<Waiting[]>(() => (this.d()?.waiting || []).filter((w: Waiting) => !w.pay));
+  readonly owed = computed(() => this.toPay().reduce((sum, w) => sum + (num(w.amount) || 0), 0));
+  readonly lateOnes = computed(() => this.toPay().filter((w) => this.late(w)).length);
+  /** The five services, each with what is true of it now. */
+  readonly tiles = computed<PjService[]>(() => {
+    const h = this.d(), f = h?.facts || {}, next = (kind: string) => h?.coming.find((c: any) => c.kind === kind), when = (c: any) => dateText(c.startsAt.slice(0, 10), this.lang());
+    const booking = next('BOOKING'), event = next('EVENT'), parked = h?.parked[0], n = h?.accounts.length || 0;
+    return [
+      { id: 'waste', title: this.L('Waste charges', 'చెత్త రుసుము'), icon: 'ri-recycle-line', sub: n ? this.L(`${n} ${n === 1 ? 'account' : 'accounts'}: bills and receipts`, `${n} ఖాతాలు: బిల్లులు, రసీదులు`) : this.L('Add the account on your bill', 'మీ బిల్లుపై ఉన్న ఖాతా జోడించండి') },
+      { id: 'book', title: this.L('Book a place', 'స్థలం బుక్ చేయండి'), icon: 'ri-calendar-check-line', sub: booking ? this.L(`Your next: ${when(booking)}`, `మీ తదుపరి: ${when(booking)}`) : this.L(`${f.spaces} parks, grounds and halls`, `${f.spaces} పార్కులు, మైదానాలు, హాళ్లు`) },
+      { id: 'road', title: this.L('Use a road', 'రహదారి వినియోగం'), icon: 'ri-road-map-line', sub: event ? this.L(`Your next: ${when(event)}`, `మీ తదుపరి: ${when(event)}`) : this.L(`Apply ${this.o().eventLeadDays} days before`, `${this.o().eventLeadDays} రోజుల ముందు దరఖాస్తు`) },
+      { id: 'park', title: this.L('Parking', 'పార్కింగ్'), icon: 'ri-parking-box-line', sub: parked ? this.L(`${parked.vehicleNo} is parked now`, `${parked.vehicleNo} ఇప్పుడు పార్క్ చేసి ఉంది`) : f.freeBays ? this.L(`${f.freeBays} bays free now at ${f.freePlaces} ${f.freePlaces === 1 ? 'place' : 'places'}`, `ఇప్పుడు ${f.freePlaces} చోట్ల ${f.freeBays} ఖాళీలు`) : this.L('No free bays now', 'ఇప్పుడు ఖాళీలు లేవు') },
+      { id: 'pickup', title: this.L('Waste pickup', 'చెత్త సేకరణ'), icon: 'ri-truck-line', sub: f.nextPickup ? this.L(`We come on ${dateText(f.nextPickup)}`, `${dateText(f.nextPickup, 'te')}న వస్తాం`) : this.L('Debris, garden waste, old furniture', 'నిర్మాణ, తోట వ్యర్థాలు, పాత ఫర్నిచర్') },
+    ];
+  });
 
   ngOnInit(): void {
     this.load();
@@ -97,6 +118,14 @@ export class UchMineComponent implements OnInit {
   load(): void {
     this.failed.set(false);
     this.api.get('/mine/home').subscribe({ next: (h) => this.d.set(h), error: () => this.failed.set(true) });
+  }
+
+  service(id: string): void {
+    const mine = this.d().accounts;
+    if (id !== 'waste') this.navigate.emit(id);
+    else if (mine.length === 1) this.navigate.emit(`mine/${mine[0].userNo}`);
+    else if (!mine.length) this.asking.set(this.link());
+    else document.getElementById('uch-acc')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
   L(en: string, te: string): string {

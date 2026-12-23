@@ -1,6 +1,8 @@
 // User Charges: what its pages need beyond Property Tax's stylesheet and the citizen's cards of trl-portal.scss.
 // Mobile first; every colour from tokens.scss. The module's own colour is --pj-svc-uch.
 
+app-uch-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
 .trl.uch { --trl-accent: var(--pj-svc-uch); --trl-accent-soft: var(--pj-svc-uch-bg); }
 
 .uch {
@@ -23,9 +25,29 @@
   .uch-cell-act { text-align: right; white-space: nowrap; }
 
   // ---- home ----------------------------------------------------------------------------------------------------------------
+  // what holds no words of its own must not leave a gap where it stands
+  .ptx-page app-uch-tools, .ptx-page pj-ask, .ptx-page pj-side-panel, .ptx-page pj-confirm-dialog { display: contents; }
   .uch-home { display: grid; gap: var(--pj-space-5); grid-template-columns: minmax(0, 1fr); align-items: start; }
   .uch-side { display: flex; flex-direction: column; gap: var(--pj-space-5); min-width: 0; }
   .uch-figures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); }
+
+  .uch-find { margin: 0; }
+  .uch-lines small.uch-bad { color: var(--pj-problem-ink); }
+  .uch-topay { gap: var(--pj-space-4); border-left: 4px solid var(--pj-teal-ink); &.late { border-left-color: var(--pj-problem-ink); } }
+  .uch-topay-sum { display: grid; gap: var(--pj-space-1); align-content: start; h2 { font-size: var(--pj-text-body); } > b { font-size: var(--pj-text-display); line-height: 1.15; font-variant-numeric: tabular-nums; } p { margin: 0; color: var(--pj-slate); } .uch-bad { font-weight: var(--pj-weight-bold); } }
+  .uch-steps { display: grid; gap: var(--pj-space-3); margin: 0; padding: 0; list-style: none; counter-reset: step; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    li { counter-increment: step; display: flex; gap: var(--pj-space-3); padding: var(--pj-space-4); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); background: var(--pj-surface);
+      &::before { content: counter(step); flex: 0 0 1.75rem; height: 1.75rem; display: grid; place-items: center; border-radius: var(--pj-radius-full); background: var(--pj-selected); color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); } } }
+  .uch-kind { display: grid; gap: var(--pj-space-1); h3 { font-size: var(--pj-text-small); color: var(--pj-slate); font-weight: var(--pj-weight-bold); } }
+  .uch-block-head > .ptx-muted { font-size: var(--pj-text-small); }
+  .uch-agenda { display: grid; margin: 0; padding: 0; list-style: none;
+    li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2) var(--pj-space-3); padding: var(--pj-space-3) 0; border-bottom: 1px solid var(--pj-line-soft); > div { flex: 1 1 11rem; min-width: 0; } }
+    li:first-child { padding-top: 0; } li:last-child { border-bottom: 0; padding-bottom: 0; }
+    small { display: block; color: var(--pj-slate); font-size: var(--pj-text-small); } }
+  .uch-date { flex: 0 0 3rem; display: grid; justify-items: center; padding: var(--pj-space-1) 0; border-radius: var(--pj-radius-sm); background: var(--pj-selected); font-size: var(--pj-text-caption); line-height: 1.25; b { font-size: var(--pj-text-lead); font-variant-numeric: tabular-nums; } }
+  .uch-when { color: var(--pj-slate); font-size: var(--pj-text-small); font-variant-numeric: tabular-nums; }
+  .uch-key { display: flex; flex-wrap: wrap; gap: var(--pj-space-2) var(--pj-space-5); margin: 0; padding: 0; list-style: none; font-size: var(--pj-text-small); color: var(--pj-slate); li { display: flex; align-items: center; gap: var(--pj-space-2); }
+    i { width: 12px; height: 12px; border-radius: var(--pj-radius-full); background: var(--pj-navy); &.full { background: var(--pj-problem-ink); } &.booking { background: var(--pj-teal-ink); } &.event { background: var(--pj-chart-ahead-ink); } } }
 
   // ---- rows of words and an amount -----------------------------------------------------------------------------------------
   .uch-lines { margin: 0; padding: 0; list-style: none;
@@ -80,7 +102,7 @@
     b { font-variant-numeric: tabular-nums; } span { display: none; font-size: var(--pj-text-caption); color: var(--pj-done-ink); }
     &.part { background: var(--pj-pending-bg); span { color: var(--pj-pending-ink); } }
     &.full { background: var(--pj-problem-bg); span { color: var(--pj-problem-ink); } }
-    &.closed { background: var(--pj-neutral-bg); span { color: var(--pj-slate); } }
+    &.closed, &.soon { background: var(--pj-neutral-bg); span { color: var(--pj-slate); } }
     &.past { background: transparent; color: var(--pj-slate); cursor: default; }
     &:hover:not(:disabled) { border-color: var(--pj-control-line); }
     &.on { border-color: var(--pj-navy); box-shadow: inset 0 0 0 1px var(--pj-navy); } }
@@ -111,11 +133,9 @@
   // ---- report --------------------------------------------------------------------------------------------------------------
   .uch-period { align-items: flex-end; }
   .uch-legend { display: flex; gap: var(--pj-space-4); margin: 0; padding: 0; list-style: none; font-size: var(--pj-text-small); li { display: flex; align-items: center; gap: var(--pj-space-2); } i { width: 10px; height: 10px; border-radius: 3px; } }
-  .uch-legend .a, .uch-chart .a { background: var(--pj-blue); }
-  .uch-legend .b, .uch-chart .b { background: var(--pj-chart-ahead); }
-  .uch-chart { display: flex; gap: var(--pj-space-2); height: 190px; padding-top: var(--pj-space-3); overflow-x: auto; }
-  .uch-chart-col { flex: 1 0 2.5rem; display: flex; flex-direction: column; align-items: center; gap: var(--pj-space-1); border-radius: var(--pj-radius-sm); &:hover { background: var(--pj-canvas); } span { font-size: var(--pj-text-caption); color: var(--pj-slate); } }
-  .uch-chart-bars { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 100%; border-bottom: 1px solid var(--pj-line); i { width: min(16px, 40%); border-radius: 4px 4px 0 0; } }
+  .uch-period-out { display: flex; flex-wrap: wrap; gap: var(--pj-space-2); }
+  .uch-report { display: flex; flex-direction: column; gap: var(--pj-space-5); min-width: 0; transition: opacity var(--pj-motion-base) var(--pj-ease); &[aria-busy='true'] { opacity: 0.55; } }
+  .uch-report-head { display: none; }
   .uch-bars { display: grid; gap: var(--pj-space-3); margin: 0; padding: 0; list-style: none; li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--pj-space-3); } b { font-variant-numeric: tabular-nums; } .ptx-bar { grid-column: 1 / -1; } }
 
   // ---- settings: one value inside another ------------------------------------------------------------------------------------
@@ -155,6 +175,8 @@
   }
   @media (min-width: 1024px) {
     .uch-home { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+    .uch-topay { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.4fr); gap: var(--pj-space-6); }
+    .uch-five .pj-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .uch-split { grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr); }
   }
 }
@@ -165,4 +187,20 @@
   p { margin: var(--pj-space-2) 0 0; color: var(--pj-slate); }
   form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--pj-space-3); > pj-field { flex: 1 1 14rem; } }
   section { padding: var(--pj-space-5); border-radius: var(--pj-radius-md); h2 { margin: 0; font-size: var(--pj-text-heading); } p { color: inherit; } &.ok { background: var(--pj-done-bg); color: var(--pj-done-ink); } &.bad { background: var(--pj-problem-bg); color: var(--pj-problem-ink); } }
+}
+
+// ---- labels, and lists on paper ----------------------------------------------------------------------------------------------
+.uch-labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--pj-space-3); }
+.uch-label { display: flex; align-items: center; gap: var(--pj-space-3); margin: 0; padding: var(--pj-space-3); border: 1px solid var(--pj-control-line); border-radius: var(--pj-radius-md); color: var(--pj-navy); background: var(--pj-surface); break-inside: avoid;
+  img, .uch-label-wait { flex: 0 0 132px; width: 132px; height: 132px; }
+  figcaption { display: flex; flex-direction: column; gap: var(--pj-space-1); min-width: 0; font-size: var(--pj-text-small); overflow-wrap: anywhere; } }
+.uch-print-only { display: none; }
+@media print {
+  body.ptx-printing .uch-print-only { display: block; }
+  .uch .uch-report-head { display: block; h1 { margin: 2pt 0; font-size: 16pt; } p { margin: 0; } }
+  .uch .uch-report { gap: 12pt; font-size: 9pt; .uch-card { padding: 8pt; break-inside: avoid; } tr, pj-figure { break-inside: avoid; } .pj-col-md, .pj-col-lg { display: table-cell; } .pj-figures { grid-template-columns: repeat(4, 1fr); } .ptx-bar i, .s0, .s1 { print-color-adjust: exact; } }
+  .uch-print-only .uch-labels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  // what is behind the paper would print as blank pages, and a paper inside a scrolling page would be cut off at one
+  body.ptx-printing :has(> :is(.uch-print-only, .wr-paper, .uch-report)) > :not(.uch-print-only, .wr-paper, .uch-report) { display: none; }
+  body.ptx-printing:has(.uch-print-only, .wr-paper, .uch-report) :is(.app-layout, .app-body, .app-content, .ptx.uch, app-uch-shell, .pj-ws, .ptx-main) { position: static; height: auto; min-height: 0; max-height: none; overflow: visible; }
 }

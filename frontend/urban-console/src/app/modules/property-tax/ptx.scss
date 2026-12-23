@@ -592,7 +592,7 @@ button.ptx-kpi { cursor: pointer; transition: border-color var(--pj-motion-fast)
 }
 
 @media print {
-  body.ptx-printing * { visibility: hidden !important; }
+  body.ptx-printing * { visibility: hidden !important; animation: none !important; transition: none !important; } // paper is never caught halfway through a fade
   body.ptx-printing .ptx-print-area, body.ptx-printing .ptx-print-area * { visibility: visible !important; }
   body.ptx-printing .ptx-main { position: static; } // the print area is placed against the page, as before
   body.ptx-printing .ptx-print-area { position: absolute; left: 0; top: 0; width: 100%; border: 0; }

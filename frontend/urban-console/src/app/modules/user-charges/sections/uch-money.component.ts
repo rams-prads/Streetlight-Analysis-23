@@ -2,12 +2,12 @@ import { Component, OnInit, computed, inject, input, output, signal, viewChild }
 import { map } from 'rxjs/operators';
 import { UchCounterItem, UchMoney, UchOptions, UchPage } from '../../../core/models/uch.model';
 import { UchService } from '../../../core/services/uch.service';
-import { dateText } from '../../../shared/format/pj-format';
+import { dateText, moneyShort, plural } from '../../../shared/format/pj-format';
 import { Ask, AskDialogComponent, RegisterSpec, WorkRegisterComponent, fact } from '../../../shared/register';
 import { PJ_UI, PjRegister } from '../../../shared/ui';
 import { UchToolsComponent } from '../parts/uch-tools.component';
 import { UchListComponent } from './uch-list.component';
-import { can, monthFrom, monthOptions, rupees, stateTag, wardOptions } from '../uch-utils';
+import { MODE_TEXT, can, monthFrom, monthOptions, num, rupees, stateTag, wardOptions } from '../uch-utils';
 
 /** Collect (UCH-FR-008): one search over everything that can be owed, and the payment taken beside the answer. */
 @Component({
@@ -15,12 +15,30 @@ import { can, monthFrom, monthOptions, rupees, stateTag, wardOptions } from '../
   standalone: true,
   imports: [...PJ_UI, UchToolsComponent],
   template: `
-    <app-uch-tools #tools [o]="o()" (changed)="list.load()" />
+    <app-uch-tools #tools [o]="o()" (changed)="again()" />
     @let r = list;
     <section class="ptx-register" aria-label="What is owed">
       <div class="ptx-register-bar"><pj-filter-bar searchLabel="Search what is owed" placeholder="Name, account, bill, fine, booking or vehicle" [(query)]="r.search" (search)="find()" [showFilters]="false" /></div>
       @if (!asked()) {
-        <pj-empty-state icon="ri-search-line" heading="Find who is paying" text="Type three letters or more: a name, an account, a fine, a booking, a pass or a vehicle number." />
+        <p class="ptx-muted uch-find">Type three letters or more: a name, an account, a fine, a booking, a pass or a vehicle number.</p>
+        @if (deskFailed()) { <pj-error-state heading="We could not load your day" (retry)="day()" /> }
+        @else if (desk(); as d) {
+          <div class="pj-figures uch-figures">
+            <pj-figure label="You received today" [value]="short(d.received)" [exact]="rupees(d.received)" [context]="d.receipts ? plural(d.receipts, 'receipt') : 'No receipts yet today'" />
+            <pj-figure label="Cash in hand" [value]="short(by('CASH'))" [exact]="rupees(by('CASH'))" context="Hand it over when you close the day" />
+            <pj-figure label="UPI, card and cheque" [value]="short(+d.received - by('CASH'))" [exact]="rupees(+d.received - by('CASH'))" [context]="others() || 'None today'" />
+          </div>
+          <div class="pj-cols even">
+            <section class="uch-card" aria-labelledby="cd-last"><h2 id="cd-last">Your last receipts</h2>
+              @if (d.last.length) { <ul class="uch-lines">@for (x of d.last; track x.receiptNo) { <li><div><b>{{ x.payerName || x.kindText }}</b><small>{{ x.receiptNo }}, {{ date(x.receiptDate) }}, {{ mode(x.paymentMode) }}@if (x.status !== 'VALID') {, cancelled}</small></div><span>{{ rupees(x.amount) }}</span><button type="button" class="pj-btn pj-btn-secondary" (click)="tools.paper('receipt', x.receiptNo)">Print again<span class="pj-sr-only"> {{ x.receiptNo }}</span></button></li> }</ul> }
+              @else { <p class="ptx-muted">The receipts you give appear here, to print again.</p> }</section>
+            @if (can(o(), 'bills.view')) {
+              <section class="uch-card" aria-labelledby="cd-late"><div class="uch-block-head"><h2 id="cd-late">Overdue longest</h2>@if (d.lateCount > d.late.length) { <p class="ptx-muted">{{ d.late.length }} of {{ d.lateCount }}</p> }</div>
+                @if (d.late.length) { <ul class="uch-lines">@for (x of d.late; track x.userNo) { <li><div><b>{{ x.name }}</b><small>{{ x.address }}@if (x.wardNumber) {, ward {{ x.wardNumber }}}</small><small class="uch-bad">{{ plural(x.daysLate, 'day') }} late</small></div><span>{{ rupees(x.due) }}</span><button type="button" class="pj-btn pj-btn-secondary" (click)="tools.pay('USER', x.userNo)">Take it<span class="pj-sr-only"> from {{ x.name }}</span></button></li> }</ul> }
+                @else { <p class="ptx-muted">Nobody in your wards is late.</p> }</section>
+            }
+          </div>
+        } @else { <pj-skeleton shape="block" height="112px" /><pj-skeleton shape="block" height="320px" /> }
       } @else if (r.failed()) { <pj-error-state heading="We could not search" (retry)="r.load()" /> } @else {
         <div class="pj-table-wrap">
           <table class="pj-table" [attr.aria-busy]="r.loading()">
@@ -41,12 +59,42 @@ import { can, monthFrom, monthOptions, rupees, stateTag, wardOptions } from '../
     </section>
   `,
 })
-export class UchCollectComponent {
+export class UchCollectComponent implements OnInit {
   readonly o = input.required<UchOptions>();
   private api = inject(UchService);
   readonly rupees = rupees;
   readonly asked = signal(false);
   readonly list = new PjRegister<UchCounterItem>((q) => this.api.get<UchPage<UchCounterItem>>('/counter', q), {});
+  readonly desk = signal<any>(null);
+  readonly deskFailed = signal(false);
+  readonly can = can;
+  readonly plural = plural;
+  readonly date = dateText;
+  readonly mode = (m: string) => MODE_TEXT[m] || m;
+  readonly short = (v: UchMoney) => moneyShort(num(v));
+
+  ngOnInit(): void {
+    this.day();
+  }
+
+  day(): void {
+    this.deskFailed.set(false);
+    this.api.get('/desk').subscribe({ next: (d) => this.desk.set(d), error: () => this.deskFailed.set(true) });
+  }
+
+  by(mode: string): number {
+    return Number(this.desk()?.modes.find((m: any) => m.mode === mode)?.amount || 0);
+  }
+
+  others(): string {
+    return (this.desk()?.modes || []).filter((m: any) => m.mode !== 'CASH').map((m: any) => `${this.mode(m.mode)} ${m.count}`).join(', ');
+  }
+
+  /** After a payment: the day's sum changes, and so does the answer to a search. */
+  again(): void {
+    this.day();
+    if (this.asked()) this.list.load();
+  }
 
   find(): void {
     this.asked.set(this.list.search().trim().length >= 3);
@@ -153,7 +201,7 @@ export class UchBillsComponent {
   run(): Ask {
     return {
       heading: 'Raise bills', path: '/bills/run', saveText: 'Raise these bills',
-      fields: [{ key: 'period', label: 'Month', kind: 'select', value: monthFrom(0), options: monthOptions(0, -12) }, { key: 'wardId', label: 'Ward', kind: 'select', optional: true, options: wardOptions(this.o()), hint: 'Leave empty for the whole city' }],
+      fields: [{ key: 'period', label: 'Month', kind: 'select', value: monthFrom(0), options: monthOptions(0, -12) }, { key: 'wardId', label: 'Ward', kind: 'select', optional: true, none: 'The whole city', options: wardOptions(this.o()) }],
       preview: {
         ready: (v) => !!v['period'],
         load: (b) => this.api.post('/bills/run', { ...b, preview: true }).pipe(map((p: any) => ({

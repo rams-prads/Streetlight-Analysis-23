@@ -103,7 +103,7 @@ describe('User charges', () => {
   });
 
   it('offers a decision only to somebody who may take it', () => {
-    const hooks = { pay: () => undefined, paper: () => undefined, go: () => undefined };
+    const hooks = { pay: () => undefined, paper: () => undefined, go: () => undefined, labels: () => undefined };
     const row = { state: 'ASKED', kindText: 'Write-off', amount: '2030.00', adjustmentNo: 'UAD-1', reason: 'Shut' };
     const names = (can: string[]) => (uchSpec('changes' as any, { ...OPTIONS, can }, api as any, hooks).actions?.(row) || []).map((a) => a.text);
     expect(names(['adjust.approve'])).toContain('Decide');

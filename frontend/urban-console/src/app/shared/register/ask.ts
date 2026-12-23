@@ -16,6 +16,8 @@ export interface AskField {
   hint?: string;
   value?: any;
   optional?: boolean;
+  /** For an optional choice: what leaving it empty means, in place of "None". */
+  none?: string;
   options?: AskOption[];
   /** For options that come from the server. */
   load?: () => Observable<AskOption[]>;
@@ -36,7 +38,7 @@ export interface AskField {
 }
 
 /** What the server works out from the answers so far: a price, whether the place is free. */
-export interface AskPreview { rows: { label: string; value: string; strong?: boolean }[]; problem?: string; note?: string }
+export interface AskPreview { rows: { label: string; value: string; strong?: boolean }[]; problem?: string; note?: string; /** Worth knowing, but no reason to stop. */ warn?: string[] }
 
 export interface Ask {
   heading: string;
@@ -103,7 +105,7 @@ export function askProblems(ask: Ask, v: AskValues): { fieldId: string; text: st
       continue;
     }
     if (f.kind === 'tick') {
-      if (!f.optional && !x) add(f, f.missing || (te ? 'దీన్ని నిర్ధారించండి' : 'Confirm this to go on'));
+      if (!f.optional && !x) add(f, f.missing || (te ? `నిర్ధారించండి: ${f.label}` : `Please confirm: ${f.label}`));
       continue;
     }
     if (f.kind === 'shape') {

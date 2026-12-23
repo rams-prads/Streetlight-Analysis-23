@@ -55,7 +55,9 @@ export function blank(v: any): any {
       }
       @default {
         <fieldset [class]="label() ? 'uch-group' : 'uch-group plain'">@if (label()) { <legend>{{ label() }}</legend> }
-          @for (k of keys(); track k) { <app-uch-value [value]="value()[k]" [label]="value()[k]?.module || words(k)" [name]="k" [readonly]="readonly()" [codes]="codes()" (changed)="set(k, $event)" /> }
+          @for (k of keys(); track k) { @if (value()[k]?.module && value()[k]?.direction) {
+            <label class="uch-tick"><input type="checkbox" [checked]="value()[k].enabled" [disabled]="readonly()" (change)="set(k, { ...value()[k], enabled: $any($event.target).checked })" /> <span>{{ link(value()[k].module) }}</span></label>
+          } @else { <app-uch-value [value]="value()[k]" [label]="words(k)" [name]="k" [readonly]="readonly()" [codes]="codes()" (changed)="set(k, $event)" /> } }
         </fieldset>
       }
     }
@@ -71,6 +73,8 @@ export class UchValueComponent {
   readonly codes = input<Record<string, Record<string, string>>>({});
   readonly changed = output<any>();
   readonly words = wordsFor;
+  /** A link with another module is one yes or no, named by what it carries. */
+  readonly link = (module: string) => module.replace(/ \(Module \d+\)/, '');
   private readonly list = computed(() => this.codes()[LIST_OF[this.name()] || 'kinds'] || {});
   readonly codeList = computed(() => Object.entries(this.list()));
   readonly coded = computed(() => Array.isArray(this.value()) && !!LIST_OF[this.name()] && this.codeList().length > 0);
