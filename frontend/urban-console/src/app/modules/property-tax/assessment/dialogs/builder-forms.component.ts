@@ -105,7 +105,7 @@ export class BuilderFormComponent extends PtxForm<BuilderProject> {
   imports: [FormsModule, FieldComponent, IconComponent, PtxDialogComponent],
   template: `
     @let u = unit();
-    <app-ptx-dialog [heading]="'Flat ' + u.unitNo + ' is sold'" saveText="Give it its own number" [errors]="errors()" [busy]="busy()" (save)="save()" (closed)="closed.emit(null)">
+    <app-ptx-dialog [heading]="'Record the sale of flat ' + u.unitNo" saveText="Give it its own number" [errors]="errors()" [busy]="busy()" (save)="save()" (closed)="closed.emit(null)">
       <p class="ptx-panel-note">{{ project().name }}, {{ floorName(u.floorNo).toLowerCase() }}. {{ sqft(u.builtupSqft) }}, with {{ sqyd(u.landShareSqyd) }} of the land and {{ sqft(u.commonShareSqft) }} of the shared area.</p>
       <div class="ptx-form-grid">
         <pj-field label="Deed number" [error]="err('us-deed')"><input id="us-deed" class="pj-input" name="deed" maxlength="120" [(ngModel)]="deedNo" autocomplete="off" /></pj-field>

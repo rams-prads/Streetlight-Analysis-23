@@ -121,8 +121,18 @@ async def my_properties(ctx: PtxContext = Depends(ptx_context), db: AsyncSession
     """The properties on this sign-in, each with what is due. The mobile is returned only to the person who gave it."""
     ctx.require("payment.online")
     wards, _ = await ward_maps(db, ctx.tenant_id)
+    links = await _link_rows(db, ctx)
+    # show-cause notices still waiting for the owner's answer, so that the home page can say so before the time runs out
+    waiting: dict = {}
+    rows = await db.execute(select(PtxShowCause, PtxNotice).join(PtxNotice, PtxNotice.id == PtxShowCause.notice_id).where(
+        PtxShowCause.tenant_id == ctx.tenant_id, PtxShowCause.property_id.in_([p.id for _, p in links]),
+        PtxShowCause.status.notin_(("DECIDED", "CANCELLED"))).order_by(PtxShowCause.created_at)) if links else ()
+    for sc, notice in rows:
+        view = show_cause_dict(sc, notice, None, None, None, public=True)
+        if "REPLY" in view["actions"]:
+            waiting.setdefault(sc.property_id, []).append({k: view[k] for k in ("caseNo", "purposeName", "purposeNameTe", "replyUntil")})
     out = []
-    for link, prop in await _link_rows(db, ctx):
+    for link, prop in links:
         owners = (await db.execute(select(PtxParty.full_name).where(PtxParty.property_id == prop.id, PtxParty.role == "OWNER",
                                                                     PtxParty.is_current.is_(True)))).scalars().all()
         w = wards.get(prop.ward_id) or {}
@@ -138,6 +148,7 @@ async def my_properties(ctx: PtxContext = Depends(ptx_context), db: AsyncSession
                     "totalDue": total, "payNow": (await scheme_quote(db, prop, today()))["payToClearAll"],
                     "overdue": overdue, "dueBy": upcoming[0][0] if total > 0 and upcoming else None,
                     "mobileNumber": link.mobile_number, "linkedAt": link.linked_at, "relation": link.relation,
+                    "toAnswer": waiting.get(prop.id, []),
                     "latitude": None if prop.location_pending else prop.latitude, "longitude": None if prop.location_pending else prop.longitude})
     return out
 

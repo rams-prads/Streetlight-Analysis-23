@@ -2,7 +2,12 @@
 // ptx.scss, which is at its size limit. Colours come from tokens.scss only.
 
 .ptx-dialog-title:focus { outline: none; }
-.ptx-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: var(--pj-space-4); align-items: start; min-width: 0; }
+// fields sit on one line even when only one of them has a hint above it
+.ptx-modal-form > .pj-btn-tertiary { align-self: flex-start; }
+.ptx-modal-form { display: flex; flex-direction: column; gap: var(--pj-space-5); min-width: 0;
+  > * { margin-block: 0; }
+  > pj-error-summary:empty { display: none; } }
+.ptx-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: var(--pj-space-5) var(--pj-space-4); align-items: end; min-width: 0; }
 .ptx-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: var(--pj-space-4); margin-bottom: var(--pj-space-5); }
 .ptx-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pj-space-5); margin-bottom: var(--pj-space-4); }
 .ptx-period { max-width: 30rem; margin-bottom: var(--pj-space-4); }

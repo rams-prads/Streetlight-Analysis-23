@@ -1,10 +1,10 @@
 # Module gap map
 
-What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 23 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 6 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 022 to 031 and 034; PTX-FR-031) have been built since and are counted here.
+What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 23 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 6, 8 and 9 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 022 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037) have been built since and are counted here.
 
 ## 1. Summary
 
-Of the 401 requirements checked, 93 are built, 83 are partly built and 225 are missing. Document Management (31 requirements) is left out, as agreed.
+Of the 401 requirements checked, 109 are built, 70 are partly built and 222 are missing. Document Management (31 requirements) is left out, as agreed.
 
 How to read the marks:
 
@@ -18,7 +18,7 @@ The marks come from reading the code, tables, screens and tests. Building Permis
 
 | Module | Phase | Build dates in the plan | Planned effort (person-days) | Requirements | Built | Partly | Missing |
 |---|---|---|---|---|---|---|---|
-| PTX Property Tax | 1 | 2026-11-30 to 2027-04-19 | 453 | 38 | 15 | 20 | 3 |
+| PTX Property Tax | 1 | 2026-11-30 to 2027-04-19 | 453 | 38 | 31 | 7 | 0 |
 | WTR Water, Sewerage and Utility Billing | 1 | 2026-11-30 to 2027-04-19 | 398 | 35 | 16 | 14 | 5 |
 | GRV Grievance and RTI | 1 | 2026-11-30 to 2027-04-19 | 333 | 30 | 18 | 8 | 4 |
 | FIN Finance and Accounting | 1 | 2026-11-30 to 2027-04-19 | 313 | 30 | 24 | 6 | 0 |
@@ -37,7 +37,7 @@ The marks come from reading the code, tables, screens and tests. Building Permis
 | MPM Municipal Property | 4 | 2027-11-05 to 2028-04-19 | 171 | 15 | 0 | 0 | 15 |
 | LGL Legal Cases | 4 | 2027-11-05 to 2028-04-19 | 161 | 17 | 0 | 0 | 17 |
 | GSC Government Schemes | 4 | 2027-11-05 to 2028-04-19 | 166 | 14 | 0 | 0 | 14 |
-| **Total** | | | | **432** | **93** | **83** | **225** |
+| **Total** | | | | **432** | **109** | **70** | **222** |
 
 ## 2. What to know before choosing the order
 
@@ -104,36 +104,20 @@ No existing table will be changed without your agreement.
 
 Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
 
-15 built, 20 partly built, 3 missing.
+31 built, 7 partly built, 0 missing.
 
-Tests: one end-to-end file. The billing, collection and recovery core is complete. What is left is mostly notices, links to other modules, and the map-based parts.
+Tests: five files: the main walk, disputes and notices, parcels, rules, and the sample data. Everything that can be built here is done. What is left waits for a live state connection, an elevation service, or a module with no code yet (Document Management, Legal Cases, Town Planning, Government Schemes).
 
-**Built:** 004 Survey footprints against assessments (tax-gap map, footprint checks and field surveys); 005 Correct non-tax data (with history and audit); 007 New assessment with special notice; 010 Vacant land tax; 017 Mutation by application; 019 Demolition and closing; 020 Demand each half-year (posts to Finance); 021 Bill corrections with approval; 023 Collection and early-payment rebate (gateway and BBPS are stand-ins); 024 Cheque bounce, cancellation, refund; 025 Daily reconciliation; 028 One-time settlement and waivers; 029 Write-off and remission; 030 No-dues and assessment certificates (eSign and DigiLocker wait for outside services); 031 Complaints from Grievance (grievance hands over tax complaints with the property number; the action taken goes back, or the complaint does).
+**Built:** 001 Parcel, building and unit IDs (parcel, building and unit numbers, with a provisional parcel number until the ULPIN is known, the state number and every old number); 002 Start assessment from an occupancy certificate (each certificate arrives from Building Permissions. The assessment opens by itself, or an officer adds what is missing); 004 Survey footprints against assessments (tax-gap map, footprint checks and field surveys); 005 Correct non-tax data (with history and audit); 006 Tax calculation (annual rental, unit area and capital value methods, with road, corner and zone factors. Which method applies is a rate table choice); 007 New assessment with special notice; 008 Self-assessment (an under-declaration penalty needs a show-cause notice first); 009 Apartments (the builder is taxed for unsold flats, and each flat gets its own number when its deed is recorded); 010 Vacant land tax; 011 Reassessment (trade licences on homes are listed for the officer to act on); 012 General revision of rates (with limits on the rise and fall, and a preview by ward before approval); 013 Back-assessment (after a show-cause notice); 016 Mutation from registration deeds (a certain match changes the owner by itself and the rest go to an officer. Deeds arrive through a stand-in); 017 Mutation by application; 018 Split and merge properties (the plot is cut or joined on the map, and the areas and arrears follow); 019 Demolition and closing; 020 Demand each half-year (posts to Finance); 021 Bill corrections with approval; 022 Bills and reminders by SMS, WhatsApp, email (in the citizen's chosen language and channel, through a stand-in sender); 023 Collection and early-payment rebate (gateway and BBPS are stand-ins); 024 Cheque bounce, cancellation, refund; 025 Daily reconciliation; 028 One-time settlement and waivers; 029 Write-off and remission; 030 No-dues and assessment certificates (eSign and DigiLocker wait for outside services); 031 Complaints from Grievance (grievance hands over tax complaints with the property number; the action taken goes back, or the complaint does); 032 DCB, efficiency and heat maps (includes the assessments-added and growth reports); 034 Usage segments within a unit (part uses with their own dates, trade licence, bill line and end, and towers and hoardings on the roof); 035 Road and location factors from the map (road, width, corner, frontage and distance to a main road come from the city map. Officers can overrule them with a reason, and properties to revise are listed); 036 Self-declared PG, hostel and homestay use (checked against trade licences and room listings. Water and User Charges are sent an event they do not use yet); 037 Rainwater harvesting rebate or penalty (the certificate is recorded by an officer until Building Permissions issues it).
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
-| PTX-FR-001 | Parcel, building and unit IDs | Partly | Must | Medium | Properties have a city number (UPIN), complex and unit numbers and old numbers. No ULPIN, no parcel-building-unit hierarchy, no provisional parcel IDs. | feeds WTR, TRL, UCH*, SWM*, BPM, MPM*, FNC, GSC* |
-| PTX-FR-002 | Start assessment from an occupancy certificate | Missing | Must | Medium | The certificate number can be typed in; nothing arrives from Building Permissions. | needs BPM |
-| PTX-FR-003 | State property tax platform sync | Partly | Must | Large | Import and export run against a stand-in. No DCB reconciliation before cut-over, no live state connection. | outside access (2.5) |
-| PTX-FR-006 | Tax calculation | Partly | Must | Medium | Annual rental value works in full. Unit area and capital value methods are not there (Telangana does not need them). | nothing else |
-| PTX-FR-008 | Self-assessment | Partly | Must | Small | Works to payment and verification. No show-cause notice before an under-declaration penalty. | needs TPL* |
-| PTX-FR-009 | Apartments | Partly | Must | Small | Units and shared areas are worked out. Units are not split as sale deeds arrive. | nothing else |
-| PTX-FR-011 | Reassessment | Partly | Must | Small | Works. A trade licence on a home does not trigger one. | needs TRL, TPL* |
-| PTX-FR-012 | General revision of rates | Partly | Must | Small | Runs ward by ward. No cap on increase or floor on decrease. | nothing else |
-| PTX-FR-013 | Back-assessment | Partly | Must | Small | Works to the year limit. No show-cause notice first. | nothing else |
-| PTX-FR-014 | Setback deviation penalty | Partly | Must | Medium | Penalty is charged from typed measurements. No show-cause notice, referral to Town Planning or road-widening surrender. | needs TPL* |
-| PTX-FR-015 | Exemptions and concessions | Partly | Should | Small | Works. No renewal reminders; nothing arrives from Government Schemes. | needs GSC* |
-| PTX-FR-016 | Mutation from registration deeds | Partly | Must | Small | Deeds arrive through a stand-in and an officer opens the case. A certain match is not mutated automatically. | feeds WTR, TRL, UCH*, SWM*, BPM, MPM*, FNC, GSC* |
-| PTX-FR-018 | Split and merge properties | Partly | Must | Medium | Records, parent links and arrears work. The parcel shape on the map is not split or merged. | needs TPL* |
-| PTX-FR-022 | Bills and reminders by SMS, WhatsApp, email | Partly | Must | Small | Messages and delivery log work through a stand-in sender. The citizen's preferred language is not used. | nothing else |
-| PTX-FR-026 | Objection, revision petition, appeal | Partly | Must | Medium | Heard inside Property Tax. Not registered as Legal cases; disputed amounts are not held out of recovery. | needs DMS*, LGL* |
-| PTX-FR-027 | Interest, arrears and recovery ladder | Partly | Must | Medium | Interest, ageing and six recovery steps work. No show-cause notice and hearing before a penalty, distraint or attachment. | needs LGL* |
-| PTX-FR-032 | DCB, efficiency and heat maps | Partly | Must | Small | All there except the 15th Finance Commission growth report. | nothing else |
+| PTX-FR-003 | State property tax platform sync | Partly | Must | Medium | Import, export and the ward totals check before cut-over, signed by a second officer, all work. The live state connection waits for access. | outside access (2.5) |
+| PTX-FR-014 | Setback deviation penalty | Partly | Must | Small | Penalty after a show-cause notice, referrals to Town Planning and land given for roads are recorded. The answers are typed in until Town Planning is built. | needs TPL* |
+| PTX-FR-015 | Exemptions and concessions | Partly | Should | Small | Validity, reminders and combination rules work. Scheme concessions are entered by hand until Government Schemes is built. | needs GSC* |
+| PTX-FR-026 | Objection, revision petition, appeal | Partly | Must | Small | Every dispute is on one register with hearings, stays and orders, and disputed amounts are held out of recovery. Moves to Legal Cases when that is built. | needs DMS*, LGL* |
+| PTX-FR-027 | Interest, arrears and recovery ladder | Partly | Must | Small | A show-cause notice and hearing come before each penalty, distraint, attachment or sealing. Cases move to Legal Cases when that is built. | needs LGL* |
 | PTX-FR-033 | Property dossier in Document Management | Partly | Must | Large | Documents are kept in the module. Waits for the DMS upgrade. | needs DMS* |
-| PTX-FR-034 | Usage segments within a unit | Partly | Must | Large | Part of a floor can be taxed differently. No segment with its own dates and trade licence, no towers or hoardings, no ending when a licence lapses. | needs TRL, DMS* |
-| PTX-FR-035 | Road and location factors from the map | Partly | Must | Large | Road class is typed and priced. Width, corner and frontage are not derived from the map; no list of parcels to revise. | needs ENG*, TPL* |
-| PTX-FR-036 | Self-declared PG, hostel and homestay use | Missing | Must | Medium | Nothing yet. | needs TRL; feeds WTR, UCH*, SWM*, BPM, MPM*, FNC, GSC* |
-| PTX-FR-037 | Rainwater harvesting rebate or penalty | Missing | Could | Small | Nothing yet. | needs BPM |
 | PTX-FR-038 | Floors detected from elevation data | Partly | Should | Medium | Floors seen can be loaded and compared. No platform elevation service to compute them. | needs TPL*; outside access (2.5) |
 
 ### 3.2 WTR Water, Sewerage and Utility Billing
@@ -372,7 +356,7 @@ Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
 
 1 built, 15 partly built, 9 missing.
 
-Tests: none. It is a first slice: the main path works, but it does not talk to Town Planning, Fire NOC, Finance or Property Tax.
+Tests: none. It is a first slice: the main path works, but it does not talk to Town Planning, Fire NOC or Finance. Property Tax gets its occupancy certificates.
 
 **Built:** 003 Route by size, height and use.
 
@@ -391,7 +375,7 @@ Tests: none. It is a first slice: the main path works, but it does not talk to T
 | BPM-FR-012 | Commencement and stages | Partly | Must | Small | Plinth and roof checks. No photos with position. | needs DMS* |
 | BPM-FR-013 | Deviation during construction | Partly | Must | Medium | Worked out from the measured area. No imagery, no referral. | feeds TPL* |
 | BPM-FR-014 | Revision, revalidation, transfer | Missing | Should | Medium | Nothing yet. | needs DMS* |
-| BPM-FR-015 | Occupancy certificate | Partly | Must | Medium | Issued after stages, penalty and NOCs. Nothing goes to Property Tax; no as-built drawings or final Fire NOC check. | feeds PTX, FNC, FIN, TPL* |
+| BPM-FR-015 | Occupancy certificate | Partly | Must | Medium | Issued after stages, penalty and NOCs, and handed to Property Tax. No as-built drawings or final Fire NOC check. | feeds PTX, FNC, FIN, TPL* |
 | BPM-FR-016 | Partial occupancy certificate | Missing | Should | Small | Nothing yet. | feeds PTX |
 | BPM-FR-017 | Green building incentives | Missing | Should | Small | Nothing yet. | nothing else |
 | BPM-FR-018 | Public map and objections | Partly | Must | Medium | Anyone can check a permit's QR. No public map or objections. | needs TPL* |
@@ -644,17 +628,17 @@ The order follows the plan's phases, and finishes partly built modules before st
 | 5 (built) | Grievance to Water and Property Tax | GRV-FR-011, 014; WTR-FR-028, 029, 030; PTX-FR-031 | One complaint, one place; area incidents. The rest of 011, 014 and 029 waits for modules that have no code yet, and 030 was finished in batch 6 |
 | 6 (built) | Water operations | WTR-FR-001, 022, 023, 024, 025, 026, 027, 031, 034 | Zones first: schedules, incidents and NRW all rest on them |
 | 7 | Water connections and sewerage | WTR-FR-003, 005, 006, 007, 008, 009, 010, 011, 012, 013, 014, 017, 019, 021 | Sewerage first |
-| 8 | Property Tax notices and rules | PTX-FR-008, 009, 011, 012, 013, 014, 015, 016, 022, 026, 027, 032 | Mostly small, and most are legal safeguards |
-| 9 | Property Tax structure and map | PTX-FR-001, 018, 034, 035, 036 | Large; Trade Licences and User Charges use the result |
+| 8 (built) | Property Tax notices and rules | PTX-FR-008, 009, 011, 012, 013, 014, 015, 016, 022, 026, 027, 032, 037 | Most are legal safeguards. The rest of 014, 015, 026 and 027 waits for Town Planning, Government Schemes and Legal Cases |
+| 9 (built) | Property Tax structure and map | PTX-FR-001, 002, 006, 018, 034, 035, 036, and the cut-over check of 003 | Trade Licences and User Charges use the result |
 | 10 | Finance remainder | FIN-FR-001, 015, 024, 027 | Small gaps in the most complete module |
-| 11 | Outside connections, as access arrives | GRV-FR-001, 002, 004, 005, 006; PTX-FR-003, 006, 038; WTR-FR-033, 035; FIN-FR-013, 019 | Waits for section 2.5 |
+| 11 | Outside connections, as access arrives | GRV-FR-001, 002, 004, 005, 006; PTX-FR-003, 038; WTR-FR-033, 035; FIN-FR-013, 019 | Waits for section 2.5 |
 
 ### Stage B: finish the partly built Phase 2 modules (build ends 2027-08-17)
 
 | Batch | Work | Requirements | Why here |
 |---|---|---|---|
-| 12 | Building Permissions: tests and links | BPM-FR-006, 009, 010, 011, 015, 016; PTX-FR-002; FNC-FR-003, 004, 013 | Starts with an end-to-end test, as there is none. Then Fire NOC, Finance and Property Tax |
-| 13 | Building Permissions: the rest that stands alone | BPM-FR-004, 007, 008, 012, 014, 017, 018, 019, 020, 022, 024; PTX-FR-037 | No Town Planning needed |
+| 12 | Building Permissions: tests and links | BPM-FR-006, 009, 010, 011, 015, 016; FNC-FR-003, 004, 013 | Starts with an end-to-end test, as there is none. Then Fire NOC and Finance |
+| 13 | Building Permissions: the rest that stands alone | BPM-FR-004, 007, 008, 012, 014, 017, 018, 019, 020, 022, 024 | No Town Planning needed |
 | 14 | Fire NOC: inspections, audits and enforcement | FNC-FR-005, 006, 007, 008, 009, 011, 015, 016, 017 | Needs hydrants from batch 6 |
 | 15 | Trade Licences: links and small gaps | TRL-FR-002, 007, 009, 011, 016, 018, 019, 020, 021, 023 | Needs segments from batch 9 |
 
@@ -680,4 +664,4 @@ PTX-FR-033, WTR-FR-032 and the last part of GRV-FR-022 wait for the Document Man
 
 ### Next pick
 
-Batches 1 to 6 are built. Next is the rest of Property Tax (batches 8 and 9, with PTX-FR-002, 003, 006 and 037 brought forward), so that one whole module is finished. Of the Phase 1 modules it has the most left to do, and Trade Licences and User Charges need its results. Water connections and sewerage (batch 7) follow.
+Batches 1 to 6, 8 and 9 are built, so Property Tax has nothing left that can be built without outside access or a later module. Water connections and sewerage (batch 7) come next, then what is left of Finance (batch 10). Both finish Phase 1 except for its outside connections.

@@ -12,12 +12,13 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Dict, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.models import Ward
-from app.db.ptx_models import PtxCounter, PtxProperty, PtxRecoveryCase, utcnow
+from app.db.fin_models import FinHeadMap, FinPeriod
+from app.db.ptx_models import PtxCounter, PtxLedger, PtxProperty, PtxRecoveryCase, utcnow
 from app.db.ptx_seed import CENTRES, SEED_ACTOR, TENANT
 
 logger = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ async def seed_ptx_more(db: AsyncSession) -> None:
     wards = {w.ward_number: w.id for w in (await db.execute(select(Ward).where(Ward.tenant_id == TENANT, Ward.ward_number.in_(CENTRES)))).scalars().all()}
     if len(wards) < len(CENTRES):
         return
-    parts = (_properties, _setbacks, _recovery, _earlier_years, _reliefs, _home_notice, _part_uses, _builder, _guest_rooms, _certificates, _numbers, _cutover)
+    parts = (_properties, _opening_in_books, _setbacks, _recovery, _earlier_years, _reliefs, _home_notice, _part_uses, _builder, _guest_rooms, _certificates, _numbers, _cutover)
     for part in parts:
         try:
             await part(db, wards)
@@ -113,6 +114,42 @@ async def _properties(db: AsyncSession, wards: Dict[int, str]) -> None:
         if after_due <= today():
             await run_interest(db, SEED_ACTOR, TENANT, after_due)
             await db.commit()
+
+
+async def _opening_in_books(db: AsyncSession, wards: Dict[int, str]) -> None:
+    """The demo books may have begun already: what these properties owed on that day comes in as an opening balance, as for the others."""
+    from app.api.v1.fin.common import FinContext, get_setting
+    from app.api.v1.fin.vouchers import new_voucher, post_voucher, submit_voucher
+
+    begin, setup = await get_setting(db, TENANT, "posting.beginDate"), (await get_setting(db, TENANT, "posting.modules") or {}).get("PTX")
+    if not begin or not setup:
+        return
+    begin = datetime.date.fromisoformat(begin)
+    held = (await db.execute(select(PtxLedger.bucket, func.sum(PtxLedger.amount)).join(PtxProperty, PtxProperty.id == PtxLedger.property_id).where(
+        PtxLedger.tenant_id == TENANT, PtxLedger.entry_date < begin, PtxProperty.old_assessment_no.in_(PLOTS)).group_by(PtxLedger.bucket))).all()
+    heads = dict((await db.execute(select(FinHeadMap.source_code, FinHeadMap.account_head_id).where(FinHeadMap.tenant_id == TENANT, FinHeadMap.module == "PTX"))).all())
+    legs: Dict[str, Decimal] = {}
+    for bucket, amount in held:
+        head = heads.get(f"BUCKET:{bucket}") or heads["SUSPENSE"]
+        legs[head] = legs.get(head, Decimal("0")) + Decimal(str(amount))
+    municipal = heads["OPENING"]
+    legs[municipal] = legs.get(municipal, Decimal("0")) - sum(legs.values(), Decimal("0"))
+    lines = [{"account_head_id": h, "function_id": setup["functionId"], "ward_id": None, "debit": a if a > 0 else Decimal("0"), "credit": -a if a < 0 else Decimal("0"),
+              "narration": None} for h, a in legs.items() if a != 0]
+    if len(lines) < 2:
+        return
+    officer, commissioner = (FinContext(tenant_id=TENANT, user={}, username=u, roles={r}, ip="127.0.0.1")
+                             for u, r in (("accounts.officer@gwmc.gov.in", "accounts_officer"), ("commissioner@gwmc.gov.in", "commissioner")))
+    closed = (await db.execute(select(FinPeriod).where(FinPeriod.tenant_id == TENANT, FinPeriod.status == "CLOSED"))).scalars().all()
+    for period in closed:
+        period.status = "OPEN"
+    await db.flush()
+    voucher = await new_voucher(db, officer, voucher_type="OPENING", fund_id=setup["fundId"], voucher_date=begin, narration="Opening balances of the later sample properties (demo)",
+                                lines=lines, source_key="OPENING:MODULE:PTX:SAMPLES")
+    await submit_voucher(db, officer, voucher)
+    await post_voucher(db, commissioner, voucher)
+    for period in closed:
+        period.status = "CLOSED"
 
 
 # ---- notices, disputes and recovery ----
@@ -273,17 +310,20 @@ async def _numbers(db: AsyncSession, wards: Dict[int, str]) -> None:
 
 
 async def _cutover(db: AsyncSession, wards: Dict[int, str]) -> None:
-    """The old system's totals beside what was loaded: two wards agree on the count, one does not."""
+    """The old system's totals beside what was loaded: every ward agrees but two, one short of a record and one short of some arrears."""
     from app.api.v1.ptx.common import today
-    from app.api.v1.ptx.cutover import run_check
+    from app.api.v1.ptx.cutover import _loaded, run_check
     from app.schemas.ptx_rules import CutoverIn, CutoverRow
-    ctx = _ctx(SEED_ACTOR)
-    count = {n: 0 for n in (14, 22, 35)}
-    for ward_id, in (await db.execute(select(PtxProperty.ward_id).where(PtxProperty.tenant_id == TENANT, PtxProperty.status == "ACTIVE", PtxProperty.source == "MIGRATION"))).all():
-        for n in count:
-            count[n] += wards[n] == ward_id
-    await run_check(CutoverIn(source="Old property tax system, ward totals", as_of=today(), rows=[
-        CutoverRow(ward_number=n, assessments=c + (n == 35), annual_demand=Decimal(9000 * c), arrears=Decimal(0), collection=Decimal(0)) for n, c in count.items()]), ctx, db)
+    loaded, rows = await _loaded(db, TENANT), []
+    for number, ward_id in sorted(wards.items()):
+        have = {k: Decimal(str(v or 0)) for k, v in loaded.get(ward_id, {}).items()}
+        if not have:
+            continue
+        rows.append(CutoverRow(ward_number=number, assessments=int(have.get("assessments", 0)) + (number == 35),
+                               annual_demand=have.get("annualDemand", Decimal(0)) + (Decimal("6240.00") if number == 35 else 0),
+                               arrears=have.get("arrears", Decimal(0)) + (Decimal("1850.00") if number == 48 else 0),
+                               collection=have.get("collection", Decimal(0))))
+    await run_check(CutoverIn(source="Old property tax system, ward totals", as_of=today(), rows=rows), _ctx(SEED_ACTOR), db)
 
 
 def _ago(days: int) -> datetime.date:

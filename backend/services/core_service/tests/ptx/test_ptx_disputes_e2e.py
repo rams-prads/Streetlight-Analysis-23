@@ -55,6 +55,10 @@ async def scenario():
             await serve(api, again["noticeNo"])
             mine = await api.get("/citizen/account", CITIZEN, number=approved["upin"], mobile="9100000801")
             assert mine["showCauses"][0]["actions"] == ["REPLY"] and mine["showCauses"][0]["replyUntil"]
+            # the owner's home page says a notice is waiting
+            await api.post("/citizen/my-properties", {"number": approved["upin"], "mobileNumber": "9100000801"}, CITIZEN)
+            home = next(p for p in await api.get("/citizen/my-properties", CITIZEN) if p["upin"] == approved["upin"])
+            assert [n["caseNo"] for n in home["toAnswer"]] == [sc["caseNo"]] and home["toAnswer"][0]["replyUntil"]
             reply = {"text": "The first floor was finished only last month.", "documents": ["photo-1"]}
             await api.post(f"/citizen/show-causes/{sc['caseNo']}/reply", {**reply, "mobileNumber": "9999999999"}, CITIZEN, expect=404)
             answered = await api.post(f"/citizen/show-causes/{sc['caseNo']}/reply", {**reply, "mobileNumber": "9100000801"}, CITIZEN)
@@ -128,6 +132,8 @@ async def scenario():
             stayed = await api.post(f"/disputes/{case['disputeNo']}/events", {"kind": "STAY", "note": "Interim stay of recovery", "orderNo": "IA 2/2026"}, OFFICER)
             assert stayed["stayActive"] and stayed["recoverable"] == 0
             assert (await api.get("/disputes", OFFICER, stayed="true"))["total"] == 1
+            ageing = await api.get("/arrears/ageing", OFFICER)
+            assert (await api.get("/disputes/summary", OFFICER))["held"] == ageing["disputed"] == stayed["totalDue"]                              # both pages hold the same sum
             blocked = await client.post(f"/api/v1/ptx/recovery/{rec['caseNo']}/advance", headers=api.h(OFFICER), json={"remark": "Next step"})
             assert blocked.status_code == 400 and "stayed" in blocked.text
             assert not (await api.post("/notices", {"noticeType": "RECOVERY", "upins": [rec["upin"]]}, OFFICER))["issued"]

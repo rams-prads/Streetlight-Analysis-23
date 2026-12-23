@@ -67,6 +67,8 @@ interface MyProperty {
   dueBy: string | null;
   /** OWN: the citizen's own property. OTHER: a family/friend's property they chose to keep after paying for it. */
   relation: 'OWN' | 'OTHER';
+  /** Show-cause notices waiting for the owner's answer. */
+  toAnswer?: { caseNo: string; purposeName: string; purposeNameTe: string; replyUntil: string | null }[];
 }
 
 /**
@@ -265,6 +267,25 @@ export class PtxCitizenComponent implements OnInit, OnDestroy {
       const tag = this.tagFor(p.totalDue, p.overdue);
       return { id: p.upin, title: p.doorNo || p.upin, sub: p.address, value: p.totalDue > 0 ? moneyExact(p.totalDue) : '', tag: tag.text, tone: tag.tone };
     });
+  }
+
+  /** Notices on the citizen's own properties that need an answer, the nearest last date first. */
+  readonly noticesToAnswer = computed<PjItem[]>(() => this.mineOwn()
+    .flatMap((p) => (p.toAnswer || []).map((n) => ({ p, n })))
+    .sort((x, y) => (x.n.replyUntil || '9999').localeCompare(y.n.replyUntil || '9999'))
+    .map(({ p, n }) => {
+      const place = p.doorNo || p.address;
+      return {
+        id: `${p.upin}|${n.caseNo}`,
+        title: this.L(n.purposeName, n.purposeNameTe),
+        sub: n.replyUntil ? this.L(`${place}. Answer by ${dateText(n.replyUntil)}.`, `${place}. ${dateText(n.replyUntil)} లోపు సమాధానం ఇవ్వండి.`) : place,
+        value: '', tag: this.L('Needs your answer', 'మీ సమాధానం కావాలి'), tone: 'pending' as PjTone,
+      };
+    }));
+
+  openNotice(id: string): void {
+    const p = this.mineOwn().find((m) => m.upin === id.split('|')[0]);
+    if (p) this.openMine(p, 'notices');
   }
 
   openItem(upin: string): void {

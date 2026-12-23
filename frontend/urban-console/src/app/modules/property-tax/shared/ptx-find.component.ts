@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, inject, input, model, output, signal } from '@angular/core';
 import { Page, PropertySummary } from '../../../core/models/ptx.model';
 import { PtxService } from '../../../core/services/ptx.service';
+import { fullAddress } from '../ptx-utils';
 
 let nextId = 0;
 
@@ -20,7 +21,7 @@ let nextId = 0;
       <ul class="ptx-find-list" role="listbox" [id]="listId" aria-label="Properties that match">
         @for (p of found(); track p.upin; let i = $index) {
           <li role="option" [id]="listId + '-' + i" [class.on]="i === at()" [attr.aria-selected]="i === at()" (mousedown)="$event.preventDefault(); pick(p)">
-            <b>{{ p.upin }}</b><span>{{ p.ownerNames }} · {{ p.doorNo ? p.doorNo + ', ' : '' }}{{ p.address }}</span>
+            <b>{{ p.upin }}</b><span>{{ p.ownerNames }} · {{ fullAddress(p.doorNo, p.address) }}</span>
           </li>
         } @empty { <li class="none" role="presentation">{{ failed() ? 'The search did not work. Try again.' : 'No property matches.' }}</li> }
       </ul>
@@ -29,6 +30,7 @@ let nextId = 0;
   `,
 })
 export class PtxFindComponent implements OnInit, OnDestroy {
+  readonly fullAddress = fullAddress;
   readonly value = model<string>('');
   readonly fieldId = input('ptx-find');
   readonly label = input('Property');

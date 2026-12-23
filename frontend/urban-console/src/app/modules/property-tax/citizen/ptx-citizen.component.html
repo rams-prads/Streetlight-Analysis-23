@@ -103,6 +103,13 @@
       <p class="pj-citizen-lead">{{ L('Property tax on your properties', 'మీ ఆస్తులపై ఆస్తి పన్ను') }}</p>
     </header>
 
+    @if (noticesToAnswer().length) {
+      <section class="pj-citizen-section">
+        <h2>{{ L('Notices to answer', 'సమాధానం ఇవ్వాల్సిన నోటీసులు') }}</h2>
+        <pj-item-list [items]="noticesToAnswer()" (open)="openNotice($event.id)" />
+      </section>
+    }
+
     @if (mine()) {
       @if (mineOwn().length) {
         <pj-owe [label]="totalDue() > 0 ? L('You owe', 'మీరు చెల్లించాల్సింది') : L('Nothing to pay', 'చెల్లించాల్సింది లేదు')" [amount]="totalDue()"

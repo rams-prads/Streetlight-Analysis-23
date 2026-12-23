@@ -22,7 +22,7 @@ import { errorText } from '../../../ptx-utils';
           <pj-figure label="Tax a year now" [value]="short(d.now)" [exact]="exact(d.now)" />
           <pj-figure label="After the revision" [value]="short(d.after)" [exact]="exact(d.after)" />
           <pj-figure label="Change" [value]="d.now ? change(d.now, d.after) : '–'" />
-          <pj-figure label="Held at the limit" [value]="count(d.limited, 'property', 'properties')" />
+          <pj-figure label="Properties at the limit" [value]="d.limited + ''" />
         </div>
         <div class="pj-table-wrap"><table class="pj-table"><caption>By ward</caption>
           <thead><tr><th scope="col">Ward</th><th scope="col" class="pj-num">Properties</th><th scope="col" class="pj-num">Now</th><th scope="col" class="pj-num">After</th><th scope="col" class="pj-num">Change</th></tr></thead>

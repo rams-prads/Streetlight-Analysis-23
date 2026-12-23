@@ -219,19 +219,20 @@ async def growth_report(ctx: PtxContext = Depends(ptx_context), db: AsyncSession
         old = years.get(fy, {"demand": Decimal("0"), "collection": Decimal("0")})
         years[fy] = {"demand": old["demand"] + row["demand"], "collection": old["collection"] + row["collection"], "partial": start == this_year}
         start = start.replace(year=start.year + 1)
-    out, before = [], None
+    out = []
     for fy in sorted(years):
         y = years[fy]
         known = [rates[k] for k in sorted(rates) if k <= fy][-5:]
         needed = round(sum(known) / len(known), 2) if known else None
-        grew = round(float((y["collection"] - before) / before * 100), 2) if before else None
+        # only against the year just before: with a year missing there is nothing to compare
+        before = years.get(f"{int(fy[:4]) - 1}-{int(fy[:4]) % 100:02d}", {}).get("collection")
+        grew = round(float((y["collection"] - before) / before * 100), 2) if before and before > 0 else None
         partial = bool(y.get("partial"))
         out.append({"financialYear": fy, "demand": _f(y["demand"]), "collection": _f(y["collection"]), "growthPercent": grew, "stateGrowthPercent": needed,
                     "yearsAveraged": len(known), "partial": partial,
                     "result": None if grew is None or needed is None or partial else ("MET" if grew >= needed else "NOT_MET")})
-        before = y["collection"] if y["collection"] > 0 else None
     return {"rows": out, "stateGrowthSet": bool(rates),
-            "note": "Collection is net of cancelled and returned receipts. The current year is still running, so it is not judged yet."}
+            "note": "Collection is net of cancelled and returned receipts. The current year is still running, so it is not judged yet. A year is compared only when the year before it is on record."}
 
 
 @router.get("/reports/assessments-added")

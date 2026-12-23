@@ -47,7 +47,7 @@ async def ensure_ids(db: AsyncSession, actor: str, prop: PtxProperty) -> PtxUnit
         if near:
             building, parcel = near
     if parcel is None:
-        parcel = PtxParcel(tenant_id=prop.tenant_id, parcel_no=await new_doc_no(db, prop.tenant_id, "PRV", "parcel"), is_provisional=True,
+        parcel = PtxParcel(tenant_id=prop.tenant_id, parcel_no=await new_doc_no(db, prop.tenant_id, "TPN", "parcel"), is_provisional=True,
                            ward_id=prop.ward_id, created_by=actor)
         db.add(parcel)
         await db.flush()

@@ -2,6 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { Notice } from '../../../../../core/models/ptx.model';
 import { dateText, moneyExact } from '../../../../../shared/format/pj-format';
 import { PjSummaryRow, PjTone, SidePanelComponent, SummaryListComponent, TagComponent } from '../../../../../shared/ui';
+import { fullAddress } from '../../../ptx-utils';
 
 /** The kinds of notice, in words. */
 export const NOTICE_TYPES: { value: Notice['noticeType']; label: string }[] = [
@@ -60,7 +61,7 @@ export class NoticePanelComponent {
     const rows: PjSummaryRow[] = [
       { label: 'Kind', value: noticeTypeText(n.noticeType) },
       { label: 'Property number (UPIN)', value: n.upin, mono: true },
-      { label: 'Address', value: n.doorNo ? `${n.doorNo}, ${n.address}` : n.address },
+      { label: 'Address', value: fullAddress(n.doorNo, n.address) },
       ...(n.amount ? [{ label: 'Amount', value: moneyExact(n.amount) }] : []),
       { label: 'Issued', value: `${dateText(n.issuedAt)}, by ${n.issuedBy}` },
     ];

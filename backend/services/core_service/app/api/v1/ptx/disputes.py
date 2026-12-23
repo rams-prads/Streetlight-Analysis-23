@@ -18,7 +18,7 @@ from app.db.session import get_read_db, get_write_db
 from app.schemas.ptx_disputes import CourtCaseCreate, DisputeClose, DisputeEvent
 from .assess import effective_period_start
 from .common import (
-    PtxAPIRoute, PtxContext, audit, bad_request, balances, dues_total, get_setting, load_property, new_doc_no, not_found, notify, page,
+    PtxAPIRoute, PtxContext, audit, bad_request, balances, bulk_balances, dues_total, get_setting, load_property, new_doc_no, not_found, notify, page,
     paginate, ptx_context, timeline, today, ward_maps,
 )
 from .revise import actor_name, apply_order, day, owner_names, tell_owners
@@ -174,7 +174,11 @@ async def dispute_summary(ctx: PtxContext = Depends(ptx_context), db: AsyncSessi
     rows = (await db.execute(select(PtxDispute).where(PtxDispute.tenant_id == ctx.tenant_id, PtxDispute.status == "OPEN",
                                                       ctx.ward_filter(PtxDispute.ward_id)))).scalars().all()
     soon = today() + datetime.timedelta(days=14)
-    return {"open": len(rows), "courtCases": sum(1 for d in rows if d.kind == "COURT_CASE"), "held": float(sum((money(d.held_amount) for d in rows), Decimal("0"))),
+    # the same rule as the arrears page: a stay holds everything owed, a dispute only its own amount
+    ids = sorted({d.property_id for d in rows})
+    hold, dues = await holds(db, ctx.tenant_id, ids), await bulk_balances(db, ctx.tenant_id, ids)
+    due = {i: max(dues_total(dues[i]), Decimal("0")) for i in ids}
+    return {"open": len(rows), "courtCases": sum(1 for d in rows if d.kind == "COURT_CASE"), "held": float(sum((due[i] - recoverable(due[i], hold.get(i)) for i in ids), Decimal("0"))),
             "stays": sum(1 for d in rows if stay_active(d)), "hearingsSoon": sum(1 for d in rows if d.next_hearing_on and today() <= d.next_hearing_on <= soon)}
 
 

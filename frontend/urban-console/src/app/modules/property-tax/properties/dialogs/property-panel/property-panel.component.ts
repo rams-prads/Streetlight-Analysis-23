@@ -5,7 +5,7 @@ import { PtxService } from '../../../../../core/services/ptx.service';
 import { PtxI18nService } from '../../../../../core/services/ptx-i18n.service';
 import { dateText, inAdvance, moneyExact } from '../../../../../shared/format/pj-format';
 import { PjSummaryRow, PjTone, SidePanelComponent, SkeletonComponent, SummaryListComponent, TagComponent } from '../../../../../shared/ui';
-import { errorText } from '../../../ptx-utils';
+import { errorText, fullAddress } from '../../../ptx-utils';
 
 /** The status tag of a property: closed numbers first, otherwise how its tax stands. */
 export function propertyTag(p: Pick<PropertySummary, 'status' | 'paymentStatus'>): { tone: PjTone; key: string } {
@@ -79,7 +79,7 @@ export class PropertyPanelComponent {
     const d = this.detail()?.upin === r.upin ? this.detail() : null;
     const rows: PjSummaryRow[] = [{ label: 'Property number (UPIN)', value: r.upin, mono: true }];
     if (r.oldAssessmentNo) rows.push({ label: 'Old number', value: r.oldAssessmentNo, mono: true });
-    rows.push({ label: 'Address', value: [r.doorNo, r.address].filter((x) => x).join(', ') });
+    rows.push({ label: 'Address', value: fullAddress(r.doorNo, r.address) });
     rows.push({ label: this.i18n.t('ward'), value: `${r.wardNumber} · ${r.wardName}` });
     rows.push({ label: 'Type', value: r.propertyType === 'VACANT_LAND' ? 'Vacant land' : 'Building' });
     const due = d ? d.dues.totalDue : r.totalDue;

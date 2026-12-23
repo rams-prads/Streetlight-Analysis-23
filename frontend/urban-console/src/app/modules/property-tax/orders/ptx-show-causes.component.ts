@@ -10,7 +10,7 @@ import { PtxDocumentComponent } from '../shared/ptx-document.component';
 import { PtxChoice, PtxColumn, PtxListComponent, fact, placeFacts, ptxList, wardChoice } from '../shared/ptx-list.component';
 import { PtxOutcome, PtxOutcomeComponent } from '../shared/ptx-register';
 import { PtxTrailComponent } from '../shared/ptx-trail.component';
-import { dmy, errorText } from '../ptx-utils';
+import { dmy, errorText, sentence } from '../ptx-utils';
 import { ShowCauseNewComponent } from './dialogs/show-cause-new.component';
 import { ShowCauseStepComponent } from './dialogs/show-cause-step.component';
 import { OUTCOME_WORDS, PURPOSES, SHOW_CAUSE_STEPS, showCauseTag } from './order-words';
@@ -178,7 +178,7 @@ export class PtxShowCausesComponent implements OnInit {
   done(s: ShowCause | null): void {
     this.doing.set(null);
     if (!s) return;
-    const text = s.status === 'DECIDED' ? `Order ${s.orderNo} is given. ${s.effect || ''}` : s.status === 'CANCELLED' ? `${s.caseNo} is withdrawn.` : `${s.caseNo}: ${s.statusText}`;
+    const text = s.status === 'DECIDED' ? `Order ${s.orderNo} is given. ${sentence(s.effect)}` : s.status === 'CANCELLED' ? `${s.caseNo} is withdrawn.` : `${s.caseNo}: ${s.statusText}`;
     this.outcome.set({ tone: 'ok', text });
     this.refresh();
   }

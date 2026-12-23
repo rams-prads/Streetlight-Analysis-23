@@ -52,6 +52,10 @@ async def scenario(caplog):
             assert waiting["status"] == "ISSUED" and waiting["replyUntil"]                                # served: the demo citizen has something to answer
             assert len((await get(f"/properties/{own}"))["earlierYears"]) == 3
 
+            assert mine[0]["toAnswer"][0]["caseNo"] == waiting["caseNo"]
+            check = (await get("/migration/cutover-checks"))["items"][0]
+            assert check["wards"] == 5 and check["differences"] == 2                                      # two wards to look into, the rest agree
+
             async with AsyncSessionLocal() as db:
                 await seed_ptx_more(db)
             assert {path: (await get(path))["total"] for path in LISTS} == totals

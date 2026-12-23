@@ -36,7 +36,7 @@ const tagOf = (c: CutoverCheck): PtxTagText => (c.status === 'SIGNED_OFF' ? { to
             <tbody>
               @for (r of c.rows; track r.wardNumber) {
                 <tr><td>{{ r.wardNumber }} · {{ r.wardName }}</td>
-                  @for (k of figures; track k.key) { <td class="pj-num" [class.ptx-differs]="r.differs.includes(k.key)">{{ show(r.source, k.key) }}<span class="ptx-cell-note">{{ show(r.loaded, k.key) }}@if (r.differs.includes(k.key)) { , differs }</span></td> }</tr>
+                  @for (k of figures; track k.key) { <td class="pj-num" [class.ptx-differs]="r.differs.includes(k.key)">{{ show(r.source, k.key) }}<span class="ptx-cell-note">{{ show(r.loaded, k.key) + (r.differs.includes(k.key) ? ', differs' : '') }}</span></td> }</tr>
               }
             </tbody>
             @if (c.totals; as t) {

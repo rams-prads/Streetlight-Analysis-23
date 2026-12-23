@@ -31,7 +31,7 @@ const tagOf = (p: BuilderProject): PtxTagText => (p.status === 'OPEN' ? { tone: 
               <li>
                 <span><b>{{ u.unitNo }}</b><span class="ptx-cell-note">{{ floorName(u.floorNo) }}, {{ sqft(u.builtupSqft) }}, {{ pct(u.sharePercent) }} of the land</span></span>
                 @if (u.status === 'SOLD') { <span class="ptx-units-sold">Sold<span class="ptx-cell-note">{{ u.upin }}</span></span> }
-                @else if (canManage) { <button type="button" class="pj-btn pj-btn-secondary" (click)="sell(p, u)" [attr.aria-label]="'Record the sale of flat ' + u.unitNo">Sold</button> }
+                @else if (canManage) { <button type="button" class="pj-btn pj-btn-secondary" (click)="sell(p, u)" [attr.aria-label]="'Record the sale of flat ' + u.unitNo">Record sale</button> }
                 @else { <span class="ptx-muted">Unsold</span> }
               </li>
             }

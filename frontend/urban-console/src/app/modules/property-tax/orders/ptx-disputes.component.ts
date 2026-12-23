@@ -72,7 +72,7 @@ export class PtxDisputesComponent implements OnInit {
     { head: 'Dispute', text: (d) => d.kindName, sub: (d) => d.externalNo || d.refNo || d.disputeNo },
     { head: 'Property', text: (d) => d.upin || '', sub: (d) => d.address || '', from: 'md' },
     { head: 'Before', text: (d) => d.authority, from: 'lg' },
-    { head: 'Held back', text: (d) => moneyExact(d.heldAmount), num: true },
+    { head: 'In dispute', text: (d) => moneyExact(d.heldAmount), num: true },
     { head: 'Next hearing', text: (d) => (d.nextHearingOn && d.status === 'OPEN' ? dateText(d.nextHearingOn) : ''), from: 'md' },
     { head: 'State', tag: disputeTag },
   ];

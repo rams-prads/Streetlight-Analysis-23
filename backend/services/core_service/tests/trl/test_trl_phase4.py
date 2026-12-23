@@ -168,6 +168,7 @@ async def scenario():
             pt = next(x for x in case["records"] if x["code"] == "PROPERTY_TAX")
             assert pt["items"] and not pt["items"][0]["sample"] and "GWMC-P-00000002" in pt["items"][0]["text"]
             assert case["status"] == "NOTICE" and case["penalty"]["nowPercent"] == 25 and case["score"] >= 3
+            await api.post("/unlicensed/match", OFFICER)  # shops added to Property Tax since the sample records become cases now
             matched = await api.post("/unlicensed/match", OFFICER)
             assert matched["places"] >= u["open"] and matched["propertyTax"] >= 2 and matched["created"] == 0 and "places checked" in matched["message"]
 

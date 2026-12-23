@@ -478,6 +478,7 @@ pj-owe .pj-btn.pj-owe-pay:focus-visible { outline: 3px solid var(--pj-on-dark); 
 .pj-item-chevron { flex: 0 0 auto; color: var(--pj-slate); }
 
 .pj-citizen-card .pj-step-head { margin-bottom: 0; }
+.pj-citizen-card > .ptx-card-head { padding-inline: 0; padding-top: 0; }
 .pj-choice-help { display: block; }
 .pj-citizen .ptx-floor-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .pj-citizen-steps { list-style: none; margin: 0; padding: 0; }

@@ -203,6 +203,8 @@ async def scenario():
             first, second = growth["rows"][0], growth["rows"][1]
             assert first["financialYear"] == "2022-23" and second["growthPercent"] == -30.0 and second["stateGrowthPercent"] == 12.0 and second["result"] == "NOT_MET", growth["rows"]
             assert growth["rows"][-1]["partial"] and growth["rows"][-1]["result"] is None
+            on_record = {r["financialYear"][:4] for r in growth["rows"]}
+            assert all(r["growthPercent"] is None for r in growth["rows"] if str(int(r["financialYear"][:4]) - 1) not in on_record), growth["rows"]
             added = await api.get("/reports/assessments-added", OFFICER)
             assert added["added"] == sum(w["added"] for w in added["wards"]) == sum(s["added"] for s in added["sources"]) > 0
             assert (await api.get("/gis/setbacks", OFFICER))["points"] == []

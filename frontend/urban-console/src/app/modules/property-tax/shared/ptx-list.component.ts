@@ -100,7 +100,7 @@ export function ptxList<T>(ptx: PtxService, path: string, choices: PtxChoice[] =
                         @if (first) { <button type="button" class="pj-row-link" (click)="r.open(row)">{{ c.text!(row) }}</button> }
                         @else if (c.tag) { <pj-tag [tone]="c.tag(row).tone">{{ c.tag(row).text }}</pj-tag> }
                         @else { {{ c.text!(row) || '–' }} }
-                        @if (c.sub && c.sub(row); as sub) { <span [class]="first ? 'pj-cell-sub' : 'ptx-cell-note'">{{ sub }}</span> }
+                        @if (c.sub && c.sub(row); as sub) { <span [class]="first && isNumber(sub) ? 'pj-cell-sub' : 'ptx-cell-note'">{{ sub }}</span> }
                       </td>
                     }
                   </tr>
@@ -132,6 +132,8 @@ export function ptxList<T>(ptx: PtxService, path: string, choices: PtxChoice[] =
   `,
 })
 export class PtxListComponent<T> {
+  /** A number under the name is set in the number typeface; an address is not. */
+  readonly isNumber = (text: string): boolean => !/\s/.test(text);
   readonly list = input.required<PjRegister<T>>();
   readonly label = input.required<string>();
   readonly columns = input.required<PtxColumn<T>[]>();

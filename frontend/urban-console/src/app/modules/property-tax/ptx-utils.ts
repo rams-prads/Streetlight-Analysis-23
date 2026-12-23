@@ -10,6 +10,16 @@ export function newKey(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/** A server phrase shown as a sentence of its own: starts with a capital. */
+export function sentence(text: string | null | undefined): string {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
+}
+
+/** The door number and the address on one line, without saying the door number twice when the address begins with it. */
+export function fullAddress(doorNo: string | null | undefined, address: string): string {
+  return doorNo && !(address || '').includes(doorNo) ? [doorNo, address].filter((x) => x).join(', ') : address;
+}
+
 /** Plain-words error message: what went wrong and what to do next (PT-NF-42). */
 export function errorText(err: unknown): string {
   const e = err as HttpErrorResponse;
