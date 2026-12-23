@@ -5,7 +5,7 @@ property or licence already listed under their sign-in, or when they gave its nu
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.module_kit import bad_request, not_found, page, paginate, today
@@ -20,7 +20,7 @@ from .billing import bill_dict, ledger_rows, together
 from .common import UchContext, audit, balances, get_setting, local_now, note, owed, owed_by, uch_context, wards_of
 from .fines import fine_dict, pickup_dict
 from .money import KINDS, receipt_dict
-from .parking import action_dict, pass_dict, ticket_dict
+from .parking import action_dict, inside_now, pass_dict, ticket_dict
 from .rates import categories
 from .recovery import concession_dict, concessions_of
 from .roads import committee_dict, event_dict
@@ -135,7 +135,17 @@ async def home(ctx: UchContext = Depends(uch_context), db: AsyncSession = Depend
         inside.append(ticket_dict(t, await db.get(UchParkPlace, t.place_id), parking, None, now))
     coming = [{"kind": "BOOKING", "no": b.booking_no, "title": b.title, "startsAt": b.starts_at} for b in await mine(UchBooking, UchBooking.username == ctx.username, UchBooking.state == "BOOKED", UchBooking.ends_at > now)]
     coming += [{"kind": "EVENT", "no": e.event_no, "title": e.title, "startsAt": e.starts_at} for e in await mine(UchRoadEvent, UchRoadEvent.username == ctx.username, UchRoadEvent.state == "PERMITTED", UchRoadEvent.ends_at > now)]
-    return {"accounts": accounts, "waiting": waiting, "parked": inside, "coming": sorted(coming, key=lambda x: x["startsAt"])}
+    return {"accounts": accounts, "waiting": waiting, "parked": inside, "coming": sorted(coming, key=lambda x: x["startsAt"]), "facts": await _facts(db, ctx)}
+
+
+async def _facts(db: AsyncSession, ctx: UchContext) -> Dict[str, Any]:
+    """One live fact for each service: bays free now where the city itself counts them, places to book, and the next pickup of theirs."""
+    t = ctx.tenant_id
+    lots = (await db.execute(select(UchParkPlace).where(UchParkPlace.tenant_id == t, UchParkPlace.is_active.is_(True), UchParkPlace.run_by == "CITY"))).scalars().all()
+    taken = await inside_now(db, t)
+    free = [max(sum(p.bays.values()) - sum(taken.get(p.id, {}).values()), 0) for p in lots]
+    return {"freeBays": sum(free), "freePlaces": sum(1 for n in free if n), "spaces": await db.scalar(select(func.count()).select_from(UchSpace).where(UchSpace.tenant_id == t, UchSpace.is_active.is_(True))) or 0,
+            "nextPickup": await db.scalar(select(func.min(UchPickup.pickup_on)).where(UchPickup.tenant_id == t, UchPickup.username == ctx.username, UchPickup.state == "READY", UchPickup.pickup_on >= today()))}
 
 
 @router.get("/mine/accounts/{no}")

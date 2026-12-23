@@ -20,6 +20,7 @@ from app.db.trl_models import TrlCase, TrlEstablishment, TrlLedger, TrlLicenceYe
 from app.schemas.trl import CaseDecisionIn, CaseNoteIn, RecommendIn, ShowCauseIn
 
 from .common import TrlContext, account_head, audit, channel_text, get_setting, new_case_no, new_notice_no, person_label, trl_context
+from .licensing import tell_user_charges
 
 router = APIRouter()
 
@@ -267,6 +268,8 @@ async def decide(case_no: str, payload: CaseDecisionIn, ctx: TrlContext = Depend
     c.decision, c.decided_by, c.decided_on, c.status = payload.decision, ctx.username, now, "DECIDED"
     await _note(db, c, ctx.username, "Commissioner", f"{DECISION_TEXT[payload.decision]}. {payload.note.strip()}")
     audit(db, ctx, "DECIDE", "case", c.id, None, {"decision": payload.decision, "refund": float(c.refund or 0)})
+    if payload.decision in ("SUSPEND", "CANCEL"):
+        await tell_user_charges(db, est, ctx.username)
     await db.commit()
     return {"case": await case_detail(db, c), "message": message}
 
@@ -304,5 +307,6 @@ async def lift_suspension(case_no: str, ctx: TrlContext = Depends(trl_context), 
     est.status = "IN_FORCE"
     await _note(db, c, ctx.username, "Licensing officer", "Suspension ended; the licence is in force again.")
     audit(db, ctx, "LIFT", "establishment", est.id, None, {"caseNo": c.case_no})
+    await tell_user_charges(db, est, ctx.username)
     await db.commit()
     return {"case": await case_detail(db, c), "message": f"Licence {est.licence_no} is in force again."}

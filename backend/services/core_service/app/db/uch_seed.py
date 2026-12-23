@@ -12,7 +12,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import geo
@@ -20,8 +20,8 @@ from app.core.config import settings
 from app.core.module_kit import dumps, today, utcnow
 from app.core.security import hash_password
 from app.db.models import ComponentModel, ModuleModel, User, Ward
-from app.db.uch_models import (UchBill, UchCategory, UchCounter, UchDayClose, UchEvent, UchFine, UchLedger, UchMessage, UchPickup, UchRate, UchReceipt, UchUser)
-from app.db.uch_place_models import UchBooking, UchParkPlace, UchParkRate, UchParkReturn, UchParkTicket, UchSpace
+from app.db.uch_models import (UchAuditLog, UchBill, UchCategory, UchCounter, UchDayClose, UchEvent, UchFine, UchLedger, UchMessage, UchPickup, UchRate, UchReceipt, UchUser)
+from app.db.uch_place_models import UchBooking, UchOrder, UchParkPlace, UchParkRate, UchParkReturn, UchParkTicket, UchRoadEvent, UchSpace
 from app.db.water_seed import WARD_CENTRES
 
 logger = logging.getLogger(__name__)
@@ -64,7 +64,6 @@ KINDS = [
     ("VENDOR", "Street vendor", "వీధి వ్యాపారి", "VENDOR", None, None, None, 0),
 ]
 # (code, name, kind, ward, east and north of its centre in metres, sq m, people, opens, closes, prices by purpose, deposit, cleaning, a group's month)
-OLDER_TRADES = 110  # trades with four months behind them; the rest are billed from this month
 SPACES = [
     ("PRK-14", "Subedari Park", "PARK", 14, -260, 180, 6000, 800, "05:30", "21:00", {"FITNESS": (100, 0), "CULTURAL": (500, 4000), "MEETING": (300, 2000)}, 2000, 500, 1000),
     ("GND-22", "Municipal Grounds", "GROUND", 22, 320, -220, 18000, 5000, "06:00", "22:00", {"FAMILY": (0, 15000), "CULTURAL": (0, 10000), "EXHIBITION": (0, 20000), "MEETING": (1000, 8000)}, 20000, 3000, 0),
@@ -199,7 +198,7 @@ class _Demo:
         if not shift:
             return
         for table, moment, others in ((UchLedger, "created_at", {"entry_date": day}), (UchReceipt, "created_at", {"receipt_date": day}), (UchBill, "created_at", {"due_date": day + datetime.timedelta(days=20)}),
-                                      (UchEvent, "at", {}), (UchMessage, "created_at", {})):
+                                      (UchEvent, "at", {}), (UchMessage, "created_at", {}), (UchAuditLog, "created_at", {})):
             column = getattr(table, moment)
             await self.db.execute(update(table).where(table.tenant_id == TENANT, column >= mark).values({moment: utcnow() - shift, **others}).execution_options(synchronize_session=False))
         self.db.expire_all()
@@ -215,6 +214,7 @@ class _Demo:
 
     async def bills(self) -> None:
         from app.api.v1.uch.billing import _add_missed, run_bills
+        from app.api.v1.uch.common import audit
         from app.api.v1.uch.citizen import users_of
         from app.api.v1.uch.users import register_waste, sync_users
         from app.core.uch_calc import add_months, month_start
@@ -223,39 +223,80 @@ class _Demo:
         await sync_users(db, self.officer, since=add_months(this, -3))
         users = list((await db.execute(select(UchUser).where(UchUser.tenant_id == TENANT).order_by(UchUser.user_no))).scalars().all())
         mine = {u.user_no for u in await users_of(db, TENANT, CITIZEN)}
-        known = {u.user_no for u in users if u.source == "PROPERTY"} | mine | set([u.user_no for u in users if u.source == "TRADE"][:OLDER_TRADES])
         for u in users:
-            if u.user_no not in known:
-                u.start_on = this  # the city took these up this month: one bill each
+            if u.source == "TRADE" and u.user_no not in mine and self.dice.random() < 0.06:
+                u.start_on = add_months(this, -self.dice.randrange(0, 3))  # shops that opened since
         await _add_missed(db, self.inspector, self.wards[35].id, None, [add_months(this, -1) + datetime.timedelta(days=d) for d in (6, 7, 8, 14)], "Collection vehicle under repair", "OFFICE")
         await db.commit()
         big = [u.user_no for u in users if u.category_code == "INDUSTRY"][:1]
         for no in big:
             await register_waste(no, BulkIn(daily_kg=Decimal("80"), processing="PART", processed_kg=Decimal("30"), method="Husk is sold as boiler fuel", segregates=True, waste_kind="Rice husk and packing"), ctx=self.officer, db=db)
-        self.habits = {u.user_no: self.dice.random() for u in users if u.user_no in known}
+        # most pay each month, some pay every second month or later, a few never have
+        habits = {u.user_no: self.dice.random() * (0.8 if u.user_no in mine else 1) for u in users if u.cycle != "DAILY"}
+        went_out = {back: add_months(this, -back) for back in (3, 2, 1)} | {0: max(this, self.day - datetime.timedelta(days=8))}  # this month's bills went out last week
         for back in (3, 2, 1, 0):
-            first, mark = add_months(this, -back), utcnow()
+            first, mark, sent = add_months(this, -back), utcnow(), went_out[back]
             await run_bills(db, self.officer, first)
-            await self.back_to(mark, first if back else max(first, self.day - datetime.timedelta(days=8)))  # this month's went out last week
+            audit(db, self.officer, "BILLS_RUN", "bills", f"{first:%Y-%m}", None, {})
+            await self.back_to(mark, sent)
             await db.commit()
-            if self.day < first + datetime.timedelta(days=3):
-                continue
+            window = (went_out[back - 1] if back else self.day + datetime.timedelta(days=1)) - sent  # until the next bill, or today
             days: Dict[datetime.date, List[str]] = {}
-            for no, habit in self.habits.items():
-                if (no in mine and back == 0) or habit > 0.9 or self.dice.random() > (0.82 if back else 0.55):
+            for no, habit in habits.items():
+                chance = 0 if habit > 0.96 or (no in mine and back == 0) else 0.45 if habit > 0.8 else 0.94
+                if self.dice.random() > chance * (1 if back else 0.62):
                     continue
-                on = first + datetime.timedelta(days=self.dice.randrange(3, 22)) if back else self.day - datetime.timedelta(days=self.dice.randrange(1, 6))
-                if on < first:
-                    continue
-                days.setdefault(on, []).append(no)
-            for on, nos in days.items():
-                mark, cash = utcnow(), Decimal("0")
-                for i, no in enumerate(nos):
-                    took = await self.pay("USER", no, mode="CASH" if i % 3 == 0 else "UPI")
-                    cash += took if i % 3 == 0 else 0
-                await self.back_to(mark, on)
-                await self._closed(on, cash)
-                await db.commit()
+                if window.days > 2:  # sooner more often than later
+                    days.setdefault(sent + datetime.timedelta(days=min(self.dice.randrange(1, window.days), self.dice.randrange(1, window.days)) if back else self.dice.randrange(1, window.days)), []).append(no)
+            await self.paid_in_bulk(days)
+            await db.commit()
+        db.expire_all()
+
+    async def paid_in_bulk(self, days: Dict[datetime.date, List[str]]) -> None:
+        """
+        The counter's receipts of a month, all that each account owed, written many at a time: the same rows take_payment writes, with the day they belong to.
+        Each earlier day is counted and checked.
+        """
+        from app.api.v1.uch.common import heads_of, take_numbers
+        from app.core.uch_calc import document_code, inr, split_payment
+        db, heads = self.db, await heads_of(self.db, self.cashier)
+        users = {u.user_no: u for u in (await db.execute(select(UchUser).where(UchUser.tenant_id == TENANT))).scalars().all()}
+        left: Dict[str, Dict[str, Decimal]] = {}
+        for no, bucket, amount in (await db.execute(select(UchLedger.ref_no, UchLedger.bucket, func.sum(UchLedger.amount)).where(UchLedger.tenant_id == TENANT, UchLedger.ref_type == "USER").group_by(UchLedger.ref_no, UchLedger.bucket))).all():
+            left.setdefault(no, {})[bucket] = Decimal(str(amount)).quantize(Decimal("0.01"))
+        plan = [(on, no, sum(left.get(no, {}).values(), Decimal("0"))) for on in sorted(days) for no in days[on]]
+        plan = [x for x in plan if x[2] > 0]
+        if not plan:
+            return
+        number = await take_numbers(db, TENANT, "receipt", len(plan))
+        rows: Dict[Any, List[Dict]] = {t: [] for t in (UchDayClose, UchReceipt, UchLedger, UchEvent, UchMessage, UchAuditLog)}
+        closes: Dict[datetime.date, Dict] = {}
+        for i, (on, no, amount) in enumerate(plan):
+            u, mode, rid = users[no], ("UPI", "CASH", "UPI", "CARD", "UPI", "CASH")[i % 6], str(uuid.uuid4())
+            receipt = f"URC-{TENANT}-{on:%Y%m}-{number + i:06d}"
+            at = datetime.datetime.combine(on, datetime.time(4, 40)) + datetime.timedelta(minutes=self.dice.randrange(0, 420))  # the counter's hours, kept in UTC
+            if on == self.day:
+                at = min(at, utcnow())
+            day = closes.setdefault(on, {"id": str(uuid.uuid4()), "tenant_id": TENANT, "collector": CASHIER, "close_date": on, "receipt_count": 0, "system_cash": Decimal("0"), "system_non_cash": Decimal("0"), "variance": 0, "status": "VERIFIED",
+                                         "verified_by": OFFICER, "verified_at": datetime.datetime.combine(on, datetime.time(12, 30)), "created_at": datetime.datetime.combine(on, datetime.time(12, 0))})
+            day["receipt_count"] += 1
+            day["system_cash" if mode == "CASH" else "system_non_cash"] += amount
+            code = document_code("RECEIPT", receipt, amount)
+            shares = {bucket: ({"PENALTY": "LATE_FEE"}.get(bucket) or ("VENDING_FEE" if u.source == "VENDOR" else "WASTE_CHARGE"), part) for bucket, part in split_payment(amount, left[no]).items()}
+            rows[UchReceipt].append({"id": rid, "tenant_id": TENANT, "receipt_no": receipt, "ref_type": "USER", "ref_no": no, "user_id": u.id, "ward_id": u.ward_id, "amount": amount, "payment_mode": mode, "channel": "COUNTER",
+                                     "instrument_no": None if mode == "CASH" else f"SAMPLE{self.dice.randrange(10**8):08d}", "idempotency_key": f"seed:{uuid.uuid4().hex}", "allocation_json": dumps({f"{b}:{c}": v for b, (c, v) in shares.items()}),
+                                     "payer_name": u.name, "payer_mobile": u.mobile, "collected_by": CASHIER, "receipt_date": on, "created_at": at, "verification_code": code, "day_close_id": day["id"] if on < self.day else None})
+            rows[UchLedger] += [{"tenant_id": TENANT, "ref_type": "USER", "ref_no": no, "user_id": u.id, "ward_id": u.ward_id, "entry_date": on, "txn_type": "PAYMENT", "component": c, "bucket": b, "account_head": heads.get(c) or "AH-UCH-UNMAPPED",
+                                 "amount": -v, "payment_mode": mode, "reference_no": receipt, "receipt_id": rid, "narration": f"Receipt {receipt}", "created_by": CASHIER, "created_at": at} for b, (c, v) in shares.items()]
+            rows[UchEvent].append({"tenant_id": TENANT, "ref_type": "USER", "ref_no": no, "text": f"{inr(amount)} paid, receipt {receipt}", "is_public": True, "actor": CASHIER, "at": at})
+            rows[UchAuditLog].append({"tenant_id": TENANT, "actor": CASHIER, "ip_address": "127.0.0.1", "action": "PAYMENT_TAKEN", "entity_type": "USER", "entity_id": no, "created_at": at,
+                                      "new_json": dumps({"receiptNo": receipt, "amount": amount, "mode": mode, "channel": "COUNTER"})})
+            rows[UchMessage].append({"tenant_id": TENANT, "recipient": u.mobile, "template": "RECEIPT", "message_en": f"Received Rs {amount} for {no}. Receipt {receipt}, code {code}.", "message_te": f"{no} కోసం రూ. {amount} అందింది. రసీదు {receipt}, కోడ్ {code}.",
+                                     "ref_type": "USER", "ref_no": no, "dedupe_key": f"receipt:{receipt}", "status": "LOGGED_STAND_IN" if u.mobile else "NO_RECIPIENT", "created_at": at})
+        rows[UchDayClose] = [{**c, "declared_cash": c["system_cash"], "received_cash": c["system_cash"]} for on, c in closes.items() if on < self.day]
+        for table, many in rows.items():
+            if many:
+                await db.execute(insert(table), many)
 
     async def _closed(self, on: datetime.date, cash: Decimal) -> None:
         """The cashier's day, counted and checked."""
@@ -333,7 +374,9 @@ class _Demo:
             (self.officer, dict(space_code="THR-48", purpose="CULTURAL", starts_at=at(8, 17), ends_at=at(8, 21), title="Kuchipudi evening", organiser="Nataraja Academy", mobile="9000000733", guests=600, police_no="SAMPLE/PS/88"), "BOOKED"),
             (self.officer, dict(space_code="PRK-14", purpose="FITNESS", pass_month=f"{nxt:%Y-%m}", weekdays=[1, 3, 5], from_time="06:00", to_time="07:00", title="Morning yoga", organiser="Subedari yoga group", mobile="9000000734", guests=40, share_percent=25), "BOOKED"),
             (self.officer, dict(space_code="HAL-35", purpose="MEETING", starts_at=at(3, 10), ends_at=at(3, 13), title="Residents' meeting", organiser="Ward 35 residents", mobile="9000000735", guests=120), "OVER"),
-            (self.officer, dict(space_code="PRK-14", purpose="CULTURAL", starts_at=at(5, 16), ends_at=at(5, 20), title="Bathukamma rehearsal", organiser="Mahila Mandali", mobile="9000000736", guests=200), "ASKED")]
+            (self.officer, dict(space_code="PRK-14", purpose="CULTURAL", starts_at=at(5, 16), ends_at=at(5, 20), title="Bathukamma rehearsal", organiser="Mahila Mandali", mobile="9000000736", guests=200), "ASKED"),
+            (self.officer, dict(space_code="HAL-35", purpose="FAMILY", starts_at=at(4, 10), ends_at=at(4, 20), title="Engagement ceremony", organiser="P. Anitha", mobile="9000000737", guests=150), "BOOKED"),
+            (self.citizen, dict(space_code="THR-48", purpose="CULTURAL", starts_at=at(6, 17), ends_at=at(6, 21), title="School annual day", organiser="K. Venkateshwarlu", mobile="9000000101", guests=300, police_no="SAMPLE/PS/91"), "BOOKED")]
         for who, form, stage in plan:
             no = (await book(BookingIn(agrees=True, **form), ctx=who, db=db))["bookingNo"]
             if stage != "ASKED":
@@ -401,6 +444,17 @@ class _Demo:
             await record_noc(pandal, NocIn(code=code, given=True, no=f"SAMPLE/{code}/{41 + i}"), ctx=self.officer, db=db)
         await decide(pandal, EventDecideIn(approve=True), ctx=self.chief, db=db)
         await self.pay("EVENT", pandal)
+        await db.commit()
+        # a walk in the coming week, past the theatre, so a booking there that morning is warned of it. The rules want ten days' notice, so it is asked for at that distance and its day is moved nearer afterwards
+        rally = (await apply(EventIn(kind="PROCESSION", ward_id=w48.id, geometry={"type": "LineString", "coordinates": [_off(48, *p) for p in ((-300, -90), (-120, -90), (0, 0), (260, 40))]}, crowd=350, starts_at=at(15, 7), ends_at=at(15, 10),
+                                     title="Clean city walk", organiser="Residents’ welfare association", mobile="9000000754", place=f"Main road, {w48.ward_name}", agrees=True), ctx=self.officer, db=db))["eventNo"]
+        asked = await db.scalar(select(UchRoadEvent.nocs).where(UchRoadEvent.tenant_id == TENANT, UchRoadEvent.event_no == rally))
+        for i, code in enumerate(n["code"] for n in asked):
+            await record_noc(rally, NocIn(code=code, given=True, no=f"SAMPLE/{code}/{61 + i}"), ctx=self.officer, db=db)
+        await decide(rally, EventDecideIn(approve=True), ctx=self.chief, db=db)
+        await self.pay("EVENT", rally)
+        await db.execute(update(UchRoadEvent).where(UchRoadEvent.tenant_id == TENANT, UchRoadEvent.event_no == rally).values(starts_at=at(5, 7), ends_at=at(5, 10)))
+        await db.execute(update(UchOrder).where(UchOrder.tenant_id == TENANT, UchOrder.ref_no == rally).values(due_on=self.day + datetime.timedelta(days=4)))
         await db.commit()
         march = (await apply(EventIn(kind="PROCESSION", ward_id=w35.id, geometry=route, crowd=900, starts_at=at(16, 16), ends_at=at(16, 21), title="Goddess procession", organiser="Temple committee", mobile="9000000753",
                                      place=f"Temple to the tank, {w35.ward_name}", agrees=True), ctx=self.officer, db=db))["eventNo"]

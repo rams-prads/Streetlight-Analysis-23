@@ -215,6 +215,13 @@ async def _certify(db: AsyncSession, v: TrlVendor, z: TrlVendZone, s: Dict, now:
     v.issued_on, v.valid_to = now, add_months(now, 12 * int(s.get("certificateYears") or 3)) - datetime.timedelta(days=1)
 
 
+async def _tell_user_charges(db: AsyncSession, ctx: TrlContext, *vendor_ids: str) -> None:
+    """A certified vendor's fee account opens, or moves zone, with the certificate (SRS UCH-FR-016)."""
+    from app.api.v1.uch.users import registers_changed
+    await db.flush()
+    await registers_changed(db, ctx.tenant_id, ctx.username, vendors=vendor_ids)
+
+
 async def _rerank(db: AsyncSession, zone_id: str) -> None:
     waiting = (await db.execute(select(TrlVendor).where(TrlVendor.zone_id == zone_id, TrlVendor.status == "WAITING")
                                 .order_by(TrlVendor.waiting_rank, TrlVendor.survey_no))).scalars().all()
@@ -260,6 +267,7 @@ async def draw(code: str, ctx: TrlContext = Depends(trl_context), db: AsyncSessi
                          result_json=dumps(result), decision_id=d.id, drawn_by=ctx.username)
     db.add(lot)
     audit(db, ctx, "DRAW", "vend_zone", z.id, None, {"seed": seed, "spots": row["free"], "entrants": len(waiting)})
+    await _tell_user_charges(db, ctx, *[r["vendorId"] for r in result])
     await db.commit()
     return {"draw": await _lottery_view(db, lot),
             "message": f"{len(result)} vendors won spots and hold certificates of vending; {len(waiting) - len(result)} stay on the waiting list in order."}
@@ -356,6 +364,7 @@ async def certify(key: str, ctx: TrlContext = Depends(trl_context), db: AsyncSes
     if z.kind == "RESTRICTED" and row["waiting"] > row["free"]:
         raise conflict(f"{row['waiting']} vendors wait for {row['free']} spots in {z.name}: the spots go by lottery.")
     await _certify(db, v, z, await _settings(db, ctx.tenant_id), today())
+    await _tell_user_charges(db, ctx, v.id)
     await _rerank(db, z.id)
     audit(db, ctx, "CERTIFY", "vendor", v.id, None, {"covNo": v.cov_no, "zone": z.code, "spot": v.spot_no})
     await db.commit()
@@ -636,6 +645,7 @@ async def mark_moved(relocation_id: str, payload: MovedIn, ctx: TrlContext = Dep
     v.status = "WAITING"  # leaves the old spot; _certify gives the new one and keeps the certificate number
     await db.flush()
     await _certify(db, v, to, await _settings(db, ctx.tenant_id), v.issued_on or today())
+    await _tell_user_charges(db, ctx, v.id)
     p["movedOn"] = str(today())
     r.vendors_json = dumps(people)
     audit(db, ctx, "MOVED", "relocation", r.id, None, {"vendor": v.cov_no, "spot": v.spot_no})

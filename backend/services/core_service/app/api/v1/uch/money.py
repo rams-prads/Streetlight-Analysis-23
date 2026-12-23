@@ -299,6 +299,22 @@ async def finish_online(order_id: str, p: OnlinePayIn, ctx: UchContext = Depends
 # Receipts
 # ------------------------------------------------------------------------------------------------
 
+@router.get("/desk")
+async def desk(ctx: UchContext = Depends(uch_context), db: AsyncSession = Depends(get_read_db)):
+    """What a collector sees before looking anybody up: today's takings by how they were paid, the last receipts given, and who in their wards has owed longest."""
+    ctx.require("payment.collect", "payment.field")
+    from .recovery import _overdue
+    from .rates import categories
+    from .users import user_dict
+    t, mine = ctx.tenant_id, [UchReceipt.tenant_id == ctx.tenant_id, UchReceipt.collected_by == ctx.username]
+    modes = (await db.execute(select(UchReceipt.payment_mode, func.count(), func.sum(UchReceipt.amount)).where(*mine, UchReceipt.status == "VALID", UchReceipt.receipt_date == today()).group_by(UchReceipt.payment_mode))).all()
+    last = (await db.execute(select(UchReceipt).where(*mine).order_by(UchReceipt.created_at.desc(), UchReceipt.receipt_no.desc()).limit(5))).scalars().all()
+    late = await _overdue(db, ctx) if ctx.can("bills.view") else []
+    names, wards = await categories(db, t), await wards_of(db, t)
+    return {"received": money(sum((v for *_, v in modes), ZERO)), "receipts": sum(n for _, n, _ in modes), "modes": sorted(({"mode": m, "count": n, "amount": money(v)} for m, n, v in modes), key=lambda x: -x["amount"]),
+            "last": [receipt_dict(r) for r in last], "lateCount": len(late), "late": [{**user_dict(x["user"], names, wards, x["owed"]), "since": x["since"], "daysLate": x["days"]} for x in late[:6]]}
+
+
 @router.get("/receipts")
 async def receipts(search: Optional[str] = Query(None), status: Optional[str] = Query(None), mode: Optional[str] = Query(None), kind: Optional[str] = Query(None),
                    skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100), ctx: UchContext = Depends(uch_context), db: AsyncSession = Depends(get_read_db)):

@@ -82,6 +82,7 @@ PERMISSIONS: Dict[str, Set[str]] = {
     # oversight, the map and settings
     "home.view": OFFICE,
     "map.view": OFFICE | PARKING | STAFF_FIELD,
+    "activity.view": OFFICER | COMMISSIONER,
     "settings.view": OFFICER | COMMISSIONER,
     "settings.manage": COMMISSIONER,
     # a citizen's, organiser's or motorist's own pages
@@ -165,10 +166,10 @@ def system_context(tenant_id: str, actor: str = "system") -> UchContext:
 
 DEFAULT_SETTINGS: Dict[str, Any] = {
     "integrationLinks": {
-        "I-27": {"module": "Property Tax (Module 1): units, owners and declared guest rooms", "direction": "To Module 6", "enabled": True},
-        "I-22": {"module": "Trade Licences (Module 5): licensed trades and vendors", "direction": "To Module 6", "enabled": True},
-        "I-06": {"module": "Solid Waste (Module 7): days waste was not collected", "direction": "To Module 6", "enabled": False},
-        "I-09": {"module": "Finance & Accounting (Module 4)", "direction": "From Module 6", "enabled": False},
+        "I-27": {"module": "Property Tax: units, owners and declared guest rooms", "direction": "In", "enabled": True},
+        "I-22": {"module": "Trade Licences: licensed trades and vendors", "direction": "In", "enabled": True},
+        "I-06": {"module": "Solid Waste: days waste was not collected", "direction": "In", "enabled": False},
+        "I-09": {"module": "Finance: bills, receipts and refunds posted to the ledger", "direction": "Out", "enabled": False},
     },
     # the module's own account codes; Finance maps each to its chart of accounts
     "accountHeads": {
@@ -329,9 +330,9 @@ async def history(db: AsyncSession, tenant_id: str, ref_type: str, ref_no: str, 
     return [{"text": e.text, "at": e.at, **({} if public else {"actor": e.actor})} for e in rows]
 
 
-async def tell(db: AsyncSession, tenant_id: str, mobile: Optional[str], template: str, en: str, te: str, *, ref: Tuple[str, str], once: Optional[str] = None) -> bool:
-    """An SMS through the stand-in sender. False when the same message has gone already."""
-    if once and await db.scalar(select(UchMessage.id).where(UchMessage.tenant_id == tenant_id, UchMessage.dedupe_key == once)):
+async def tell(db: AsyncSession, tenant_id: str, mobile: Optional[str], template: str, en: str, te: str, *, ref: Tuple[str, str], once: Optional[str] = None, first: bool = False) -> bool:
+    """An SMS through the stand-in sender. False when the same message has gone already. `first`: it cannot have (its number was made just now), so a long run need not look."""
+    if once and not first and await db.scalar(select(UchMessage.id).where(UchMessage.tenant_id == tenant_id, UchMessage.dedupe_key == once)):
         return False
     db.add(UchMessage(tenant_id=tenant_id, recipient=mobile, template=template, message_en=en, message_te=te, ref_type=ref[0], ref_no=ref[1], dedupe_key=once,
                       status="LOGGED_STAND_IN" if mobile else "NO_RECIPIENT"))

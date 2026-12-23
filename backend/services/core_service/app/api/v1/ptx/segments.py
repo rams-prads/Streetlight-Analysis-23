@@ -347,6 +347,9 @@ async def decide_accommodation(number: str, payload: AccommodationDecision, ctx:
                                                                          "areaSqft": float(a.area_sqft), "from": a.started_on.isoformat(), "for": ["UCH", "WTR"]})
         for x in (await db.execute(select(PtxListing).where(PtxListing.property_id == prop.id, PtxListing.status == "OPEN"))).scalars().all():
             x.status, x.note = "CLEARED", f"Declared as {a.declaration_no}"
+        from app.api.v1.uch.users import registers_changed
+        await db.flush()
+        await registers_changed(db, ctx.tenant_id, ctx.username, properties=[prop.id])  # billed for its rooms from now (SRS UCH-FR-015)
     else:
         a.status = "REJECTED"
         await tell_owners(db, prop, "ACCOMMODATION_REJECTED", f"accommodation:{a.id}", a.declaration_no,

@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.grv.handoff import relay, tickets_of
 from app.core.module_kit import bad_request, conflict, not_found, page, paginate, today, utcnow
-from app.core.uch_calc import ZERO, add_months, money, month_start, inr
+from app.core.uch_calc import HALF_PAISA, ZERO, add_months, money, month_start, inr
 from app.db.session import get_read_db, get_write_db
 from app.db.uch_models import UchBill, UchCase, UchConcession, UchDispute, UchLedger, UchNotice, UchReceipt, UchUser
 from app.schemas.uch import CaseCloseIn, CaseIn, CaseStepIn, ConcessionIn, DecideIn, DisputeDecideIn, DisputeIn, NoticeIn, ReasonIn
@@ -40,7 +40,7 @@ async def _overdue(db: AsyncSession, ctx: UchContext, only: Optional[List[str]] 
     rules, day = await get_setting(db, ctx.tenant_id, "recovery"), today()
     steps = rules["steps"]
     bucket = func.sum(UchLedger.amount)
-    rows = (await db.execute(select(UchLedger.user_id, bucket).where(UchLedger.tenant_id == ctx.tenant_id, UchLedger.ref_type == "USER", UchLedger.bucket != "DEPOSIT").group_by(UchLedger.user_id).having(bucket > 0))).all()
+    rows = (await db.execute(select(UchLedger.user_id, bucket).where(UchLedger.tenant_id == ctx.tenant_id, UchLedger.ref_type == "USER", UchLedger.bucket != "DEPOSIT").group_by(UchLedger.user_id).having(bucket > HALF_PAISA))).all()
     due = {uid: money(v) for uid, v in rows}
     disputed = dict((await db.execute(select(UchDispute.user_id, func.sum(UchDispute.amount)).where(UchDispute.tenant_id == ctx.tenant_id, UchDispute.ref_type == "USER", UchDispute.state.in_(["OPEN", "WORKING"]))
                                       .group_by(UchDispute.user_id))).all())
@@ -51,8 +51,10 @@ async def _overdue(db: AsyncSession, ctx: UchContext, only: Optional[List[str]] 
     if only:
         stmt = stmt.where(UchUser.user_no.in_(only))
     users = {u.id: u for u in (await db.execute(stmt)).scalars().all() if u.id in due}
-    bills: Dict[str, List[UchBill]] = defaultdict(list)
-    for b in (await db.execute(select(UchBill).where(UchBill.tenant_id == ctx.tenant_id).order_by(UchBill.period_from.desc()))).scalars().all():
+    bills: Dict[str, List[Any]] = defaultdict(list)
+    # only what is needed of the bills of those who owe: there are many
+    owing = select(UchLedger.user_id).where(UchLedger.tenant_id == ctx.tenant_id, UchLedger.ref_type == "USER", UchLedger.bucket != "DEPOSIT").group_by(UchLedger.user_id).having(bucket > HALF_PAISA)
+    for b in (await db.execute(select(UchBill.user_id, UchBill.current, UchBill.due_date).where(UchBill.tenant_id == ctx.tenant_id, UchBill.user_id.in_(owing)).order_by(UchBill.period_from.desc()))).all():
         bills[b.user_id].append(b)
     sent: Dict[str, List[UchNotice]] = defaultdict(list)
     for n in (await db.execute(select(UchNotice).where(UchNotice.tenant_id == ctx.tenant_id).order_by(UchNotice.sent_at))).scalars().all():

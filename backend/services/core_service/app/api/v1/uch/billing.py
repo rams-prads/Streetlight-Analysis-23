@@ -14,7 +14,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.module_kit import bad_request, conflict, not_found, page, paginate, today
-from app.core.uch_calc import CYCLES, ZERO, add_months, document_code, gst_on, missed_rebate, money, month_charge, month_end, months_between, period_of, period_text, inr
+from app.core.uch_calc import HALF_PAISA, CYCLES, ZERO, add_months, document_code, gst_on, missed_rebate, money, month_charge, month_end, month_start, months_between, period_of, period_text, inr
 from app.db.ptx_models import PtxProperty
 from app.db.session import get_read_db, get_write_db
 from app.db.uch_models import UchBill, UchConcession, UchDispute, UchLedger, UchMissedDay, UchUser, UchWaste
@@ -227,7 +227,7 @@ async def raise_bill(db: AsyncSession, ctx: UchContext, u: UchUser, f: _Facts, f
     u.billed_to = last
     if total > 0:
         await tell(db, ctx.tenant_id, u.mobile, "BILL", f"User charges for {u.user_no}, {period_text(first, last)}: Rs {total} to pay by {day_text(due_date)}. Bill {bill_no}.",
-                   f"{u.user_no} వినియోగ రుసుము: రూ. {total}, {day_text(due_date)} లోగా చెల్లించండి. బిల్లు {bill_no}.", ref=("USER", u.user_no), once=f"bill:{bill_no}")
+                   f"{u.user_no} వినియోగ రుసుము: రూ. {total}, {day_text(due_date)} లోగా చెల్లించండి. బిల్లు {bill_no}.", ref=("USER", u.user_no), once=f"bill:{bill_no}", first=True)
     return b
 
 
@@ -281,7 +281,7 @@ async def bill_run(p: BillRunIn, ctx: UchContext = Depends(uch_context), db: Asy
             raise conflict("Everybody is already billed for this month.")
         audit(db, ctx, "BILLS_RUN", "bills", f"{p.period:%Y-%m}", None, out)
         await db.commit()
-    return {**out, "message": f"{out['bills']} bills {'would be' if p.preview else ''} raised for {inr(out['amount'])}.".replace("  ", " ")}
+    return {**out, "message": f"{out['bills']} {'bill' if out['bills'] == 1 else 'bills'} {'would be' if p.preview else ''} raised for {inr(out['amount'])}.".replace("  ", " ")}
 
 
 def bill_dict(b: UchBill, u: UchUser, names: Dict, wards: Dict, owed_now: Any = None) -> Dict:
@@ -296,7 +296,7 @@ def bill_dict(b: UchBill, u: UchUser, names: Dict, wards: Dict, owed_now: Any = 
 @router.get("/bills")
 async def list_bills(search: Optional[str] = Query(None), month: Optional[datetime.date] = Query(None), ward: Optional[str] = Query(None), category: Optional[str] = Query(None), state: Optional[str] = Query(None),
                      skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100), ctx: UchContext = Depends(uch_context), db: AsyncSession = Depends(get_read_db)):
-    """`state` looks at the latest bills: UNPAID, LATE (past its last day) or PAID."""
+    """`state` looks at the latest bills: UNPAID, LATE (past its last day, or still holding money from an earlier bill, as payments go to the oldest first) or PAID."""
     ctx.require("bills.view")
     base = select(UchBill, UchUser).join(UchUser, UchUser.id == UchBill.user_id).where(UchBill.tenant_id == ctx.tenant_id, ctx.in_scope(UchBill.ward_id))
     if month:
@@ -308,9 +308,10 @@ async def list_bills(search: Optional[str] = Query(None), month: Optional[dateti
     if search and search.strip():
         like = f"%{search.strip()}%"
         base = base.where(or_(*[c.ilike(like) for c in (UchBill.bill_no, UchUser.user_no, UchUser.name, UchUser.mobile, UchUser.address, UchUser.upin, UchUser.licence_no)]))
-    due = select(UchLedger.user_id).where(UchLedger.tenant_id == ctx.tenant_id, UchLedger.ref_type == "USER", UchLedger.bucket != "DEPOSIT").group_by(UchLedger.user_id).having(func.sum(UchLedger.amount) > 0)
+    sums = select(UchLedger.user_id, func.sum(UchLedger.amount).label("owed")).where(UchLedger.tenant_id == ctx.tenant_id, UchLedger.ref_type == "USER", UchLedger.bucket != "DEPOSIT").group_by(UchLedger.user_id).having(func.sum(UchLedger.amount) > HALF_PAISA).subquery()
+    base = base.outerjoin(sums, sums.c.user_id == UchUser.id)
     latest = UchBill.period_to == UchUser.billed_to
-    tests = {"UNPAID": latest & UchUser.id.in_(due), "LATE": latest & UchUser.id.in_(due) & (UchBill.due_date < today()), "PAID": latest & UchUser.id.notin_(due)}
+    tests = {"UNPAID": latest & sums.c.owed.isnot(None), "LATE": latest & sums.c.owed.isnot(None) & ((UchBill.due_date < today()) | (sums.c.owed > UchBill.current + HALF_PAISA)), "PAID": latest & sums.c.owed.is_(None)}
     counts = {k: await db.scalar(select(func.count()).select_from(base.where(t).with_only_columns(UchBill.id).subquery())) for k, t in tests.items()}
     rows, total = await paginate(db, (base.where(tests[state.upper()]) if state and state.upper() in tests else base).order_by(UchBill.period_from.desc(), UchBill.bill_no.desc()), skip, limit)
     names, wards, now = await categories(db, ctx.tenant_id), await wards_of(db, ctx.tenant_id), await owed_by(db, ctx.tenant_id, "USER", [u.user_no for _, u in rows])
@@ -376,5 +377,18 @@ async def ledger_rows(db: AsyncSession, tenant_id: str, ref_type: str, ref_no: s
 async def statement(no: str, ctx: UchContext = Depends(uch_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("users.view")
     u = await find_user(db, ctx, no)
-    return {"user": user_dict(u, await categories(db, ctx.tenant_id), await wards_of(db, ctx.tenant_id)), "rows": await ledger_rows(db, ctx.tenant_id, "USER", u.user_no)}
+    return {"user": user_dict(u, await categories(db, ctx.tenant_id), await wards_of(db, ctx.tenant_id)), "rows": await ledger_rows(db, ctx.tenant_id, "USER", u.user_no),
+            "months": await _year_of(db, ctx.tenant_id, u.id)}
+
+
+async def _year_of(db: AsyncSession, tenant_id: str, user_id: str) -> List[Dict]:
+    """What was billed and what was paid in each of the last twelve months, this one last. Arrears brought forward are not billed twice."""
+    this = month_start(today())
+    out = {f"{m:%Y-%m}": {"month": m, "billed": ZERO, "paid": ZERO} for m in (add_months(this, i - 11) for i in range(12))}
+    for on, kind, amount in (await db.execute(select(UchLedger.entry_date, UchLedger.txn_type, UchLedger.amount).where(UchLedger.tenant_id == tenant_id, UchLedger.user_id == user_id, UchLedger.ref_type == "USER", UchLedger.bucket != "DEPOSIT",
+                                                                                                                     UchLedger.entry_date >= add_months(this, -11), UchLedger.txn_type.in_(["DEMAND", "REBATE", "INTEREST", "PAYMENT"])))).all():
+        m = out.get(f"{on:%Y-%m}")
+        if m:
+            m["paid" if kind == "PAYMENT" else "billed"] += -money(amount) if kind == "PAYMENT" else money(amount)
+    return list(out.values())
 

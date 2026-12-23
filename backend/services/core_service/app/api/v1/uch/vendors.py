@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.module_kit import bad_request, conflict, page, paginate, today
-from app.core.uch_calc import ZERO, money, month_start, inr
+from app.core.uch_calc import HALF_PAISA, ZERO, money, month_start, inr
 from app.db.session import get_read_db, get_write_db
 from app.db.trl_models import TrlMobileUnit, TrlVendor, TrlVendZone
 from app.db.uch_models import UchLedger, UchUser
@@ -89,7 +89,7 @@ async def list_vendors(search: Optional[str] = Query(None), how: Optional[str] =
     if search and search.strip():
         like = f"%{search.strip()}%"
         base = base.where(or_(*[c.ilike(like) for c in (UchUser.user_no, UchUser.name, UchUser.mobile, UchUser.source_no, UchUser.address)]))
-    owing = UchUser.id.in_(select(UchLedger.user_id).where(UchLedger.tenant_id == ctx.tenant_id, UchLedger.ref_type == "USER", UchLedger.bucket != "DEPOSIT").group_by(UchLedger.user_id).having(func.sum(UchLedger.amount) > 0))
+    owing = UchUser.id.in_(select(UchLedger.user_id).where(UchLedger.tenant_id == ctx.tenant_id, UchLedger.ref_type == "USER", UchLedger.bucket != "DEPOSIT").group_by(UchLedger.user_id).having(func.sum(UchLedger.amount) > HALF_PAISA))
     tests = {"DAILY": UchUser.cycle == "DAILY", "MONTHLY": UchUser.cycle != "DAILY", "OWING": owing}
     counts = {k: await db.scalar(select(func.count()).select_from(base.where(t).subquery())) for k, t in tests.items()}
     rows, total = await paginate(db, (base.where(tests[how.upper()]) if how and how.upper() in tests else base).order_by(UchUser.address, UchUser.user_no), skip, limit)

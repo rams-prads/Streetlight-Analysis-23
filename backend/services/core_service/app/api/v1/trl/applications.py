@@ -14,12 +14,12 @@ from app.core.module_kit import bad_request, conflict, dumps, not_found, page, p
 from app.core.trl_calc import STATUSES, licence_year_of, year_start
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
-from app.db.trl_models import TrlApplication, TrlSuspect, TrlTradeCategory, TrlTradeClass
+from app.db.trl_models import TrlApplication, TrlEstablishment, TrlSuspect, TrlTradeCategory, TrlTradeClass
 from app.schemas.trl import DecisionIn, NoteIn, RoadWidthIn
 
 from . import siting
 from .common import INSPECTOR, TrlContext, audit, trl_context
-from .licensing import CHANGE_KINDS, add_note, apply_change, application_detail, application_row, quote_fee, working_of
+from .licensing import CHANGE_KINDS, add_note, apply_change, application_detail, application_row, quote_fee, tell_user_charges, working_of
 from .uploads import document_path
 
 router = APIRouter()
@@ -174,6 +174,7 @@ async def decide(application_no: str, payload: DecisionIn, ctx: TrlContext = Dep
             # a closing, or a change that costs nothing more this year, takes effect at once
             app.status = "ISSUED"
             message = "Approved. " + await apply_change(db, app)
+            await tell_user_charges(db, await db.get(TrlEstablishment, app.establishment_id), ctx.username)
         elif app.kind in CHANGE_KINDS:
             app.status = "PAYMENT_DUE"
             message = f"Approved. {app.applicant_name} is asked to pay {fee} more; once paid, licence {app.licence_no} shows the change."

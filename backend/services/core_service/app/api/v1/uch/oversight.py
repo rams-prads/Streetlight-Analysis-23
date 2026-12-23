@@ -19,7 +19,7 @@ from app.schemas.uch import SettingIn
 from .citizen import lease_dues
 from .common import DEFAULT_SETTINGS, UchContext, audit, day_text, get_setting, local_now, uch_context, wards_of
 from .fines import move_unpaid_fines
-from .parking import parking_sums
+from .parking import inside_now, parking_sums
 from .rates import categories
 from .recovery import _overdue, climb, end_old_concessions, recovery_sums, send_notices
 from .roads import event_sums, lapse_events
@@ -67,8 +67,9 @@ async def home(ctx: UchContext = Depends(uch_context), db: AsyncSession = Depend
         sums = await recovery_sums(db, t)
         if sums["disputes"]:
             queues.append({"page": "disputes", "state": "OPEN", "text": "dispute to answer" if sums["disputes"] == 1 else "disputes to answer", "count": sums["disputes"], "late": sums["disputesLate"]})
+    late_accounts: Optional[List[Dict[str, Any]]] = None
     if ctx.can("recovery.manage"):
-        late = await _overdue(db, ctx)
+        late = late_accounts = await _overdue(db, ctx)
         for state, key, one, many in (("READY", "ready", "account to send a notice to", "accounts to send a notice to"), ("CASE", "forCase", "account to open a case for", "accounts to open a case for")):
             count = sum(1 for x in late if x[key])
             if count:
@@ -92,8 +93,20 @@ async def home(ctx: UchContext = Depends(uch_context), db: AsyncSession = Depend
     if ctx.can("money.view"):
         out["month"] = {"received": await _paid_in(db, t, UchReceipt.receipt_date >= month_start(day)), "billed": money(await db.scalar(select(func.sum(UchBill.current)).where(UchBill.tenant_id == t, UchBill.period_from <= day, UchBill.period_to >= month_start(day))) or 0),
                         "bills": await _count(db, UchBill, UchBill.tenant_id == t, UchBill.period_from <= day, UchBill.period_to >= month_start(day)), "accounts": await _count(db, UchUser, UchUser.tenant_id == t, UchUser.status == "ACTIVE", UchUser.cycle != "DAILY")}
+        since = day - datetime.timedelta(days=29)
+        got = {on: (n, money(v)) for on, n, v in (await db.execute(select(UchReceipt.receipt_date, func.count(), func.sum(UchReceipt.amount)).where(
+            UchReceipt.tenant_id == t, UchReceipt.status == "VALID", UchReceipt.receipt_date >= since, UchReceipt.receipt_date <= day).group_by(UchReceipt.receipt_date))).all()}
+        out["daily"] = [{"day": d, "receipts": got.get(d, (0, ZERO))[0], "received": got.get(d, (0, ZERO))[1]} for d in (since + datetime.timedelta(days=i) for i in range(30))]
+    if ctx.can("bills.view") and ctx.can("home.view"):
+        if late_accounts is None:
+            late_accounts = await _overdue(db, ctx)
+        out["overdue"] = {"accounts": len(late_accounts), "amount": money(sum((x["owed"] for x in late_accounts), ZERO)), "longestDays": max((x["days"] for x in late_accounts), default=0)}
     if ctx.can("parking.view"):
         out["parking"] = await parking_sums(db, t, month_start(day))
+        inside, wards = await inside_now(db, t), await wards_of(db, t)
+        out["places"] = [{"code": p.code, "name": p.name, "wardNumber": wards[p.ward_id].ward_number if p.ward_id in wards else None, "latitude": p.latitude, "longitude": p.longitude, "geometry": p.geometry, "runBy": p.run_by,
+                          "bays": sum(p.bays.values()), "taken": sum(inside.get(p.id, {}).values()) if p.run_by == "CITY" else None}
+                         for p in (await db.execute(select(UchParkPlace).where(UchParkPlace.tenant_id == t, UchParkPlace.is_active.is_(True)).order_by(UchParkPlace.name))).scalars().all()]
     if ctx.can("spaces.view"):
         out["coming"] = await _coming(db, t, now)
     if ctx.can("parking.contract") and not ctx.can("parking.view"):
@@ -104,11 +117,11 @@ async def home(ctx: UchContext = Depends(uch_context), db: AsyncSession = Depend
 
 
 async def _coming(db: AsyncSession, tenant_id: str, now: datetime.datetime) -> List[Dict[str, Any]]:
-    """Bookings and road events of the next seven days."""
-    end = now + datetime.timedelta(days=7)
-    rows = [{"page": "bookings", "no": b.booking_no, "title": b.title, "place": s.name, "startsAt": b.starts_at, "endsAt": b.ends_at, "people": b.guests} for b, s in (await db.execute(
+    """Bookings and road events of the next fourteen days, with where each is."""
+    end = now + datetime.timedelta(days=14)
+    rows = [{"page": "bookings", "no": b.booking_no, "title": b.title, "place": s.name, "startsAt": b.starts_at, "endsAt": b.ends_at, "people": b.guests, "latitude": s.latitude, "longitude": s.longitude, "geometry": None} for b, s in (await db.execute(
         select(UchBooking, UchSpace).join(UchSpace, UchSpace.id == UchBooking.space_id).where(UchBooking.tenant_id == tenant_id, UchBooking.state == "BOOKED", UchBooking.pass_month.is_(None), UchBooking.starts_at < end, UchBooking.ends_at > now))).all()]
-    rows += [{"page": "events", "no": e.event_no, "title": e.title, "place": e.place, "startsAt": e.starts_at, "endsAt": e.ends_at, "people": e.crowd} for e in (await db.execute(
+    rows += [{"page": "events", "no": e.event_no, "title": e.title, "place": e.place, "startsAt": e.starts_at, "endsAt": e.ends_at, "people": e.crowd, "latitude": None, "longitude": None, "geometry": e.geometry} for e in (await db.execute(
         select(UchRoadEvent).where(UchRoadEvent.tenant_id == tenant_id, UchRoadEvent.state == "PERMITTED", UchRoadEvent.starts_at < end, UchRoadEvent.ends_at > now))).scalars().all()]
     return sorted(rows, key=lambda r: r["startsAt"])[:12]
 
@@ -123,10 +136,13 @@ def _percent(part: Any, whole: Any) -> Optional[int]:
 
 @router.get("/report")
 async def report(from_month: Optional[datetime.date] = Query(None, alias="fromMonth"), to_month: Optional[datetime.date] = Query(None, alias="toMonth"), ctx: UchContext = Depends(uch_context), db: AsyncSession = Depends(get_read_db)):
-    """The indicators of UCH-FR-022 for some months, by month and by ward. The default is this financial year so far."""
+    """The indicators of UCH-FR-022 for some months, by month and by ward. The default is this financial year so far, from the first month that has bills."""
     ctx.require("home.view")
     t, day = ctx.tenant_id, today()
     year = datetime.date(day.year if day.month >= 4 else day.year - 1, 4, 1)
+    if from_month is None:
+        begun = await db.scalar(select(func.min(UchBill.period_from)).where(UchBill.tenant_id == t, UchBill.period_from <= day))
+        year = max(year, month_start(begun)) if begun else month_start(day)
     first, last = month_start(from_month or year), month_end(to_month or day)
     if last < first or len(months_between(first, last)) > 24:
         raise bad_request("Choose up to 24 months, the first before the last.")
@@ -188,7 +204,7 @@ async def report(from_month: Optional[datetime.date] = Query(None, alias="fromMo
         "from": first, "to": last,
         "homes": {"inPropertyTax": len(lived_in), "accounts": len(homes), "billed": len(reached), "percent": _percent(len(reached), len(lived_in))},
         "money": {"arrears": opening, "billed": billed, "received": received, "efficiency": _percent(received, opening + billed), "left": opening + billed - received, "rebates": money(sum((b.rebate for b in bills if first <= b.period_from), ZERO))},
-        "months": list(months.values()), "bySource": sorted([{"code": k, "name": texts.get(k, k), "amount": v} for k, v in kinds.items() if v], key=lambda x: -x["amount"]),
+        "months": [{**m, "percent": _percent(m["received"], m["billed"])} for m in months.values()], "bySource": sorted([{"code": k, "name": texts.get(k, k), "amount": v} for k, v in kinds.items() if v], key=lambda x: -x["amount"]),
         "wards": [{"wardNumber": w.ward_number, "wardName": w.ward_name, "accounts": accounts[w.id], "billedHomes": serving[w.id], "missedDays": missed.get(w.id, 0), **by_ward[w.id], "percent": _percent(by_ward[w.id]["received"], by_ward[w.id]["billed"])} for w in wards.values()],
         "bulk": {"found": len(waste), "registered": len(registered), "comply": sum(1 for w in registered if w.complies), "fail": sum(1 for w in registered if w.complies is False), "notChecked": sum(1 for w in registered if w.complies is None),
                  "processing": sum(1 for w in registered if w.processing != "NONE"), "kgPerDay": sum((w.daily_kg for w in registered), ZERO)},

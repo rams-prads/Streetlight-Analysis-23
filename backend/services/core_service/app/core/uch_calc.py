@@ -13,6 +13,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 ZERO = Decimal("0.00")
+# a sum above this is owed: a database that adds in floating point can leave a trace of nothing behind on a paid account
+HALF_PAISA = Decimal("0.005")
 _SECRET = os.getenv("UCH_DOC_SECRET", os.getenv("PTX_DOC_SECRET", "local-development-only"))
 BASES = ("FLAT", "SLAB", "AREA", "BED", "ROOM", "KG")
 MEASURES = {"AREA": "area_sqft", "BED": "beds", "ROOM": "rooms", "KG": "kg_per_day"}

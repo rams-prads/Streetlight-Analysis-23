@@ -3,16 +3,17 @@ Who is billed (SRS UCH-FR-001, 002, 015, 021). Nobody applies: accounts are made
 street vendors (I-22), and kept in step with them. A place both registers know is billed once: a shop as its trade, a hostel as its declared rooms.
 """
 import datetime
+import logging
 from collections import defaultdict
 from decimal import Decimal
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.module_kit import bad_request, not_found, page, paginate, today, utcnow
-from app.core.uch_calc import add_months, money, month_charge, month_start, number_text
+from app.core.uch_calc import HALF_PAISA, add_months, money, month_charge, month_start, number_text
 from app.db.ptx_models import PtxFloor, PtxParty, PtxProperty
 from app.db.ptx_parcel_models import PtxAccommodation, PtxListing
 from app.db.session import get_read_db, get_write_db
@@ -25,6 +26,7 @@ from .common import (
 from .rates import approved_rates, categories, rate_on, rate_values, sizes
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 SOURCE_TEXT = {"PROPERTY": "Property Tax", "TRADE": "Trade Licences", "VENDOR": "Street vending", "OFFICE": "Added by an officer"}
 FIELDS = ("source_no", "property_id", "upin", "licence_no", "name", "mobile", "address", "ward_id", "latitude", "longitude")
 
@@ -33,18 +35,23 @@ FIELDS = ("source_no", "property_id", "upin", "licence_no", "name", "mobile", "a
 # Accounts from the registers
 # ------------------------------------------------------------------------------------------------
 
-async def _from_property_tax(db: AsyncSession, tenant: str, rules: Dict, stay_codes: set) -> Tuple[Dict[str, Dict], Dict[str, PtxProperty], Dict[str, Dict[str, Any]]]:
+def _one_of(column: Any, ids: Optional[Set[str]]) -> Any:
+    """These rows only; every row when nothing was asked for."""
+    return true() if ids is None else column.in_(ids)
+
+
+async def _from_property_tax(db: AsyncSession, tenant: str, rules: Dict, stay_codes: set, only: Optional[Set[str]] = None) -> Tuple[Dict[str, Dict], Dict[str, PtxProperty], Dict[str, Dict[str, Any]]]:
     """(units to bill by their id, every property by id, the guest rooms declared by property)."""
-    props = {p.id: p for p in (await db.execute(select(PtxProperty).where(PtxProperty.tenant_id == tenant))).scalars().all()}
+    props = {p.id: p for p in (await db.execute(select(PtxProperty).where(PtxProperty.tenant_id == tenant, _one_of(PtxProperty.id, only)))).scalars().all()}
     use: Dict[str, Dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
-    for pid, code, area in (await db.execute(select(PtxFloor.property_id, PtxFloor.usage_code, func.sum(PtxFloor.builtup_sqft)).where(PtxFloor.tenant_id == tenant, PtxFloor.is_current.is_(True))
+    for pid, code, area in (await db.execute(select(PtxFloor.property_id, PtxFloor.usage_code, func.sum(PtxFloor.builtup_sqft)).where(PtxFloor.tenant_id == tenant, PtxFloor.is_current.is_(True), _one_of(PtxFloor.property_id, only))
                                              .group_by(PtxFloor.property_id, PtxFloor.usage_code))).all():
         use[pid][code] += Decimal(str(area or 0))
     owner = {}
-    for o in (await db.execute(select(PtxParty).where(PtxParty.tenant_id == tenant, PtxParty.role == "OWNER", PtxParty.is_current.is_(True)).order_by(PtxParty.share_percent, PtxParty.id))).scalars().all():
+    for o in (await db.execute(select(PtxParty).where(PtxParty.tenant_id == tenant, PtxParty.role == "OWNER", PtxParty.is_current.is_(True), _one_of(PtxParty.property_id, only)).order_by(PtxParty.share_percent, PtxParty.id))).scalars().all():
         owner[o.property_id] = o
     rooms: Dict[str, Dict[str, Any]] = {}
-    for a in (await db.execute(select(PtxAccommodation).where(PtxAccommodation.tenant_id == tenant, PtxAccommodation.status == "ACCEPTED"))).scalars().all():
+    for a in (await db.execute(select(PtxAccommodation).where(PtxAccommodation.tenant_id == tenant, PtxAccommodation.status == "ACCEPTED", _one_of(PtxAccommodation.property_id, only)))).scalars().all():
         r = rooms.setdefault(a.property_id, {"kind": a.kind, "beds": 0, "rooms": 0, "area": Decimal("0")})
         r["beds"], r["rooms"], r["area"] = r["beds"] + (a.beds or 0), r["rooms"] + (a.rooms or 0), r["area"] + Decimal(str(a.area_sqft or 0))
     out = {}
@@ -64,10 +71,10 @@ async def _from_property_tax(db: AsyncSession, tenant: str, rules: Dict, stay_co
     return out, props, rooms
 
 
-async def _from_trades(db: AsyncSession, tenant: str, rules: Dict, props: Dict[str, PtxProperty]) -> List[Tuple[TrlEstablishment, Dict]]:
+async def _from_trades(db: AsyncSession, tenant: str, rules: Dict, props: Dict[str, PtxProperty], only: Optional[Set[str]] = None) -> List[Tuple[TrlEstablishment, Dict]]:
     kinds = {c.id: c for c in (await db.execute(select(TrlTradeCategory).where(TrlTradeCategory.tenant_id == tenant))).scalars().all()}
     out = []
-    for e in (await db.execute(select(TrlEstablishment).where(TrlEstablishment.tenant_id == tenant, TrlEstablishment.status.in_(["IN_FORCE", "NOT_RENEWED"])).order_by(TrlEstablishment.licence_no))).scalars().all():
+    for e in (await db.execute(select(TrlEstablishment).where(TrlEstablishment.tenant_id == tenant, TrlEstablishment.status.in_(["IN_FORCE", "NOT_RENEWED"]), _one_of(TrlEstablishment.id, only)).order_by(TrlEstablishment.licence_no))).scalars().all():
         c, p = kinds.get(e.category_id), props.get(e.ptx_property_id or "")
         code = (rules["trade"].get(c.code) or rules["tradeClass"].get(c.class_code) if c else None) or rules["tradeDefault"]
         area = Decimal(str(e.area_sqft or 0)) or None
@@ -79,16 +86,16 @@ async def _from_trades(db: AsyncSession, tenant: str, rules: Dict, props: Dict[s
     return out
 
 
-async def _from_vending(db: AsyncSession, tenant: str) -> List[Tuple[str, Dict, str]]:
+async def _from_vending(db: AsyncSession, tenant: str, only: Optional[Set[str]] = None) -> List[Tuple[str, Dict, str]]:
     zones = {z.id: z for z in (await db.execute(select(TrlVendZone).where(TrlVendZone.tenant_id == tenant))).scalars().all()}
     out = []
-    for v in (await db.execute(select(TrlVendor).where(TrlVendor.tenant_id == tenant, TrlVendor.status == "CERTIFIED").order_by(TrlVendor.survey_no))).scalars().all():
+    for v in (await db.execute(select(TrlVendor).where(TrlVendor.tenant_id == tenant, TrlVendor.status == "CERTIFIED", _one_of(TrlVendor.id, only)).order_by(TrlVendor.survey_no))).scalars().all():
         z = zones.get(v.zone_id)
         if z is None:
             continue
         out.append((v.id, {"source_no": v.cov_no or v.survey_no, "name": v.name, "mobile": v.mobile, "address": f"{z.name}{f', spot {v.spot_no}' if v.spot_no else ''}", "ward_id": z.ward_id,
                            "category_code": "VENDOR"}, "DAILY" if v.kind == "TIME_SHARED" else "MONTHLY"))
-    for m in (await db.execute(select(TrlMobileUnit).where(TrlMobileUnit.tenant_id == tenant).order_by(TrlMobileUnit.licence_no))).scalars().all():
+    for m in (await db.execute(select(TrlMobileUnit).where(TrlMobileUnit.tenant_id == tenant, _one_of(TrlMobileUnit.id, only)).order_by(TrlMobileUnit.licence_no))).scalars().all():
         z = zones.get(m.zone_id)
         if z is None or (m.valid_to and m.valid_to < today()):
             continue
@@ -96,8 +103,12 @@ async def _from_vending(db: AsyncSession, tenant: str) -> List[Tuple[str, Dict, 
     return out
 
 
-async def sync_users(db: AsyncSession, ctx: UchContext, since: Optional[datetime.date] = None) -> Dict[str, int]:
-    """Opens an account for each new unit, trade and vendor, brings the others up to date and closes those that are gone. Does not commit."""
+async def sync_users(db: AsyncSession, ctx: UchContext, since: Optional[datetime.date] = None, only: Optional[Dict[str, Set[str]]] = None) -> Dict[str, int]:
+    """
+    Opens an account for each new unit, trade and vendor, brings the others up to date and closes those that are gone. Does not commit. `only`: just these
+    register ids by source, for one approval; no other account is looked at.
+    """
+    part = only or {}
     links, rules = await get_setting(db, ctx.tenant_id, "integrationLinks"), await get_setting(db, ctx.tenant_id, "categoryRules")
     names = await categories(db, ctx.tenant_id)
     stay = {c.code for c in names.values() if c.grp == "STAY"}
@@ -107,8 +118,8 @@ async def sync_users(db: AsyncSession, ctx: UchContext, since: Optional[datetime
     props, rooms = {}, {}
     units: Dict[str, Dict] = {}
     if (links.get("I-27") or {}).get("enabled"):
-        units, props, rooms = await _from_property_tax(db, ctx.tenant_id, rules, stay)
-    trades = await _from_trades(db, ctx.tenant_id, rules, props) if (links.get("I-22") or {}).get("enabled") else []
+        units, props, rooms = await _from_property_tax(db, ctx.tenant_id, rules, stay, part.get("PROPERTY"))
+    trades = await _from_trades(db, ctx.tenant_id, rules, props, part.get("TRADE")) if (links.get("I-22") or {}).get("enabled") else []
     trading = set()
     for e, values in trades:
         unit = units.get(e.ptx_property_id or "")
@@ -122,10 +133,11 @@ async def sync_users(db: AsyncSession, ctx: UchContext, since: Optional[datetime
             wanted[("PROPERTY", pid)] = values
             cycles[("PROPERTY", pid)] = billing.get("homeCycle", "MONTHLY")
     if trades or (links.get("I-22") or {}).get("enabled"):
-        for sid, values, cycle in await _from_vending(db, ctx.tenant_id):
+        for sid, values, cycle in await _from_vending(db, ctx.tenant_id, part.get("VENDOR")):
             wanted[("VENDOR", sid)], cycles[("VENDOR", sid)] = values, cycle
 
-    known = {(u.source, u.source_id): u for u in (await db.execute(select(UchUser).where(UchUser.tenant_id == ctx.tenant_id, UchUser.source != "OFFICE"))).scalars().all()}
+    known = {(u.source, u.source_id): u for u in (await db.execute(select(UchUser).where(UchUser.tenant_id == ctx.tenant_id, UchUser.source != "OFFICE",
+                                                                                       *([or_(*[(UchUser.source == source) & _one_of(UchUser.source_id, ids) for source, ids in only.items()])] if only else [])))).scalars().all()}
     start = since or today()
     fresh = [k for k in wanted if k not in known]
     number = await take_numbers(db, ctx.tenant_id, "user", len(fresh)) if fresh else 0
@@ -167,6 +179,30 @@ async def sync_users(db: AsyncSession, ctx: UchContext, since: Optional[datetime
     found = await find_bulk(db, ctx, users)
     odd = await find_mismatches(db, ctx, known, trades, rooms, stay, rules) if units else 0
     return {"opened": opened, "changed": changed, "closed": closed, "openedAgain": again, "bulkFound": found, "mismatches": odd}
+
+
+async def registers_changed(db: AsyncSession, tenant_id: str, actor: str, *, properties: Iterable[Optional[str]] = (), trades: Iterable[Optional[str]] = (), vendors: Iterable[Optional[str]] = ()) -> None:
+    """
+    Called by Property Tax and Trade Licences as they approve, issue, change or close something, so that its account is right the same minute (SRS UCH-FR-001).
+    What a building is billed as depends on the trades in it, so these are looked at together. Never stops the approval: if this fails, it is undone on its
+    own, logged, and the nightly run does it. Does not commit.
+    """
+    props, shops, stalls = {x for x in properties if x}, {x for x in trades if x}, {x for x in vendors if x}
+    if not (props or shops or stalls):
+        return
+    try:
+        async with db.begin_nested():
+            if not await categories(db, tenant_id):  # this city does not use the module yet
+                return
+            E = TrlEstablishment
+            if shops:  # their building, and the one they were in before
+                props |= set((await db.execute(select(E.ptx_property_id).where(E.tenant_id == tenant_id, E.id.in_(shops), E.ptx_property_id.isnot(None)))).scalars().all())
+                props |= set((await db.execute(select(UchUser.property_id).where(UchUser.tenant_id == tenant_id, UchUser.source == "TRADE", UchUser.source_id.in_(shops), UchUser.property_id.isnot(None)))).scalars().all())
+            if props:
+                shops |= set((await db.execute(select(E.id).where(E.tenant_id == tenant_id, E.ptx_property_id.in_(props)))).scalars().all())
+            await sync_users(db, UchContext(tenant_id=tenant_id, user={}, username=actor, roles={"super_admin"}), only={"PROPERTY": props, "TRADE": shops, "VENDOR": stalls})
+    except Exception:  # noqa: BLE001
+        log.exception("User charge accounts were not brought up to date with the registers; the nightly run will do it")
 
 
 async def find_bulk(db: AsyncSession, ctx: UchContext, users: List[UchUser]) -> int:
@@ -270,8 +306,9 @@ async def month_now(db: AsyncSession, tenant_id: str, u: UchUser) -> Dict:
 
 @router.get("/users")
 async def list_users(search: Optional[str] = Query(None), source: Optional[str] = Query(None), category: Optional[str] = Query(None), grp: Optional[str] = Query(None), ward: Optional[str] = Query(None),
-                     status: Optional[str] = Query("ACTIVE"), owing: bool = Query(False), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
+                     status: Optional[str] = Query("ACTIVE"), owing: bool = Query(False), standing: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                      ctx: UchContext = Depends(uch_context), db: AsyncSession = Depends(get_read_db)):
+    """`standing`: OWES, CLEAR (nothing owed), CLOSED or ALL; it takes the place of `status` and `owing`. `standings` counts each, and `owedInAll` is what those listed owe together."""
     ctx.require("users.view")
     names = await categories(db, ctx.tenant_id)
     base = select(UchUser).where(UchUser.tenant_id == ctx.tenant_id, ctx.in_scope(UchUser.ward_id))
@@ -281,18 +318,26 @@ async def list_users(search: Optional[str] = Query(None), source: Optional[str] 
         base = base.where(UchUser.category_code.in_([c.code for c in names.values() if c.grp == grp.upper()] or [""]))
     if ward:
         base = base.where(UchUser.ward_id == ward)
-    if status:
+    from app.db.uch_models import UchLedger
+    sums = select(UchLedger.user_id, func.sum(UchLedger.amount).label("owed")).where(UchLedger.tenant_id == ctx.tenant_id, UchLedger.ref_type == "USER", UchLedger.bucket != "DEPOSIT").group_by(UchLedger.user_id).having(func.sum(UchLedger.amount) > HALF_PAISA)
+    owes = UchUser.id.in_(select(sums.subquery().c.user_id))
+    if status and not standing:
         base = base.where(UchUser.status == status.upper())
-    if owing:
-        from app.db.uch_models import UchLedger
-        base = base.where(UchUser.id.in_(select(UchLedger.user_id).where(UchLedger.tenant_id == ctx.tenant_id, UchLedger.ref_type == "USER", UchLedger.bucket != "DEPOSIT").group_by(UchLedger.user_id).having(func.sum(UchLedger.amount) > 0)))
+    if owing and not standing:
+        base = base.where(owes)
     if search and search.strip():
         like = f"%{search.strip()}%"
         base = base.where(or_(*[c.ilike(like) for c in (UchUser.user_no, UchUser.name, UchUser.mobile, UchUser.address, UchUser.upin, UchUser.licence_no, UchUser.source_no)]))
+    ways = {"OWES": [UchUser.status == "ACTIVE", owes], "CLEAR": [UchUser.status == "ACTIVE", ~owes], "CLOSED": [UchUser.status != "ACTIVE"], "ALL": []}
+    standings = {k: await db.scalar(select(func.count()).select_from(base.where(*w).with_only_columns(UchUser.id).subquery())) or 0 for k, w in ways.items()}
+    if standing:
+        base = base.where(*ways.get(standing.upper(), []))
+    each = sums.subquery()
+    owed_in_all = money(await db.scalar(select(func.sum(each.c.owed)).where(each.c.user_id.in_(base.with_only_columns(UchUser.id)))) or 0)
     counts = dict((await db.execute(select(UchUser.source, func.count()).where(UchUser.id.in_(base.with_only_columns(UchUser.id))).group_by(UchUser.source))).all())
     rows, total = await paginate(db, (base.where(UchUser.source == source.upper()) if source else base).order_by(UchUser.user_no), skip, limit)
     wards, due = await wards_of(db, ctx.tenant_id), await owed_by(db, ctx.tenant_id, "USER", [u.user_no for u, in rows])
-    return {**page([user_dict(u, names, wards, due.get(u.user_no, money(0))) for u, in rows], total, skip, limit), "counts": counts}
+    return {**page([user_dict(u, names, wards, due.get(u.user_no, money(0))) for u, in rows], total, skip, limit), "counts": counts, "standings": standings, "owedInAll": owed_in_all}
 
 
 @router.get("/users/{no}")

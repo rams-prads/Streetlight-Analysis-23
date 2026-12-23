@@ -619,7 +619,18 @@ async def finalise_case(db: AsyncSession, actor, app: PtxApplication) -> Dict:
         app.property_id = merged.id
         result = {"newUpin": merged.upin, "retiredUpins": [p.upin for p in inputs]}
     app.result_json = dumps(result)
+    await _tell_user_charges(db, actor, app)
     return result
+
+
+async def _tell_user_charges(db: AsyncSession, actor, app: PtxApplication) -> None:
+    """The waste charge accounts of every property this case touched follow it at once (SRS UCH-FR-001, link I-27)."""
+    from app.api.v1.uch.users import registers_changed
+    await db.flush()
+    result = loads(app.result_json, {})
+    upins = [result.get("upin"), result.get("newUpin"), result.get("retiredUpin"), *(result.get("newUpins") or []), *(result.get("retiredUpins") or [])]
+    ids = (await db.execute(select(PtxProperty.id).where(PtxProperty.tenant_id == app.tenant_id, PtxProperty.upin.in_([u for u in upins if u])))).scalars().all()
+    await registers_changed(db, app.tenant_id, actor.username if isinstance(actor, PtxContext) else str(actor), properties=[app.property_id, *ids])
 
 
 def _years_back(day: datetime.date, years: int) -> datetime.date:
@@ -885,6 +896,7 @@ async def act_on_case(application_no: str, payload: ApplicationAction, ctx: PtxC
                 raise bad_request("Earlier years are charged only after the owner has been heard. "
                                   + (f"Show-cause notice {sc.case_no} has not been decided yet." if sc else "Start a show-cause notice first."))
         finished = await _approve(db, ctx, app)
+        await _tell_user_charges(db, ctx, app)
     step.update({"status": "DONE", "doneAt": _now().isoformat(), "doneBy": ctx.username, "remark": payload.remark})
     timeline(db, ctx, "case", app.id, f"STEP_DONE:{step['code']}", payload.remark)
     if finished == "COMPLETED":

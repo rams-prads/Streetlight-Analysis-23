@@ -224,6 +224,12 @@ async def one_space(code: str, month: Optional[datetime.date] = Query(None), ctx
 # Asking for a booking
 # ------------------------------------------------------------------------------------------------
 
+async def _on_the_road(db: AsyncSession, tenant_id: str, s: UchSpace, times: List[Tuple[datetime.datetime, datetime.datetime]], public: bool) -> List[Dict]:
+    """Road events and dug-up roads near the place at these times: something to know, not a reason to refuse."""
+    from .roads import clashes_at_place  # roads.py reads the bookings from this file
+    return await clashes_at_place(db, tenant_id, (s.latitude, s.longitude), times, public) if s.latitude is not None and times else []
+
+
 async def _price(db: AsyncSession, ctx: UchContext, s: UchSpace, p: BookingAsk) -> Dict[str, Any]:
     rate = s.rates.get(p.purpose)
     if rate is None:
@@ -267,8 +273,9 @@ async def ask(p: BookingAsk, ctx: UchContext = Depends(uch_context), db: AsyncSe
     s, rules = await _space(db, ctx.tenant_id, p.space_code), await get_setting(db, ctx.tenant_id, "spaces")
     price = await _price(db, ctx, s, p)
     starts, ends, weekdays = await _when(db, s, p, rules)
-    problem = await _why_not(db, s, spans(starts, ends, weekdays, p.pass_month), p.share_percent)
-    return {**price, "free": problem is None, "problem": problem, "days": len(spans(starts, ends, weekdays, p.pass_month)) if p.pass_month else None, "conditions": s.conditions, "policeOver": rules["policeOver"]}
+    times = spans(starts, ends, weekdays, p.pass_month)
+    problem = await _why_not(db, s, times, p.share_percent)
+    return {**price, "free": problem is None, "problem": problem, "warnings": [x["text"] for x in await _on_the_road(db, ctx.tenant_id, s, times, not ctx.can("spaces.view"))], "days": len(times) if p.pass_month else None, "conditions": s.conditions, "policeOver": rules["policeOver"]}
 
 
 @router.post("/bookings", status_code=201)
@@ -357,6 +364,8 @@ async def one_booking(no: str, ctx: UchContext = Depends(uch_context), db: Async
     out["papers"], out["history"] = await papers_of(db, ctx.tenant_id, "BOOKING", b.booking_no), await history(db, ctx.tenant_id, "BOOKING", b.booking_no, public)
     out["refundPercent"] = refund_percent(rules["cancel"], b.starts_at) if b.state == "BOOKED" else None
     out["canCancel"] = b.state in ("ASKED", "CONFIRMED") or (b.state == "BOOKED" and b.starts_at > local_now())
+    if b.state in ("ASKED", "CONFIRMED", "BOOKED") and b.ends_at > local_now():
+        out["clashes"] = await _on_the_road(db, ctx.tenant_id, s, spans(b.starts_at, b.ends_at, b.weekdays, b.pass_month), public)
     if b.state == "ASKED" and not public:
         out["problem"] = await _why_not(db, s, spans(b.starts_at, b.ends_at, b.weekdays, b.pass_month), b.share_percent, b.id)
     return out

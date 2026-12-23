@@ -515,6 +515,13 @@ async def apply_change(db: AsyncSession, app: TrlApplication) -> str:
             else f"Licence {est.licence_no} now shows {est.door_no + ', ' if est.door_no else ''}{est.road_name}. The old place is no longer licensed.")
 
 
+async def tell_user_charges(db: AsyncSession, est: TrlEstablishment, actor: str) -> None:
+    """The waste charge account of this licence opens, changes or closes with it (SRS UCH-FR-001, link I-22)."""
+    from app.api.v1.uch.users import registers_changed
+    await db.flush()
+    await registers_changed(db, est.tenant_id, actor, trades=[est.id])
+
+
 def _mask(mobile: Optional[str]) -> Optional[str]:
     digits = "".join(ch for ch in (mobile or "") if ch.isdigit())
     return f"{digits[:2]}••••••{digits[-2:]}" if len(digits) >= 6 else None
@@ -628,6 +635,8 @@ async def issue_on_payment(db: AsyncSession, app: TrlApplication, *, actor: str,
     await add_note(db, app, kind="SYSTEM", username="system", label="System",
                    text=f"Paid {_rs(fee)} {PAY_MODES[mode]}, receipt {receipt_no}. " +
                         (done if done else f"Licence {licence_no} issued, in force to {_day(valid_to)}."))
+    if est is not None:
+        await tell_user_charges(db, est, actor)
     return {"receiptNo": receipt_no, "licenceNo": licence_no, "amount": float(fee), "paidOn": now, "mode": mode, "validTo": valid_to}
 
 

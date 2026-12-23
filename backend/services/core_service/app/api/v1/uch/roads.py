@@ -119,6 +119,25 @@ async def find_clashes(db: AsyncSession, tenant_id: str, shape: Dict, begin: dat
     return sorted(out, key=lambda x: not x["serious"])
 
 
+async def clashes_at_place(db: AsyncSession, tenant_id: str, at: Tuple[float, float], times: List[Tuple[datetime.datetime, datetime.datetime]], public: bool = False) -> List[Dict]:
+    """
+    The other way round (SRS UCH-FR-017, 019): the road events, asked for or permitted, and the dug-up roads near a bookable place while it is booked. A
+    warning only: the place is still free, but people may not reach it. `at` is (lat, lng); a weekly group has several times.
+    """
+    here, out = {"type": "Point", "coordinates": [at[1], at[0]]}, []
+    begin, end = times[0][0], times[-1][1]
+    for e in (await db.execute(select(UchRoadEvent).where(UchRoadEvent.tenant_id == tenant_id, UchRoadEvent.state.in_(["ASKED", "AGREED", "PERMITTED"]), UchRoadEvent.starts_at < end, UchRoadEvent.ends_at > begin).order_by(UchRoadEvent.starts_at))).scalars().all():
+        if any(e.starts_at < z and e.ends_at > a for a, z in times) and gap_m(here, e.geometry) <= NEAR_M * 2:
+            sure, when = e.state != "ASKED", span_text(e.starts_at, e.ends_at)
+            spot = pin(e.geometry)
+            out.append({"kind": "EVENT", "text": f"A road event near it {'has a permit' if sure else 'has been asked for'}, {when}" if public else f"{e.title} is on the road near it, {when}{'' if sure else ', not decided yet'}", "number": None if public else e.event_no,
+                        "serious": sure, "latitude": spot[0], "longitude": spot[1]})
+    for c in (await db.execute(select(WaterRoadCut).where(WaterRoadCut.tenant_id == tenant_id, WaterRoadCut.latitude.isnot(None), WaterRoadCut.state == "CUT"))).scalars().all():
+        if gap_m(here, {"type": "Point", "coordinates": [c.longitude, c.latitude]}) <= NEAR_M:
+            out.append({"kind": "ROAD_CUT", "text": f"The road near it is dug up for a water pipe at {c.place}", "number": None if public else c.cut_no, "serious": False, "latitude": c.latitude, "longitude": c.longitude})
+    return sorted(out, key=lambda x: not x["serious"])
+
+
 def _free_festival(rules: Dict, kind: str, starts: datetime.date) -> Optional[str]:
     """The festival the council takes no fee for on this day, if there is one."""
     return next((f["name"] for f in rules.get("festivals") or [] if f["from"] <= starts.isoformat() <= f["to"] and kind in (f.get("kinds") or [kind])), None)
