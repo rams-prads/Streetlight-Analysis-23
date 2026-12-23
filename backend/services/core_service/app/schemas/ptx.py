@@ -1,5 +1,6 @@
 """Module 1 (PTX) request schemas. JSON keys are camelCase via CamelModel (AGENTS.md 3.1)."""
 import datetime
+from decimal import Decimal
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import Field, field_validator
@@ -63,11 +64,13 @@ class PropertyDetailsIn(CamelModel):
     construction_year: Optional[int] = Field(default=None, ge=1800, le=2100)
     exemption_code: Optional[str] = None
     exemption_document: Optional[str] = None
+    exemption_valid_to: Optional[datetime.date] = None
     building_permission_no: Optional[str] = None
     occupancy_certificate_no: Optional[str] = None
     road_class: Optional[str] = None
     approved_setback_ft: Optional[float] = Field(default=None, ge=0, le=500)
     measured_setback_ft: Optional[float] = Field(default=None, ge=0, le=500)
+    outline: Optional[Dict[str, Any]] = None  # the plot drawn on the map, when a property is split or merged
 
 
 class UnitIn(CamelModel):
@@ -359,6 +362,12 @@ class CodeCreate(CamelModel):
     extra: Dict[str, Any] = Field(default_factory=dict)
 
 
+class LegacyYearIn(CamelModel):
+    financial_year: str = Field(pattern=r"^\d{4}-\d{2}$")
+    demand: Decimal = Field(ge=0)
+    collection: Decimal = Field(default=Decimal("0"), ge=0)
+
+
 class MigrationRecord(CamelModel):
     old_assessment_no: str
     owner_name: str
@@ -376,6 +385,7 @@ class MigrationRecord(CamelModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     opening_arrears: float = 0.0
+    yearly: List[LegacyYearIn] = Field(default_factory=list)  # earlier years, as the source system has them
 
 
 class MigrationBatch(CamelModel):
@@ -396,6 +406,9 @@ class DeedIn(CamelModel):
     sellers: List[str] = Field(min_length=1)
     buyers: List[PartyIn] = Field(min_length=1)
     consideration_amount: Optional[float] = Field(default=None, ge=0)
+    mutation_fee_paid: Optional[Decimal] = Field(default=None, ge=0)  # collected at the registration office
+    fee_receipt_no: Optional[str] = Field(default=None, max_length=60)
+    unit_no: Optional[str] = Field(default=None, max_length=30)  # the flat sold, in a builder's project
 
 
 class DeedBatch(CamelModel):

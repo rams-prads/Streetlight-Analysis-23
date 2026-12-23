@@ -213,3 +213,121 @@ def parse_bbox(text: Optional[str]) -> Optional[BBox]:
 
 def _round_ring(ring: List[List[float]]) -> List[List[float]]:
     return [[round(x, 7), round(y, 7)] for x, y in ring]
+
+
+def _plane(geom: dict) -> Tuple[float, float, float, float]:
+    """Origin and scale to work in metres near a shape."""
+    x0, y0 = bbox(geom)[:2]
+    return x0, y0, m_per_deg_lng(y0), M_PER_DEG_LAT
+
+
+def _ring_area(ring: Sequence[Sequence[float]]) -> float:
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, list(ring[1:]) + [ring[0]])) / 2
+
+
+def area_m2(geom: dict) -> float:
+    if not polygons(geom):
+        return 0.0
+    x0, y0, kx, ky = _plane(geom)
+    total = 0.0
+    for poly in polygons(geom):
+        rings = [abs(_ring_area([((c[0] - x0) * kx, (c[1] - y0) * ky) for c in ring[:-1]])) for ring in poly]
+        total += rings[0] - sum(rings[1:])
+    return total
+
+
+def split_polygon(geom: dict, start: Point, end: Point) -> List[dict]:
+    """
+    Cuts a plot along the straight line through two points. Empty when the line misses it. For plots without holes; a strongly dented
+    plot may give a piece whose parts are joined along the cut, which has the right area.
+    """
+    polys = polygons(geom)
+    if len(polys) != 1 or len(polys[0]) != 1 or start == end:
+        return []
+    x0, y0, kx, ky = _plane(geom)
+    ring = [((c[0] - x0) * kx, (c[1] - y0) * ky) for c in polys[0][0][:-1]]
+    ax, ay, bx, by = (start[0] - x0) * kx, (start[1] - y0) * ky, (end[0] - x0) * kx, (end[1] - y0) * ky
+    side = [(bx - ax) * (y - ay) - (by - ay) * (x - ax) for x, y in ring]
+    out = []
+    for sign in (1, -1):
+        piece: List[Point] = []
+        for i, p in enumerate(ring):
+            q, sp, sq = ring[(i + 1) % len(ring)], side[i] * sign, side[(i + 1) % len(ring)] * sign
+            if sp >= 0:
+                piece.append(p)
+            if sp * sq < 0:
+                t = sp / (sp - sq)
+                piece.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+        if len(piece) >= 3 and abs(_ring_area(piece)) > 1.0:
+            coords = [[round(x / kx + x0, 7), round(y / ky + y0, 7)] for x, y in piece]
+            out.append({"type": "Polygon", "coordinates": [coords + [coords[0]]]})
+    return out if len(out) == 2 else []
+
+
+def join_polygons(geoms: Sequence[dict], snap_m: float = 0.5) -> Tuple[dict, bool]:
+    """
+    Joins plots that touch, by dropping the boundary they share. Returns the shape and whether it is one piece; plots that do not touch
+    come back together as a MultiPolygon.
+    """
+    everything = {"type": "MultiPolygon", "coordinates": [p for g in geoms for p in polygons(g)]}
+    x0, y0, kx, ky = _plane(everything)
+    corners: List[Point] = []
+
+    def snapped(c) -> int:
+        x, y = (c[0] - x0) * kx, (c[1] - y0) * ky
+        for i, (px, py) in enumerate(corners):
+            if math.hypot(px - x, py - y) <= snap_m:
+                return i
+        corners.append((x, y))
+        return len(corners) - 1
+
+    rings = []
+    for poly in everything["coordinates"]:
+        ring = [snapped(c) for c in poly[0][:-1]]
+        ring = [a for i, a in enumerate(ring) if a != ring[i - 1]]
+        rings.append(ring if _ring_area([corners[i] for i in ring]) > 0 else ring[::-1])
+    edges: List[Tuple[int, int]] = []
+    for ring in rings:
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            (px, py), (qx, qy) = corners[a], corners[b]
+            length = math.hypot(qx - px, qy - py)
+            on = []
+            for i, (cx, cy) in enumerate(corners):  # a corner of the other plot part-way along this side
+                t = ((cx - px) * (qx - px) + (cy - py) * (qy - py)) / (length * length)
+                if i not in (a, b) and 0 < t < 1 and abs((qx - px) * (cy - py) - (qy - py) * (cx - px)) / length <= snap_m:
+                    on.append((t, i))
+            stops = [a, *(i for _, i in sorted(on)), b]
+            for edge in zip(stops, stops[1:]):
+                if edge[::-1] in edges:
+                    edges.remove(edge[::-1])
+                else:
+                    edges.append(edge)
+    loops = []
+    while edges:
+        a, b = edges.pop(0)
+        loop = [a]
+        while b != loop[0]:
+            nxt = next((e for e in edges if e[0] == b), None)
+            if nxt is None:
+                return everything, False
+            edges.remove(nxt)
+            loop.append(b)
+            b = nxt[1]
+        loops.append(loop)
+    if len(loops) != 1:
+        return everything, False
+    coords = [[round(corners[i][0] / kx + x0, 7), round(corners[i][1] / ky + y0, 7)] for i in loops[0]]
+    return {"type": "Polygon", "coordinates": [coords + [coords[0]]]}, True
+
+
+def nearest_bearing(geom: dict, lng: float, lat: float) -> float:
+    """Direction (0 to 180 degrees) of the part of a line nearest to a point."""
+    lines = [geom["coordinates"]] if geom.get("type") == "LineString" else geom.get("coordinates") or []
+    parts = [(line_distance_m({"type": "LineString", "coordinates": [a, b]}, lng, lat), a, b) for line in lines for a, b in zip(line, line[1:])]
+    _, a, b = min(parts, key=lambda p: p[0])
+    return math.degrees(math.atan2((b[1] - a[1]) * M_PER_DEG_LAT, (b[0] - a[0]) * m_per_deg_lng(lat))) % 180
+
+
+def angle_between(a: float, b: float) -> float:
+    d = abs(a - b) % 180
+    return min(d, 180 - d)

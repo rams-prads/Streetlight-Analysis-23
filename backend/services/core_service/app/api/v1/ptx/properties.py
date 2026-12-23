@@ -8,10 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ptx_calc import mask_mobile, money, payment_status, period_for_date, period_label
 from app.db.models import Locality
+from app.db.ptx_dispute_models import PtxShowCause
 from app.db.ptx_models import (
     PtxAssessment, PtxCode, PtxDemand, PtxFloor, PtxFootprint, PtxLedger, PtxParty, PtxProperty, PtxPropertyHistory,
     PtxPropertyLink,
 )
+from app.db.ptx_parcel_models import PtxBuilderProject
+from app.db.ptx_rule_models import PtxConcession, PtxLegacyYear
 from app.db.session import get_read_db, get_write_db
 from app.schemas.ptx import CalculatePreview, OccupierUpdate, PropertyUpdate
 from .assess import calculate, current_floors, effective_period_start, record_change, secure_parties, set_parties, validate_details
@@ -19,6 +22,11 @@ from .common import (
     PERMISSIONS, PtxAPIRoute, PtxContext, audit, bad_request, balances, bulk_balances, dues_summary, dues_total, dumps, emit_event,
     get_setting, load_property, loads, locality_map, page, paginate, ptx_context, today, ward_maps,
 )
+from .concessions import concession_dict, current_rainwater, rainwater_dict
+from .disputes import holds, recoverable
+from .parcels import identity_of, numbers_like
+from .roads import road_of
+from .segments import property_segments
 
 router = APIRouter(route_class=PtxAPIRoute)
 
@@ -86,12 +94,12 @@ async def search_properties(
         stmt = stmt.where(or_(PtxProperty.sub_tenant_id == ctx.sub_tenant_id, PtxProperty.sub_tenant_id.is_(None)))
     if search and search.strip():
         like = f"%{search.strip()}%"
-        digits = "".join(ch for ch in search if ch.isdigit())
+        digits = "" if any(ch.isalpha() for ch in search) else "".join(ch for ch in search if ch.isdigit())  # a mobile number, not digits inside a code
         party = select(PtxParty.property_id).where(PtxParty.tenant_id == ctx.tenant_id, PtxParty.is_current.is_(True),
                                                    or_(PtxParty.full_name.ilike(like),
                                                        PtxParty.mobile_number.ilike(f"%{digits}%") if len(digits) >= 4 else false()))
         stmt = stmt.where(or_(PtxProperty.upin.ilike(like), PtxProperty.old_assessment_no.ilike(like), PtxProperty.door_no.ilike(like),
-                              PtxProperty.address.ilike(like), PtxProperty.complex_name.ilike(like), PtxProperty.id.in_(party)))
+                              PtxProperty.address.ilike(like), PtxProperty.complex_name.ilike(like), PtxProperty.id.in_(party), numbers_like(ctx.tenant_id, like)))
     if ward_id:
         stmt = stmt.where(PtxProperty.ward_id == ward_id)
     if status:
@@ -170,9 +178,25 @@ async def property_detail(db: AsyncSession, ctx: PtxContext, prop: PtxProperty, 
         "owners": [party_dict(p, public) for p in owners],
         "occupiers": [] if public else [party_dict(p) for p in parties if p.role == "OCCUPIER" and p.is_current],
         "assessment": assessment_dict(in_force) if in_force else None, "dues": await dues_of(db, prop),
-        "retiredReason": prop.retired_reason, "related": related,
+        "retiredReason": prop.retired_reason, "related": related, "identity": await identity_of(db, prop), "segments": await property_segments(db, prop),
     }
     if not public:
+        hold = (await holds(db, ctx.tenant_id, [prop.id])).get(prop.id)
+        due = max(dues_total(bal), Decimal("0"))
+        detail["concessions"] = [concession_dict(c, prop.upin, None, None) for c in (await db.execute(select(PtxConcession).where(
+            PtxConcession.property_id == prop.id).order_by(PtxConcession.status, PtxConcession.created_at.desc()))).scalars().all()]
+        water = await db.scalar(current_rainwater(ctx.tenant_id, prop.id))
+        detail["rainwater"] = rainwater_dict(water, prop.upin, None, None) if water else None
+        detail["road"] = await road_of(db, prop)
+        detail["builderProjectNo"] = await db.scalar(select(PtxBuilderProject.project_no).where(PtxBuilderProject.property_id == prop.id))
+        detail["earlierYears"] = [{"financialYear": y.financial_year, "demand": float(y.demand), "collection": float(y.collection), "balance": float(y.demand - y.collection)}
+                                  for y in (await db.execute(select(PtxLegacyYear).where(PtxLegacyYear.property_id == prop.id).order_by(PtxLegacyYear.financial_year.desc()))).scalars().all()]
+        detail["dispute"] = None if hold is None else {
+            "disputeNos": hold["disputes"], "held": float(hold["amount"]), "recoverable": float(recoverable(due, hold)),
+            "stayOrderNo": hold["stay"].stay_order_no if hold["stay"] else None, "stayUntil": hold["stay"].stay_until if hold["stay"] else None}
+        detail["openShowCauses"] = [{"caseNo": n, "purpose": p, "status": s} for n, p, s in (await db.execute(
+            select(PtxShowCause.case_no, PtxShowCause.purpose, PtxShowCause.status).where(
+                PtxShowCause.property_id == prop.id, PtxShowCause.status.notin_(["DECIDED", "CANCELLED"])).order_by(PtxShowCause.created_at))).all()]
         detail.update({
             "ownerHistory": [party_dict(p) for p in parties if p.role == "OWNER" and not p.is_current],
             "footprintId": prop.footprint_id, "buildingPermissionNo": prop.building_permission_no,
@@ -323,7 +347,7 @@ async def calculate_tax(payload: CalculatePreview, ctx: PtxContext = Depends(ptx
     floors = [f.model_dump(by_alias=True) for f in payload.floors]
     await validate_details(db, ctx, details, floors, require_location=False)
     effective = await effective_period_start(db, ctx.tenant_id, payload.effective_from)
-    result = await calculate(db, ctx.tenant_id, details, floors, effective, payload.rate_table_id)
+    result = await calculate(db, ctx.tenant_id, details, floors, effective, payload.rate_table_id, preview=True)
     return {"annualTax": float(result["annualTax"]), "components": {k: float(v) for k, v in result["components"].items()},
             "calculation": result["sheet"]}
 

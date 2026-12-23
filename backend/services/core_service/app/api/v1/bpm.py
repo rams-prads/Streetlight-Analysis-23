@@ -27,6 +27,7 @@ from pydantic import Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.ptx.occupancy import open_by_link, receive_certificate
 from app.core.auth import get_current_tenant, get_current_user
 from app.db.bpm_models import BpmApplication, BpmCounter, BpmSetting
 from app.db.session import get_read_db, get_write_db
@@ -596,7 +597,7 @@ async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSes
     can = describe(a, s, ctx)["can"]
     if body.action != "COMMENCE":
         need_staff(ctx)
-    remark = (body.remark or "").strip()
+    remark, for_tax = (body.remark or "").strip(), None
     now = utcnow()
     if body.action == "SCHEDULE":
         if not can["schedule"] or not body.inspection_at:
@@ -663,6 +664,7 @@ async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSes
         n = await next_number(db, ctx.tenant_id, "oc")
         a.oc_no, a.oc_issued_at, a.status = f"{ctx.tenant_id}/OC/{now:%Y}/{n:05d}", now, "OC_ISSUED"
         add_event(a, ctx.name, "OC_ISSUED", f"Occupancy certificate {a.oc_no} issued")
+        for_tax = (await receive_certificate(db, a)).id  # Property Tax starts the first assessment from it (SRS PTX-FR-002)
     elif body.action == "POSTCHECK":
         if not can["postcheck"]:
             raise HTTPException(status.HTTP_409_CONFLICT, "This permit has no self-certification to verify.")
@@ -675,7 +677,10 @@ async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSes
     else:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown action.")
     await db.commit()
-    return describe(a, s, ctx)
+    result = describe(a, s, ctx)
+    if for_tax:
+        await open_by_link(db, ctx.tenant_id, ctx.sub_tenant_id, for_tax)
+    return result
 
 
 @router.get("/dashboard")

@@ -6,17 +6,19 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.ptx_calc import document_code, money, period_bounds, period_label, validate_rules
+from app.core.ptx_calc import document_code, limit_revision, money, period_bounds, period_label, validate_rules
 from app.db.ptx_models import (
     PtxApproval, PtxAssessment, PtxDemand, PtxJob, PtxLedger, PtxNotice, PtxParty, PtxProperty, PtxRateTable, utcnow,
 )
 from app.db.session import get_read_db, get_write_db
 from app.schemas.ptx import CorrectionRequest, DeliveryBatch, DemandRunRequest, RateTableProposal, RevisionRunRequest
+from app.schemas.ptx_rules import RevisionPreview
 from .assess import _post_by_bucket, calculate, current_floors, effective_period_start, new_assessment, property_details, raise_demand, revise_raised_demands
 from .common import (
     PtxAPIRoute, PtxContext, audit, bad_request, balances, conflict, dues_summary, dumps, get_setting, loads, new_doc_no, not_found, notify,
     page, paginate, ptx_context, to_utc_naive, today, ward_maps,
 )
+from .revise import assessment_in_force, comparison, sheet_of
 
 router = APIRouter(route_class=PtxAPIRoute)
 
@@ -128,6 +130,49 @@ async def run_demand(payload: DemandRunRequest, ctx: PtxContext = Depends(ptx_co
     return summary
 
 
+async def _revised(db: AsyncSession, tenant_id: str, prop: PtxProperty, effective, table: PtxRateTable) -> Dict:
+    """The tax under the new rates, within the limits of the revision unless the use or occupancy changed (SRS PTX-FR-012)."""
+    before = await assessment_in_force(db, prop.id)
+    calc = await calculate(db, tenant_id, property_details(prop), await current_floors(db, prop.id), effective, table.id)
+    return limit_revision(calc, sheet_of(before), before.annual_tax if before else 0, loads(table.rules_json, {}).get("revisionLimits"))
+
+
+@router.post("/revision/preview")
+async def preview_revision(payload: RevisionPreview, ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_read_db)):
+    """What a general revision would do, ward by ward, before anything is changed. Works on a proposed rate table too."""
+    ctx.require("rates.view")
+    table = await db.scalar(select(PtxRateTable).where(PtxRateTable.id == payload.rate_table_id, PtxRateTable.tenant_id == ctx.tenant_id))
+    if table is None:
+        raise bad_request("Choose a rate table.")
+    effective = await effective_period_start(db, ctx.tenant_id, table.effective_from)
+    wards, changes, problems = [], [], []
+    for ward in await _wards_for(db, ctx, payload.ward_ids):
+        props = (await db.execute(select(PtxProperty, PtxAssessment.annual_tax).join(PtxAssessment, PtxAssessment.property_id == PtxProperty.id).where(
+            PtxProperty.tenant_id == ctx.tenant_id, PtxProperty.ward_id == ward["wardId"], PtxProperty.status == "ACTIVE",
+            PtxAssessment.status == "FINAL").order_by(PtxProperty.upin))).all()
+        row = {"wardNumber": ward["wardNumber"], "wardName": ward["wardName"], "properties": 0, "now": Decimal("0"), "after": Decimal("0"), "limited": 0}
+        for prop, now in props:
+            try:
+                calc = await _revised(db, ctx.tenant_id, prop, effective, table)
+            except Exception as exc:
+                problems.append({"upin": prop.upin, "reason": getattr(exc, "detail", str(exc))})
+                continue
+            limited = any(x["kind"] == "REVISION_LIMIT" for x in calc["sheet"]["lines"])
+            row["properties"] += 1
+            row["now"] += money(now)
+            row["after"] += calc["annualTax"]
+            row["limited"] += limited
+            changes.append({"upin": prop.upin, "address": prop.address, "wardNumber": ward["wardNumber"], "now": float(now), "after": float(calc["annualTax"]),
+                            "change": float(calc["annualTax"] - money(now)), "limited": limited})
+        if row["properties"]:
+            wards.append({**row, "now": float(row["now"]), "after": float(row["after"])})
+    changes.sort(key=lambda c: -abs(c["change"]))
+    return {"rateTableVersion": table.version, "status": table.status, "effectiveFrom": effective, "limits": loads(table.rules_json, {}).get("revisionLimits"),
+            "wards": wards, "properties": sum(w["properties"] for w in wards), "limited": sum(w["limited"] for w in wards),
+            "now": round(sum(w["now"] for w in wards), 2), "after": round(sum(w["after"] for w in wards), 2), "largest": changes[:10],
+            "problems": problems[:50], "problemCount": len(problems)}
+
+
 @router.post("/revision/run")
 async def run_revision(payload: RevisionRunRequest, ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_write_db)):
     """
@@ -152,11 +197,12 @@ async def run_revision(payload: RevisionRunRequest, ctx: PtxContext = Depends(pt
         for prop in props:
             exists = await db.scalar(select(PtxAssessment.id).where(PtxAssessment.property_id == prop.id, PtxAssessment.rate_table_id == table.id,
                                                                     PtxAssessment.kind == "GENERAL_REVISION"))
+            before = await assessment_in_force(db, prop.id)
             current = await db.scalar(select(PtxAssessment.id).where(PtxAssessment.property_id == prop.id, PtxAssessment.status == "FINAL"))
             if exists or not current:
                 continue
             try:
-                calc = await calculate(db, ctx.tenant_id, property_details(prop), await current_floors(db, prop.id), effective, table.id)
+                calc = await _revised(db, ctx.tenant_id, prop, effective, table)
             except Exception as exc:  # one property with a missing rate must not stop the ward
                 skipped.append({"upin": prop.upin, "reason": getattr(exc, "detail", str(exc))})
                 continue
@@ -166,6 +212,7 @@ async def run_revision(payload: RevisionRunRequest, ctx: PtxContext = Depends(pt
                                property_id=prop.id, ward_id=prop.ward_id, amount=assessment.annual_tax,
                                content_json=dumps({"type": "GENERAL_REVISION", "typeLabel": "General revision of rates", "assessmentNo": assessment.assessment_no,
                                                    "effectiveFrom": effective, "annualTax": float(assessment.annual_tax), "calculation": calc["sheet"],
+                                                   **comparison(before, calc["sheet"]),
                                                    "orderReference": table.order_reference}),
                                verification_code=document_code("NOTICE", f"rev-{assessment.assessment_no}", assessment.annual_tax), issued_by=ctx.username)
             db.add(notice)
@@ -288,6 +335,14 @@ async def record_delivery(payload: DeliveryBatch, ctx: PtxContext = Depends(ptx_
             "results": results}
 
 
+async def _bill_parts(db: AsyncSession, demand: PtxDemand, prop: PtxProperty) -> List[Dict]:
+    """The yearly tax on each part of a floor or roof used differently, named on the bill (SRS PTX-FR-034)."""
+    a = await db.scalar(select(PtxAssessment).where(PtxAssessment.property_id == prop.id, PtxAssessment.status == "FINAL", PtxAssessment.effective_from <= demand.period_to)
+                        .order_by(PtxAssessment.effective_from.desc(), PtxAssessment.created_at.desc()).limit(1))
+    return [{"segmentNo": x["segmentNo"], "occupant": x.get("occupant"), "use": x.get("installation") or x.get("usage"), "floorNo": x.get("floorNo"),
+             "areaSqft": x.get("builtupSqft"), "annualTax": x.get("tax")} for x in (sheet_of(a) if a else {}).get("lines", []) if x.get("segmentNo")]
+
+
 async def demand_notice(db: AsyncSession, tenant_id: str, demand: PtxDemand, prop: PtxProperty, public: bool = False) -> Dict:
     """Everything printed on a demand notice / bill (PT-30, PT-42): each tax and cess separately, dues, due date, QR codes."""
     wards, _ = await ward_maps(db, tenant_id)
@@ -304,7 +359,7 @@ async def demand_notice(db: AsyncSession, tenant_id: str, demand: PtxDemand, pro
         "address": prop.address, "doorNo": prop.door_no, "wardNumber": ward.get("wardNumber"), "wardName": ward.get("wardName"),
         "zoneName": ward.get("zoneName"), "period": demand.period, "periodLabel": period_label(demand.period),
         "periodFrom": demand.period_from, "periodTo": demand.period_to, "dueDate": demand.due_date,
-        "components": loads(demand.components_json, {}), "amount": float(demand.amount), "revised": float(revised),
+        "components": loads(demand.components_json, {}), "parts": await _bill_parts(db, demand, prop), "amount": float(demand.amount), "revised": float(revised),
         "arrearsAtRaise": float(demand.arrears_at_raise), "interestAtRaise": float(demand.penalty_at_raise),
         "dues": dues, "verificationCode": demand.verification_code,
         "upiUri": f"upi://pay?pa={upi['vpa']}&pn={upi['payeeName'].replace(' ', '%20')}&am={pay}&cu=INR&tn={prop.upin}" if pay > 0 else None,

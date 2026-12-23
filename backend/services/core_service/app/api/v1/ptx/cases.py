@@ -12,9 +12,10 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.ptx_calc import document_code, mask_mobile, money
+from app.core.ptx_calc import document_code, mask_mobile, money, period_label
+from app.db.ptx_dispute_models import PtxDispute, PtxShowCause
 from app.db.ptx_models import (
-    PtxApplication, PtxAssessment, PtxDemand, PtxFootprint, PtxNotice, PtxParty, PtxProperty, PtxPropertyLink, PtxTimeline, utcnow,
+    PtxApplication, PtxAssessment, PtxDemand, PtxFootprint, PtxLedger, PtxNotice, PtxParty, PtxProperty, PtxPropertyLink, PtxTimeline, utcnow,
 )
 from app.db.session import get_read_db, get_write_db
 from app.schemas.ptx import ApplicationAction, ApplicationCreate, ObjectionIn
@@ -25,8 +26,13 @@ from .assess import (
 )
 from .common import (
     ADMIN, DEFAULT_SETTINGS, CITIZEN, COMMISSIONER, PtxAPIRoute, PtxContext, audit, bad_request, balances, conflict, dues_total, dumps, emit_event, get_setting,
-    load_property, loads, new_doc_no, not_found, notify, page, paginate, post_ledger, ptx_context, timeline, today, ward_maps,
+    load_property, loads, local_date, new_doc_no, not_found, notify, page, paginate, post_ledger, ptx_context, timeline, today, ward_maps,
 )
+from .concessions import record_exemption
+from .disputes import close_dispute_for, dispute_dict, open_dispute
+from .revise import assessment_in_force, comparison, revision_estimate
+from .parcels import close_ids, divide, ensure_ids, shares
+from .showcause import draft_back_assessment, draft_setback, draft_under_declaration, latest_for, notice_of, show_cause_dict
 
 router = APIRouter(route_class=PtxAPIRoute)
 
@@ -68,7 +74,7 @@ def plain_status(app: PtxApplication) -> str:
             return (f"Assessment notice {app.notice_no} issued. If you disagree with the tax, you can file an objection "
                     f"until {_fmt(app.objection_until)}. After that the new tax applies.")
         return "Objection period is over. The new tax will be applied shortly."
-    due = f" (expected by {_fmt(step['dueAt'])})" if step.get("dueAt") else ""
+    due = f" (expected by {_fmt(local_date(datetime.datetime.fromisoformat(step['dueAt'])))})" if step.get("dueAt") else ""
     return {"DOC_CHECK": "Documents are being checked by the Revenue Inspector",
             "FIELD_INSPECTION": "A Revenue Inspector will visit the property to verify and measure it",
             "APPROVAL": "Waiting for the Revenue Officer's approval"}.get(step["code"], step["label"]) + due + "."
@@ -212,6 +218,8 @@ async def file_case(payload: ApplicationCreate, ctx: PtxContext = Depends(ptx_co
                 raise bad_request(f"This property is {prop.status.lower()}.")
         ward_id = prop.ward_id
         base = property_details(prop)
+        if t in ("SUBDIVISION", "AMALGAMATION"):
+            base.pop("propertyId")  # the new properties start without the old one's notices
         if t in ("REASSESSMENT", "USE_CHANGE", "EXEMPTION", "BACK_ASSESSMENT"):
             changes = payload.property.model_dump(by_alias=True, exclude_unset=True) if payload.property else {}
             changes.pop("wardId", None)
@@ -321,6 +329,13 @@ async def file_case(payload: ApplicationCreate, ctx: PtxContext = Depends(ptx_co
     db.add(app)
     await db.flush()
     await _recalculate(db, ctx, app)
+    if t == "SELF_ASSESSMENT":
+        # what the owner declared is kept as it was, to compare with what is found on site (SRS PTX-FR-008)
+        verify_days = int((await get_setting(db, ctx.tenant_id, "selfAssessment")).get("verifyWithinDays", 30))
+        details["declared"] = {"annualTax": float(app.proposed_annual_tax), "siteAreaSqyd": details["property"].get("siteAreaSqyd"),
+                               "builtupSqft": float(sum((Decimal(str(f["builtupSqft"])) for f in details["floors"]), Decimal("0")))}
+        details["verifyBy"] = (today() + datetime.timedelta(days=verify_days)).isoformat()
+        app.details_json = dumps(details)
     _activate_next(app, steps)
     app.steps_json = dumps(steps)
     fee = await _fee_for(db, ctx.tenant_id, t, payload.transfer_reason)
@@ -411,6 +426,15 @@ async def case_detail(db: AsyncSession, ctx: PtxContext, app: PtxApplication, pu
         data["feeDue"] = float(max((await balances(db, ctx.tenant_id, prop.id))["FEE"], Decimal("0")))
     from .petitions import petitions_for_case  # imported here: petitions builds on this module
     data.update(await petitions_for_case(db, ctx, app, public))
+    ward = wards.get(app.ward_id)
+    shows = (await db.execute(select(PtxShowCause).where(PtxShowCause.tenant_id == ctx.tenant_id, or_(
+        PtxShowCause.ref_id == app.id, PtxShowCause.ref_no == app.application_no)).order_by(PtxShowCause.created_at))).scalars().all()
+    data["showCauses"] = [show_cause_dict(s, await notice_of(db, s), prop.upin if prop else None, None, ward, ctx, public) for s in shows
+                          if not (public and s.status in ("DRAFT", "CANCELLED"))]
+    data["disputes"] = [] if public else [dispute_dict(d, prop.upin if prop else None, None, ward, app.application_no) for d in (await db.execute(
+        select(PtxDispute).where(PtxDispute.application_id == app.id).order_by(PtxDispute.opened_at))).scalars().all()]
+    details = loads(app.details_json, {})
+    data["declared"], data["verifyBy"] = details.get("declared"), details.get("verifyBy")
     return data
 
 
@@ -430,11 +454,12 @@ async def _issue_notice(db: AsyncSession, ctx, app: PtxApplication, prop: PtxPro
     """Assessment notice with the time allowed for objections (PT-19)."""
     days = int((await get_setting(db, app.tenant_id, "assessment"))["objectionDays"])
     calc = loads(app.calculation_json, {})
+    before = await assessment_in_force(db, prop.id) if app.app_type in ("REASSESSMENT", "USE_CHANGE", "EXEMPTION", "BACK_ASSESSMENT") else None
     notice = PtxNotice(tenant_id=app.tenant_id, notice_no=await new_doc_no(db, app.tenant_id, "PAN", "notice"), notice_type="ASSESSMENT",
                        property_id=prop.id, ward_id=prop.ward_id, amount=app.proposed_annual_tax,
                        content_json=dumps({"applicationNo": app.application_no, "type": app.app_type, "typeLabel": TYPE_LABEL[app.app_type],
                                            "effectiveFrom": app.effective_from, "annualTax": float(app.proposed_annual_tax or 0),
-                                           "calculation": calc, "objectionDays": days}),
+                                           "calculation": calc, "objectionDays": days, **comparison(before, calc)}),
                        verification_code="PENDING", issued_by=ctx.username if isinstance(ctx, PtxContext) else str(ctx))
     db.add(notice)
     await db.flush()
@@ -491,9 +516,12 @@ async def _approve(db: AsyncSession, ctx: PtxContext, app: PtxApplication) -> Op
         prop = await create_property(db, ctx.username, app.tenant_id, app.sub_tenant_id, details["property"], details.get("floors", []),
                                      details["owners"], details.get("occupiers", []), "ASSESSMENT", app.effective_from, app.application_no)
         app.property_id = prop.id
+        if t == "SELF_ASSESSMENT":
+            await draft_under_declaration(db, ctx, prop, app)
     if t in ASSESSMENT_KIND:
         calc = await calculate(db, ctx.tenant_id, details["property"], details.get("floors", []), app.effective_from)
         await new_assessment(db, ctx.username, prop, ASSESSMENT_KIND[t], calc, app.effective_from, "NOTICE_ISSUED", app.id)
+        app.calculation_json = dumps(calc["sheet"])
     await _issue_notice(db, ctx, app, prop)
     pending = await db.scalar(select(PtxAssessment).where(PtxAssessment.application_id == app.id, PtxAssessment.status == "NOTICE_ISSUED"))
     if pending is not None:
@@ -523,12 +551,23 @@ async def finalise_case(db: AsyncSession, actor, app: PtxApplication) -> Dict:
         await db.flush()
         revised = await revise_raised_demands(db, actor, prop, app.effective_from, f"{TYPE_LABEL[t]} {app.application_no}")
         raised = await raise_missing_demands(db, actor, prop)
+        await draft_setback(db, actor, prop, loads(pending.calculation_json, {}), app.application_no)
+        if t == "EXEMPTION" or details["property"].get("exemptionValidTo"):
+            until = details["property"].get("exemptionValidTo")
+            await record_exemption(db, actor, prop, datetime.date.fromisoformat(until) if until else None, app.effective_from, app.application_no)
         emit_event(db, tenant, "assessment.approved", prop.id, {"upin": prop.upin, "assessmentNo": pending.assessment_no, "kind": pending.kind,
                                                                "annualTax": float(pending.annual_tax), "effectiveFrom": app.effective_from.isoformat()})
         if t not in ("NEW_ASSESSMENT", "SELF_ASSESSMENT"):
             emit_event(db, tenant, "property.changed", prop.id, {"upin": prop.upin, "fields": ["floors", "assessment"]})
         result = {"upin": prop.upin, "assessmentNo": pending.assessment_no, "annualTax": float(pending.annual_tax),
                   "demandsRaised": len(raised), "revisionAmount": float(revised)}
+        if t == "BACK_ASSESSMENT":  # the earlier years are shown apart from the current bill (SRS PTX-FR-013)
+            current = await effective_period_start(db, tenant, today())
+            back = (await db.execute(select(PtxDemand).where(PtxDemand.property_id == prop.id, PtxDemand.period_from >= app.effective_from,
+                                                             PtxDemand.period_from < current).order_by(PtxDemand.period_from))).scalars().all()
+            result["earlierPeriods"] = [{"demandNo": d.demand_no, "periodLabel": period_label(d.period), "amount": float(money(d.amount + (await db.scalar(
+                select(func.coalesce(func.sum(PtxLedger.amount), 0)).where(PtxLedger.demand_id == d.id, PtxLedger.txn_type == "DEMAND_REVISION")) or 0)))}
+                for d in back]
     elif t == "SUBDIVISION":
         latest = await db.scalar(select(func.max(PtxDemand.period_to)).where(PtxDemand.property_id == prop.id))
         start = max(app.effective_from, (latest + datetime.timedelta(days=1)) if latest else app.effective_from)
@@ -553,7 +592,7 @@ async def finalise_case(db: AsyncSession, actor, app: PtxApplication) -> Dict:
                 remaining -= share
         for child, _ in children:
             await raise_missing_demands(db, actor, child)
-        record_retire(db, actor_name, prop, "SUBDIVIDED", app.application_no)
+        await record_retire(db, actor_name, prop, "SUBDIVIDED", app.application_no)
         emit_event(db, tenant, "subdivision.approved", prop.id, {"parentUpin": prop.upin, "childUpins": [c.upin for c, _ in children],
                                                                 "applicationNo": app.application_no})
         result = {"retiredUpin": prop.upin, "newUpins": [c.upin for c, _ in children]}
@@ -569,7 +608,7 @@ async def finalise_case(db: AsyncSession, actor, app: PtxApplication) -> Dict:
             db.add(PtxPropertyLink(tenant_id=tenant, parent_id=p.id, child_id=merged.id, kind="AMALGAMATION", application_no=app.application_no))
             if (await get_setting(db, tenant, "amalgamation"))["duesRule"] == "CARRY_FORWARD":
                 await transfer_balance(db, actor, p, merged, Decimal("1"), f"Dues carried forward on amalgamation {app.application_no}")
-            record_retire(db, actor_name, p, "AMALGAMATED", app.application_no)
+            await record_retire(db, actor_name, p, "AMALGAMATED", app.application_no)
         await db.flush()
         await raise_missing_demands(db, actor, merged)
         emit_event(db, tenant, "amalgamation.approved", merged.id, {"newUpin": merged.upin, "retiredUpins": [p.upin for p in inputs],
@@ -603,7 +642,7 @@ async def _approve_demolition(db: AsyncSession, ctx: PtxContext, app: PtxApplica
     calc = {"annualTax": Decimal("0.00"), "components": {}, "sheet": sheet, "rateTable": None}
     await new_assessment(db, ctx.username, prop, "DEMOLITION", calc, start, "FINAL", app.id)
     revised = await revise_raised_demands(db, ctx, prop, start, f"Demolition {app.application_no}")
-    record_retire(db, ctx.username, prop, "DEMOLISHED", app.application_no)
+    await record_retire(db, ctx.username, prop, "DEMOLISHED", app.application_no)
     emit_event(db, app.tenant_id, "property.changed", prop.id, {"upin": prop.upin, "fields": ["status"]})
     await db.flush()
     due = dues_total(await balances(db, app.tenant_id, prop.id))
@@ -626,18 +665,17 @@ async def _apartment_units(db: AsyncSession, ctx: PtxContext, building: Dict, pa
             if (f.get("portion") or "FULL") in ("COMMON", "ROOFTOP"):
                 raise bad_request(f"Unit {u['unitNo']}: list only the unit's own area; the share of common areas is added for you.")
         own_area.append(sum((Decimal(str(f["builtupSqft"])) for f in u["floors"]), Decimal("0")))
-    total = sum(own_area, Decimal("0"))
+    parts = shares(own_area, (await get_setting(db, ctx.tenant_id, "apartment")).get("shareRule", "BY_AREA"))  # SRS PTX-FR-009
     units = []
-    for u, area in zip(raw_units, own_area):
+    for u, share, land, common_part in zip(raw_units, parts, divide(site, parts), divide(common, parts)):
         floors = [dict(f) for f in u["floors"]]
-        share = area / total
-        await validate_details(db, ctx, {**building, "siteAreaSqyd": float(money(site * share))}, floors)
+        await validate_details(db, ctx, {**building, "siteAreaSqyd": float(land)}, floors)
         if common > 0:
             main = max(floors, key=lambda f: f["builtupSqft"])
             floors.append({"floorNo": main["floorNo"], "usageCode": main["usageCode"], "constructionCode": main["constructionCode"],
-                           "builtupSqft": float(money(common * share)), "occupancy": main.get("occupancy", "OWNER"), "portion": "COMMON"})
+                           "builtupSqft": float(common_part), "occupancy": main.get("occupancy", "OWNER"), "portion": "COMMON"})
         unit_no = u["unitNo"].strip()
-        prop = {**building, "siteAreaSqyd": float(money(site * share)), "unitNo": unit_no,
+        prop = {**building, "siteAreaSqyd": float(land), "unitNo": unit_no,
                 "doorNo": f"{building.get('doorNo') or ''}/{unit_no}".lstrip("/"), "address": f"Unit {unit_no}, {building.get('address') or ''}",
                 "footprintId": None}
         owners = secure_parties(u.get("owners") or [])
@@ -653,6 +691,7 @@ async def _approve_apartment(db: AsyncSession, ctx: PtxContext, app: PtxApplicat
     for u in details["units"]:
         unit = await create_property(db, ctx.username, app.tenant_id, app.sub_tenant_id, u["property"], u["floors"], u["owners"], [],
                                      "APARTMENT", app.effective_from, app.application_no)
+        (await ensure_ids(db, ctx.username, unit)).land_share_percent = u.get("sharePercent")
         calc = await calculate(db, app.tenant_id, u["property"], u["floors"], app.effective_from)
         assessment = await new_assessment(db, ctx.username, unit, "NEW", calc, app.effective_from, "FINAL", app.id)
         days = int((await get_setting(db, app.tenant_id, "assessment"))["objectionDays"])
@@ -672,17 +711,20 @@ async def _approve_apartment(db: AsyncSession, ctx: PtxContext, app: PtxApplicat
     await db.flush()
     for unit in created:
         await raise_missing_demands(db, ctx, unit)
+        sheet = await db.scalar(select(PtxAssessment.calculation_json).where(PtxAssessment.property_id == unit.id, PtxAssessment.status == "FINAL"))
+        await draft_setback(db, ctx, unit, loads(sheet, {}), app.application_no)
     app.property_id = created[0].id
     audit(db, ctx, "APARTMENT_APPROVED", "case", app.id, None, {"complex": details["building"].get("complexName"), "units": [u.upin for u in created]})
     app.result_json = dumps({"newUpins": [u.upin for u in created], "complex": details["building"].get("complexName")})
     return "COMPLETED"
 
 
-def record_retire(db: AsyncSession, actor: str, prop: PtxProperty, reason: str, application_no: str) -> None:
+async def record_retire(db: AsyncSession, actor: str, prop: PtxProperty, reason: str, application_no: str) -> None:
     """A retired UPIN stays in the register with its history and is never reused (PT-01)."""
     from .assess import record_change
     record_change(db, actor, prop, "status", "RETIRED", f"{reason.title()} by {application_no}")
     record_change(db, actor, prop, "retired_reason", reason, f"{reason.title()} by {application_no}")
+    await close_ids(db, prop)
 
 
 def _complete(app: PtxApplication, steps: List[Dict]) -> None:
@@ -692,6 +734,46 @@ def _complete(app: PtxApplication, steps: List[Dict]) -> None:
     app.status = "COMPLETED"
     app.current_step = None
     app.completed_at = _now()
+
+
+async def reject_case(db: AsyncSession, ctx: PtxContext, app: PtxApplication, remark: str) -> None:
+    """Closes a case as not approved; a fee charged for it is taken back."""
+    steps, details = loads(app.steps_json, []), loads(app.details_json, {})
+    step = next(s for s in steps if s["status"] == "CURRENT")
+    step.update({"status": "REJECTED", "doneAt": _now().isoformat(), "doneBy": ctx.username, "remark": remark})
+    app.status, app.current_step, app.completed_at = "REJECTED", None, _now()
+    app.steps_json = dumps(steps)
+    if details.get("fee") and app.property_id:
+        prop = await db.get(PtxProperty, app.property_id)
+        await _post_by_bucket(db, ctx, prop, "FEE", "FEES", -Decimal(str(details["fee"])), txn_type="ADJUSTMENT", demand_id=None,
+                              reference_no=app.application_no, narration=f"Fee withdrawn: {app.application_no} not approved", entry_date=today())
+    for s in (await db.execute(select(PtxShowCause).where(PtxShowCause.tenant_id == app.tenant_id, PtxShowCause.ref_id == app.id,
+                                                          PtxShowCause.status.notin_(["DECIDED", "CANCELLED"])))).scalars().all():
+        s.status = "CANCELLED"
+        timeline(db, ctx, "showcause", s.id, "CANCELLED", f"{app.application_no} was not approved")
+    timeline(db, ctx, "case", app.id, "REJECTED", remark)
+    audit(db, ctx, "CASE_REJECTED", "case", app.id, None, {"step": step["code"], "remark": remark})
+    await _tell(db, app, "CASE_REJECTED", f"application {app.application_no} was not approved. Reason: {remark}",
+                f"దరఖాస్తు {app.application_no} ఆమోదించబడలేదు. కారణం: {remark}")
+
+
+async def back_assessment_order(db: AsyncSession, ctx: PtxContext, app: PtxApplication, prop: PtxProperty, sc: PtxShowCause,
+                                later: Optional[datetime.date]) -> Decimal:
+    """What an order on a show-cause notice does to a case for earlier years: go on as proposed, charge from a later date, or stop (SRS PTX-FR-013)."""
+    if sc.outcome == "DROPPED":
+        await reject_case(db, ctx, app, f"The show-cause notice was dropped by order {sc.order_no}: {sc.order_text}")
+        return Decimal("0.00")
+    if sc.outcome == "REDUCED":
+        if later is None or later > today():
+            raise bad_request("Give the later date from which the tax is to be corrected.")
+        start = await effective_period_start(db, ctx.tenant_id, later)
+        if start <= app.effective_from:
+            raise bad_request(f"The case already charges from {_fmt(app.effective_from)}. Give a date in a later billing period.")
+        app.effective_from = start
+        await _recalculate(db, ctx, app)
+        timeline(db, ctx, "case", app.id, "PERIOD_REDUCED", f"Charged from {_fmt(start)} by order {sc.order_no}")
+        return max(await revision_estimate(db, prop, app.proposed_annual_tax, start), Decimal("0.00"))
+    return sc.proposed_amount
 
 
 @router.post("/cases/{application_no}/actions")
@@ -713,17 +795,7 @@ async def act_on_case(application_no: str, payload: ApplicationAction, ctx: PtxC
     if payload.action == "REJECT":
         if step["code"] == "NOTICE":
             raise bad_request("After the notice is issued, record the objection decision instead of rejecting.")
-        step.update({"status": "REJECTED", "doneAt": _now().isoformat(), "doneBy": ctx.username, "remark": payload.remark})
-        app.status, app.current_step, app.completed_at = "REJECTED", None, _now()
-        app.steps_json = dumps(steps)
-        if details.get("fee") and app.property_id:
-            prop = await db.get(PtxProperty, app.property_id)
-            await _post_by_bucket(db, ctx, prop, "FEE", "FEES", -Decimal(str(details["fee"])), txn_type="ADJUSTMENT", demand_id=None,
-                                  reference_no=app.application_no, narration=f"Fee withdrawn: {app.application_no} not approved", entry_date=today())
-        timeline(db, ctx, "case", app.id, "REJECTED", payload.remark)
-        audit(db, ctx, "CASE_REJECTED", "case", app.id, None, {"step": step["code"], "remark": payload.remark})
-        await _tell(db, app, "CASE_REJECTED", f"application {app.application_no} was not approved. Reason: {payload.remark}",
-                    f"దరఖాస్తు {app.application_no} ఆమోదించబడలేదు. కారణం: {payload.remark}")
+        await reject_case(db, ctx, app, payload.remark)
         await db.commit()
         return {"message": "Application rejected", "applicationNo": app.application_no, "status": app.status}
 
@@ -751,6 +823,7 @@ async def act_on_case(application_no: str, payload: ApplicationAction, ctx: PtxC
                 await new_assessment(db, ctx.username, prop, ASSESSMENT_KIND[app.app_type], calc, app.effective_from, "NOTICE_ISSUED", app.id,
                                      app.notice_no, app.objection_until)
         app.objection_decision = f"{'Upheld' if payload.objection_upheld else 'Rejected'}: {payload.remark}"
+        await close_dispute_for(db, ctx.tenant_id, "OBJECTION", app.id, "ALLOWED" if payload.objection_upheld else "REJECTED", ctx, payload.remark)
         timeline(db, ctx, "case", app.id, "OBJECTION_DECIDED", app.objection_decision)
         audit(db, ctx, "OBJECTION_DECIDED", "case", app.id, None, {"upheld": payload.objection_upheld, "remark": payload.remark})
         await _tell(db, app, "OBJECTION_DECIDED", f"your objection on {app.application_no} was {app.objection_decision}. Annual tax: Rs {app.proposed_annual_tax}.",
@@ -792,6 +865,8 @@ async def act_on_case(application_no: str, payload: ApplicationAction, ctx: PtxC
             details["property"]["latitude"], details["property"]["longitude"] = payload.latitude, payload.longitude
         app.details_json = dumps(details)
         await _recalculate(db, ctx, app)
+        if app.app_type == "BACK_ASSESSMENT":
+            await draft_back_assessment(db, ctx, await db.get(PtxProperty, app.property_id), app)
     finished = None
     if step["code"] == "APPROVAL":
         limit = Decimal(str((await get_setting(db, ctx.tenant_id, "assessment"))["commissionerApprovalAboveAnnualTax"]))
@@ -801,6 +876,11 @@ async def act_on_case(application_no: str, payload: ApplicationAction, ctx: PtxC
         if app.app_type == "BACK_ASSESSMENT" and (await get_setting(db, ctx.tenant_id, "backAssessment")).get("commissionerApproval", True) \
                 and not (ctx.roles & (COMMISSIONER | ADMIN)):
             raise bad_request("A back-assessment charges earlier years, so the Commissioner approves it.")
+        if app.app_type == "BACK_ASSESSMENT":
+            sc = await latest_for(db, ctx.tenant_id, "BACK_ASSESSMENT", app.id)
+            if sc is None or sc.status != "DECIDED":
+                raise bad_request("Earlier years are charged only after the owner has been heard. "
+                                  + (f"Show-cause notice {sc.case_no} has not been decided yet." if sc else "Start a show-cause notice first."))
         finished = await _approve(db, ctx, app)
     step.update({"status": "DONE", "doneAt": _now().isoformat(), "doneBy": ctx.username, "remark": payload.remark})
     timeline(db, ctx, "case", app.id, f"STEP_DONE:{step['code']}", payload.remark)
@@ -850,6 +930,9 @@ async def file_objection(db: AsyncSession, ctx: PtxContext, app: PtxApplication,
     app.objection_text = text
     app.objection_filed_at = _now()
     timeline(db, ctx, "case", app.id, "OBJECTION_FILED", text, actor=actor_label)
+    if app.property_id:
+        await open_dispute(db, actor_label, await db.get(PtxProperty, app.property_id), "OBJECTION", app.id, app.application_no, text, app,
+                           held_note="The new tax is not billed until the objection is decided, so nothing is held out of recovery.")
     audit(db, ctx, "OBJECTION_FILED", "case", app.id, None, {"text": text})
     await _tell(db, app, "OBJECTION_FILED", f"objection on {app.application_no} received. The Revenue Officer will decide it.",
                 f"{app.application_no} పై మీ అభ్యంతరం అందింది.")

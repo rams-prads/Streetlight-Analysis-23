@@ -9,6 +9,7 @@ import os
 import re
 import uuid
 from pathlib import Path
+from decimal import Decimal
 from typing import Dict, Optional
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
@@ -23,6 +24,7 @@ from app.db.ptx_models import (
     PtxApiLog, PtxAuditLog, PtxCertificate, PtxCode, PtxDemand, PtxEvent, PtxFloor, PtxMigrationException, PtxNotice, PtxNotification,
     PtxParty, PtxProperty, PtxReceipt, PtxSetting,
 )
+from app.db.ptx_rule_models import PtxLegacyYear, PtxMessageLanguage
 from app.db.session import get_read_db, get_write_db
 from app.schemas.ptx import CodeCreate, MigrationBatch, MigrationRecord, SettingChange
 from .complaints import escalate_complaints
@@ -33,7 +35,12 @@ from .common import (
     DEFAULT_SETTINGS, DUES_BUCKETS, SETTING_DESCRIPTIONS, PtxAPIRoute, PtxContext, audit, bad_request, bulk_balances, conflict,
     dues_summary, dumps, get_links, get_setting, loads, not_found, page, paginate, post_ledger, ptx_context, today, ward_maps,
 )
+from .concessions import run_concession_checks
+from .disputes import run_dispute_reminders
+from .roads import derive_roads
+from .segments import run_segment_checks
 from .payments import reconcile_pending_intents
+from .showcause import run_show_cause_reminders
 
 router = APIRouter(route_class=PtxAPIRoute)
 
@@ -172,7 +179,9 @@ async def notifications(search: Optional[str] = Query(None), skip: int = Query(0
     if search and search.strip():
         stmt = stmt.where(PtxNotification.template.ilike(f"%{search.strip()}%") | PtxNotification.ref_no.ilike(f"%{search.strip()}%"))
     rows, total = await paginate(db, stmt.order_by(PtxNotification.created_at.desc()), skip, limit)
-    return page([{"at": n.created_at, "channel": n.channel, "recipient": mask_mobile(n.recipient) if n.recipient and n.recipient.isdigit() else n.recipient,
+    sent_in = dict((await db.execute(select(PtxMessageLanguage.notification_id, PtxMessageLanguage.language).where(
+        PtxMessageLanguage.notification_id.in_([n.id for (n,) in rows] or ["__none__"])))).all())
+    return page([{"at": n.created_at, "language": sent_in.get(n.id), "channel": n.channel, "recipient": mask_mobile(n.recipient) if n.recipient and n.recipient.isdigit() else n.recipient,
                   "template": n.template, "messageEn": n.message_en, "messageTe": n.message_te, "refNo": n.ref_no, "status": n.status}
                  for (n,) in rows], total, skip, limit)
 
@@ -280,9 +289,16 @@ async def migrate(payload: MigrationBatch, ctx: PtxContext = Depends(ptx_context
         except Exception as exc:
             exception(raw, f"Tax could not be worked out: {getattr(exc, 'detail', exc)}")
             continue
+        years = {y.financial_year: y for y in rec.yearly}
+        if years and abs(sum((y.demand - y.collection for y in years.values()), Decimal("0")) - Decimal(str(rec.opening_arrears))) >= 1:
+            exception(raw, "The year-wise demand less collection does not add up to the opening arrears")
+            continue
         prop = await create_property(db, ctx.username, ctx.tenant_id, ctx.sub_tenant_id, details, floors,
                                      [{"fullName": rec.owner_name, "mobileNumber": rec.owner_mobile}], [], "MIGRATION", effective, None, rec.old_assessment_no)
         await new_assessment(db, ctx.username, prop, "MIGRATION", calc, effective, "FINAL")
+        for y in years.values():
+            db.add(PtxLegacyYear(tenant_id=ctx.tenant_id, property_id=prop.id, financial_year=y.financial_year, demand=money(y.demand),
+                                 collection=money(y.collection), loaded_by=ctx.username))
         if rec.opening_arrears and money(rec.opening_arrears) > 0:
             await post_ledger(db, ctx, prop=prop, txn_type="OPENING_ARREAR", component="ARREAR", bucket="ARREAR", amount=rec.opening_arrears,
                               entry_date=payload.arrears_as_of, reference_no=rec.old_assessment_no, narration="Opening arrears from the old system (signed off by GWMC)")
@@ -389,6 +405,11 @@ async def daily_jobs(ctx: PtxContext = Depends(ptx_context), db: AsyncSession = 
     await db.commit()
     result["recovery"] = await run_recovery(db, ctx, ctx.tenant_id, as_of, ctx.ward_filter)
     result["escalations"] = await escalate_cases(db, ctx.tenant_id)
+    result["concessions"] = await run_concession_checks(db, ctx)
+    result["roads"] = await derive_roads(db, ctx.username, ctx.tenant_id, missing=True)
+    result["partUses"] = await run_segment_checks(db, ctx)
+    result["showCauseReminders"] = await run_show_cause_reminders(db, ctx.tenant_id)
+    result["disputeReminders"] = await run_dispute_reminders(db, ctx.tenant_id)
     result["complaintEscalations"] = await escalate_complaints(db, ctx.tenant_id)
     audit(db, ctx, "DAILY_JOBS_RUN", "job", None, None, {"asOf": as_of})
     await db.commit()

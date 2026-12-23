@@ -25,6 +25,7 @@ from app.db.ptx_models import (
     PtxApiLog, PtxAuditLog, PtxCounter, PtxEvent, PtxLedger, PtxNotification, PtxProperty, PtxSetting, PtxTimeline,
     utcnow,
 )
+from app.db.ptx_rule_models import PtxContactPref, PtxMessageLanguage
 from app.db.session import AsyncWriteSessionLocal, get_read_db
 
 logger = logging.getLogger("urban-ptx")
@@ -65,6 +66,17 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "dayclose.verify": CASHIER | OFFICER,
     "approval.request": OFFICER | CASHIER,
     "petition.decide": COMMISSIONER,
+    # show-cause notices: whoever sends one never decides it (checked in showcause.py)
+    "showcause.manage": OFFICER,
+    "showcause.decide": OFFICER | COMMISSIONER,
+    "dispute.manage": OFFICER | COMMISSIONER,
+    "setback.manage": OFFICER,
+    "concession.manage": OFFICER,
+    "builder.manage": OFFICER,
+    "segment.manage": OFFICER | INSPECTOR,
+    "road.manage": OFFICER | INSPECTOR,
+    "road.revise": OFFICER,
+    "cutover.sign": OFFICER | COMMISSIONER,
     "integration.run": OFFICER,
     "complaint.work": OFFICER | INSPECTOR,
     "remittance.prepare": CASHIER,
@@ -238,25 +250,40 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "payment.allocationOrder": ["PENALTY", "FEE", "ARREAR", "CURRENT"],
     "interest": {"percentPerMonth": 2.0, "graceDays": 0},
     "schemes": [],
-    "mutation": {"allowWithDues": False, "feeByReason": {"SALE": 1000, "GIFT": 500, "INHERITANCE": 250, "PARTITION": 500, "COURT_ORDER": 250}},
+    "mutation": {"allowWithDues": False, "autoFromDeeds": True, "autoReasons": ["SALE", "GIFT"], "feeByReason": {"SALE": 1000, "GIFT": 500, "INHERITANCE": 250, "PARTITION": 500, "COURT_ORDER": 250}},
     "subdivision": {"duesRule": "SPLIT_BY_AREA", "fee": 500},
     "amalgamation": {"duesRule": "CLEAR_FIRST", "fee": 500},
     "assessment": {"objectionDays": 15, "commissionerApprovalAboveAnnualTax": 50000, "petitionDays": 30, "appealDays": 60},
     "backAssessment": {"lookBackYears": 3, "commissionerApproval": True},
     "certificates": {"nocValidDays": 30, "extractValidDays": 90, "taxPaidValidDays": 90, "taxPaidYears": 3},
     "complaints": {"defaultSlaHours": 120},
+    "showCause": {"replyDays": 15, "recoveryStages": ["DISTRAINT_WARRANT", "ATTACHMENT", "SEALING"], "hearingNoticeDays": 3},
+    "selfAssessment": {"verifyWithinDays": 30, "tolerancePercent": 10, "underDeclarationPenaltyPercent": 25},
+    "concessions": {"combine": "HIGHEST", "maxPercent": 75, "reminderDays": [60, 30]},
+    "rainwater": {"rebatePercent": 5, "penaltyPercent": 10},
+    "messages": {"languages": [{"code": "EN", "name": "English"}, {"code": "TE", "name": "తెలుగు"}]},
+    "propertyNumbers": {"stateNumberName": "The PTIN", "stateNumberPattern": "[0-9]{10}", "stateNumberHint": "10 digits"},
+    "apartment": {"shareRule": "BY_AREA"},
+    "roads": {"nearM": 30, "frontRoad": "WIDEST", "mainRoadFt": 60},
+    "accommodation": {"matchWithinM": 30, "kinds": [
+        {"code": "PG", "name": "Paying guest", "nameTe": "పేయింగ్ గెస్ట్"}, {"code": "HOSTEL", "name": "Hostel", "nameTe": "హాస్టల్"},
+        {"code": "CO_LIVING", "name": "Co-living", "nameTe": "కో-లివింగ్"}, {"code": "HOMESTAY", "name": "Homestay", "nameTe": "హోమ్‌స్టే"},
+        {"code": "BNB", "name": "Bed and breakfast", "nameTe": "బెడ్ అండ్ బ్రేక్‌ఫాస్ట్"}, {"code": "SHORT_TERM", "name": "Short-term rental", "nameTe": "స్వల్పకాలిక అద్దె"}]},
+    "occupancyCertificates": {"constructionCode": "RCC", "useByBuildingUse": {"HOUSE": "RESIDENTIAL", "APARTMENT": "RESIDENTIAL", "COMMERCIAL": "COMMERCIAL", "MIXED": "RESIDENTIAL",
+                              "INSTITUTIONAL": "INSTITUTIONAL", "INDUSTRIAL": "INDUSTRIAL", "ASSEMBLY": "COMMERCIAL"}, "groundFloorUse": {"MIXED": "COMMERCIAL"}},
+    "growth": {"stateGrowthPercentByYear": {}},
     "fees.chequeReturnCharge": 300,
     "approval.limits": {"revenue_officer": 25000, "commissioner": None},
     "accountHeads": {
         "PROPERTY_TAX": "AH-PTX-1101", "VACANT_LAND_TAX": "AH-PTX-1102", "LIBRARY_CESS": "AH-PTX-1103",
         "ARREAR": "AH-PTX-1104", "INTEREST": "AH-PTX-1201", "FEES": "AH-PTX-1300", "MUTATION_FEE": "AH-PTX-1301",
-        "SUBDIVISION_FEE": "AH-PTX-1302", "AMALGAMATION_FEE": "AH-PTX-1303", "CHEQUE_RETURN_CHARGE": "AH-PTX-1304",
-        "SETBACK_PENALTY": "AH-PTX-1105", "ADVANCE": "AH-PTX-3402", "REBATE": "AH-PTX-2104", "OTS_WAIVER": "AH-PTX-2105", "WAIVER": "AH-PTX-2101",
+        "SUBDIVISION_FEE": "AH-PTX-1302", "AMALGAMATION_FEE": "AH-PTX-1303", "CHEQUE_RETURN_CHARGE": "AH-PTX-1304", "UNDER_DECLARATION_PENALTY": "AH-PTX-1305",
+        "SETBACK_PENALTY": "AH-PTX-1105", "RAINWATER_PENALTY": "AH-PTX-1106", "ADVANCE": "AH-PTX-3402", "REBATE": "AH-PTX-2104", "OTS_WAIVER": "AH-PTX-2105", "WAIVER": "AH-PTX-2101",
         "WRITE_OFF": "AH-PTX-2102", "ADJUSTMENT": "AH-PTX-2103", "REFUND": "AH-PTX-3403",
     },
     "reminders": {"daysBeforeDue": 15, "daysAfterDue": [7, 30]},
     "recovery": {
-        "stages": ["DEMAND_NOTICE", "REMINDER_NOTICE", "RECOVERY_NOTICE", "FINAL_NOTICE", "DISTRAINT_WARRANT", "ATTACHMENT"],
+        "stages": ["DEMAND_NOTICE", "REMINDER_NOTICE", "RECOVERY_NOTICE", "FINAL_NOTICE", "DISTRAINT_WARRANT", "ATTACHMENT", "SEALING"],
         "openAboveAmount": 10000, "openAfterDaysOverdue": 180,
     },
     "arrearsBands": [{"label": "Under 1 year", "maxDays": 365}, {"label": "1 to 3 years", "maxDays": 1095},
@@ -316,12 +343,23 @@ SETTING_DESCRIPTIONS: Dict[str, str] = {
     "payment.allocationOrder": "Order in which a payment clears dues (PT-33)",
     "interest": "Interest on overdue tax, percent per month (PT-41)",
     "schemes": "Rebate and one-time settlement schemes with their dates (PT-39)",
-    "mutation": "Mutation fee by reason, and whether mutation is allowed with dues pending (PT-13, PT-14)",
+    "mutation": "Mutation fee by reason, whether a registered deed that matches in full changes the owner by itself and for which reasons, and whether mutation is allowed with dues pending (PT-13, PT-14)",
     "subdivision": "How pending dues are handled on subdivision: SPLIT_BY_AREA or MUST_CLEAR (PT-15)",
     "amalgamation": "How dues of merged properties are handled: CLEAR_FIRST or CARRY_FORWARD (PT-16)",
     "assessment": "Objection days, petition and appeal days, and annual tax above which the Commissioner approves (PT-19, PT-24)",
     "certificates": "How long NOC, assessment extract and tax-paid certificates stay valid, and how many years of payments the tax-paid certificate lists (PT-28)",
     "complaints": "Default time limit in hours to resolve a complaint when its category has none (PT-29)",
+    "showCause": "Days an owner has to answer a show-cause notice, the days' notice of a hearing, and the recovery steps that need one first",
+    "selfAssessment": "Days to verify a self-assessment, how much lower a declared tax may be before it counts as under-declared, and the penalty in percent of the tax not declared",
+    "concessions": "How exemptions, concessions and rebates combine (HIGHEST: only the best one, ADD: together up to maxPercent), and the days before the end to remind the owner",
+    "rainwater": "Percent off the tax with a rainwater harvesting certificate, and percent added where one is required and missing",
+    "messages": "Languages a citizen can choose for messages and bills",
+    "propertyNumbers": "The number the state platform gives a property, and its format",
+    "apartment": "How common areas and land are shared between flats: BY_AREA or EQUAL",
+    "roads": "Reading the road in front of a plot from the map: how near it must be, whether the widest or the nearest road counts, and how wide a main road is",
+    "accommodation": "Kinds of guest accommodation an owner declares, and how near a listing must be to match a property",
+    "occupancyCertificates": "How the use on an occupancy certificate is taxed until the inspector has measured the building",
+    "growth": "Growth of the state's economy (GSDP) by financial year, compared with the growth of property tax for the Finance Commission",
     "backAssessment": "How far back an assessment may reach (years) and whether the Commissioner must approve back-assessments (PT-11)",
     "fees.chequeReturnCharge": "Charge added when a cheque is returned (PT-37)",
     "approval.limits": "Highest amount each role may approve; null means no limit (PT-40, PT-45)",
@@ -391,7 +429,7 @@ async def get_setting(db: AsyncSession, tenant_id: str, key: str, as_of: Optiona
 
 async def account_head(db: AsyncSession, tenant_id: str, component: str) -> str:
     heads = await get_setting(db, tenant_id, "accountHeads")
-    return heads.get(component) or heads.get("ADJUSTMENT") or "AH-PTX-UNMAPPED"
+    return heads.get(component) or DEFAULT_SETTINGS["accountHeads"].get(component) or heads.get("ADJUSTMENT") or "AH-PTX-UNMAPPED"
 
 
 # ------------------------------------------------------------------------------------------------
@@ -443,6 +481,7 @@ def audit(db: AsyncSession, ctx: PtxContext, action: str, entity_type: str, enti
 EVENT_TYPES = {
     "property.created", "property.changed", "assessment.approved", "mutation.approved", "subdivision.approved",
     "amalgamation.approved", "demand.raised", "payment.received", "receipt.cancelled", "refund.approved", "writeoff.approved",
+    "accommodation.declared", "accommodation.ended",
 }
 
 
@@ -461,9 +500,17 @@ async def notify(db: AsyncSession, tenant_id: str, *, recipient: Optional[str], 
     if dedupe_key and await db.scalar(select(PtxNotification.id).where(PtxNotification.tenant_id == tenant_id,
                                                                        PtxNotification.dedupe_key == dedupe_key)):
         return False
-    db.add(PtxNotification(tenant_id=tenant_id, channel=channel, recipient=recipient, template=template, message_en=message_en,
-                           message_te=message_te, property_id=property_id, ref_no=ref_no, dedupe_key=dedupe_key,
-                           status="LOGGED_STAND_IN" if recipient else "NO_RECIPIENT"))
+    pref = None
+    if recipient and channel in ("SMS", "WHATSAPP"):  # in the language and on the channel the person asked for (SRS PTX-FR-022)
+        pref = await db.scalar(select(PtxContactPref).where(PtxContactPref.tenant_id == tenant_id, PtxContactPref.mobile_number == recipient))
+        channel = (pref.channel if pref else None) or channel
+    n = PtxNotification(tenant_id=tenant_id, channel=channel, recipient=recipient, template=template, message_en=message_en,
+                        message_te=message_te, property_id=property_id, ref_no=ref_no, dedupe_key=dedupe_key,
+                        status="LOGGED_STAND_IN" if recipient else "NO_RECIPIENT")
+    db.add(n)
+    if pref is not None:
+        await db.flush()
+        db.add(PtxMessageLanguage(notification_id=n.id, tenant_id=tenant_id, language=pref.language))
     return True
 
 

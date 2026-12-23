@@ -137,25 +137,44 @@ def add_months(d: datetime.date, months: int) -> datetime.date:
 # Rate table rules
 # ------------------------------------------------------------------------------------------------
 
-REQUIRED_RULE_KEYS = ("rateZones", "monthlyRentalValuePerSqft", "occupancyFactor", "depreciation",
-                      "taxRatePercentOfArv", "cess", "vacantLandRatePerSqydPerYear")
+REQUIRED_RULE_KEYS = ("rateZones", "occupancyFactor", "depreciation", "cess", "vacantLandRatePerSqydPerYear")
+
+# How the value of a floor is worked out; the state chooses one in the rate table (SRS PTX-FR-006). Each reads its own list of values
+# (rate zone > use > construction) and its own tax rates by use; everything after that is the same for all three.
+METHODS = {
+    "ARV": {"values": "monthlyRentalValuePerSqft", "rates": "taxRatePercentOfArv", "times": 12, "unit": "x 12 months ", "name": "ARV",
+            "label": "Annual rental value"},
+    "UNIT_AREA": {"values": "unitAreaValuePerSqft", "rates": "taxRatePercentOfAnnualValue", "times": 1, "unit": "", "name": "annual value",
+                  "label": "Unit area value"},
+    "CAPITAL_VALUE": {"values": "capitalValuePerSqft", "rates": "taxRatePercentOfCapitalValue", "times": 1, "unit": "", "name": "capital value",
+                      "label": "Capital value"},
+}
+LOCATION_METHODS = ("ROAD_CLASS", "ROAD_WIDTH", "NONE")
+
+
+def method_of(rules: Dict) -> Dict:
+    spec = METHODS.get(rules.get("method", "ARV"))
+    if spec is None:
+        raise ValueError(f"The calculation method must be one of {', '.join(METHODS)}.")
+    return spec
 
 
 def validate_rules(rules: Dict) -> None:
-    missing = [k for k in REQUIRED_RULE_KEYS if k not in rules]
+    method = method_of(rules)
+    missing = [k for k in (*REQUIRED_RULE_KEYS, method["values"], method["rates"]) if k not in rules]
     if missing:
         raise ValueError("Rate table is missing: " + ", ".join(missing) + ".")
     if "default" not in rules["rateZones"]:
         raise ValueError("rateZones needs a 'default' zone.")
-    for zone, by_use in rules["monthlyRentalValuePerSqft"].items():
+    for zone, by_use in rules[method["values"]].items():
         for use, by_construction in by_use.items():
             for ctype, rate in by_construction.items():
                 if dec(rate) < 0:
-                    raise ValueError(f"Rental value for {zone}/{use}/{ctype} cannot be negative.")
+                    raise ValueError(f"The value for {zone}/{use}/{ctype} cannot be negative.")
     bands = rules["depreciation"]
     if not bands or bands[0].get("fromAge", 0) != 0 or bands[-1].get("toAge") is not None:
         raise ValueError("Depreciation bands must start at age 0 and the last band must be open-ended.")
-    for use, pct in rules["taxRatePercentOfArv"].items():
+    for use, pct in rules[method["rates"]].items():
         if not (0 <= dec(pct) <= 100):
             raise ValueError(f"Tax rate for {use} must be between 0 and 100 percent.")
     for c in rules["cess"]:
@@ -165,14 +184,171 @@ def validate_rules(rules: Dict) -> None:
         if dec(pct) <= 0 or dec(pct) > 300:
             raise ValueError(f"Road class factor for {road} must be more than 0 and at most 300 percent.")
     for kind, spec in (rules.get("rooftopInstallations") or {}).items():
-        if dec(spec.get("monthlyRatePerSqft", -1)) < 0:
-            raise ValueError(f"Rooftop installation {kind} needs a monthly rate per sq ft of zero or more.")
+        if dec(spec.get("annualTaxPerInstallation", spec.get("monthlyRatePerSqft", -1))) < 0:
+            raise ValueError(f"Rooftop installation {kind} needs a monthly rate per sq ft, or a yearly tax per installation, of zero or more.")
     acc = rules.get("accommodation")
-    if acc and acc.get("usageCode") not in rules["taxRatePercentOfArv"]:
+    if acc and acc.get("usageCode") not in rules[method["rates"]]:
         raise ValueError("Accommodation use must be one of the uses that have a tax rate.")
     sb = rules.get("setbackPenalty")
     if sb and not (0 <= dec(sb.get("percentOfTax", -1)) <= 100):
         raise ValueError("Setback penalty must be between 0 and 100 percent of tax.")
+    if rules.get("method") == "CAPITAL_VALUE" and any("annualTaxPerInstallation" not in s for s in (rules.get("rooftopInstallations") or {}).values()):
+        raise ValueError("With capital values, rooftop installations need a yearly tax per installation.")
+    if rules.get("locationMethod", "ROAD_CLASS") not in LOCATION_METHODS:
+        raise ValueError(f"The location method must be one of {', '.join(LOCATION_METHODS)}.")
+    bands = rules.get("roadWidthBands") or []
+    if rules.get("locationMethod") == "ROAD_WIDTH" and not bands:
+        raise ValueError("Add the road width bands with their factors.")
+    for i, b in enumerate(bands):
+        if dec(b.get("percent", 0)) <= 0 or dec(b["percent"]) > 300:
+            raise ValueError("Each road width band needs a factor of more than 0 and at most 300 percent.")
+        if i and dec(b["fromFt"]) != dec(bands[i - 1].get("toFt") or -1):
+            raise ValueError("Each road width band must start where the one before it ends.")
+    if bands and (dec(bands[0].get("fromFt", 0)) != 0 or bands[-1].get("toFt") is not None):
+        raise ValueError("Road width bands must start at 0 ft and the last band must be open-ended.")
+    if not (0 < dec(rules.get("cornerPlotFactorPercent", 100)) <= 300):
+        raise ValueError("The corner plot factor must be more than 0 and at most 300 percent.")
+    limits = rules.get("revisionLimits") or {}
+    for key in ("maxIncreasePercent", "maxDecreasePercent"):
+        if limits.get(key) is not None and dec(limits[key]) < 0:
+            raise ValueError("Limits on a revision must be zero or more.")
+
+
+def location_factor(rules: Dict, road_class: Optional[str], location: Optional[Dict], labels: Dict) -> Tuple[Decimal, Optional[str]]:
+    """The multiplier for where the property is, and how it was reached: road class, width of the road in front, or zone only,
+    as the rate table says; a corner plot can add its own factor (SRS PTX-FR-006, 010, 035)."""
+    location, parts, factor = location or {}, [], Decimal("1")
+    how = rules.get("locationMethod", "ROAD_CLASS")
+    if how == "ROAD_CLASS" and road_class:
+        pct = dec((rules.get("roadClassFactorPercent") or {}).get(road_class, 100))
+        if pct != 100:
+            factor *= pct / Decimal("100")
+            parts.append(f"{labels.get(road_class, road_class)} x {pct / Decimal('100')}")
+    elif how == "ROAD_WIDTH" and location.get("widthFt"):
+        width = dec(location["widthFt"])
+        band = next((b for b in rules.get("roadWidthBands") or [] if width >= dec(b.get("fromFt", 0)) and (b.get("toFt") is None or width < dec(b["toFt"]))), None)
+        if band is not None and dec(band["percent"]) != 100:
+            factor *= dec(band["percent"]) / Decimal("100")
+            parts.append(f"road {width.normalize():f} ft wide x {dec(band['percent']) / Decimal('100')}")
+    corner = dec(rules.get("cornerPlotFactorPercent", 100))
+    if how != "NONE" and location.get("corner") and corner != 100:
+        factor *= corner / Decimal("100")
+        parts.append(f"corner plot x {corner / Decimal('100')}")
+    return factor, ", ".join(parts) or None
+
+
+def applied_reliefs(reliefs: Sequence[Dict], rule: Optional[Dict]) -> List[Tuple[Dict, Decimal]]:
+    """Which exemptions, concessions and rebates count, and for how many percent (SRS PTX-FR-015). HIGHEST: only the best one.
+    ADD: together, but not above `maxPercent` unless a single one is worth more by itself."""
+    reliefs = sorted((r for r in reliefs if dec(r.get("percent", 0)) > 0), key=lambda r: -dec(r["percent"]))
+    if not reliefs:
+        return []
+    best = min(dec(reliefs[0]["percent"]), Decimal("100"))
+    if (rule or {}).get("combine", "HIGHEST") != "ADD":
+        return [(reliefs[0], best)]
+    left = max(best, min(dec((rule or {}).get("maxPercent", 100)), Decimal("100")))
+    out = []
+    for r in reliefs:
+        take = min(dec(r["percent"]), left)
+        if take > 0:
+            out.append((r, take))
+            left -= take
+    return out
+
+
+def scale_tax(calc: Dict, target: Decimal, line: Dict, step: str) -> Dict:
+    """Brings the year's tax to `target`, spread over its parts in proportion, and says so on the sheet."""
+    full, target = money(calc["annualTax"]), money(target)
+    names = list(calc["components"])
+    parts = {k: money(money(calc["components"][k]) * target / full) for k in names}
+    parts[names[0]] = money(parts[names[0]] + target - sum(parts.values(), Decimal("0")))
+    sheet = dict(calc["sheet"])
+    sheet["lines"] = [*sheet["lines"], {**line, "fullTax": float(full), "annualTax": float(target), "factor": float(target / full)}]
+    sheet["steps"] = [*sheet["steps"], step]
+    sheet.update({"annualTax": float(target), "components": {k: float(v) for k, v in parts.items()}})
+    return {**calc, "annualTax": target, "components": parts, "sheet": sheet}
+
+
+def _uses(sheet: Dict) -> List[Tuple]:
+    return sorted((str(x.get("floorNo")), x.get("usageCode") or "", x.get("occupancy") or "", x.get("portion") or "", x.get("rooftopType") or "",
+                   bool(x.get("declaredAccommodation"))) for x in sheet.get("lines", []) if x.get("kind") in ("FLOOR", "ROOFTOP", "VACANT_LAND"))
+
+
+def explain_change(before: Optional[Dict], after: Dict) -> List[str]:
+    """What is different between two calculation sheets, in sentences for the owner's notice (SRS PTX-FR-011)."""
+    if not before:
+        return []
+
+    def rows(sheet: Dict) -> Dict[Tuple, Dict]:
+        out: Dict[Tuple, Dict] = {}
+        for x in sheet.get("lines", []):
+            if x.get("kind") in ("FLOOR", "ROOFTOP", "VACANT_LAND"):
+                key = (x["kind"], x.get("floorNo"), x.get("usageCode"), x.get("rooftopType"), bool(x.get("declaredAccommodation")))
+                row = out.setdefault(key, {**x, "area": Decimal("0"), "sum": Decimal("0")})
+                row["area"] += dec(x.get("builtupSqft", x.get("siteAreaSqyd", 0)))
+                row["sum"] += dec(x.get("tax", 0))
+        return out
+
+    def name(x: Dict) -> str:
+        if x["kind"] == "VACANT_LAND":
+            return "Vacant land"
+        floor = "Ground floor" if x.get("floorNo") == 0 else f"Floor {x.get('floorNo')}"
+        return f"{floor}, {x.get('installation') or x.get('usage')}" + (" (guest accommodation)" if x.get("declaredAccommodation") else "")
+
+    old, new, out = rows(before), rows(after), []
+    for key in sorted(set(old) | set(new), key=str):
+        a, b = old.get(key), new.get(key)
+        if a is None:
+            out.append(f"{name(b)}: {b['area'].normalize():f} sq ft added, Rs {money(b['sum'])} a year.")
+        elif b is None:
+            out.append(f"{name(a)}: {a['area'].normalize():f} sq ft no longer charged, Rs {money(a['sum'])} a year less.")
+        elif a["area"] != b["area"]:
+            out.append(f"{name(b)}: {a['area'].normalize():f} is now {b['area'].normalize():f} {'sq yd' if b['kind'] == 'VACANT_LAND' else 'sq ft'}.")
+        elif a.get("occupancy") != b.get("occupancy"):
+            out.append(f"{name(b)}: now {'let out' if b.get('occupancy') == 'TENANT' else 'used by the owner'}.")
+    if before.get("rateTableId") != after.get("rateTableId"):
+        out.append("The city's rates changed" + (f" (order {after['orderReference']})" if after.get("orderReference") else "") + ".")
+    if before.get("locationText") != after.get("locationText"):
+        out.append(f"Road and location: {after.get('locationText') or 'no longer changes the value'}" + (f" (it was {before['locationText']})" if before.get("locationText") else "") + ".")
+    if before.get("rateZone") != after.get("rateZone"):
+        out.append(f"The property is now in rate zone {after.get('rateZone')}.")
+
+    def extras(sheet: Dict) -> Dict[str, str]:
+        text = {"EXEMPTION": lambda x: f"{x.get('name') or x.get('code')} ({x.get('percent'):g}% off)", "SETBACK": lambda x: "setback penalty",
+                "RAINWATER": lambda x: "rainwater harvesting penalty", "REVISION_LIMIT": lambda x: "limit on the general revision"}
+        return {f"{x['kind']}{x.get('code') or ''}{x.get('percent') or ''}": text[x["kind"]](x) for x in sheet.get("lines", []) if x.get("kind") in text}
+
+    a, b = extras(before), extras(after)
+    out += [f"Now applied: {b[k]}." for k in b if k not in a] + [f"No longer applied: {a[k]}." for k in a if k not in b]
+    return out
+
+
+def limit_revision(calc: Dict, before: Optional[Dict], old_tax, limits: Optional[Dict]) -> Dict:
+    """A general revision may raise or lower a bill only within the notified limits, unless its use or occupancy changed (SRS PTX-FR-012).
+    `before` is the calculation sheet in force until now."""
+    old, new = money(old_tax or 0), money(calc["annualTax"])
+    if not limits or old <= 0 or new <= 0 or before is None or _uses(before) != _uses(calc["sheet"]):
+        return calc
+    up, down = limits.get("maxIncreasePercent"), limits.get("maxDecreasePercent")
+    if up is not None and new > money(old * (100 + dec(up)) / 100):
+        pct, target, way = dec(up), money(old * (100 + dec(up)) / 100), "INCREASE"
+    elif down is not None and new < money(old * (100 - dec(down)) / 100):
+        pct, target, way = dec(down), money(old * (100 - dec(down)) / 100), "DECREASE"
+    else:
+        return calc
+    return scale_tax(calc, target, {"kind": "REVISION_LIMIT", "direction": way, "percent": float(pct), "previousTax": float(old)},
+                     f"The new rates give Rs {new}. A revision may {'raise' if way == 'INCREASE' else 'lower'} a bill by at most {pct.normalize():f}% "
+                     f"of the earlier Rs {old}, so the tax is Rs {target}.")
+
+
+def carry_limit(calc: Dict, before: Dict) -> Dict:
+    """Keeps a revision's limit when something else about the property changes under the same rate table and the same use."""
+    line = next((x for x in before.get("lines", []) if x.get("kind") == "REVISION_LIMIT"), None)
+    if line is None or before.get("rateTableId") != calc["sheet"].get("rateTableId") or _uses(before) != _uses(calc["sheet"]) or calc["annualTax"] <= 0:
+        return calc
+    target = money(money(calc["annualTax"]) * dec(line["annualTax"]) / dec(line["fullTax"]))
+    return scale_tax(calc, target, {k: line[k] for k in ("kind", "direction", "percent", "previousTax")},
+                     f"The limit on the last general revision still applies, so the tax is Rs {target}.")
 
 
 def rate_zone(rules: Dict, ward_number: Optional[int], locality_code: Optional[str]) -> str:
@@ -194,7 +370,9 @@ def _depreciation(rules: Dict, age: int) -> Decimal:
 def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, construction_year: Optional[int],
                        floors: Sequence[Dict], ward_number: Optional[int], locality_code: Optional[str],
                        as_of: datetime.date, exemption: Optional[Dict] = None, labels: Optional[Dict] = None,
-                       road_class: Optional[str] = None, setback: Optional[Dict] = None) -> Dict:
+                       road_class: Optional[str] = None, setback: Optional[Dict] = None, charge_setback: bool = True,
+                       location: Optional[Dict] = None, reliefs: Sequence[Dict] = (), relief_rule: Optional[Dict] = None,
+                       rainwater_penalty_percent=0) -> Dict:
     """
     Works out the annual tax and the calculation sheet shown to officer and owner (PT-10, PT-11, PT-20).
     floors: [{"floorNo", "usageCode", "constructionCode", "builtupSqft", "occupancy", "portion", "rooftopType", "declaredAccommodation"}]
@@ -202,12 +380,17 @@ def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, const
                or ROOFTOP (tower, hoarding or other installation on the roof, PT-31).
       declaredAccommodation: the owner declares guest / paying-guest / lodging use of this area (PT-33).
     road_class: code of the road the property is on; scales the rental value (PT-32).
-    setback: {"approvedFt", "measuredFt"} from the inspection; a shortfall adds a penalty (PT-12).
+    setback: {"approvedFt", "measuredFt"} from the inspection; a shortfall adds a penalty (PT-12), but only once a show-cause notice
+      has been answered and decided: until then charge_setback is False and the sheet only says what may follow (SRS PTX-FR-014).
     exemption: {"code", "percent", "nameEn"} or None. labels: code -> English name for the sheet.
+    location: {"widthFt", "corner"} of the road in front. reliefs: concessions, scheme benefits and rebates in force, shaped like
+      `exemption` with a "kind"; `relief_rule` says how they combine. rainwater_penalty_percent: extra tax where rainwater harvesting
+      is required and missing, once a show-cause notice about it was decided.
     """
     labels = labels or {}
     zone = rate_zone(rules, ward_number, locality_code)
-    road_factor = dec((rules.get("roadClassFactorPercent") or {}).get(road_class, 100)) / Decimal("100") if road_class else Decimal("1")
+    method = method_of(rules)
+    road_factor, road_text = location_factor(rules, road_class, location, labels)
     lines: List[Dict] = []
     steps: List[str] = []
     tax = Decimal("0.00")
@@ -224,7 +407,7 @@ def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, const
         tax_component = "VACANT_LAND_TAX"
         lines.append({"kind": "VACANT_LAND", "siteAreaSqyd": float(area), "ratePerSqydPerYear": float(dec(rate)), "roadFactor": float(road_factor), "tax": float(tax)})
         steps.append(f"Vacant land: {area} sq yd x Rs {dec(rate)} per sq yd per year"
-                     + (f" x {road_factor} for {labels.get(road_class, road_class)}" if road_factor != 1 else "") + f" = Rs {tax}.")
+                     + (f" x {road_factor} ({road_text})" if road_factor != 1 else "") + f" = Rs {tax}.")
     else:
         if not floors:
             raise ValueError("Add at least one floor with its built-up area and use.")
@@ -236,6 +419,7 @@ def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, const
             portion = f.get("portion") or "FULL"
             area = dec(f["builtupSqft"])
             where = f"Floor {f.get('floorNo')}"
+            segment = {k: f[k] for k in ("segmentNo", "occupant") if f.get(k)}  # its own line on the bill (SRS PTX-FR-034)
             if area <= 0:
                 raise ValueError(f"{where}: area must be more than zero.")
             if portion == "ROOFTOP":
@@ -243,9 +427,17 @@ def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, const
                 if spec is None:
                     raise ValueError(f"{where}: no rate is set for rooftop installation '{f.get('rooftopType')}'.")
                 use = spec.get("usageCode", "COMMERCIAL")
-                if use not in rules["taxRatePercentOfArv"]:
+                if use not in rules[method["rates"]]:
                     raise ValueError(f"No tax rate is set for use {use}.")
-                mrv, rate_pct = dec(spec["monthlyRatePerSqft"]), dec(rules["taxRatePercentOfArv"][use])
+                if spec.get("annualTaxPerInstallation") is not None:  # a fixed yearly tax, whatever its area (SRS PTX-FR-034)
+                    fixed = money(spec["annualTaxPerInstallation"])
+                    floor_rows.append({
+                        "kind": "ROOFTOP", "chargedBy": "INSTALLATION", "floorNo": f.get("floorNo"), "usageCode": use, "usage": labels.get(use, use),
+                        "rooftopType": f.get("rooftopType"), "installation": spec.get("labelEn", f.get("rooftopType")), "builtupSqft": float(area),
+                        "tax": float(fixed), "occupancy": "OWNER", "construction": "-", **segment,
+                    })
+                    continue
+                mrv, rate_pct = dec(spec["monthlyRatePerSqft"]), dec(rules[method["rates"]][use])
                 gross = money(area * mrv * 12 * road_factor)
                 floor_tax = money(gross * rate_pct / Decimal("100"))
                 floor_rows.append({
@@ -253,7 +445,7 @@ def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, const
                     "rooftopType": f.get("rooftopType"), "installation": spec.get("labelEn", f.get("rooftopType")),
                     "builtupSqft": float(area), "monthlyRatePerSqft": float(mrv), "roadFactor": float(road_factor),
                     "grossArv": float(gross), "netArv": float(gross), "depreciationPercent": 0.0, "taxRatePercent": float(rate_pct), "tax": float(floor_tax),
-                    "occupancy": "OWNER", "occupancyFactor": 1.0, "construction": "-",
+                    "occupancy": "OWNER", "occupancyFactor": 1.0, "construction": "-", **segment,
                 })
                 continue
             use, ctype = f["usageCode"], f["constructionCode"]
@@ -263,21 +455,21 @@ def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, const
                 acc = rules.get("accommodation") or {}
                 use, factor_pct = acc.get("usageCode", "COMMERCIAL"), dec(acc.get("rateFactorPercent", 100))
             try:
-                mrv = dec(rules["monthlyRentalValuePerSqft"][zone][use][ctype])
+                mrv = dec(rules[method["values"]][zone][use][ctype])
             except KeyError:
-                raise ValueError(f"No rental value is set for rate zone {zone}, use {use}, construction {ctype}.")
+                raise ValueError(f"No {method['label'].lower()} is set for rate zone {zone}, use {use}, construction {ctype}.")
             mrv = money(mrv * factor_pct / Decimal("100")) if factor_pct != 100 else mrv
             occ = dec(rules["occupancyFactor"].get(f.get("occupancy", "OWNER"), 1))
-            if use not in rules["taxRatePercentOfArv"]:
+            if use not in rules[method["rates"]]:
                 raise ValueError(f"No tax rate is set for use {use}.")
-            rate_pct = dec(rules["taxRatePercentOfArv"][use])
-            gross = money(area * mrv * 12 * occ * road_factor)
+            rate_pct = dec(rules[method["rates"]][use])
+            gross = money(area * mrv * method["times"] * occ * road_factor)
             net = money(gross * (Decimal("100") - dep) / Decimal("100"))
             floor_tax = money(net * rate_pct / Decimal("100"))
             if use == "RESIDENTIAL":
                 residential_arv += net
             floor_rows.append({
-                "kind": "FLOOR", "floorNo": f.get("floorNo"), "usageCode": use, "usage": labels.get(use, use), "portion": portion,
+                **segment, "kind": "FLOOR", "floorNo": f.get("floorNo"), "usageCode": use, "usage": labels.get(use, use), "portion": portion,
                 "declaredAccommodation": accommodation, "constructionCode": ctype, "construction": labels.get(ctype, ctype),
                 "occupancy": f.get("occupancy", "OWNER"), "builtupSqft": float(area), "monthlyRatePerSqft": float(mrv),
                 "occupancyFactor": float(occ), "roadFactor": float(road_factor), "grossArv": float(gross), "depreciationPercent": float(dep),
@@ -288,15 +480,18 @@ def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, const
         for row in floor_rows:
             if small_home and row["usageCode"] == "RESIDENTIAL":
                 row["tax"] = 0.0
-                row["note"] = f"Residential ARV Rs {residential_arv} is within the small-home limit of Rs {exempt_limit}: no property tax."
+                row["note"] = f"Residential {method['name']} Rs {residential_arv} is within the small-home limit of Rs {exempt_limit}: no property tax."
             tax += dec(row["tax"])
         tax = money(tax)
         lines.extend(floor_rows)
         steps.append(f"Rate zone {zone}. Building age {age} years, so {dep}% depreciation.")
         if road_factor != 1:
-            steps.append(f"Road: {labels.get(road_class, road_class)}, rental values x {road_factor}.")
+            steps.append(f"Road and location: {road_text}, so values x {road_factor}.")
         for row in floor_rows:
             road = f" x {row['roadFactor']} (road)" if row.get("roadFactor", 1) != 1 else ""
+            if row.get("chargedBy") == "INSTALLATION":
+                steps.append(f"Rooftop {row['installation']}: a fixed Rs {row['tax']} a year.")
+                continue
             if row["kind"] == "ROOFTOP":
                 steps.append(f"Rooftop {row['installation']} ({row['builtupSqft']} sq ft): x Rs {row['monthlyRatePerSqft']} x 12 months{road} "
                              f"= ARV Rs {row['grossArv']}; x {row['taxRatePercent']}% = Rs {row['tax']}.")
@@ -307,19 +502,26 @@ def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, const
                 label = f"Guest accommodation declared on floor {no}"
             steps.append(
                 f"{label} ({row['usage']}, {row['construction']}, {row['occupancy'].lower()}): "
-                f"{row['builtupSqft']} sq ft x Rs {row['monthlyRatePerSqft']} x 12 months x {row['occupancyFactor']}{road} "
-                f"= Rs {row['grossArv']}; less {row['depreciationPercent']}% = ARV Rs {row['netArv']}; "
+                f"{row['builtupSqft']} sq ft x Rs {row['monthlyRatePerSqft']} {method['unit']}x {row['occupancyFactor']}{road} "
+                f"= Rs {row['grossArv']}; less {row['depreciationPercent']}% = {method['name']} Rs {row['netArv']}; "
                 f"x {row['taxRatePercent']}% = Rs {row['tax']}.")
         if small_home:
-            steps.append(f"Small home: residential ARV within Rs {exempt_limit}, so no property tax on the residential part.")
+            steps.append(f"Small home: residential {method['name']} within Rs {exempt_limit}, so no property tax on the residential part.")
 
-    if exemption and dec(exemption.get("percent", 0)) > 0:
-        pct = dec(exemption["percent"])
-        relief = money(tax * pct / Decimal("100"))
+    before_reliefs = tax
+    claimed = [r for r in ([{**exemption, "kind": "EXEMPTION"}] if exemption else []) + list(reliefs) if dec(r.get("percent", 0)) > 0]
+    counted = applied_reliefs(claimed, relief_rule)
+    for r, pct in counted:
+        relief = min(money(before_reliefs * pct / Decimal("100")), tax)
         tax = money(tax - relief)
-        lines.append({"kind": "EXEMPTION", "code": exemption.get("code"), "name": exemption.get("nameEn"),
+        what = {"EXEMPTION": "Exemption", "CONCESSION": "Concession", "SCHEME": "Scheme benefit", "RAINWATER": "Rainwater harvesting rebate"}.get(r["kind"], "Relief")
+        lines.append({"kind": "EXEMPTION", "reliefKind": r["kind"], "code": r.get("code"), "name": r.get("nameEn"),
                       "percent": float(pct), "relief": float(relief)})
-        steps.append(f"Exemption '{exemption.get('nameEn', exemption.get('code'))}': {pct}% off, saves Rs {relief}.")
+        steps.append(f"{what} '{r.get('nameEn', r.get('code'))}': {pct}% off, saves Rs {relief}.")
+    if len(counted) < len(claimed):
+        left_out = [str(r.get("nameEn") or r.get("code")) for r in claimed if all(r is not c for c, _ in counted)]
+        steps.append(f"Not added: {', '.join(left_out)}. " + ("Only the highest relief counts." if (relief_rule or {}).get("combine", "HIGHEST") != "ADD"
+                                                              else "The most that reliefs can add up to is already reached."))
 
     minimum = money(rules.get("minimumAnnualTax", 0))
     if Decimal("0") < tax < minimum:
@@ -334,12 +536,23 @@ def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, const
         shortfall = approved - measured
         if shortfall > tolerance:
             penalty = money(tax * dec(rule.get("percentOfTax", 0)) / Decimal("100"))
-            if penalty > 0:
+            if penalty > 0 and not charge_setback:
+                lines.append({"kind": "SETBACK_NOTICE", "approvedFt": float(approved), "measuredFt": float(measured), "shortfallFt": float(shortfall),
+                              "percentOfTax": float(dec(rule.get("percentOfTax", 0))), "amount": float(penalty)})
+                steps.append(f"Setback: approved {approved} ft, measured {measured} ft (short by {shortfall} ft). Not charged now: a penalty of "
+                             f"{dec(rule.get('percentOfTax', 0))}% (Rs {penalty} a year) can follow only after a show-cause notice and hearing.")
+            elif penalty > 0:
                 components["SETBACK_PENALTY"] = penalty
                 lines.append({"kind": "SETBACK", "approvedFt": float(approved), "measuredFt": float(measured), "shortfallFt": float(shortfall),
                               "toleranceFt": float(tolerance), "percentOfTax": float(dec(rule.get("percentOfTax", 0))), "amount": float(penalty)})
                 steps.append(f"Setback: approved {approved} ft, measured {measured} ft (short by {shortfall} ft, tolerance {tolerance} ft): "
                              f"penalty {dec(rule.get('percentOfTax', 0))}% of Rs {tax} = Rs {penalty} a year until the building is regularised.")
+    water = dec(rainwater_penalty_percent or 0)
+    if water > 0 and tax > 0:
+        penalty = money(tax * water / Decimal("100"))
+        components["RAINWATER_PENALTY"] = penalty
+        lines.append({"kind": "RAINWATER", "percentOfTax": float(water), "amount": float(penalty)})
+        steps.append(f"No rainwater harvesting certificate: {water}% of Rs {tax} = Rs {penalty} a year until one is received.")
     for c in rules["cess"]:
         amount = money(tax * dec(c["percentOfTax"]) / Decimal("100"))
         components[c["code"]] = amount
@@ -352,7 +565,8 @@ def compute_annual_tax(*, rules: Dict, property_type: str, site_area_sqyd, const
         "rateZone": zone,
         "annualTax": annual,
         "components": components,
-        "sheet": {"lines": lines, "steps": steps, "rateZone": zone, "annualTax": float(annual),
+        "sheet": {"method": rules.get("method", "ARV"), "methodLabel": method["label"], "valueName": method["name"], "locationText": road_text,
+                  "lines": lines, "steps": steps, "rateZone": zone, "annualTax": float(annual),
                   "components": {k: float(v) for k, v in components.items()}},
     }
 

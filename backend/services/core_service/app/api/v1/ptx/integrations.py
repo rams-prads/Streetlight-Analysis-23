@@ -17,13 +17,16 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ptx_calc import mask_mobile, period_label
-from app.db.ptx_models import PtxAssessment, PtxDeedIntake, PtxDemand, PtxFloor, PtxParty, PtxProperty, PtxReceipt, PtxSetting, PtxSyncRun, utcnow
+from app.db.ptx_models import PtxApplication, PtxAssessment, PtxDeedIntake, PtxDemand, PtxFloor, PtxParty, PtxProperty, PtxReceipt, PtxSetting, PtxSyncRun, utcnow
 from app.db.session import get_read_db, get_write_db
-from app.schemas.ptx import ApplicationCreate, BbpsFetch, BbpsPay, DeedAction, DeedBatch, DeedIn, LinkToggle, StateImport
+from app.db.ptx_parcel_models import PtxBuilderProject
+from app.schemas.ptx_parcels import UnitSaleIn
+from app.schemas.ptx import ApplicationAction, ApplicationCreate, BbpsFetch, BbpsPay, DeedAction, DeedBatch, DeedIn, LinkToggle, StateImport
 from .assess import record_change
-from .cases import file_case
+from .cases import act_on_case, file_case
+from .parcels import sell_unit
 from .common import (
-    PtxAPIRoute, PtxContext, audit, bad_request, balances, conflict, dues_summary, dumps, get_links, loads, local_day_start_utc, new_doc_no,
+    PtxAPIRoute, PtxContext, audit, bad_request, balances, conflict, dues_summary, dumps, get_links, get_setting, loads, local_day_start_utc, new_doc_no,
     not_found, page, paginate, ptx_context, require_link, today, ward_maps,
 )
 from .payments import take_payment
@@ -119,6 +122,16 @@ async def _decide(db: AsyncSession, ctx: PtxContext, deed: DeedIn, forced_upin: 
     if not forced_upin and not _names_match(deed.sellers, list(owners)):
         return ("REVIEW", f"The seller(s) in the deed ({', '.join(deed.sellers)}) do not match the owner(s) on record ({', '.join(owners)}). "
                           "An officer should check the deed, and can then open the mutation by hand.", prop_id, None)
+    if deed.unit_no and reason == "SALE":
+        project = await db.scalar(select(PtxBuilderProject).where(PtxBuilderProject.property_id == prop.id, PtxBuilderProject.status == "OPEN").with_for_update())
+        if project is not None:
+            try:
+                flat = await sell_unit(db, ctx, project, deed.unit_no, UnitSaleIn(deed_no=f"{deed.deed_no} ({deed.registration_office})", deed_date=deed.deed_date, buyers=deed.buyers))
+                await db.flush()
+                return "COMPLETED", f"Unit {deed.unit_no} of {project.name} now has its own number, {flat.upin}, in the buyer's name.", flat.id, None
+            except HTTPException as exc:
+                await db.rollback()
+                return "REVIEW", str(exc.detail), prop_id, None
     request = ApplicationCreate(app_type="MUTATION", channel="REGISTRATION", upin=prop.upin, consent=True, applicant_name=deed.buyers[0].full_name,
                                 mobile_number=deed.buyers[0].mobile_number, transfer_reason=reason,
                                 transfer_deed_no=f"{deed.deed_no} ({deed.registration_office})", transfer_date=deed.deed_date, owners=deed.buyers,
@@ -128,7 +141,45 @@ async def _decide(db: AsyncSession, ctx: PtxContext, deed: DeedIn, forced_upin: 
     except HTTPException as exc:
         await db.rollback()  # nothing of the failed case may stay in this session
         return "REVIEW", str(exc.detail), prop_id, None
-    return "CASE_OPENED", f"Mutation {case['applicationNo']} opened from the registered deed. The inspector checks the deed copy and the officer approves.", prop_id, case["applicationNo"]
+    by_number = forced_upin is None and prop.upin == (deed.upin or "").strip().upper()
+    blocked = await _why_not_automatic(db, ctx.tenant_id, prop, deed, reason, list(owners), by_number)
+    if blocked is None:
+        try:
+            await _approve_deed(db, ctx, prop, deed, case["applicationNo"])
+            return "CASE_OPENED", (f"Mutation {case['applicationNo']} was approved by itself: the property number and every owner in the deed match the record, "
+                                   "the fee was paid at registration and nothing is due."), prop_id, case["applicationNo"]
+        except HTTPException as exc:
+            await db.rollback()
+            blocked = str(exc.detail)
+    return "CASE_OPENED", f"Mutation {case['applicationNo']} opened from the registered deed. {blocked} The inspector checks the deed copy and the officer approves.", prop_id, case["applicationNo"]
+
+
+async def _why_not_automatic(db: AsyncSession, tenant_id: str, prop: PtxProperty, deed: DeedIn, reason: str, owners: List[str], by_number: bool) -> Optional[str]:
+    """None when nothing is left to check by hand (SRS PTX-FR-016); otherwise what is, in one sentence."""
+    rule = await get_setting(db, tenant_id, "mutation")
+    fee = Decimal(str((rule.get("feeByReason") or {}).get(reason, 0)))
+    if not rule.get("autoFromDeeds", True) or reason not in rule.get("autoReasons", ["SALE", "GIFT"]):
+        return "This kind of transfer is always checked by hand."
+    if not by_number:
+        return "The deed does not carry the property number, so the match is checked by hand."
+    if sorted(map(sorted, map(_tokens, deed.sellers))) != sorted(map(sorted, map(_tokens, owners))):
+        return "The names in the deed are close to the record but not the same."
+    if fee > 0 and ((deed.mutation_fee_paid or 0) < fee or not deed.fee_receipt_no):
+        return f"The mutation fee of Rs {fee} was not paid at registration."
+    if dues_summary(await balances(db, tenant_id, prop.id))["totalDue"] > float(fee):  # the fee itself was charged when the case opened
+        return "Property tax is still due."
+    return None
+
+
+async def _approve_deed(db: AsyncSession, ctx: PtxContext, prop: PtxProperty, deed: DeedIn, application_no: str) -> None:
+    robot = PtxContext(tenant_id=ctx.tenant_id, sub_tenant_id=ctx.sub_tenant_id, user={}, username="registration-link", roles={"super_admin"}, ip=ctx.ip)
+    if deed.mutation_fee_paid:
+        await take_payment(db, robot, prop, amount=deed.mutation_fee_paid, mode="REGISTRATION", channel="REGISTRATION", instrument_no=deed.fee_receipt_no,
+                           idempotency_key=f"deed-fee:{application_no}", payer_name=deed.buyers[0].full_name, payer_mobile=deed.buyers[0].mobile_number)
+        await db.commit()
+    done = {"status": "IN_PROGRESS"}
+    while done["status"] == "IN_PROGRESS":
+        done = await act_on_case(application_no, ApplicationAction(action="COMPLETE_STEP", remark=f"Checked automatically against registered deed {deed.deed_no}"), robot, db)
 
 
 async def _process(db: AsyncSession, ctx: PtxContext, intake_id: str, deed: DeedIn, forced_upin: Optional[str] = None, handler: Optional[str] = None) -> PtxDeedIntake:
@@ -253,6 +304,37 @@ async def state_export(since: Optional[datetime.date] = Query(None), skip: int =
     audit(db, ctx, "STATE_EXPORT", "sync_run", run.id, None, {"runNo": run.run_no, "records": len(records)})
     await db.commit()
     return {"format": "urban.ptx.state-sync.v1", "runNo": run.run_no, "generatedAt": utcnow(), "total": total, "skip": skip, "limit": limit, "records": records}
+
+
+@router.get("/integration/state/changes/{kind}")
+async def state_changes(kind: str, since: datetime.date = Query(...), skip: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=500),
+                        ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_write_db)):
+    """Bills, receipts and ownership changes since a date, for the state platform to stay in step (SRS PTX-FR-003)."""
+    ctx.require("integration.run")
+    await require_link(db, ctx.tenant_id, "STATE_PLATFORM")
+    start = local_day_start_utc(since)
+    if kind == "demand":
+        stmt = select(PtxDemand, PtxProperty.upin, PtxProperty.state_ref).join(PtxProperty, PtxProperty.id == PtxDemand.property_id).where(
+            PtxDemand.tenant_id == ctx.tenant_id, PtxDemand.created_at >= start).order_by(PtxDemand.created_at, PtxDemand.demand_no)
+        shape = lambda d, upin, ref: {"upin": upin, "stateRef": ref, "demandNo": d.demand_no, "period": d.period, "amount": float(d.amount), "dueDate": d.due_date}  # noqa: E731
+    elif kind == "receipts":
+        stmt = select(PtxReceipt, PtxProperty.upin, PtxProperty.state_ref).join(PtxProperty, PtxProperty.id == PtxReceipt.property_id).where(
+            PtxReceipt.tenant_id == ctx.tenant_id, PtxReceipt.created_at >= start).order_by(PtxReceipt.created_at, PtxReceipt.receipt_no)
+        shape = lambda r, upin, ref: {"upin": upin, "stateRef": ref, "receiptNo": r.receipt_no, "date": r.receipt_date, "amount": float(r.amount), "mode": r.payment_mode, "status": r.status}  # noqa: E731
+    elif kind == "mutations":
+        stmt = select(PtxApplication, PtxProperty.upin, PtxProperty.state_ref).join(PtxProperty, PtxProperty.id == PtxApplication.property_id).where(
+            PtxApplication.tenant_id == ctx.tenant_id, PtxApplication.app_type == "MUTATION", PtxApplication.status == "COMPLETED",
+            PtxApplication.completed_at >= start).order_by(PtxApplication.completed_at, PtxApplication.application_no)
+        shape = lambda a, upin, ref: {"upin": upin, "stateRef": ref, "applicationNo": a.application_no, "completedAt": a.completed_at, "newOwners": loads(a.result_json, {}).get("newOwners", [])}  # noqa: E731
+    else:
+        raise not_found("Choose demand, receipts or mutations.")
+    rows, total = await paginate(db, stmt, skip, limit)
+    run = PtxSyncRun(tenant_id=ctx.tenant_id, run_no=await new_doc_no(db, ctx.tenant_id, "PSY", "syncrun"), direction="PUSH", records=len(rows), matched=len(rows),
+                     started_by=ctx.username, results_json=dumps({"kind": kind, "since": since, "skip": skip, "total": total}))
+    db.add(run)
+    audit(db, ctx, "STATE_EXPORT", "sync_run", run.id, None, {"runNo": run.run_no, "kind": kind, "records": len(rows)})
+    await db.commit()
+    return {"format": "urban.ptx.state-changes.v1", "kind": kind, "runNo": run.run_no, "total": total, "skip": skip, "limit": limit, "records": [shape(*r) for r in rows]}
 
 
 @router.post("/integration/state/import")

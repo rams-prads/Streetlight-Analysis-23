@@ -10,9 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ptx_calc import DUES_BUCKETS, financial_year_start, money, payment_status
 from app.db.ptx_models import PtxApplication, PtxAssessment, PtxFloor, PtxFootprint, PtxLedger, PtxProperty, PtxReceipt
+from app.db.ptx_rule_models import PtxLegacyYear
 from app.db.session import get_read_db, get_write_db
 from .common import (
-    PtxAPIRoute, PtxContext, audit, bad_request, bulk_balances, get_setting, locality_map, page, ptx_context, today,
+    PtxAPIRoute, PtxContext, audit, bad_request, bulk_balances, get_setting, local_day_start_utc, locality_map, page, ptx_context, today,
     ward_maps,
 )
 
@@ -55,6 +56,10 @@ async def dcb_rows(db: AsyncSession, ctx: PtxContext, date_from: datetime.date, 
         closing = money(opening + money(movement))
         out[k] = {"opening": opening, "demand": demand, "collection": collection, "adjustments": money(closing - opening - demand + collection), "closing": closing}
     return out
+
+
+def sum_rows(rows: Dict) -> Dict:
+    return {k: sum((r[k] for r in rows.values()), Decimal("0")) for k in ("opening", "demand", "collection", "adjustments", "closing")}
 
 
 @router.get("/reports/dcb")
@@ -189,6 +194,86 @@ async def daily_collection(on: Optional[datetime.date] = Query(None, alias="date
     valid = [r for r in receipts if r.status == "VALID"]
     return {"date": on, "total": _f(sum((r.amount for r in valid), Decimal("0"))), "receipts": len(valid),
             "cancelledOrReturned": len(receipts) - len(valid), "byChannel": group("channel"), "byMode": group("payment_mode"), "byCollector": group("collected_by")}
+
+
+@router.get("/reports/growth")
+async def growth_report(ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_read_db)):
+    """
+    Property tax collected year by year and how fast it grew, next to the growth of the state's economy (SRS PTX-FR-032). The Fifteenth
+    Finance Commission asks that collection grow at least as fast as the average growth of the state's economy over the latest five years.
+    """
+    ctx.require("reports.view")
+    rates = {k: float(v) for k, v in ((await get_setting(db, ctx.tenant_id, "growth")).get("stateGrowthPercentByYear") or {}).items()}
+    years: Dict[str, Dict] = {}
+    for fy, demand, collection in (await db.execute(select(PtxLegacyYear.financial_year, func.sum(PtxLegacyYear.demand), func.sum(PtxLegacyYear.collection)).join(
+            PtxProperty, PtxProperty.id == PtxLegacyYear.property_id).where(PtxLegacyYear.tenant_id == ctx.tenant_id, ctx.ward_filter(PtxProperty.ward_id))
+            .group_by(PtxLegacyYear.financial_year))).all():
+        years[fy] = {"demand": money(demand), "collection": money(collection)}
+    first = await db.scalar(select(func.min(PtxLedger.entry_date)).where(PtxLedger.tenant_id == ctx.tenant_id, PtxLedger.txn_type == "DEMAND"))
+    start = financial_year_start(first) if first else None
+    this_year = financial_year_start(today())
+    while start is not None and start <= this_year:
+        end = min(start.replace(year=start.year + 1) - datetime.timedelta(days=1), today())
+        row = sum_rows(await dcb_rows(db, ctx, start, end, PtxLedger.ward_id))
+        fy = f"{start.year}-{(start.year + 1) % 100:02d}"
+        old = years.get(fy, {"demand": Decimal("0"), "collection": Decimal("0")})
+        years[fy] = {"demand": old["demand"] + row["demand"], "collection": old["collection"] + row["collection"], "partial": start == this_year}
+        start = start.replace(year=start.year + 1)
+    out, before = [], None
+    for fy in sorted(years):
+        y = years[fy]
+        known = [rates[k] for k in sorted(rates) if k <= fy][-5:]
+        needed = round(sum(known) / len(known), 2) if known else None
+        grew = round(float((y["collection"] - before) / before * 100), 2) if before else None
+        partial = bool(y.get("partial"))
+        out.append({"financialYear": fy, "demand": _f(y["demand"]), "collection": _f(y["collection"]), "growthPercent": grew, "stateGrowthPercent": needed,
+                    "yearsAveraged": len(known), "partial": partial,
+                    "result": None if grew is None or needed is None or partial else ("MET" if grew >= needed else "NOT_MET")})
+        before = y["collection"] if y["collection"] > 0 else None
+    return {"rows": out, "stateGrowthSet": bool(rates),
+            "note": "Collection is net of cancelled and returned receipts. The current year is still running, so it is not judged yet."}
+
+
+@router.get("/reports/assessments-added")
+async def assessments_added(date_from: Optional[datetime.date] = Query(None, alias="from"), date_to: Optional[datetime.date] = Query(None, alias="to"),
+                            ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_read_db)):
+    """New property numbers in a period by ward and by how they came in, with the yearly tax they add (SRS PTX-FR-032)."""
+    ctx.require("reports.view")
+    date_from, date_to = _period(date_from, date_to)
+    rows = (await db.execute(select(PtxProperty.ward_id, PtxProperty.source, func.count(func.distinct(PtxProperty.id)), func.coalesce(func.sum(PtxAssessment.annual_tax), 0))
+                             .outerjoin(PtxAssessment, and_(PtxAssessment.property_id == PtxProperty.id, PtxAssessment.status == "FINAL"))
+                             .where(PtxProperty.tenant_id == ctx.tenant_id, ctx.ward_filter(PtxProperty.ward_id),
+                                    PtxProperty.created_at >= local_day_start_utc(date_from), PtxProperty.created_at < local_day_start_utc(date_to + datetime.timedelta(days=1)))
+                             .group_by(PtxProperty.ward_id, PtxProperty.source))).all()
+    wards, _ = await ward_maps(db, ctx.tenant_id)
+    by_ward: Dict[str, Dict] = {}
+    by_source: Dict[str, Dict] = {}
+    for wid, source, count, tax in rows:
+        w = by_ward.setdefault(wid, {"wardNumber": wards.get(wid, {}).get("wardNumber"), "wardName": wards.get(wid, {}).get("wardName"), "added": 0, "annualTax": Decimal("0")})
+        s = by_source.setdefault(source, {"source": source, "added": 0, "annualTax": Decimal("0")})
+        for g in (w, s):
+            g["added"] += count
+            g["annualTax"] += money(tax)
+    tidy = lambda g: {**g, "annualTax": _f(g["annualTax"])}  # noqa: E731
+    return {"from": date_from, "to": date_to, "wards": [tidy(w) for w in sorted(by_ward.values(), key=lambda w: w["wardNumber"] or 0)],
+            "sources": [tidy(s) for s in sorted(by_source.values(), key=lambda s: -s["added"])], "added": sum(w["added"] for w in by_ward.values()),
+            "annualTax": _f(sum((w["annualTax"] for w in by_ward.values()), Decimal("0")))}
+
+
+@router.get("/gis/setbacks")
+async def setback_points(ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_read_db)):
+    """Buildings nearer to the road or boundary than approved, for the map (SRS PTX-FR-032)."""
+    ctx.require("gis.view")
+    rows = (await db.execute(select(PtxProperty).where(
+        PtxProperty.tenant_id == ctx.tenant_id, PtxProperty.status == "ACTIVE", ctx.ward_filter(PtxProperty.ward_id), PtxProperty.latitude.isnot(None),
+        PtxProperty.approved_setback_ft.isnot(None), PtxProperty.measured_setback_ft < PtxProperty.approved_setback_ft))).scalars().all()
+    ids = [p.id for p in rows] or ["__none__"]
+    charged = {i for i, c in (await db.execute(select(PtxAssessment.property_id, PtxAssessment.components_json).where(
+        PtxAssessment.property_id.in_(ids), PtxAssessment.status == "FINAL"))).all() if "SETBACK_PENALTY" in (c or "")}
+    wards, _ = await ward_maps(db, ctx.tenant_id)
+    return {"points": [{"upin": p.upin, "address": p.address, "lat": p.latitude, "lng": p.longitude, "wardNumber": wards.get(p.ward_id, {}).get("wardNumber"),
+                        "approvedFt": p.approved_setback_ft, "measuredFt": p.measured_setback_ft, "shortfallFt": round(p.approved_setback_ft - p.measured_setback_ft, 2),
+                        "penaltyCharged": p.id in charged} for p in rows]}
 
 
 @router.get("/reports/account-heads")

@@ -13,17 +13,23 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ptx_calc import document_code, period_label
-from app.db.ptx_models import PtxApplication, PtxCertificate, PtxCitizenLink, PtxComplaint, PtxDemand, PtxParty, PtxProperty, PtxReceipt
+from app.db.ptx_dispute_models import PtxShowCause
+from app.db.ptx_models import PtxApplication, PtxCertificate, PtxCitizenLink, PtxComplaint, PtxDemand, PtxNotice, PtxParty, PtxProperty, PtxReceipt, utcnow
+from app.db.ptx_rule_models import PtxContactPref
 from app.db.session import get_read_db, get_write_db
 from app.schemas.ptx import CertificateRequest, ObjectionIn, PropertyClaim
+from app.schemas.ptx_disputes import ShowCauseReply
+from app.schemas.ptx_rules import ContactPrefIn
 from .billing import demand_notice
 from .cases import TYPE_LABEL, case_detail, file_objection, plain_status
 from .common import (
     PtxAPIRoute, PtxContext, audit, bad_request, balances, dues_summary, dues_total, get_setting, loads, new_doc_no, not_found, ptx_context, today,
     ward_maps,
 )
+from .disputes import holds
 from .payments import printable_receipt, scheme_quote
 from .properties import assessment_dict, property_detail
+from .showcause import record_reply, show_cause_dict
 
 router = APIRouter(route_class=PtxAPIRoute)
 
@@ -81,7 +87,14 @@ async def my_property(number: str = Query(..., description="UPIN or old assessme
     certs = (await db.execute(select(PtxCertificate).where(PtxCertificate.property_id == prop.id).order_by(PtxCertificate.created_at.desc()).limit(10))).scalars().all()
     cases = (await db.execute(select(PtxApplication).where(PtxApplication.property_id == prop.id).order_by(PtxApplication.created_at.desc()).limit(10))).scalars().all()
     complaints = (await db.execute(select(PtxComplaint).where(PtxComplaint.property_id == prop.id).order_by(PtxComplaint.created_at.desc()).limit(5))).scalars().all()
+    shows = (await db.execute(select(PtxShowCause, PtxNotice).join(PtxNotice, PtxNotice.id == PtxShowCause.notice_id).where(
+        PtxShowCause.property_id == prop.id, PtxShowCause.status != "CANCELLED").order_by(PtxShowCause.created_at.desc()).limit(10))).all()
+    hold = (await holds(db, ctx.tenant_id, [prop.id])).get(prop.id)
+    pref = await db.scalar(select(PtxContactPref).where(PtxContactPref.tenant_id == ctx.tenant_id, PtxContactPref.mobile_number == _digits(mobile)))
     return {
+        "contactPreference": {"language": pref.language, "channel": pref.channel} if pref else None,
+        "showCauses": [show_cause_dict(s, n, prop.upin, prop.address, None, public=True) for s, n in shows],
+        "disputed": None if hold is None else {"held": float(hold["amount"]), "stay": hold["stay"] is not None},
         "complaints": [{"complaintNo": c.complaint_no, "category": c.category, "status": c.status, "dueAt": c.due_at, "createdAt": c.created_at} for c in complaints],
         "property": detail, "dues": dues, "explanation": explain(dues, quote), "payNow": quote["payToClearAll"], "saving": quote["saving"],
         "schemes": quote["schemes"], "noDues": dues["totalDue"] <= 0,
@@ -262,6 +275,47 @@ async def track_case(application_no: str, mobile: str = Query(...), ctx: PtxCont
     if app is None or not (app.mobile_number == _digits(mobile) or owner_ok):
         raise not_found("No application found with that number and mobile. Check the acknowledgement you received.")
     return await case_detail(db, ctx, app, public=True)
+
+
+@router.get("/languages")
+async def message_languages(ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_read_db)):
+    return (await get_setting(db, ctx.tenant_id, "messages")).get("languages") or []
+
+
+@router.post("/contact-preference")
+async def set_contact_preference(payload: ContactPrefIn, ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_write_db)):
+    """The language and channel for a person's messages. A citizen proves the mobile with the property number; staff set it at the counter."""
+    mobile, language = _digits(payload.mobile), payload.language.strip().upper()
+    names = {x["code"]: x["name"] for x in (await get_setting(db, ctx.tenant_id, "messages")).get("languages") or []}
+    if language not in names:
+        raise bad_request("Choose one of the languages offered: " + ", ".join(names.values()) + ".")
+    if not ctx.can("case.view"):
+        await owned_property(db, ctx, payload.number or "", payload.mobile)
+    pref = await db.scalar(select(PtxContactPref).where(PtxContactPref.tenant_id == ctx.tenant_id, PtxContactPref.mobile_number == mobile))
+    if pref is None:
+        pref = PtxContactPref(tenant_id=ctx.tenant_id, mobile_number=mobile, language=language, updated_by=ctx.username)
+        db.add(pref)
+    pref.language, pref.channel, pref.updated_by, pref.updated_at = language, payload.channel, ctx.username, utcnow()
+    await db.commit()
+    return {"language": language, "languageName": names[language], "channel": pref.channel}
+
+
+@router.post("/citizen/show-causes/{case_no}/reply")
+async def citizen_show_cause_reply(case_no: str, payload: ShowCauseReply, ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_write_db)):
+    """The owner answers a show-cause notice online, with the mobile registered on the property."""
+    ctx.require("payment.online")
+    sc = await db.scalar(select(PtxShowCause).where(PtxShowCause.tenant_id == ctx.tenant_id, PtxShowCause.case_no == case_no).with_for_update())
+    prop = await db.get(PtxProperty, sc.property_id) if sc is not None and sc.notice_id else None
+    if prop is None or not await db.scalar(select(PtxParty.id).where(PtxParty.property_id == prop.id, PtxParty.role == "OWNER", PtxParty.is_current.is_(True),
+                                                                    PtxParty.mobile_number == _digits(payload.mobile_number or ""))):
+        raise not_found("We could not find that notice for this mobile number.")
+    notice = await db.get(PtxNotice, sc.notice_id)
+    view = show_cause_dict(sc, notice, prop.upin, prop.address, None, public=True)
+    if "REPLY" not in view["actions"]:
+        raise bad_request("You have already answered this notice." if sc.replied_at else f"This notice can no longer be answered. {view['statusText']}")
+    await record_reply(db, ctx, sc, payload, "citizen")
+    await db.commit()
+    return show_cause_dict(sc, notice, prop.upin, prop.address, None, public=True)
 
 
 @router.post("/citizen/cases/{application_no}/objection")

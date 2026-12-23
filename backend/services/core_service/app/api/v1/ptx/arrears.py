@@ -19,6 +19,8 @@ from .common import (
     get_setting, load_property, loads, new_doc_no, not_found, notify, page, paginate, post_ledger, ptx_context, timeline, to_utc_naive,
     today, ward_maps,
 )
+from .disputes import holds, recoverable
+from .showcause import latest_for
 
 router = APIRouter(route_class=PtxAPIRoute)
 
@@ -109,11 +111,11 @@ async def run_reminders(db: AsyncSession, tenant_id: str, as_of: datetime.date, 
     stmt = select(PtxDemand).join(latest, (latest.c.property_id == PtxDemand.property_id) & (latest.c.pf == PtxDemand.period_from))
     if ward_filter is not None:
         stmt = stmt.where(ward_filter(PtxDemand.ward_id))
-    sent = 0
+    sent, held = 0, await holds(db, tenant_id)
     for d in (await db.execute(stmt)).scalars().all():
         prop = await db.get(PtxProperty, d.property_id)
         mobile = await owner_mobile(db, prop.id)
-        due = dues_total(await balances(db, tenant_id, prop.id))
+        due = recoverable(dues_total(await balances(db, tenant_id, prop.id)), held.get(prop.id))  # nothing in dispute or under a stay is chased
         if prop.status != "ACTIVE" or not mobile or due <= 0:
             continue
         due_text = d.due_date.strftime("%d-%m-%Y")
@@ -165,6 +167,7 @@ async def arrears_ageing(ward_id: Optional[str] = Query(None, alias="wardId"), s
     as_of = today()
     labels = [b["label"] for b in bands]
     totals = {label: Decimal("0") for label in labels}
+    held, disputed_total, recoverable_total = await holds(db, ctx.tenant_id, [p.id for p in props]), Decimal("0"), Decimal("0")
     by_ward: Dict[str, Dict] = {}
     defaulters = []
     owners = {}
@@ -180,9 +183,13 @@ async def arrears_ageing(ward_id: Optional[str] = Query(None, alias="wardId"), s
         rows = await ageing_rows(db, prop, b, as_of)
         ward = wards.get(prop.ward_id, {})
         w = by_ward.setdefault(prop.ward_id, {"wardId": prop.ward_id, "wardNumber": ward.get("wardNumber"), "wardName": ward.get("wardName"),
-                                              "defaulters": 0, "totalDue": Decimal("0"), **{label: Decimal("0") for label in labels}})
+                                              "defaulters": 0, "totalDue": Decimal("0"), "disputed": Decimal("0"), **{label: Decimal("0") for label in labels}})
         w["defaulters"] += 1
         w["totalDue"] += due
+        hold = held.get(prop.id)
+        chase = recoverable(due, hold)
+        w["disputed"] += due - chase
+        disputed_total, recoverable_total = disputed_total + due - chase, recoverable_total + chase
         for r in rows:
             label = band_for(r["ageDays"], bands)
             totals[label] += r["unpaid"]
@@ -191,13 +198,15 @@ async def arrears_ageing(ward_id: Optional[str] = Query(None, alias="wardId"), s
         defaulters.append({"upin": prop.upin, "ownerNames": ", ".join(owners.get(prop.id, [])) or "-", "address": prop.address,
                            "wardNumber": ward.get("wardNumber"), "interest": float(max(b["PENALTY"], 0)), "fees": float(max(b["FEE"], 0)),
                            "arrears": float(max(b["ARREAR"], 0)), "current": float(max(b["CURRENT"], 0)), "totalDue": float(due),
+                           "disputed": float(due - chase), "recoverable": float(chase), "stay": bool(hold and hold["stay"]),
                            "oldestAgeDays": oldest, "ageBand": band_for(oldest, bands)})
     defaulters.sort(key=lambda d: (-d["totalDue"], -d["oldestAgeDays"]))
-    return {"asOf": as_of, "bands": labels, "totals": {k: float(v) for k, v in totals.items()},
+    return {"asOf": as_of, "bands": labels, "totals": {k: float(v) for k, v in totals.items()}, "disputed": float(disputed_total), "recoverable": float(recoverable_total),
             "byWard": sorted([{k: (float(v) if isinstance(v, Decimal) else v) for k, v in w.items()} for w in by_ward.values()],
                              key=lambda w: w["wardNumber"] or 0),
             "defaulters": page(defaulters[skip:skip + limit], len(defaulters), skip, limit),
-            "note": "Unpaid tax (arrears + current) is aged by the due date of each demand; interest and fees are shown separately."}
+            "note": "Unpaid tax (arrears + current) is aged by the due date of each demand; interest and fees are shown separately. "
+                    "Amounts in dispute or under a stay stay due but are not chased."}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -223,19 +232,22 @@ async def issue_notice(db: AsyncSession, actor, prop: PtxProperty, notice_type: 
     latest = await db.scalar(select(PtxDemand).where(PtxDemand.property_id == prop.id).order_by(PtxDemand.period_from.desc()).limit(1))
     if notice_type == "DEMAND" and latest is None:
         return None
-    if notice_type in ("REMINDER", "RECOVERY") and dues["totalDue"] <= 0:
+    due = max(dues_total(bal), Decimal("0.00"))
+    hold = (await holds(db, prop.tenant_id, [prop.id])).get(prop.id)
+    asked = due if notice_type == "DEMAND" else recoverable(due, hold)
+    if notice_type in ("REMINDER", "RECOVERY") and asked <= 0:
         return None
     start = datetime.datetime.combine(today(), datetime.time.min) - datetime.timedelta(hours=6)
     if recovery_case_id is None and await db.scalar(select(PtxNotice.id).where(PtxNotice.property_id == prop.id, PtxNotice.notice_type == notice_type,
                                                                                PtxNotice.issued_at >= start)):
         return None  # one notice of a kind per property per day
     owners = (await db.execute(select(PtxParty.full_name).where(PtxParty.property_id == prop.id, PtxParty.role == "OWNER", PtxParty.is_current.is_(True)))).scalars().all()
-    content = {"ownerNames": list(owners), "dues": dues, "stage": stage,
+    content = {"ownerNames": list(owners), "dues": dues, "stage": stage, "disputed": float(due - recoverable(due, hold)), "amountAsked": float(asked),
                "period": latest.period if latest else None, "periodLabel": period_label(latest.period) if latest else None,
                "demandNo": latest.demand_no if latest else None, "dueDate": latest.due_date if latest else None,
                "components": loads(latest.components_json, {}) if latest else {}}
     n = PtxNotice(tenant_id=prop.tenant_id, notice_no=await new_doc_no(db, prop.tenant_id, {"DEMAND": "PDN", "REMINDER": "PRN", "RECOVERY": "PVN"}[notice_type], "notice"),
-                  notice_type=notice_type, property_id=prop.id, ward_id=prop.ward_id, amount=money(dues["totalDue"]), content_json=dumps(content),
+                  notice_type=notice_type, property_id=prop.id, ward_id=prop.ward_id, amount=money(asked), content_json=dumps(content),
                   batch_id=batch_id, recovery_case_id=recovery_case_id, verification_code="PENDING",
                   issued_by=actor.username if isinstance(actor, PtxContext) else str(actor))
     db.add(n)
@@ -243,8 +255,8 @@ async def issue_notice(db: AsyncSession, actor, prop: PtxProperty, notice_type: 
     n.verification_code = document_code("NOTICE", n.notice_no, n.amount)
     mobile = await owner_mobile(db, prop.id)
     await notify(db, prop.tenant_id, recipient=mobile, template=f"NOTICE_{notice_type}", property_id=prop.id, ref_no=n.notice_no, dedupe_key=f"notice:{n.id}",
-                 message_en=f"GWMC Property Tax: {notice_type.lower()} notice {n.notice_no} for {prop.upin}. Amount due Rs {dues['totalDue']}.",
-                 message_te=f"జీడబ్ల్యూఎంసీ ఆస్తి పన్ను: {prop.upin} కోసం నోటీసు {n.notice_no}. బకాయి రూ. {dues['totalDue']}.")
+                 message_en=f"GWMC Property Tax: {notice_type.lower()} notice {n.notice_no} for {prop.upin}. Amount due Rs {asked}.",
+                 message_te=f"జీడబ్ల్యూఎంసీ ఆస్తి పన్ను: {prop.upin} కోసం నోటీసు {n.notice_no}. బకాయి రూ. {asked}.")
     return n
 
 
@@ -348,6 +360,25 @@ async def notice_service(notice_no: str, payload: NoticeService, ctx: PtxContext
 # Recovery cases (PT-44)
 # ------------------------------------------------------------------------------------------------
 
+async def recoverable_now(db: AsyncSession, prop: PtxProperty) -> Decimal:
+    return recoverable(dues_total(await balances(db, prop.tenant_id, prop.id)), (await holds(db, prop.tenant_id, [prop.id])).get(prop.id))
+
+
+async def next_recovery_stage(db: AsyncSession, tenant_id: str, c: PtxRecoveryCase) -> Optional[str]:
+    stages = (await get_setting(db, tenant_id, "recovery"))["stages"]
+    idx = stages.index(c.stage) if c.stage in stages else -1
+    return stages[idx + 1] if idx + 1 < len(stages) else None
+
+
+async def recovery_next(db: AsyncSession, tenant_id: str, c: PtxRecoveryCase) -> Dict:
+    """The next step of an open case, and the show-cause notice it needs first (SRS PTX-FR-027)."""
+    stage = await next_recovery_stage(db, tenant_id, c) if c.status == "OPEN" else None
+    needs = stage is not None and stage in (await get_setting(db, tenant_id, "showCause")).get("recoveryStages", [])
+    sc = await latest_for(db, tenant_id, "RECOVERY", c.id, stage) if needs else None
+    return {"nextStage": stage, "needsShowCause": needs, "showCauseNo": sc.case_no if sc else None, "showCauseStatus": sc.status if sc else None,
+            "showCauseOutcome": sc.outcome if sc else None}
+
+
 def recovery_dict(c: PtxRecoveryCase, upin: Optional[str], wards: Dict, due: Optional[float] = None) -> Dict:
     return {"id": c.id, "caseNo": c.case_no, "upin": upin, "wardNumber": wards.get(c.ward_id, {}).get("wardNumber"), "stage": c.stage,
             "status": c.status, "duesAtOpen": float(c.dues_at_open), "currentDue": due, "stages": loads(c.stages_json, []),
@@ -371,10 +402,11 @@ async def run_recovery(db: AsyncSession, actor, tenant_id: str, as_of: datetime.
         stmt = stmt.where(ward_filter(PtxProperty.ward_id))
     props = (await db.execute(stmt)).scalars().all()
     bal = await bulk_balances(db, tenant_id, [p.id for p in props])
+    held = await holds(db, tenant_id)
     for prop in props:
         if prop.id in with_case:
             continue
-        due = dues_total(bal[prop.id])
+        due = recoverable(dues_total(bal[prop.id]), held.get(prop.id))
         if due <= 0:
             continue
         oldest = max((r["ageDays"] for r in await ageing_rows(db, prop, bal[prop.id], as_of)), default=0)
@@ -414,7 +446,15 @@ async def list_recovery(search: Optional[str] = Query(None), status: Optional[st
     rows, total = await paginate(db, stmt.order_by(PtxRecoveryCase.opened_at.desc()), skip, limit)
     wards, _ = await ward_maps(db, ctx.tenant_id)
     bal = await bulk_balances(db, ctx.tenant_id, [c.property_id for c, _ in rows])
-    return page([recovery_dict(c, upin, wards, float(max(dues_total(bal[c.property_id]), Decimal("0")))) for c, upin in rows], total, skip, limit)
+    held = await holds(db, ctx.tenant_id, [c.property_id for c, _ in rows])
+    items = []
+    for c, upin in rows:
+        due, hold = max(dues_total(bal[c.property_id]), Decimal("0")), held.get(c.property_id)
+        chase = recoverable(due, hold)
+        stay = hold["stay"] if hold else None
+        items.append({**recovery_dict(c, upin, wards, float(due)), "disputed": float(due - chase), "recoverable": float(chase),
+                      "stayOrderNo": stay.stay_order_no if stay else None, "stayUntil": stay.stay_until if stay else None, **await recovery_next(db, ctx.tenant_id, c)})
+    return page(items, total, skip, limit)
 
 
 @router.post("/recovery/{case_no}/advance")
@@ -432,13 +472,20 @@ async def advance_recovery(case_no: str, payload: RecoveryAdvance, ctx: PtxConte
         c.status, c.closed_at, c.closure_reason = "CLOSED", utcnow(), payload.remark
         history.append({"stage": "CLOSED", "at": utcnow().isoformat(), "by": ctx.username, "remark": payload.remark})
     else:
-        stages = (await get_setting(db, ctx.tenant_id, "recovery"))["stages"]
-        idx = stages.index(c.stage) if c.stage in stages else -1
-        if idx + 1 >= len(stages):
+        coming = await recovery_next(db, ctx.tenant_id, c)
+        if coming["nextStage"] is None:
             raise bad_request("This case is at the final stage. Close it with the outcome.")
-        c.stage = stages[idx + 1]
+        hold = (await holds(db, ctx.tenant_id, [c.property_id])).get(c.property_id)
+        if hold and hold["stay"] is not None:
+            raise bad_request(f"Recovery is stayed by order {hold['stay'].stay_order_no}, so this case cannot move on.")
+        if coming["needsShowCause"] and coming["showCauseOutcome"] != "CONFIRMED":
+            if coming["showCauseNo"] is None:
+                raise bad_request("The owner must first be sent a show-cause notice for this step and be heard.")
+            raise bad_request(f"Show-cause notice {coming['showCauseNo']} " + ("was dropped, so this step cannot be taken. Close the case or wait for new grounds."
+                              if coming["showCauseOutcome"] == "DROPPED" else "has not been decided yet."))
+        c.stage = coming["nextStage"]
         history.append({"stage": c.stage, "at": utcnow().isoformat(), "by": ctx.username, "remark": payload.remark})
-        if c.stage.endswith("_NOTICE") or c.stage == "DISTRAINT_WARRANT":
+        if c.stage.endswith("_NOTICE") or coming["needsShowCause"]:
             prop = await db.get(PtxProperty, c.property_id)
             await issue_notice(db, ctx, prop, "RECOVERY", recovery_case_id=c.id, stage=c.stage)
     c.stages_json = dumps(history)

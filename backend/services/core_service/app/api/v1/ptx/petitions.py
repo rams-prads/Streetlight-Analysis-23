@@ -14,12 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.ptx_models import PtxApplication, PtxParty, PtxPetition, PtxProperty, utcnow
 from app.db.session import get_read_db, get_write_db
 from app.schemas.ptx import PetitionDecision, PetitionIn, ReasonIn
-from .assess import apply_details, calculate, current_floors, new_assessment, property_details, raise_missing_demands, revise_raised_demands, set_floors, validate_details
 from .cases import ASSESSMENT_KIND, _fmt, _tell, load_case
 from .common import (
-    CITIZEN, PtxAPIRoute, PtxContext, audit, bad_request, conflict, emit_event, get_setting, local_date, new_doc_no, not_found, page,
+    CITIZEN, PtxAPIRoute, PtxContext, audit, bad_request, conflict, get_setting, local_date, new_doc_no, not_found, page,
     paginate, ptx_context, timeline, today, ward_maps,
 )
+from .disputes import close_dispute_for, disputed_amount, open_dispute
+from .revise import apply_order
 
 router = APIRouter(route_class=PtxAPIRoute)
 
@@ -88,6 +89,10 @@ async def _file(db: AsyncSession, ctx: PtxContext, application_no: str, payload:
                     property_id=app.property_id, ward_id=app.ward_id, level=payload.level, grounds=payload.grounds.strip(), filed_by=who)
     db.add(p)
     await db.flush()
+    prop = await db.get(PtxProperty, app.property_id)
+    held = await disputed_amount(db, prop, app)
+    await open_dispute(db, who, prop, payload.level, p.id, p.petition_no, p.grounds, app, held,
+                       f"The increase billed so far under {app.application_no}, kept out of recovery until this is decided." if held > 0 else None)
     timeline(db, ctx, "case", app.id, f"{payload.level}_FILED", payload.grounds.strip(), actor=who)
     audit(db, ctx, f"{payload.level}_FILED", "petition", p.id, None, {"petitionNo": p.petition_no, "applicationNo": app.application_no})
     await _tell(db, app, "PETITION_FILED", f"your {LEVEL_NAME[payload.level].lower()} {p.petition_no} on {app.application_no} was received.",
@@ -127,32 +132,6 @@ async def list_petitions(search: Optional[str] = Query(None), status: Optional[s
     return page([petition_dict(p, upin, no, wards.get(p.ward_id)) for p, upin, no in rows], total, skip, limit)
 
 
-async def _apply_correction(db: AsyncSession, ctx: PtxContext, app: PtxApplication, p: PtxPetition, payload: PetitionDecision) -> str:
-    """The order corrects the assessment: new final assessment from the same date, register updated, earlier bills revised."""
-    prop = await db.get(PtxProperty, app.property_id)
-    if prop.status != "ACTIVE":
-        raise bad_request(f"{prop.upin} is {prop.status.lower()}; the correction must be made on its current number.")
-    changes = payload.property.model_dump(by_alias=True, exclude_unset=True) if payload.property else {}
-    changes.pop("wardId", None)
-    merged = {**property_details(prop), **changes}
-    floors = [f.model_dump(by_alias=True) for f in payload.floors] if payload.floors else (await current_floors(db, prop.id) if prop.property_type != "VACANT_LAND" else [])
-    await validate_details(db, ctx, merged, floors)
-    start = app.effective_from
-    reason = f"{LEVEL_NAME[p.level]} {p.petition_no}"
-    calc = await calculate(db, ctx.tenant_id, merged, floors, start)
-    await apply_details(db, ctx.username, prop, {k: v for k, v in merged.items() if k != "wardId"}, reason)
-    if prop.property_type != "VACANT_LAND":
-        await set_floors(db, ctx.username, prop, floors, start, reason)
-    a = await new_assessment(db, ctx.username, prop, p.level, calc, start, "FINAL", app.id)
-    await revise_raised_demands(db, ctx, prop, start, reason)
-    await db.flush()
-    await raise_missing_demands(db, ctx, prop)
-    emit_event(db, ctx.tenant_id, "assessment.approved", prop.id, {"upin": prop.upin, "assessmentNo": a.assessment_no, "kind": p.level,
-                                                                  "annualTax": float(a.annual_tax), "effectiveFrom": start.isoformat()})
-    emit_event(db, ctx.tenant_id, "property.changed", prop.id, {"upin": prop.upin, "fields": ["floors", "assessment"]})
-    return a.assessment_no
-
-
 @router.post("/petitions/{petition_no}/decide")
 async def decide_petition(petition_no: str, payload: PetitionDecision, ctx: PtxContext = Depends(ptx_context), db: AsyncSession = Depends(get_write_db)):
     """The Commissioner decides a revision petition; the order of the appellate authority is recorded for an appeal."""
@@ -169,10 +148,12 @@ async def decide_petition(petition_no: str, payload: PetitionDecision, ctx: PtxC
     if payload.outcome != "REJECT":
         if not (payload.property or payload.floors):
             raise bad_request("Give the corrected details (area, floors or use); the tax is worked out again from them.")
-        p.new_assessment_no = await _apply_correction(db, ctx, app, p, payload)
+        prop = await db.get(PtxProperty, app.property_id)
+        p.new_assessment_no = (await apply_order(db, ctx, prop, app.effective_from, p.level, f"{LEVEL_NAME[p.level]} {p.petition_no}", payload, app.id)).assessment_no
     p.status = {"ALLOW": "ALLOWED", "PARTLY_ALLOW": "PARTLY_ALLOWED", "REJECT": "REJECTED"}[payload.outcome]
     p.decision, p.decided_by, p.decided_at, p.order_reference = payload.remark, ctx.username, utcnow(), payload.order_reference
     timeline(db, ctx, "case", app.id, f"{p.level}_{p.status}", payload.remark)
+    await close_dispute_for(db, ctx.tenant_id, p.level, p.id, p.status, ctx, payload.remark, payload.order_reference)
     audit(db, ctx, f"{p.level}_DECIDED", "petition", p.id, {"status": "FILED"}, {"status": p.status, "remark": payload.remark, "assessment": p.new_assessment_no})
     await _tell(db, app, "PETITION_DECIDED", f"{p.petition_no} is {p.status.replace('_', ' ').lower()}. {payload.remark}",
                 f"{p.petition_no}: {p.status.replace('_', ' ').lower()}.")
@@ -191,6 +172,7 @@ async def withdraw_petition(petition_no: str, payload: ReasonIn, ctx: PtxContext
         raise conflict(f"This petition is already {p.status.replace('_', ' ').lower()}.")
     p.status, p.decision, p.decided_by, p.decided_at = "WITHDRAWN", payload.reason, ctx.username, utcnow()
     timeline(db, ctx, "case", p.application_id, f"{p.level}_WITHDRAWN", payload.reason)
+    await close_dispute_for(db, ctx.tenant_id, p.level, p.id, "WITHDRAWN", ctx, payload.reason)
     audit(db, ctx, f"{p.level}_WITHDRAWN", "petition", p.id, {"status": "FILED"}, {"status": "WITHDRAWN", "reason": payload.reason})
     await db.commit()
     return {"message": "Withdrawn", "petitionNo": p.petition_no}

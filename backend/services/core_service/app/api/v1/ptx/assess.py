@@ -7,7 +7,7 @@ import datetime
 from decimal import Decimal
 from typing import Dict, List, Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ptx_calc import (
@@ -15,6 +15,9 @@ from app.core.ptx_calc import (
     period_share, period_start_for, periods_between,
 )
 from app.db.models import Locality, Ward
+from app.db.ptx_dispute_models import PtxShowCause
+from app.db.ptx_parcel_models import PtxRoadFact, PtxSegment
+from app.db.ptx_rule_models import PtxConcession, PtxRainwaterStatus
 from app.db.ptx_models import (
     PtxAssessment, PtxCode, PtxDemand, PtxFloor, PtxLedger, PtxParty, PtxProperty, PtxPropertyHistory, PtxRateTable,
 )
@@ -85,7 +88,7 @@ async def validate_details(db: AsyncSession, ctx, details: Dict, floors: List[Di
             if f.get("declaredAccommodation") and portion == "ROOFTOP":
                 raise bad_request("Guest accommodation cannot be declared on a rooftop installation.")
             key = (f["floorNo"], portion, f.get("usageCode"), f.get("rooftopType"), bool(f.get("declaredAccommodation")))
-            if key in seen:
+            if key in seen and portion in ("FULL", "COMMON"):  # two shops on one floor are two parts
                 raise bad_request(f"Floor {f['floorNo']} has the same row twice. Combine them, or use 'part of the floor' for a different use.")
             seen.add(key)
         if all((f.get("portion") or "FULL") in ("ROOFTOP", "COMMON") for f in floors):
@@ -148,9 +151,72 @@ async def effective_period_start(db: AsyncSession, tenant_id: str, effective: Op
     return period_start_for(effective or today(), frequency)
 
 
+async def setback_charge_allowed(db: AsyncSession, tenant_id: str, property_id: Optional[str], on: datetime.date) -> bool:
+    """A setback penalty is charged only after a show-cause notice was decided against the owner, until the building is
+    regularised (SRS PTX-FR-014). A penalty charged before show-cause notices were introduced stays as it was."""
+    if not property_id:
+        return False
+    notices = (await db.execute(select(PtxShowCause).where(PtxShowCause.tenant_id == tenant_id, PtxShowCause.property_id == property_id,
+                                                           PtxShowCause.purpose == "SETBACK_PENALTY", PtxShowCause.status == "DECIDED"))).scalars().all()
+    if notices:
+        return any(n.outcome == "CONFIRMED" and n.ended_on is None and (n.applies_from is None or n.applies_from <= on) for n in notices)
+    in_force = await db.scalar(select(PtxAssessment.components_json).where(PtxAssessment.property_id == property_id, PtxAssessment.status == "FINAL")
+                               .order_by(PtxAssessment.effective_from.desc(), PtxAssessment.created_at.desc()).limit(1))
+    return "SETBACK_PENALTY" in loads(in_force, {})
+
+
+async def reliefs_for(db: AsyncSession, tenant_id: str, property_id: Optional[str], on: datetime.date) -> List[Dict]:
+    """Concessions, scheme benefits and the rainwater rebate that count for a billing period starting on `on` (SRS PTX-FR-015, 037)."""
+    if not property_id:
+        return []
+    rows = (await db.execute(select(PtxConcession).where(PtxConcession.tenant_id == tenant_id, PtxConcession.property_id == property_id,
+                                                         PtxConcession.status == "ACTIVE", PtxConcession.kind != "EXEMPTION", PtxConcession.applies_from <= on,
+                                                         or_(PtxConcession.valid_to.is_(None), PtxConcession.valid_to >= on)))).scalars().all()
+    out = [{"kind": c.kind, "code": c.concession_no, "nameEn": c.name, "percent": c.percent} for c in rows]
+    water = await db.scalar(select(PtxRainwaterStatus).where(
+        PtxRainwaterStatus.tenant_id == tenant_id, PtxRainwaterStatus.property_id == property_id, PtxRainwaterStatus.is_current.is_(True),
+        PtxRainwaterStatus.status == "CERTIFIED", PtxRainwaterStatus.applies_from <= on,
+        or_(PtxRainwaterStatus.valid_to.is_(None), PtxRainwaterStatus.valid_to >= on)).limit(1))
+    if water is not None:
+        out.append({"kind": "RAINWATER", "code": water.certificate_no, "nameEn": f"Certificate {water.certificate_no}",
+                    "percent": (await get_setting(db, tenant_id, "rainwater")).get("rebatePercent", 0)})
+    return out
+
+
+async def rainwater_penalty(db: AsyncSession, tenant_id: str, property_id: Optional[str], on: datetime.date) -> float:
+    """Percent added where a rainwater structure is required and missing: only after a show-cause notice was decided so."""
+    if not property_id or not await db.scalar(select(PtxShowCause.id).where(
+            PtxShowCause.tenant_id == tenant_id, PtxShowCause.property_id == property_id, PtxShowCause.purpose == "RAINWATER_PENALTY",
+            PtxShowCause.outcome == "CONFIRMED", PtxShowCause.ended_on.is_(None), PtxShowCause.applies_from <= on).limit(1)):
+        return 0
+    return (await get_setting(db, tenant_id, "rainwater")).get("penaltyPercent", 0)
+
+
+async def location_for(db: AsyncSession, tenant_id: str, details: Dict, on: datetime.date, rules: Dict) -> Optional[Dict]:
+    """The width of the road in front and whether it is a corner plot, when the rate table uses them (SRS PTX-FR-035)."""
+    if rules.get("locationMethod", "ROAD_CLASS") != "ROAD_WIDTH" and float(rules.get("cornerPlotFactorPercent", 100)) == 100:
+        return None
+    if details.get("propertyId"):
+        facts = (await db.execute(select(PtxRoadFact).where(PtxRoadFact.property_id == details["propertyId"]).order_by(PtxRoadFact.recorded_at))).scalars().all()
+        used = sorted((f for f in facts if f.applies_from), key=lambda f: f.applies_from)  # stable: the later record of one day wins
+        fact = next((f for f in reversed(used) if f.applies_from <= on), None) or next(iter(used), None) or next((f for f in facts if f.state == "PROPOSED"), None)
+        return {"widthFt": fact.width_ft, "corner": fact.is_corner} if fact is not None else None
+    if details.get("latitude") is None:
+        return None
+    from .roads import city_roads, facts_at
+    facts = facts_at(await city_roads(db, tenant_id), details.get("outline"), details["longitude"], details["latitude"], await get_setting(db, tenant_id, "roads"))
+    return {"widthFt": facts["width_ft"], "corner": facts["is_corner"]} if facts else None
+
+
 async def calculate(db: AsyncSession, tenant_id: str, details: Dict, floors: List[Dict], effective: datetime.date,
-                    rate_table_id: Optional[str] = None) -> Dict:
-    """Tax for a proposed property with the rate table in force on the effective date (PT-10, PT-11)."""
+                    rate_table_id: Optional[str] = None, preview: bool = False) -> Dict:
+    """Tax for a proposed property with the rate table in force on the effective date (PT-10, PT-11). `preview` is the tax
+    calculator, which shows every charge that could apply."""
+    if rate_table_id is None and details.get("propertyId"):
+        # A general revision applies new rates from the start of the period they begin in; later changes in that period keep them.
+        rate_table_id = await db.scalar(select(PtxRateTable.id).join(PtxAssessment, PtxAssessment.rate_table_id == PtxRateTable.id).where(
+            PtxAssessment.tenant_id == tenant_id, PtxAssessment.property_id == details["propertyId"], PtxAssessment.status == "FINAL",
+            PtxAssessment.effective_from == effective, PtxRateTable.effective_from > effective).order_by(PtxAssessment.created_at.desc()).limit(1))
     table = await rate_table_for(db, tenant_id, effective, rate_table_id)
     # Only this city's wards and localities: another city's ward would price the property with the wrong zone.
     ward = (await db.execute(select(Ward).where(Ward.id == details.get("wardId"), Ward.tenant_id == tenant_id))).scalar_one_or_none() \
@@ -164,7 +230,12 @@ async def calculate(db: AsyncSession, tenant_id: str, details: Dict, floors: Lis
             floors=floors, ward_number=ward.ward_number if ward else None, locality_code=loc.locality_code if loc else None,
             as_of=effective, exemption=await exemption_info(db, tenant_id, details.get("exemptionCode")),
             labels=await labels(db, tenant_id), road_class=details.get("roadClass"),
-            setback={"approvedFt": details.get("approvedSetbackFt"), "measuredFt": details.get("measuredSetbackFt")})
+            reliefs=await reliefs_for(db, tenant_id, details.get("propertyId"), effective),
+            relief_rule=await get_setting(db, tenant_id, "concessions"),
+            rainwater_penalty_percent=await rainwater_penalty(db, tenant_id, details.get("propertyId"), effective),
+            location=await location_for(db, tenant_id, details, effective, loads(table.rules_json, {})),
+            setback={"approvedFt": details.get("approvedSetbackFt"), "measuredFt": details.get("measuredSetbackFt")},
+            charge_setback=preview or await setback_charge_allowed(db, tenant_id, details.get("propertyId"), effective))
     except ValueError as exc:
         raise bad_request(str(exc))
     sheet = result["sheet"]
@@ -180,13 +251,21 @@ async def calculate(db: AsyncSession, tenant_id: str, details: Dict, floors: Lis
 async def current_floors(db: AsyncSession, property_id: str) -> List[Dict]:
     rows = (await db.execute(select(PtxFloor).where(PtxFloor.property_id == property_id, PtxFloor.is_current.is_(True))
                              .order_by(PtxFloor.floor_no, PtxFloor.portion, PtxFloor.usage_code))).scalars().all()
-    return [{"floorNo": f.floor_no, "usageCode": f.usage_code, "constructionCode": f.construction_code,
-             "builtupSqft": float(f.builtup_sqft), "occupancy": f.occupancy, "portion": f.portion, "rooftopType": f.rooftop_type,
-             "declaredAccommodation": bool(f.declared_accommodation)} for f in rows]
+    floors = [{"floorNo": f.floor_no, "usageCode": f.usage_code, "constructionCode": f.construction_code,
+               "builtupSqft": float(f.builtup_sqft), "occupancy": f.occupancy, "portion": f.portion, "rooftopType": f.rooftop_type,
+               "declaredAccommodation": bool(f.declared_accommodation)} for f in rows]
+    if any(f["portion"] in ("PART", "ROOFTOP") for f in floors):  # say whose part it is, for its own line on the bill (SRS PTX-FR-034)
+        from .segments import _is_row
+        for s in (await db.execute(select(PtxSegment).where(PtxSegment.property_id == property_id, PtxSegment.status == "ACTIVE")
+                                   .order_by(PtxSegment.created_at))).scalars().all():
+            row = next((f for f in floors if "segmentNo" not in f and _is_row(s, f)), None)
+            if row is not None:
+                row["segmentNo"], row["occupant"] = s.segment_no, s.occupant
+    return floors
 
 
 def property_details(prop: PtxProperty) -> Dict:
-    return {"propertyType": prop.property_type, "wardId": prop.ward_id, "localityId": prop.locality_id, "doorNo": prop.door_no,
+    return {"propertyId": prop.id, "propertyType": prop.property_type, "wardId": prop.ward_id, "localityId": prop.locality_id, "doorNo": prop.door_no,
             "address": prop.address, "pincode": prop.pincode, "latitude": prop.latitude, "longitude": prop.longitude,
             "footprintId": prop.footprint_id, "siteAreaSqyd": float(prop.site_area_sqyd or 0), "constructionYear": prop.construction_year,
             "exemptionCode": prop.exemption_code, "exemptionDocument": prop.exemption_document,
@@ -229,6 +308,8 @@ async def set_floors(db: AsyncSession, actor: str, prop: PtxProperty, floors: Li
     if before != after:
         db.add(PtxPropertyHistory(tenant_id=prop.tenant_id, property_id=prop.id, field="floors", old_value="; ".join(before) or None,
                                   new_value="; ".join(after) or None, reason=reason, changed_by=actor))
+        from .segments import drop_lost_segments
+        await drop_lost_segments(db, actor, prop, floors, reason)
 
 
 async def set_parties(db: AsyncSession, actor: str, prop: PtxProperty, parties: List[Dict], role: str, from_date: datetime.date,
@@ -281,6 +362,14 @@ async def create_property(db: AsyncSession, actor: str, tenant_id: str, sub_tena
         if fp is not None and fp.tenant_id == tenant_id:
             fp.property_id = prop.id
             fp.verification_status = "VERIFIED"
+    from .parcels import ensure_ids, keep_outline
+    if details.get("outline"):
+        await keep_outline(db, actor, prop, details["outline"])
+    await ensure_ids(db, actor, prop)
+    if source != "MIGRATION" and prop.latitude is not None:  # loaded properties get theirs from the daily job
+        from .roads import derive_roads
+        await db.flush()
+        await derive_roads(db, actor, prop.tenant_id, only=[prop.id], applies_from=valid_from)
     emit_event(db, tenant_id, "property.created", prop.id, {"upin": prop.upin, "wardId": prop.ward_id, "address": prop.address,
                                                            "latitude": prop.latitude, "longitude": prop.longitude, "source": source})
     return prop
@@ -301,6 +390,8 @@ async def apply_details(db: AsyncSession, actor: str, prop: PtxProperty, details
             record_change(db, actor, prop, column, value, reason)
     if prop.latitude is not None:
         prop.location_pending = False
+    from .parcels import built_on
+    await built_on(db, prop)
 
 
 async def new_assessment(db: AsyncSession, actor: str, prop: PtxProperty, kind: str, calc: Dict, effective_from: datetime.date,

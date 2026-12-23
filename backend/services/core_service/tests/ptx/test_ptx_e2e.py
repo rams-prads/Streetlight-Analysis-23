@@ -10,6 +10,7 @@ driven through the HTTP API with real sign-ins for each property tax role.
 """
 import asyncio
 import base64
+import contextlib
 import datetime
 import os
 import tempfile
@@ -26,7 +27,7 @@ import httpx  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
 from app.main import app  # noqa: E402
-from app.api.v1.ptx import cases as cases_module  # noqa: E402
+from app.api.v1.ptx import cases as cases_module, showcause as showcause_module  # noqa: E402
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 P = "/api/v1/ptx"
@@ -106,6 +107,35 @@ async def finalise_after_window(api, no, who):
         return await api.post(f"/cases/{no}/actions", {"action": "FINALISE", "remark": "No objection received in time"}, who)
     finally:
         cases_module.today = real_today
+
+
+@contextlib.contextmanager
+def show_cause_clock(days):
+    """Runs the show-cause steps as if this many days had passed."""
+    real_today, real_now = showcause_module.today, showcause_module._now
+    showcause_module.today = lambda: real_today() + datetime.timedelta(days=days)
+    showcause_module._now = lambda: real_now() + datetime.timedelta(days=days)
+    try:
+        yield
+    finally:
+        showcause_module.today, showcause_module._now = real_today, real_now
+
+
+async def serve(api, notice_no):
+    await api.post(f"/notices/{notice_no}/service", {"served": True, "latitude": 17.98, "longitude": 79.59, "photoRef": "p1"}, ADMIN)
+
+
+async def hear_show_cause(api, case_no, outcome="CONFIRMED", **extra):
+    """Takes a drafted show-cause notice through service, reply, hearing and decision."""
+    sc = await api.get(f"/show-causes/{case_no}", OFFICER)
+    sc = await api.post(f"/show-causes/{case_no}/issue", {"grounds": sc["grounds"]}, OFFICER)
+    await serve(api, sc["noticeNo"])
+    await api.post(f"/show-causes/{case_no}/reply", {"text": "Please consider my papers before deciding."}, OFFICER)
+    at = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=5)).isoformat()
+    await api.post(f"/show-causes/{case_no}/hearing", {"at": at, "place": "Revenue Section, GWMC main office"}, OFFICER)
+    with show_cause_clock(6):
+        await api.post(f"/show-causes/{case_no}/heard", {"attended": True, "note": "The owner was heard in person."}, OFFICER)
+        return await api.post(f"/show-causes/{case_no}/decide", {"outcome": outcome, "orderText": "Papers and site report considered.", **extra}, COMMISSIONER)
 
 
 async def upin_of(api, old_no):
@@ -714,7 +744,13 @@ async def scenario():
             await advance(api, re["applicationNo"], OFFICER, "Approved")
             assert (await finalise_after_window(api, re["applicationNo"], OFFICER))["status"] == "COMPLETED"
             penalised = await api.get(f"/properties/{pen}", OFFICER)
-            assert penalised["measuredSetbackFt"] == 5 and "SETBACK_PENALTY" in penalised["assessment"]["components"], penalised["assessment"]["components"]
+            assert penalised["measuredSetbackFt"] == 5 and "SETBACK_PENALTY" not in penalised["assessment"]["components"], penalised["assessment"]["components"]
+            # nothing is charged until the owner has had a show-cause notice and a hearing (SRS PTX-FR-014)
+            shortfall = find((await api.get("/show-causes", OFFICER, search=pen))["items"], purpose="SETBACK_PENALTY")
+            assert shortfall["status"] == "DRAFT" and shortfall["proposedAmount"] > 0, shortfall
+            await hear_show_cause(api, shortfall["caseNo"])
+            penalised = await api.get(f"/properties/{pen}", OFFICER)
+            assert penalised["assessment"]["components"]["SETBACK_PENALTY"] == shortfall["proposedAmount"], penalised["assessment"]["components"]
             assert penalised["roadClass"] in ("STREET", "LANE", "MAIN_ROAD")
 
             # ---- apartment building: every flat becomes its own property with its share of site and common areas (PT-07) ----
@@ -792,9 +828,12 @@ async def scenario():
             await advance(api, back["applicationNo"], OFFICER, "Remeasured: 1100 sq ft")
             refused = await client.post(f"{P}/cases/{back['applicationNo']}/actions", headers=api.h(OFFICER), json={"action": "COMPLETE_STEP", "remark": "Approve"})
             assert refused.status_code == 400 and "Commissioner" in refused.text, refused.text
+            early = await client.post(f"{P}/cases/{back['applicationNo']}/actions", headers=api.h(COMMISSIONER), json={"action": "COMPLETE_STEP", "remark": "Approve"})
+            assert early.status_code == 400 and "heard" in early.text, early.text        # the owner is heard before earlier years are charged
+            await hear_show_cause(api, (await api.get(f"/cases/{back['applicationNo']}", OFFICER))["showCauses"][0]["caseNo"])
             await advance(api, back["applicationNo"], COMMISSIONER, "Approved: charge the earlier years")
             back_done = await finalise_after_window(api, back["applicationNo"], OFFICER)
-            assert back_done["status"] == "COMPLETED" and back_done["result"]["demandsRaised"] >= 1, back_done
+            assert back_done["status"] == "COMPLETED" and back_done["result"]["demandsRaised"] >= 1 and back_done["result"]["earlierPeriods"], back_done
             kinds = {a["kind"]: a["status"] for a in await api.get(f"/properties/{under}/assessments", OFFICER)}
             assert kinds["BACK_ASSESSMENT"] == "FINAL" and kinds["MIGRATION"] == "REPLACED", kinds
             periods = {d["period"] for d in await api.get(f"/properties/{under}/demands", OFFICER)}
