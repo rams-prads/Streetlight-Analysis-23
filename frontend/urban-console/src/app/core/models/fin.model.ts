@@ -75,7 +75,7 @@ export interface FinVoucherRow {
   status: FinVoucherStatus;
   isReversal: boolean;
   isReversed: boolean;
-  sourceModule: 'MANUAL' | 'PTX' | 'WTR' | 'TRL' | 'BANK' | 'DEPOSIT';
+  sourceModule: 'MANUAL' | 'PTX' | 'WTR' | 'TRL' | 'UCH' | 'BANK' | 'DEPOSIT';
   preparedBy: string;
   submittedAt: string | null;
   decidedBy: string | null;
@@ -267,7 +267,7 @@ export interface FinMoneyMap {
   funds: { id: string; code: string; name: string; opening: number; cameIn: number; wentOut: number; today: number }[];
 }
 
-export type FinModuleCode = 'PTX' | 'WTR' | 'TRL';
+export type FinModuleCode = 'PTX' | 'WTR' | 'TRL' | 'UCH';
 
 export interface FinPostingModule {
   code: FinModuleCode;
@@ -405,6 +405,16 @@ export interface FinWaterDeposit {
   consumerNo: string;
   consumerName: string | null;
   address: string | null;
+  held: number;
+}
+
+/** A deposit User Charges holds on a booked place or a road permit. */
+export interface FinBookingDeposit {
+  kind: string;
+  number: string;
+  title: string;
+  organiser: string;
+  endsAt: string;
   held: number;
 }
 

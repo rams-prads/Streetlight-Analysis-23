@@ -53,7 +53,7 @@
       </div>
     }
   </section>
-} @else {
+} @else if (tab() === 'water') {
   @let r = water;
   <section class="ptx-register" aria-label="Water connection deposits">
     <pj-filter-bar searchLabel="Search connections" placeholder="Consumer number, name or address" [(query)]="r.search" (search)="r.reload()" [showFilters]="false"
@@ -82,6 +82,41 @@
             [text]="r.narrowed() ? 'Try a different number or name.' : 'Security deposits on new connections appear here.'" />
         }
         <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="connection" many="connections"
+          (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
+      </div>
+    }
+  </section>
+}
+
+@if (tab() === 'bookings') {
+  @let r = bookings;
+  <section class="ptx-register" aria-label="Deposits on bookings and road permits">
+    <pj-filter-bar searchLabel="Search deposits" placeholder="Booking or permit number, event or organiser" [(query)]="r.search" (search)="r.reload()" [showFilters]="false"
+      [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
+    <dl class="fin-summary"><div class="strong"><dt>Held by User Charges</dt><dd>{{ money(bookingTotal()) }}</dd></div></dl>
+    @if (r.failed()) {
+      <pj-error-state heading="We could not load these deposits" (retry)="r.load()" />
+    } @else {
+      <div class="pj-table-wrap">
+        <table class="pj-table" [attr.aria-busy]="r.loading()">
+          <caption class="pj-sr-only">Deposits on bookings and road permits, {{ r.total() }}</caption>
+          <thead><tr><th scope="col">For</th><th scope="col" class="pj-col-lg">Organiser</th><th scope="col" class="pj-col-md">Ends</th><th scope="col" class="pj-num">Held</th></tr></thead>
+          @if (r.loading()) {
+            <tbody pjSkeletonRows [rows]="5" [columns]="4" [hideFrom]="{ md: [2], lg: [1] }"></tbody>
+          } @else {
+            <tbody>
+              @for (b of r.rows(); track b.number) {
+                <tr><td><b>{{ b.title }}</b><span class="pj-cell-sub">{{ b.number }}</span></td><td class="pj-col-lg">{{ b.organiser }}</td>
+                  <td class="pj-col-md">{{ b.endsAt | pjDate }}</td><td class="pj-num">{{ b.held | pjMoney: 'exact' }}</td></tr>
+              }
+            </tbody>
+          }
+        </table>
+        @if (!r.loading() && !r.rows().length) {
+          <pj-empty-state icon="ri-calendar-check-line" [heading]="r.narrowed() ? 'No deposits match' : 'No deposits on bookings'"
+            [text]="r.narrowed() ? 'Try a different number or name.' : 'Deposits on places booked and road permits appear here until they are returned.'" />
+        }
+        <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="deposit" many="deposits"
           (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
       </div>
     }

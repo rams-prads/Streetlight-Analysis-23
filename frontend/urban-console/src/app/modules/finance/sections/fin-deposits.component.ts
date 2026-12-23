@@ -1,6 +1,6 @@
 import { Component, OnInit, effect, inject, input, signal, untracked } from '@angular/core';
 import { tap } from 'rxjs/operators';
-import { FinAccess, FinDeposit, FinWaterDeposit } from '../../../core/models/fin.model';
+import { FinAccess, FinDeposit, FinBookingDeposit, FinWaterDeposit } from '../../../core/models/fin.model';
 import { FinService } from '../../../core/services/fin.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PjDatePipe, PjMoneyPipe } from '../../../shared/format/pj-format.pipes';
@@ -28,10 +28,11 @@ export class FinDepositsComponent implements OnInit {
   private fin = inject(FinService);
 
   readonly tab = signal('held');
-  readonly tabs = [{ id: 'held', label: 'Held by Finance' }, { id: 'water', label: 'Water connection deposits' }];
+  readonly tabs = [{ id: 'held', label: 'Held by Finance' }, { id: 'water', label: 'Water connection deposits' }, { id: 'bookings', label: 'Bookings and road permits' }];
   readonly newOpen = signal(false);
   readonly outcome = signal<PtxOutcome | null>(null);
   readonly waterTotal = signal(0);
+  readonly bookingTotal = signal(0);
   readonly voucherId = signal('');
   readonly voucherOpen = signal(false);
   readonly statusOptions = [{ value: '', label: 'Any' }, { value: 'HELD', label: 'Held' }, { value: 'AWAITING', label: 'Waiting for approval' }, { value: 'CLOSED', label: 'Released' }];
@@ -42,19 +43,23 @@ export class FinDepositsComponent implements OnInit {
   readonly water = new PjRegister<FinWaterDeposit>((q) => this.fin.get<PjPage<FinWaterDeposit> & { totalHeld: number }>('/deposits/water', q)
     .pipe(tap((p) => this.waterTotal.set(p.totalHeld))), {});
 
+  readonly bookings = new PjRegister<FinBookingDeposit>((q) => this.fin.get<PjPage<FinBookingDeposit> & { totalHeld: number }>('/deposits/bookings', q)
+    .pipe(tap((p) => this.bookingTotal.set(Number(p.totalHeld)))), {});
+
   tagOf = heldTag;
   money = moneyExact;
 
   constructor() {
     effect(() => {
       const tab = this.tab();
-      untracked(() => (tab === 'held' ? this.list.load() : this.water.load()));
+      untracked(() => (tab === 'held' ? this.list : tab === 'water' ? this.water : this.bookings).load());
     });
   }
 
   ngOnInit(): void {
     this.list.limit.set(20);
     this.water.limit.set(20);
+    this.bookings.limit.set(20);
   }
 
   can(p: string): boolean {

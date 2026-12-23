@@ -106,7 +106,7 @@ export function fact(label: string, value: string | number | null | undefined, m
                     @for (c of s.columns; track c.head; let first = $first) {
                       <td [class]="cell(c)">
                         @if (first) { <button type="button" class="pj-row-link" (click)="open(row)">{{ c.text(row) }}</button> } @else { {{ c.text(row) || '–' }} }
-                        @if (c.note?.(row); as note) { <span [class]="first ? 'pj-cell-sub' : 'ptx-cell-note'">{{ note }}</span> }
+                        @if (c.note?.(row); as note) { <span [class]="first && isNumber(note) ? 'pj-cell-sub' : 'ptx-cell-note'">{{ note }}</span> }
                       </td>
                     }
                     <td><pj-tag [tone]="s.tag(row).tone">{{ s.tag(row).text }}</pj-tag></td>
@@ -161,10 +161,13 @@ export class WorkRegisterComponent<T = any> implements OnInit {
   readonly facts = computed(() => (this.record() ? this.spec().facts(this.record()!) : []));
   readonly actions = computed(() => (this.record() ? this.spec().actions?.(this.record()!) || [] : []));
   readonly groupKey = computed(() => this.spec().groupKey || 'state');
+  /** Record numbers are set in the fixed-width face; words are not. */
+  readonly isNumber = (note: string) => !/[a-z]{2}/.test(note);
   readonly group = computed(() => this.list.filters()[this.groupKey()] ?? '');
   readonly place = computed(() => {
     const x = this.record() as any;
-    return x?.latitude != null && x?.longitude != null ? { lat: x.latitude as number, lng: x.longitude as number } : null;
+    // a record with a shape shows its own map
+    return !x?.geometry && x?.latitude != null && x?.longitude != null ? { lat: x.latitude as number, lng: x.longitude as number } : null;
   });
   readonly hidden = computed(() => {
     const at = (w: string) => this.spec().columns.map((c, i) => (c.from === w ? i : -1)).filter((i) => i >= 0);
@@ -181,6 +184,9 @@ export class WorkRegisterComponent<T = any> implements OnInit {
       this.list.search.set(asked);
       if (s.groups?.some((g) => g.value === '')) this.list.filters.update((x) => ({ ...x, [this.groupKey()]: '' }));
     }
+    // a list opened from the home page starts on the group asked for
+    const group = this.route?.snapshot.queryParamMap.get(this.groupKey());
+    if (s.groups?.some((g) => g.value === group)) this.list.filters.update((x) => ({ ...x, [this.groupKey()]: group! }));
     this.list.load();
   }
 

@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.db.fin_seed import FIN_COMPONENTS
 from app.db.trl_seed import TRL_COMPONENTS
+from app.db.uch_seed import UCH_COMPONENTS
 from app.db.fnc_seed import FNC_COMPONENTS
 from app.db.session import engine, Base
 
@@ -715,13 +716,9 @@ async def seed_initial_data(db: AsyncSession):
             {
                 "code": "UCH", "name": "User Charges Management",
                 "category": "Revenue & Billing", "icon": "ri-exchange-dollar-line",
-                "description": "Sanitation fees, bulk waste generator charges, market rents, and advertisement display fees.",
-                "display_order": 6, "version": "1.5.0",
-                "components": [
-                    ("UCH-U01", "Commercial user charge master definition", "Workflow", "/revenue/uch/master"),
-                    ("UCH-U02", "Door-to-door sanitation fee collection", "Process", "/revenue/uch/sanitation"),
-                    ("UCH-U03", "Bulk generator monthly billing", "Service", "/revenue/uch/bulk-billing")
-                ]
+                "description": "Waste collection charges, street vending fees, spot fines, bookings of parks and grounds, parking, and permits to use a road.",
+                "display_order": 6, "version": "2.0.0",
+                "components": [(code, name, kind, f"/modules/uch/{screen}") for code, name, kind, screen in UCH_COMPONENTS]
             },
             {
                 "code": "SWM", "name": "Solid Waste Management",

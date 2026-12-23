@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Dict, Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.fin_calc import CASH_KINDS
@@ -14,6 +14,8 @@ from app.core.module_kit import bad_request, not_found, page, paginate, today
 from app.core.ptx_calc import money
 from app.db.fin_models import FinAccountHead, FinDeposit, FinDepositEntry, FinHeadMap, FinVoucher
 from app.db.session import get_read_db, get_write_db
+from app.db.uch_models import UchLedger
+from app.db.uch_place_models import UchBooking, UchRoadEvent
 from app.db.water_models import WaterConnection, WaterLedger
 from app.schemas.fin import DepositEntryIn, DepositIn
 from .common import FinContext, audit, fin_context, next_number
@@ -41,6 +43,27 @@ async def water_deposits(search: Optional[str] = Query(None), skip: int = Query(
     everything = await db.scalar(select(func.coalesce(func.sum(held.c.held), 0)))
     return {**page([{"consumerNo": c.consumer_no, "consumerName": c.consumer_name, "address": c.address, "held": float(money(h))}
                     for c, h in rows], total, skip, limit), "totalHeld": float(money(everything or 0))}
+
+
+@router.get("/deposits/bookings")
+async def booking_deposits(search: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
+                           ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
+    """Refundable deposits User Charges holds for bookings of public places and for road permits (UCH-FR-020)."""
+    ctx.require("deposits.view")
+    L, B, E = UchLedger, UchBooking, UchRoadEvent
+    held = (select(L.ref_type, L.ref_no, (-func.sum(L.amount)).label("held")).where(L.tenant_id == ctx.tenant_id, L.bucket == "DEPOSIT")
+            .group_by(L.ref_type, L.ref_no).having(func.sum(L.amount) < 0)).subquery()
+    title, who, day = func.coalesce(B.title, E.title), func.coalesce(B.organiser, E.organiser), func.coalesce(B.ends_at, E.ends_at)
+    stmt = (select(held.c.ref_type, held.c.ref_no, title, who, day, held.c.held)
+            .outerjoin(B, and_(held.c.ref_type == "BOOKING", B.tenant_id == ctx.tenant_id, B.booking_no == held.c.ref_no))
+            .outerjoin(E, and_(held.c.ref_type == "EVENT", E.tenant_id == ctx.tenant_id, E.event_no == held.c.ref_no)))
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        stmt = stmt.where(or_(held.c.ref_no.ilike(like), title.ilike(like), who.ilike(like)))
+    rows, total = await paginate(db, stmt.order_by(day, held.c.ref_no), skip, limit)
+    everything = await db.scalar(select(func.coalesce(func.sum(held.c.held), 0)))
+    return {**page([{"kind": kind, "number": no, "title": t, "organiser": o, "endsAt": at, "held": float(money(h))} for kind, no, t, o, at, h in rows], total, skip, limit),
+            "totalHeld": float(money(everything or 0))}
 
 
 def _used(statuses, column=FinDepositEntry.amount):

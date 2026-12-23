@@ -7,14 +7,16 @@ import { IconComponent } from '../components/icon/icon.component';
 import { GisService } from '../../core/services/gis.service';
 import { FinService } from '../../core/services/fin.service';
 import { KeycloakAuthService } from '../../core/services/keycloak.service';
+import { UchService } from '../../core/services/uch.service';
 import { SUPER_ADMIN_SECTIONS } from '../../core/models/super-admin.model';
 import { FinAccess, FinBillRow } from '../../core/models/fin.model';
+import { UchOptions } from '../../core/models/uch.model';
 import { PjPage } from '../ui';
 import { FIN_HOME, FIN_NAV } from '../../modules/finance/finance-nav';
 import { FrameContextService } from './frame-context.service';
 
 interface Hit {
-  kind: 'property' | 'connection' | 'licence' | 'vendzone' | 'ward' | 'page' | 'voucher' | 'account' | 'bill' | 'action';
+  kind: 'property' | 'connection' | 'licence' | 'vendzone' | 'ward' | 'page' | 'voucher' | 'account' | 'bill' | 'charge' | 'action';
   label: string;
   sub: string;
   icon: string;
@@ -46,7 +48,7 @@ const FIN_ACTIONS: { label: string; words: string; go: string; permission: strin
 /**
  * Search in the top bar (spec 4.2). Staff find properties (UPIN, old number, door number, address), water connections
  * (consumer number, name, address) and wards, through the City Map search, which already applies the person's tenant, wards
- * and permissions on the server. The Super Admin finds pages of the administration menu. A field from 1024px; an icon below
+ * and permissions on the server. Inside User Charges its accounts come first. The Super Admin finds pages of the administration menu. A field from 1024px; an icon below
  * that opens the field under the bar. Keyboard: arrows move, Enter opens, Escape closes.
  */
 @Component({
@@ -95,6 +97,7 @@ const FIN_ACTIONS: { label: string; words: string; go: string; permission: strin
 export class GlobalSearchComponent {
   private gis = inject(GisService);
   private fin = inject(FinService);
+  private uch = inject(UchService);
   private auth = inject(KeycloakAuthService);
   private router = inject(Router);
   private host = inject(ElementRef<HTMLElement>);
@@ -111,11 +114,15 @@ export class GlobalSearchComponent {
 
   placeholder = computed(() => {
     if (this.inFinance()) return 'Search anything: “salary”, “current bill”, a payee…';
+    if (this.inCharges()) return 'Search accounts, properties, wards';
     return this.ctx.isSuperAdmin() ? 'Search administration pages' : 'Search properties, connections, wards';
   });
 
   private inFinance(): boolean {
     return this.auth.activeModule().code === 'FIN';
+  }
+  private inCharges(): boolean {
+    return this.auth.activeModule().code === 'UCH' && !this.ctx.isSuperAdmin();
   }
   showList = computed(() => this.focused() && this.query().trim().length >= MIN_CHARS);
   announcement = computed(() => {
@@ -144,10 +151,32 @@ export class GlobalSearchComponent {
   private find(q: string) {
     if (this.inFinance()) return this.findInBooks(q);
     if (this.ctx.isSuperAdmin()) return of(this.adminPages(q));
-    return this.gis.search(q, 0, LIMIT).pipe(
+    return this.inCharges() ? this.findCharges(q) : this.onTheMap(q, LIMIT);
+  }
+
+  private onTheMap(q: string, limit: number) {
+    return this.gis.search(q, 0, limit).pipe(
       map((r) => r.items.map((i) => this.toHit(i))),
       catchError(() => of([] as Hit[])),
     );
+  }
+
+  private uchOptions$ = this.uch.get<UchOptions>('/options').pipe(catchError(() => of(null as UchOptions | null)), shareReplay(1));
+
+  /** In User Charges, accounts by number, name, mobile or address, for those who may see them, then what the City Map finds. */
+  private findCharges(q: string) {
+    return this.uchOptions$.pipe(switchMap((o) => forkJoin([
+      o?.can.includes('users.view')
+        ? this.uch.get<PjPage<{ userNo: string; name: string; address: string; categoryName: string }>>('/users', { search: q, limit: 5 }).pipe(map((p) => p.items), catchError(() => of([])))
+        : of([]),
+      this.onTheMap(q, LIMIT - 5),
+    ])), map(([accounts, others]): Hit[] => [
+      ...accounts.map((a): Hit => ({
+        kind: 'charge', label: a.name, sub: [a.userNo, a.categoryName, a.address].filter(Boolean).join(', '), icon: 'ri-hand-coin-line', kindText: 'Charge account',
+        go: () => this.router.navigate(['/modules/uch', 'accounts', a.userNo]),
+      })),
+      ...others,
+    ]));
   }
 
   private finAccess$ = this.fin.access().pipe(catchError(() => of(null as FinAccess | null)), shareReplay(1));

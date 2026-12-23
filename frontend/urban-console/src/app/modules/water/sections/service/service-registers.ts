@@ -224,7 +224,7 @@ function hearings(can: (p: string) => boolean): RegisterSpec<WaterHearing> {
 
 /* ---------- one-time settlement ---------- */
 
-function settlement(can: (p: string) => boolean, access: WaterAccess): RegisterSpec<SettlementScheme> {
+function settlement(can: (p: string) => boolean, access: WaterAccess, approvals: () => void): RegisterSpec<SettlementScheme> {
   const propose = (): Ask => ({
     heading: 'Propose a settlement scheme', saveText: 'Send for approval', path: '/settlement-schemes', intro: 'People who pay their whole due while it runs have part of the late penalty waived. The Commissioner approves it first.',
     fields: [{ key: 'name', label: 'Name', kind: 'text', min: 3 }, { key: 'orderRef', label: 'Order it is made under', kind: 'text', min: 3 }, { key: 'fromDate', label: 'First day', kind: 'date', min: todayIso(), value: todayIso() }, { key: 'toDate', label: 'Last day', kind: 'date', min: todayIso() },
@@ -237,7 +237,7 @@ function settlement(can: (p: string) => boolean, access: WaterAccess): RegisterS
     columns: [{ head: 'Scheme', text: (x) => x.name, note: (x) => x.schemeNo }, { head: 'Runs', text: (x) => `${dateText(x.fromDate)} to ${dateText(x.toDate)}` }, { head: 'Penalty waived', num: true, text: (x) => `${x.waivePercent}%`, from: 'md' }, { head: 'Settled', num: true, text: (x) => String(x.settled), note: (x) => (x.settled ? `${moneyExact(x.paid)} paid` : ''), from: 'md' }],
     facts: (x) => [...fact('Number', x.schemeNo, true), ...fact('Order', x.orderRef), ...fact('Runs', `${dateText(x.fromDate)} to ${dateText(x.toDate)}`), ...fact('Penalty waived', `${x.waivePercent}%`), ...fact('For', x.categories.length ? x.categories.map((c) => categoryName(access, c)).join(', ') : 'Every kind of connection'),
       ...fact('Connections settled', String(x.settled)), { label: 'Paid', value: moneyExact(x.paid) }, { label: 'Penalty waived so far', value: moneyExact(x.waived) }, ...fact('Proposed by', x.createdBy)],
-    actions: (x) => steps<SettlementScheme>([can('tariff.approve') && x.state === 'APPROVED' && x.toDate >= todayIso(), { text: 'Stop the scheme', danger: true, ask: (y) => ({ heading: `Stop ${y.name}`, danger: true, saveText: 'Stop it', path: at('/settlement-schemes', y.schemeNo, '/stop'), intro: 'Those who settled already keep what was waived.', fields: [reason('Why it is stopped')] }) }]),
+    actions: (x) => steps<SettlementScheme>([can('tariff.approve') && x.state === 'PENDING', { text: 'Decide in Approvals', run: approvals }], [can('tariff.approve') && x.state === 'APPROVED' && x.toDate >= todayIso(), { text: 'Stop the scheme', danger: true, ask: (y) => ({ heading: `Stop ${y.name}`, danger: true, saveText: 'Stop it', path: at('/settlement-schemes', y.schemeNo, '/stop'), intro: 'Those who settled already keep what was waived.', fields: [reason('Why it is stopped')] }) }]),
     add: can('settlement.propose') ? [{ text: 'Propose a scheme', ask: propose }] : [],
   };
 }
@@ -262,7 +262,7 @@ function special(can: (p: string) => boolean): RegisterSpec<SpecialReading> {
   };
 }
 
-export function serviceSpec(kind: Kind, access: WaterAccess, water: WaterService): RegisterSpec<any> {
+export function serviceSpec(kind: Kind, access: WaterAccess, water: WaterService, approvals: () => void = () => undefined): RegisterSpec<any> {
   const can = (p: string) => access.permissions.includes(p);
   switch (kind) {
     case 'sewer': return sewer(can);
@@ -271,7 +271,7 @@ export function serviceSpec(kind: Kind, access: WaterAccess, water: WaterService
     case 'holders': return holders(can);
     case 'road-cuts': return roadCuts(can);
     case 'hearings': return hearings(can);
-    case 'settlement': return settlement(can, access);
+    case 'settlement': return settlement(can, access, approvals);
     default: return special(can);
   }
 }

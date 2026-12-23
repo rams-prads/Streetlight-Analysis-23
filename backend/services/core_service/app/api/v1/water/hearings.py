@@ -38,7 +38,7 @@ def _state(h: WaterHearing) -> Tuple[str, List[str]]:
         return "Reported, notice not sent", ["issue", "cancel"]
     if h.state == "ISSUED":
         late = h.reply_by and h.reply_by < today()
-        return ("No reply by the last day" if late else f"Waiting for a reply until {h.reply_by:%d-%m-%Y}"), ["reply", "schedule", *(["decide"] if late else []), "cancel"]
+        return ("No reply by the last day" if late else f"Waiting for a reply until {h.reply_by.day} {h.reply_by:%b %Y}"), ["reply", "schedule", *(["decide"] if late else []), "cancel"]
     if h.state == "REPLIED":
         return "Reply received", ["schedule", "decide", "cancel"]
     if h.state == "HEARING":
@@ -171,7 +171,7 @@ async def issue(case_no: str, ctx: WaterContext = Depends(water_context), db: As
     h.state, h.issued_by, h.issued_at, h.reply_by = "ISSUED", ctx.username, utcnow(), today() + datetime.timedelta(days=days)
     await _tell(db, h, conn, "SHOW_CAUSE", f"notice {h.case_no} about the meter of {conn.consumer_no}. Please reply by {h.reply_by:%d-%m-%Y}; nothing is charged before you are heard.",
                 f"{conn.consumer_no} మీటరు గురించి నోటీసు {h.case_no}. {h.reply_by:%d-%m-%Y} లోపు సమాధానం ఇవ్వండి; మీ వాదన వినకముందు ఏ జరిమానా విధించము.")
-    return await _saved(db, ctx, h, conn, "ISSUED", None, f"Notice sent. The reply is due by {h.reply_by:%d-%m-%Y}.")
+    return await _saved(db, ctx, h, conn, "ISSUED", None, f"Notice sent. The reply is due by {h.reply_by.day} {h.reply_by:%b %Y}.")
 
 
 def _put_reply(ctx: WaterContext, h: WaterHearing, payload: HearingReply) -> None:

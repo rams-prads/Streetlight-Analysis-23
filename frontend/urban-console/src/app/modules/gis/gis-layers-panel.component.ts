@@ -14,6 +14,7 @@ export const MODULE_LOOK: { [code: string]: { icon: string; tone: string } } = {
   PLT: { icon: 'ri-map-2-line', tone: 'plt' },
   PTX: { icon: 'ri-government-line', tone: 'ptx' },
   WTR: { icon: 'ri-drop-line', tone: 'wtr' },
+  UCH: { icon: 'ri-community-line', tone: 'plt' },
 };
 
 /**

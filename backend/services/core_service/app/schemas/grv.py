@@ -321,7 +321,7 @@ class TicketActionIn(CamelModel):
 
 class HandoffRuleIn(CamelModel):
     subcategory_code: Optional[str] = Field(None, max_length=40, description="Empty: the whole kind")
-    module_code: Literal["WTR", "PTX"]
+    module_code: Literal["WTR", "PTX", "UCH"]
     work_code: str = Field(..., max_length=40)
 
 

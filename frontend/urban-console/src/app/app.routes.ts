@@ -54,6 +54,14 @@ export function trlPage(segments: UrlSegment[]): UrlMatchResult | null {
   return { consumed: segments, posParams };
 }
 
+/** User Charges pages: modules/uch/:section with an optional :view (an account number under accounts). */
+export function uchPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'uch') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
 /** Water pages: modules/wtr/:section with an optional :view (a part of the section chosen in the sidebar). */
 export function waterPage(segments: UrlSegment[]): UrlMatchResult | null {
   if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'wtr') return null;
@@ -96,6 +104,9 @@ export const routes: Routes = [
   // check a trade licence, open to anyone: where the code on a licence leads (TRL-T01)
   { path: 'public/licence', loadComponent: () => import('./modules/trade-licences/public/trl-public-check.component').then((m) => m.TrlPublicCheckComponent) },
   { path: 'public/licence/:no', loadComponent: () => import('./modules/trade-licences/public/trl-public-check.component').then((m) => m.TrlPublicCheckComponent) },
+  // check a receipt or a road permit, open to anyone: where the code printed on it leads
+  { path: 'public/charge', loadComponent: () => import('./modules/user-charges/public/uch-public-check.component').then((m) => m.UchPublicCheckComponent) },
+  { path: 'public/charge/:no', loadComponent: () => import('./modules/user-charges/public/uch-public-check.component').then((m) => m.UchPublicCheckComponent) },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, ptxHome] },
   { path: 'admin', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },
   { path: 'admin/:section', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },
@@ -129,6 +140,13 @@ export const routes: Routes = [
     matcher: trlPage,
     canActivate: [authGuard],
     loadComponent: () => import('./modules/trade-licences/trl-shell.component').then((m) => m.TrlShellComponent),
+  },
+  // Module 6 - User Charges (lazy loaded)
+  { path: 'modules/uch', redirectTo: 'modules/uch/home', pathMatch: 'full' },
+  {
+    matcher: uchPage,
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/user-charges/uch-shell.component').then((m) => m.UchShellComponent),
   },
   // Module 3 - Citizen Service Desk & Grievance (lazy loaded)
   { path: 'modules/grv', redirectTo: 'modules/grv/overview', pathMatch: 'full' },

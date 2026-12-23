@@ -13,12 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx import common as ptx_common
 from app.api.v1.trl import common as trl_common
+from app.api.v1.uch import common as uch_common
 from app.api.v1.water import common as water_common
 from app.core.module_kit import not_found, today
 from app.core.ptx_calc import money
 from app.db.fin_models import FinSourceLink
 from app.db.ptx_models import PtxDayClose, PtxLedger, PtxProperty, PtxReceipt, PtxRemittance, PtxSetting
 from app.db.trl_models import TrlDayClose, TrlEstablishment, TrlLedger, TrlReceipt, TrlRemittance, TrlSetting
+from app.db.uch_models import UchDayClose, UchLedger, UchReceipt, UchRemittance, UchSetting, UchUser
 from app.db.water_models import WaterConnection, WaterDayClose, WaterLedger, WaterReceipt, WaterRemittance, WaterSetting
 
 
@@ -120,6 +122,8 @@ MODULES: Dict[str, Module] = {
                   WaterLedger.connection_id, WaterConnection.consumer_no, "WRM"),
     "TRL": Module("TRL", "Trade Licences", trl_common, TrlLedger, TrlReceipt, TrlDayClose, TrlRemittance, TrlSetting, TrlEstablishment,
                   TrlLedger.establishment_id, TrlEstablishment.licence_no, "TRM"),
+    "UCH": Module("UCH", "User Charges", uch_common, UchLedger, UchReceipt, UchDayClose, UchRemittance, UchSetting, UchUser,
+                  UchLedger.user_id, UchUser.user_no, "URM"),
 }
 
 

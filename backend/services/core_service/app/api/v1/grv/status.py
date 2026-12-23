@@ -17,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.ptx.cases import TYPE_LABEL as PTX_CASES, plain_status as ptx_status
 from app.api.v1.ptx.common import balances as ptx_balances, dues_total as ptx_dues
 from app.api.v1.trl.renewals import renewal_quote
+from app.api.v1.uch.citizen import users_of
+from app.api.v1.uch.common import balances as uch_balances, day_text, owed, owed_by, when_text as moment_text
 from app.api.v1.water.common import balances as wtr_balances, dues_total as wtr_dues
 from app.api.v1.water.supply import supply_for
 from app.api.v1.water.trips import SERVICES, when_text
@@ -27,6 +29,8 @@ from app.db.grv_models import GrvCategory, GrvRtiApplication, GrvTicket, utcnow
 from app.db.ptx_models import PtxApplication, PtxCitizenLink, PtxDemand, PtxParty, PtxProperty
 from app.db.session import get_read_db, get_write_db
 from app.db.trl_models import TrlApplication, TrlCitizenLink, TrlEstablishment
+from app.db.uch_models import UchBill, UchFine, UchUser
+from app.db.uch_place_models import UchBooking, UchParkPass, UchRoadEvent
 from app.db.water_models import WaterApplication, WaterBill, WaterComplaint, WaterConnection
 from app.db.water_network_models import WaterBooking
 from app.schemas.grv import StatusFind
@@ -293,6 +297,59 @@ async def _grv_mine(db: AsyncSession, tenant: str, user: str) -> List[Thing]:
     return await _tickets(db, tenant, GrvTicket.citizen_username == user) + [_rti(a) for a in asked]
 
 
+# ------------------------------------------------------------------------------------------------
+# User charges: accounts, fines, bookings, road permits and parking passes
+# ------------------------------------------------------------------------------------------------
+
+async def _uch_account(db: AsyncSession, u: UchUser) -> Thing:
+    due = owed(await uch_balances(db, u.tenant_id, "USER", u.user_no))
+    due_on = await db.scalar(select(func.max(UchBill.due_date)).where(UchBill.tenant_id == u.tenant_id, UchBill.user_id == u.id)) if due > 0 else None
+    text = "Charges are due." if due > 0 else "Nothing is due."
+    return thing("UCH", "DUES", u.user_no, "Street vending fee" if u.source == "VENDOR" else f"Waste charge: {u.name}", text, place=u.address, due=due, due_on=due_on, holder=u.name, mobile=u.mobile)
+
+
+def _uch_case(x: Any, due: Decimal) -> Thing:
+    if isinstance(x, UchFine):
+        text = {"PAID": "The fine is paid.", "ADDED": "Added to your account's dues.", "REMOVED": "The fine was removed."}.get(x.state, f"Pay by {day_text(x.pay_by)}.")
+        return thing("UCH", "DUES", x.fine_no, f"Fine: {x.offence}", text, place=x.place, due=due if x.state == "DUE" else None, due_on=x.pay_by if x.state == "DUE" else None, holder=x.name, mobile=x.mobile,
+                     finished_at=x.issued_at if x.state != "DUE" else None)
+    if isinstance(x, UchParkPass):
+        text = {"ASKED": "The city is checking your papers.", "TO_PAY": "Agreed. Pay and the pass starts.", "ACTIVE": f"In force to {day_text(x.valid_to)}.", "REFUSED": "Not given.", "CANCELLED": "Cancelled."}.get(x.state, "Being processed.")
+        return thing("UCH", "APPLICATION", x.pass_no, f"Parking pass: {x.vehicle_no}", text, due=due if x.state == "TO_PAY" else None, holder=x.holder, mobile=x.mobile, owner=x.username,
+                     finished_at=x.created_at if x.state not in ("ASKED", "TO_PAY") else None)
+    booking = isinstance(x, UchBooking)
+    text = {"ASKED": f"To be decided by {day_text(x.decide_by)}.", "CONFIRMED": "Confirmed. Pay to keep the date.", "AGREED": "Agreed. Pay and the permit is issued.", "BOOKED": f"Booked for {moment_text(x.starts_at)}.",
+            "PERMITTED": f"Permitted for {moment_text(x.starts_at)}.", "REFUSED": "Not agreed to.", "CANCELLED": "Cancelled.", "LAPSED": "Lapsed: it was not paid in time.", "CLOSED": "Finished."}.get(x.state, "Being processed.")
+    waits = x.state in ("CONFIRMED", "AGREED") or (x.state == "CLOSED" and due > 0)
+    return thing("UCH", "APPLICATION", x.booking_no if booking else x.event_no, f"{'Booking' if booking else 'Road permit'}: {x.title}", text, place=None if booking else x.place, due=due if waits else None, holder=x.organiser,
+                 mobile=x.mobile, owner=x.username, finished_at=(x.decided_at or x.created_at) if x.state not in ("ASKED", "CONFIRMED", "AGREED") and not waits else None)
+
+
+UCH_KINDS = ((UchFine, "FINE", UchFine.fine_no), (UchBooking, "BOOKING", UchBooking.booking_no), (UchRoadEvent, "EVENT", UchRoadEvent.event_no), (UchParkPass, "PASS", UchParkPass.pass_no))
+
+
+async def _uch_mine(db: AsyncSession, tenant: str, username: str) -> List[Thing]:
+    users = await users_of(db, tenant, username)
+    out = [await _uch_account(db, u) for u in users]
+    for table, kind, column in UCH_KINDS:
+        own = UchFine.user_id.in_([u.id for u in users] or [""]) if table is UchFine else func.lower(table.username) == username.lower()
+        rows = (await db.execute(select(table).where(table.tenant_id == tenant, own))).scalars().all()
+        due = await owed_by(db, tenant, kind, [getattr(r, column.key) for r in rows])
+        out += [_uch_case(r, due.get(getattr(r, column.key), Decimal("0"))) for r in rows]
+    return out
+
+
+async def _uch_find(db: AsyncSession, tenant: str, number: str) -> Optional[Thing]:
+    u = await db.scalar(select(UchUser).where(UchUser.tenant_id == tenant, UchUser.user_no == number))
+    if u is not None:
+        return await _uch_account(db, u)
+    for table, kind, column in UCH_KINDS:
+        row = await db.scalar(select(table).where(table.tenant_id == tenant, column == number))
+        if row is not None:
+            return _uch_case(row, owed(await uch_balances(db, tenant, kind, number)))
+    return None
+
+
 async def _grv_find(db: AsyncSession, tenant: str, number: str) -> Optional[Thing]:
     t = await _tickets(db, tenant, GrvTicket.ticket_no == number)
     if t:
@@ -306,6 +363,7 @@ Find = Callable[[AsyncSession, str, str], Awaitable[Optional[Thing]]]
 READERS: Dict[str, "tuple[Mine, Find]"] = {
     "GRV": (_grv_mine, _grv_find), "PTX": (_ptx_mine, _ptx_find), "WTR": (_wtr_mine, _wtr_find),
     "TRL": (_trl_mine, _trl_find), "BPM": (_bpm_mine, _bpm_find), "FNC": (_fnc_mine, _fnc_find),
+    "UCH": (_uch_mine, _uch_find),
 }
 
 

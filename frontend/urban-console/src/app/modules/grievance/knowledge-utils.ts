@@ -8,7 +8,7 @@ export const ARTICLE_KINDS: { code: GrvArticle['kind']; text: string }[] = [
 
 /** Services whose page an article can lead to: the modules citizens use today. */
 export const SERVICES: { code: string; text: string }[] = [
-  { code: 'PTX', text: 'Property tax' }, { code: 'WTR', text: 'Water' }, { code: 'TRL', text: 'Trade licences' },
+  { code: 'PTX', text: 'Property tax' }, { code: 'WTR', text: 'Water' }, { code: 'TRL', text: 'Trade licences' }, { code: 'UCH', text: 'User charges' },
   { code: 'BPM', text: 'Building permissions' }, { code: 'FNC', text: 'Fire NOC' }, { code: 'GRV', text: 'Complaints and RTI' },
 ];
 

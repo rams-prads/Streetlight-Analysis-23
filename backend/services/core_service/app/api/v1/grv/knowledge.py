@@ -166,6 +166,7 @@ SERVICE_WORDS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "PTX": ("ఆస్తి పన్ను", (" property tax", " house tax", "ఆస్తి పన్ను", "ఇంటి పన్ను")), "WTR": ("నీటి బిల్లు", (" water", "నీటి")),
     "TRL": ("వ్యాపార లైసెన్స్", (" trade licen", " shop licen", "వ్యాపార లైసెన్స్", "ట్రేడ్ లైసెన్స్")), "BPM": ("భవన అనుమతి", (" building perm", " building plan", "భవన అనుమతి")),
     "FNC": ("ఫైర్ NOC", (" fire noc", " fire certificate", "ఫైర్")), "GRV": ("ఫిర్యాదులు, RTI", (" complaint", " rti ", "ఫిర్యాదు")),
+    "UCH": ("వినియోగ రుసుములు", (" waste charge", " garbage charge", " user charge", " garbage bill", " parking pass", "చెత్త రుసుము", "పార్కింగ్ పాస్")),
 }
 COMMON = {"what", "when", "where", "which", "how", "does", "with", "that", "this", "from", "have", "your", "they", "will", "the", "for", "are", "can", "and", "need", "want", "about"}
 

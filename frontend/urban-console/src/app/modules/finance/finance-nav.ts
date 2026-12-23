@@ -46,11 +46,11 @@ export const FIN_NAV: FinNavGroup[] = [
     key: 'incoming', en: 'Credits', te: 'క్రెడిట్',
     items: [
       { section: 'postings', icon: 'ri-download-2-line', en: 'Module postings', te: 'మాడ్యూల్ నమోదులు', permission: 'postings.view',
-        hint: 'Money billed and collected in Property Tax, Water and Trade Licences, posted into the books' },
+        hint: 'Money billed and collected in Property Tax, Water, Trade Licences and User Charges, posted into the books' },
       { section: 'banking', icon: 'ri-bank-card-line', en: 'Bank deposits', te: 'బ్యాంకు జమలు', permission: 'banking.view',
         hint: 'Counted collections taken to the bank, and online money settled' },
       { section: 'deposits', icon: 'ri-shield-check-line', en: 'Refundable deposits', te: 'తిరిగి చెల్లించే డిపాజిట్లు', permission: 'deposits.view',
-        hint: 'Earnest money, security and retention held, and Water’s connection deposits' },
+        hint: 'Earnest money, security and retention held, and the deposits Water and User Charges hold' },
     ],
   },
   {

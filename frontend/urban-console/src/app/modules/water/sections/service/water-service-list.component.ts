@@ -1,4 +1,5 @@
 import { Component, computed, inject, input } from '@angular/core';
+import { Router } from '@angular/router';
 import { WaterAccess } from '../../../../core/models/water.model';
 import { WaterService } from '../../../../core/services/water.service';
 import { WorkRegisterComponent } from '../../../../shared/register';
@@ -22,5 +23,6 @@ export class WaterServiceListComponent {
   readonly access = input.required<WaterAccess>();
   readonly kind = input.required<Kind>();
   readonly water = inject(WaterService);
-  readonly spec = computed(() => serviceSpec(this.kind(), this.access(), this.water));
+  private readonly router = inject(Router);
+  readonly spec = computed(() => serviceSpec(this.kind(), this.access(), this.water, () => void this.router.navigate(['/modules/wtr/approvals'])));
 }

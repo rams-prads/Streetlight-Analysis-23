@@ -8,7 +8,7 @@ type Say = (en: string, te?: string) => string;
 
 /** Where a citizen acts on a thing: its own module's page. Complaints open here instead. */
 const PAGES: { [module: string]: string } = {
-  PTX: '/modules/ptx', WTR: '/modules/wtr', TRL: '/modules/trl', BPM: '/modules/bpm', FNC: '/modules/fnc', GRV: '/modules/grv/citizen/rti',
+  PTX: '/modules/ptx', WTR: '/modules/wtr', TRL: '/modules/trl', UCH: '/modules/uch', BPM: '/modules/bpm', FNC: '/modules/fnc', GRV: '/modules/grv/citizen/rti',
 };
 
 /** The page of a service, from its module code. */

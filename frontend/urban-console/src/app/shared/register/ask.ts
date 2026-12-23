@@ -1,10 +1,11 @@
 import { Observable } from 'rxjs';
+import { ShapeKind, shapeOfPoints } from '../ui/shape-map.component';
 
 /** One step a person can take on a record, as a form: what is asked, and where the answers are sent. */
 
 export interface AskOption { value: string; text: string; help?: string }
 
-export type AskKind = 'text' | 'long' | 'mobile' | 'date' | 'moment' | 'number' | 'money' | 'select' | 'choice' | 'many' | 'tick' | 'files' | 'proof';
+export type AskKind = 'text' | 'long' | 'mobile' | 'date' | 'moment' | 'time' | 'number' | 'money' | 'select' | 'choice' | 'many' | 'tick' | 'files' | 'proof' | 'shape';
 export type AskValues = Record<string, any>;
 
 export interface AskField {
@@ -25,10 +26,17 @@ export interface AskField {
   when?: (v: AskValues) => boolean;
   /** The words shown when it is left empty, when the usual ones do not fit. */
   missing?: string;
+  /** A moment meant by the city's own clock, wherever the person is: sent as it was typed. */
+  cityTime?: boolean;
+  /** For a shape: what is drawn on the map. Its answer is the points; what is sent is the shape they make. */
+  shape?: ShapeKind | ((v: AskValues) => ShapeKind);
   /** For a proof: whether the photo and the place are needed. */
   photo?: 'needed' | 'optional';
   place?: 'needed' | 'optional';
 }
+
+/** What the server works out from the answers so far: a price, whether the place is free. */
+export interface AskPreview { rows: { label: string; value: string; strong?: boolean }[]; problem?: string; note?: string }
 
 export interface Ask {
   heading: string;
@@ -40,6 +48,8 @@ export interface Ask {
   /** Where it is sent; from the answers when one of them names the record. */
   path: string | ((v: AskValues) => string);
   fields: AskField[];
+  /** Worked out and shown above the buttons once there is enough to go on. `load` gets the answers by name, before `body`. */
+  preview?: { ready: (v: AskValues) => boolean; load: (body: any) => Observable<AskPreview> };
   /** Rules over more than one answer: [is it wrong?, the field, what to do]. */
   rules?: (v: AskValues) => [boolean, string, string][];
   /** When what is sent is not simply the answers by name. */
@@ -63,9 +73,13 @@ const isEmpty = (v: any) => v == null || (Array.isArray(v) ? !v.length : String(
 export function askStart(fields: AskField[]): AskValues {
   const v: AskValues = {};
   for (const f of fields) {
-    v[f.key] = f.kind === 'proof' ? { photoRef: '', latitude: null, longitude: null } : (f.value ?? (f.kind === 'many' || f.kind === 'files' ? [] : f.kind === 'tick' ? false : ''));
+    v[f.key] = f.kind === 'proof' ? { photoRef: '', latitude: null, longitude: null } : (f.value ?? (['many', 'files', 'shape'].includes(f.kind) ? [] : f.kind === 'tick' ? false : ''));
   }
   return v;
+}
+
+export function shapeKindOf(f: AskField, v: AskValues): ShapeKind {
+  return (typeof f.shape === 'function' ? f.shape(v) : f.shape) || 'point';
 }
 
 export function askShown(ask: Ask, v: AskValues): AskField[] {
@@ -92,8 +106,12 @@ export function askProblems(ask: Ask, v: AskValues): { fieldId: string; text: st
       if (!f.optional && !x) add(f, f.missing || (te ? 'దీన్ని నిర్ధారించండి' : 'Confirm this to go on'));
       continue;
     }
+    if (f.kind === 'shape') {
+      if (!f.optional && !shapeOfPoints(x, shapeKindOf(f, v))) add(f, f.missing || (te ? 'మ్యాప్‌పై గుర్తించండి' : 'Mark it on the map'));
+      continue;
+    }
     if (isEmpty(x)) {
-      if (!f.optional) add(f, f.missing || (te ? `${f.label}: నమోదు చేయండి` : `${['select', 'choice', 'many', 'date', 'moment'].includes(f.kind) ? 'Choose' : f.kind === 'files' ? 'Attach' : 'Enter'} ${/^(the|who|what|why|how|when|where)\b/i.test(f.label) ? lower(f.label) : `the ${lower(f.label)}`}`));
+      if (!f.optional) add(f, f.missing || (te ? `${f.label}: నమోదు చేయండి` : `${['select', 'choice', 'many', 'date', 'moment', 'time'].includes(f.kind) ? 'Choose' : f.kind === 'files' ? 'Attach' : 'Enter'} ${/^(the|who|what|why|how|when|where)\b/i.test(f.label) ? lower(f.label) : `the ${lower(f.label)}`}`));
       continue;
     }
     if (f.kind === 'mobile' && !/^[6-9]\d{9}$/.test(String(x).trim())) add(f, te ? '10 అంకెల మొబైల్ సంఖ్య నమోదు చేయండి' : 'Enter a 10-digit mobile number');
@@ -117,10 +135,11 @@ export function askBody(ask: Ask, v: AskValues): any {
     const x = v[f.key];
     if (f.kind === 'proof') Object.assign(out, { photoRef: x.photoRef || null, latitude: x.latitude, longitude: x.longitude });
     else if (f.kind === 'files') out[f.key] = x.map((d: { ref: string }) => d.ref);
+    else if (f.kind === 'shape') out[f.key] = shapeOfPoints(x, shapeKindOf(f, v));
     else if (f.kind === 'tick' || f.kind === 'many') out[f.key] = x;
     else if (isEmpty(x)) out[f.key] = null;
     else if (f.kind === 'number') out[f.key] = Number(x);
-    else if (f.kind === 'moment') out[f.key] = new Date(x).toISOString();
+    else if (f.kind === 'moment') out[f.key] = f.cityTime ? String(x) : new Date(x).toISOString();
     else out[f.key] = String(x).trim();
   }
   return ask.body ? ask.body(out) : out;

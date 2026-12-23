@@ -47,7 +47,7 @@ export class FinPostingsComponent implements OnInit {
     { id: 'vouchers', label: 'Vouchers posted' },
     { id: 'suspense', label: 'In suspense', count: this.setup()?.suspenseEntries },
   ]);
-  readonly moduleTabs = [{ id: 'PTX', label: 'Property Tax' }, { id: 'WTR', label: 'Water' }, { id: 'TRL', label: 'Trade Licences' }];
+  readonly moduleTabs = [{ id: 'PTX', label: 'Property Tax' }, { id: 'WTR', label: 'Water' }, { id: 'TRL', label: 'Trade Licences' }, { id: 'UCH', label: 'User Charges' }];
 
   readonly vouchers = new PjRegister<FinVoucherRow>((q) => this.fin.get<PjPage<FinVoucherRow>>('/vouchers', { ...q, source: this.module() }), {});
   readonly suspense = new PjRegister<FinSourceEntry>((q) => this.fin.get<PjPage<FinSourceEntry>>('/postings/exceptions', q), {});

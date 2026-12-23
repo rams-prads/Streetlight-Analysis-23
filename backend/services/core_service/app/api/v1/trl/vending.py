@@ -237,7 +237,9 @@ async def draw(code: str, ctx: TrlContext = Depends(trl_context), db: AsyncSessi
         raise conflict("Only a restricted zone's spots go by lottery.")
     if row["free"] == 0:
         raise conflict("Every spot in this zone is taken.")
+    from app.api.v1.uch.vendors import renewal_block
     waiting = (await db.execute(select(TrlVendor).where(TrlVendor.zone_id == z.id, TrlVendor.status == "WAITING").with_for_update())).scalars().all()
+    waiting = [v for v in waiting if not await renewal_block(db, ctx.tenant_id, v.id)]  # vending fees of an earlier certificate come first (UCH-FR-016)
     if len(waiting) <= row["free"]:
         raise conflict("Every vendor waiting fits: give them spots without a draw.")
     seed = secrets.randbelow(900000) + 100000
@@ -341,6 +343,10 @@ async def certify(key: str, ctx: TrlContext = Depends(trl_context), db: AsyncSes
     v = await _vendor(db, ctx.tenant_id, key, lock=True)
     if v.status != "WAITING" or not v.zone_id:
         raise conflict("Only a vendor waiting for a spot in a zone can be given one.")
+    from app.api.v1.uch.vendors import renewal_block
+    owing = await renewal_block(db, ctx.tenant_id, v.id)
+    if owing:
+        raise conflict(owing)
     z = await db.scalar(select(TrlVendZone).where(TrlVendZone.id == v.zone_id).with_for_update())
     row = _zone_row(z, await _counts(db, ctx.tenant_id), None)
     if z.kind == "NONE":

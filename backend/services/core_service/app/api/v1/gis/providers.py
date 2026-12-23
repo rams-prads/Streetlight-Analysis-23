@@ -15,6 +15,9 @@ from app.api.v1.ptx.reports import gis_layer_data as ptx_layer_data
 from app.api.v1.trl import places as trl_places, vend_geo
 from app.api.v1.trl.common import get_setting as trl_setting
 from app.api.v1.trl.oversight import OPEN_SUSPECTS, ward_rows as trl_ward_rows
+from app.api.v1.uch.common import get_setting as uch_setting, local_now, named, when_text
+from app.api.v1.uch.parking import inside_now
+from app.api.v1.uch.roads import EVENT_TEXT
 from app.api.v1.water.common import dues_summary as water_dues_summary, get_setting as water_setting
 from app.api.v1.water.connections import bulk_balances as water_bulk_balances
 from app.api.v1.water.losses import open_fault_points
@@ -32,6 +35,8 @@ from app.db.gis_models import GisFeature, GisGeometry
 from app.db.ptx_models import PtxFootprint, PtxProperty
 from app.db.trl_models import (TrlApplication, TrlCitizenLink, TrlEstablishment, TrlMobileUnit, TrlPlace, TrlSuspect,
                                TrlTradeCategory, TrlVendAction, TrlVendor)
+from app.db.uch_models import UchFine
+from app.db.uch_place_models import UchBooking, UchParkPlace, UchRoadEvent, UchSpace
 from app.db.water_models import WaterComplaint, WaterConnection, utcnow
 from app.db.water_network_models import WaterAsset, WaterBalance
 
@@ -492,6 +497,51 @@ async def trl_vend_actions(db, gctx) -> List[Feature]:
     return [f for f in (feature(f"vend-action:{a.ref_no}", point(at[a.id].longitude, at[a.id].latitude), {
         "refNo": a.ref_no, "kind": a.kind, "vendor": a.vendor_name, "reason": a.reason, "status": a.status, "on": a.on_date.isoformat(),
         "label": a.ref_no}) for a in rows) if f]
+
+
+async def uch_parking(db, gctx) -> List[Feature]:
+    """Parking places as they are drawn, with the free bays now."""
+    rules, inside, out = await uch_setting(db, gctx.tenant_id, "parking"), await inside_now(db, gctx.tenant_id), []
+    for p in (await db.execute(select(UchParkPlace).where(UchParkPlace.tenant_id == gctx.tenant_id, UchParkPlace.is_active.is_(True)))).scalars().all():
+        bays, taken, kind = sum(p.bays.values()), sum(inside.get(p.id, {}).values()), named(rules["kinds"], p.kind)
+        free = max(bays - taken, 0)
+        out.append(feature(f"uch-parking:{p.code}", p.geometry, {
+            "code": p.code, "name": p.name, "kind": kind["name"] if kind else p.kind, "bays": bays, "free": free, "hours": f"{p.opens} to {p.closes}",
+            "state": "FULL" if free == 0 else "BUSY" if taken * 10 >= bays * 8 else "FREE", "label": f"{p.name}: {free} free"}))
+    return [f for f in out if f]
+
+
+async def uch_spaces(db, gctx) -> List[Feature]:
+    """Parks, grounds and halls that can be booked, and whether each is in use now."""
+    rules, now = await uch_setting(db, gctx.tenant_id, "spaces"), local_now()
+    busy = set((await db.execute(select(UchBooking.space_id).where(UchBooking.tenant_id == gctx.tenant_id, UchBooking.state == "BOOKED", UchBooking.pass_month.is_(None),
+                                                                   UchBooking.starts_at <= now, UchBooking.ends_at > now))).scalars().all())
+    out = []
+    for s in (await db.execute(select(UchSpace).where(UchSpace.tenant_id == gctx.tenant_id, UchSpace.is_active.is_(True)))).scalars().all():
+        kind = named(rules["kinds"], s.kind)
+        out.append(feature(f"uch-space:{s.code}", point(s.longitude, s.latitude), {
+            "code": s.code, "name": s.name, "kind": kind["name"] if kind else s.kind, "capacity": s.capacity, "hours": f"{s.opens} to {s.closes}", "state": "IN_USE" if s.id in busy else "FREE", "label": s.name}))
+    return [f for f in out if f]
+
+
+async def uch_events(db, gctx) -> List[Feature]:
+    """Processions, pandals and other permits to use a road that are asked for, agreed or still to come."""
+    kinds, out = (await uch_setting(db, gctx.tenant_id, "roads"))["kinds"], []
+    for e in (await db.execute(select(UchRoadEvent).where(UchRoadEvent.tenant_id == gctx.tenant_id, UchRoadEvent.state.in_(["ASKED", "AGREED", "PERMITTED"]),
+                                                         UchRoadEvent.ends_at > local_now(), gctx.uch.in_scope(UchRoadEvent.ward_id)))).scalars().all():
+        kind = named(kinds, e.kind)
+        out.append(feature(f"uch-event:{e.event_no}", e.geometry, {
+            "eventNo": e.event_no, "name": e.title, "kind": kind["name"] if kind else e.kind, "place": e.place, "when": f"{when_text(e.starts_at)} to {when_text(e.ends_at)}", "crowd": e.crowd,
+            "state": e.state, "stateText": EVENT_TEXT[e.state], "clashes": len(e.clashes), "label": e.title}))
+    return [f for f in out if f]
+
+
+async def uch_fines(db, gctx) -> List[Feature]:
+    """Where spot fines were issued in the last ninety days, so repeat places stand out."""
+    since = today() - datetime.timedelta(days=90)
+    rows = (await db.execute(select(UchFine).where(UchFine.tenant_id == gctx.tenant_id, UchFine.issued_on >= since, UchFine.state != "REMOVED", gctx.uch.in_scope(UchFine.ward_id)))).scalars().all()
+    return [f for f in (feature(f"uch-fine:{x.fine_no}", point(x.longitude, x.latitude), {
+        "fineNo": x.fine_no, "name": x.offence, "place": x.place, "on": x.issued_on.isoformat(), "state": "PAID" if x.state == "PAID" else "DUE", "label": x.offence}) for x in rows) if f]
 
 
 async def my_licences(db, gctx) -> List[Feature]:

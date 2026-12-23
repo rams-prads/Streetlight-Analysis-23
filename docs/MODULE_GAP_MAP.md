@@ -1,10 +1,10 @@
 # Module gap map
 
-What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 23 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 9 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 003, 005 to 014, 017, 019, 021 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037) have been built since and are counted here.
+What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 23 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 9 and 16 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 003, 005 to 014, 017, 019, 021 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037; and all of UCH) have been built since and are counted here.
 
 ## 1. Summary
 
-Of the 401 requirements checked, 122 are built, 60 are partly built and 219 are missing. Document Management (31 requirements) is left out, as agreed.
+Of the 401 requirements checked, 137 are built, 67 are partly built and 197 are missing. Document Management (31 requirements) is left out, as agreed.
 
 How to read the marks:
 
@@ -24,7 +24,7 @@ The marks come from reading the code, tables, screens and tests. Building Permis
 | FIN Finance and Accounting | 1 | 2026-11-30 to 2027-04-19 | 313 | 30 | 24 | 6 | 0 |
 | DMS Document Management | 1 | 2026-11-30 to 2027-04-19 | 330 | 31 | left out |  |  |
 | TRL Trade Licences | 2 | 2027-03-04 to 2027-08-17 | 314 | 26 | 16 | 10 | 0 |
-| UCH User Charges | 2 | 2027-03-04 to 2027-08-17 | 274 | 22 | 0 | 0 | 22 |
+| UCH User Charges | 2 | 2027-03-04 to 2027-08-17 | 274 | 22 | 15 | 7 | 0 |
 | BPM Building Permissions | 2 | 2027-03-04 to 2027-08-17 | 335 | 25 | 1 | 15 | 9 |
 | TPL Town Planning | 2 | 2027-03-04 to 2027-08-17 | 288 | 24 | 0 | 0 | 24 |
 | FNC Fire NOC | 2 | 2027-03-04 to 2027-08-17 | 212 | 18 | 3 | 10 | 5 |
@@ -37,7 +37,7 @@ The marks come from reading the code, tables, screens and tests. Building Permis
 | MPM Municipal Property | 4 | 2027-11-05 to 2028-04-19 | 171 | 15 | 0 | 0 | 15 |
 | LGL Legal Cases | 4 | 2027-11-05 to 2028-04-19 | 161 | 17 | 0 | 0 | 17 |
 | GSC Government Schemes | 4 | 2027-11-05 to 2028-04-19 | 166 | 14 | 0 | 0 | 14 |
-| **Total** | | | | **432** | **122** | **60** | **219** |
+| **Total** | | | | **432** | **137** | **67** | **197** |
 
 ## 2. What to know before choosing the order
 
@@ -108,7 +108,7 @@ Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
 
 Tests: five files: the main walk, disputes and notices, parcels, rules, and the sample data. Everything that can be built here is done. What is left waits for a live state connection, an elevation service, or a module with no code yet (Document Management, Legal Cases, Town Planning, Government Schemes).
 
-**Built:** 001 Parcel, building and unit IDs (parcel, building and unit numbers, with a provisional parcel number until the ULPIN is known, the state number and every old number); 002 Start assessment from an occupancy certificate (each certificate arrives from Building Permissions. The assessment opens by itself, or an officer adds what is missing); 004 Survey footprints against assessments (tax-gap map, footprint checks and field surveys); 005 Correct non-tax data (with history and audit); 006 Tax calculation (annual rental, unit area and capital value methods, with road, corner and zone factors. Which method applies is a rate table choice); 007 New assessment with special notice; 008 Self-assessment (an under-declaration penalty needs a show-cause notice first); 009 Apartments (the builder is taxed for unsold flats, and each flat gets its own number when its deed is recorded); 010 Vacant land tax; 011 Reassessment (trade licences on homes are listed for the officer to act on); 012 General revision of rates (with limits on the rise and fall, and a preview by ward before approval); 013 Back-assessment (after a show-cause notice); 016 Mutation from registration deeds (a certain match changes the owner by itself and the rest go to an officer. Deeds arrive through a stand-in); 017 Mutation by application; 018 Split and merge properties (the plot is cut or joined on the map, and the areas and arrears follow); 019 Demolition and closing; 020 Demand each half-year (posts to Finance); 021 Bill corrections with approval; 022 Bills and reminders by SMS, WhatsApp, email (in the citizen's chosen language and channel, through a stand-in sender); 023 Collection and early-payment rebate (gateway and BBPS are stand-ins); 024 Cheque bounce, cancellation, refund; 025 Daily reconciliation; 028 One-time settlement and waivers; 029 Write-off and remission; 030 No-dues and assessment certificates (eSign and DigiLocker wait for outside services); 031 Complaints from Grievance (grievance hands over tax complaints with the property number; the action taken goes back, or the complaint does); 032 DCB, efficiency and heat maps (includes the assessments-added and growth reports); 034 Usage segments within a unit (part uses with their own dates, trade licence, bill line and end, and towers and hoardings on the roof); 035 Road and location factors from the map (road, width, corner, frontage and distance to a main road come from the city map. Officers can overrule them with a reason, and properties to revise are listed); 036 Self-declared PG, hostel and homestay use (checked against trade licences and room listings. Water and User Charges are sent an event they do not use yet); 037 Rainwater harvesting rebate or penalty (the certificate is recorded by an officer until Building Permissions issues it).
+**Built:** 001 Parcel, building and unit IDs (parcel, building and unit numbers, with a provisional parcel number until the ULPIN is known, the state number and every old number); 002 Start assessment from an occupancy certificate (each certificate arrives from Building Permissions. The assessment opens by itself, or an officer adds what is missing); 004 Survey footprints against assessments (tax-gap map, footprint checks and field surveys); 005 Correct non-tax data (with history and audit); 006 Tax calculation (annual rental, unit area and capital value methods, with road, corner and zone factors. Which method applies is a rate table choice); 007 New assessment with special notice; 008 Self-assessment (an under-declaration penalty needs a show-cause notice first); 009 Apartments (the builder is taxed for unsold flats, and each flat gets its own number when its deed is recorded); 010 Vacant land tax; 011 Reassessment (trade licences on homes are listed for the officer to act on); 012 General revision of rates (with limits on the rise and fall, and a preview by ward before approval); 013 Back-assessment (after a show-cause notice); 016 Mutation from registration deeds (a certain match changes the owner by itself and the rest go to an officer. Deeds arrive through a stand-in); 017 Mutation by application; 018 Split and merge properties (the plot is cut or joined on the map, and the areas and arrears follow); 019 Demolition and closing; 020 Demand each half-year (posts to Finance); 021 Bill corrections with approval; 022 Bills and reminders by SMS, WhatsApp, email (in the citizen's chosen language and channel, through a stand-in sender); 023 Collection and early-payment rebate (gateway and BBPS are stand-ins); 024 Cheque bounce, cancellation, refund; 025 Daily reconciliation; 028 One-time settlement and waivers; 029 Write-off and remission; 030 No-dues and assessment certificates (eSign and DigiLocker wait for outside services); 031 Complaints from Grievance (grievance hands over tax complaints with the property number; the action taken goes back, or the complaint does); 032 DCB, efficiency and heat maps (includes the assessments-added and growth reports); 034 Usage segments within a unit (part uses with their own dates, trade licence, bill line and end, and towers and hoardings on the roof); 035 Road and location factors from the map (road, width, corner, frontage and distance to a main road come from the city map. Officers can overrule them with a reason, and properties to revise are listed); 036 Self-declared PG, hostel and homestay use (checked against trade licences and room listings. User Charges uses it. Water is sent an event it does not use yet); 037 Rainwater harvesting rebate or penalty (the certificate is recorded by an officer until Building Permissions issues it).
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
@@ -172,14 +172,14 @@ Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
 
 Tests: seven files. This is the most complete module. What is left is mainly outside connections.
 
-**Built:** 002 Funds and bank accounts; 003 Vendor master; 004 Budget; 005 Budget control and commitments; 006 Grants and utilisation certificates; 007 Automatic journals from modules (property Tax, Water and Trade Licences. Building Permission and Fire NOC fees are counted under those modules); 008 Receipt realisation; 009 Deposits; 010 Daily remittance; 011 Bills and pre-audit; 012 Statutory deductions; 014 Advances and imprest; 016 Fixed assets (the link to Municipal Property waits for that module); 017 Borrowings and investments; 018 Stock value (receipts and issues arrive as a file until Stores is built); 020 GST TDS; 021 GST returns (exported as files); 022 Bank reconciliation (statements are loaded from a file); 023 Month end; 025 Financial statements; 026 Audit; 028 Credit rating pack; 029 Municipal bonds; 030 Dashboards and Financial Health Index.
+**Built:** 002 Funds and bank accounts; 003 Vendor master; 004 Budget; 005 Budget control and commitments; 006 Grants and utilisation certificates; 007 Automatic journals from modules (property Tax, Water, Trade Licences and User Charges. Building Permission and Fire NOC fees are counted under those modules); 008 Receipt realisation; 009 Deposits; 010 Daily remittance; 011 Bills and pre-audit; 012 Statutory deductions; 014 Advances and imprest; 016 Fixed assets (the link to Municipal Property waits for that module); 017 Borrowings and investments; 018 Stock value (receipts and issues arrive as a file until Stores is built); 020 GST TDS; 021 GST returns (exported as files); 022 Bank reconciliation (statements are loaded from a file); 023 Month end; 025 Financial statements; 026 Audit; 028 Credit rating pack; 029 Municipal bonds; 030 Dashboards and Financial Health Index.
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
-| FIN-FR-001 | Chart of accounts | Partly | Must | Medium | Account, function and fund. No functionary or field codes; wards are tags, not accounting units. | feeds PTX, WTR, TRL, UCH*, MPM* |
+| FIN-FR-001 | Chart of accounts | Partly | Must | Medium | Account, function and fund. No functionary or field codes; wards are tags, not accounting units. | feeds PTX, WTR, TRL, UCH, MPM* |
 | FIN-FR-013 | Payments | Partly | Must | Large | Two-person approval and a bank file work. No digital signature or PFMS. | outside access (2.5) |
 | FIN-FR-015 | Payroll posting | Partly | Must | Medium | Payroll arrives as a file and is posted and paid. No pension or leave liability. | needs HRM* |
-| FIN-FR-019 | GST set-up and invoices | Partly | Must | Medium | Invoices and tax posting work. No e-invoice portal. | needs PTX, WTR, TRL, UCH*, SWM*, MPM*, BPM, TPL*, FNC; outside access (2.5) |
+| FIN-FR-019 | GST set-up and invoices | Partly | Must | Medium | Invoices and tax posting work. No e-invoice portal. | needs PTX, WTR, TRL, UCH, SWM*, MPM*, BPM, TPL*, FNC; outside access (2.5) |
 | FIN-FR-024 | Year end | Partly | Must | Small | Works. No elimination between accounting units (needs FIN-FR-001). | nothing else |
 | FIN-FR-027 | Publication of accounts | Partly | Must | Small | Public page works. The national platform is not connected. | nothing else |
 
@@ -195,14 +195,14 @@ Tests: thirteen files. What is left is mainly telling other modules about a lice
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
-| TRL-FR-002 | Part-of-a-building licence | Partly | Must | Small | Works. Property Tax is not told (needs PTX-FR-034). | needs PTX; feeds UCH*, SWM*, FNC |
+| TRL-FR-002 | Part-of-a-building licence | Partly | Must | Small | Works. Property Tax is not told (needs PTX-FR-034). | needs PTX; feeds UCH, SWM*, FNC |
 | TRL-FR-007 | Renewal | Partly | Must | Small | Notices and renewal work. Automatic renewal is only a switch; no multi-year licence. | nothing else |
-| TRL-FR-009 | Moving premises | Partly | Must | Small | Works. Property Tax is not told. | feeds PTX, UCH*, SWM*, FNC |
-| TRL-FR-011 | Closing a licence | Partly | Must | Small | Works. Property Tax and User Charges are not told. | feeds PTX, UCH*, SWM*, FNC |
+| TRL-FR-009 | Moving premises | Partly | Must | Small | Works. Property Tax is not told. | feeds PTX, UCH, SWM*, FNC |
+| TRL-FR-011 | Closing a licence | Partly | Must | Small | Works, and User Charges closes the account that night. Property Tax is not told. | feeds PTX, UCH, SWM*, FNC |
 | TRL-FR-016 | Fire NOC check | Partly | Must | Small | The number is typed in. It is not checked against the Fire NOC module, which already has the lookup. | needs FNC |
-| TRL-FR-018 | Establishment register for other modules | Partly | Must | Small | The register is there. No other module except Finance reads it. | feeds PTX, UCH*, SWM*, FNC |
+| TRL-FR-018 | Establishment register for other modules | Partly | Must | Small | The register is there. Only Finance and User Charges read it. | feeds PTX, UCH, SWM*, FNC |
 | TRL-FR-019 | Fee collection | Partly | Must | Small | Works and posts to Finance. No GST on fees where it applies. | needs FIN |
-| TRL-FR-020 | Industries, MSMEs and startups | Partly | Must | Medium | Concession and Udyam number format. No recognition check, state single window or hazardous waste record. | feeds PTX, UCH*, SWM*, FNC |
+| TRL-FR-020 | Industries, MSMEs and startups | Partly | Must | Medium | Concession and Udyam number format. No recognition check, state single window or hazardous waste record. | feeds PTX, UCH, SWM*, FNC |
 | TRL-FR-021 | Vendor survey and Vending Committee | Partly | Must | Small | Survey, members and zone decisions work. Meetings and social audits are only dates, with no record. | nothing else |
 | TRL-FR-023 | Certificates of vending | Partly | Must | Small | Certificates and ID cards work. No nominee, and no paid renewal. | needs DMS* |
 
@@ -210,34 +210,21 @@ Tests: thirteen files. What is left is mainly telling other modules about a lice
 
 Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
 
-0 built, 0 partly built, 22 missing.
+15 built, 7 partly built, 0 missing.
 
-No code. Property Tax, Trade Licences and Finance, which it needs most, are already there, so it can start without waiting.
+Tests: five files. Accounts, rates, bills, collection, fines, bookings, parking, road permits and vending fees all work from start to finish. What is left is handing work to modules that have no code yet: Solid Waste, Street Lights, Engineering, Legal Cases, Government Schemes and Document Management.
 
-| ID | Requirement | Priority | Size | Depends on |
-|---|---|---|---|---|
-| UCH-FR-001 | Users created from Property Tax and Trade Licences | Must | Medium | needs PTX, TRL |
-| UCH-FR-002 | Bulk waste generators | Must | Small | nothing else |
-| UCH-FR-003 | Categories and rates | Must | Medium | nothing else |
-| UCH-FR-004 | Charge set-up | Must | Medium | nothing else |
-| UCH-FR-005 | Billing linked to waste collection | Should | Medium | needs SWM* |
-| UCH-FR-006 | Demand and posting to Finance | Must | Medium | feeds FIN |
-| UCH-FR-007 | Combined bill | Should | Small | nothing else |
-| UCH-FR-008 | Collection | Must | Medium | needs FIN |
-| UCH-FR-009 | Spot fines | Must | Medium | nothing else |
-| UCH-FR-010 | Event and construction waste charges | Should | Medium | needs SWM* |
-| UCH-FR-011 | Reminders and recovery | Must | Medium | feeds LGL* |
-| UCH-FR-012 | Exemptions | Should | Small | nothing else |
-| UCH-FR-013 | Disputes | Must | Small | needs GRV; feeds LGL* |
-| UCH-FR-014 | Write-off and refund | Must | Small | feeds FIN |
-| UCH-FR-015 | PG and hostel categories from self-declarations | Must | Small | needs PTX |
-| UCH-FR-016 | Street vending fees | Must | Medium | feeds FIN |
-| UCH-FR-017 | Booking of parks and grounds | Must | Large | needs PRK*, MPM*, SWM*; feeds FIN |
-| UCH-FR-018 | Parking | Must | Large | needs ENG*, PRK*, MPM*; feeds FIN |
-| UCH-FR-019 | Processions and use of roads | Must | Large | feeds WTR, SWM*, ENG*, SLM*, FIN |
-| UCH-FR-020 | Documents, deposits and legal cases | Must | Medium | needs DMS*, LGL*; feeds FIN |
-| UCH-FR-021 | Industrial and commercial waste | Should | Small | nothing else |
-| UCH-FR-022 | Dashboards | Must | Medium | feeds GRV |
+**Built:** 001 Users created from Property Tax and Trade Licences (kept in step every night. An account closes when its property unit or licence does); 002 Bulk waste generators; 003 Categories and rates; 004 Charge set-up (flat, slab, area, bed, room or weight, with the Council resolution and the Commissioner's approval); 006 Demand and posting to Finance; 007 Combined bill (one bill shows property tax, water and waste for the unit. The city can switch it off); 008 Collection (counter, doorstep and online, with the day closed and checked. A live gateway is not connected); 009 Spot fines; 014 Write-off and refund; 015 PG and hostel categories from self-declarations (differences with licences are listed for a visit); 016 Street vending fees (with daily collection. Dues hold back the vending certificate); 017 Booking of parks and grounds (with deposit, police permission, the check afterwards and monthly passes); 018 Parking (places on the map, prices, tickets, passes, fines, contractors' returns and leases. FASTag is recorded, not read live); 021 Industrial and commercial waste; 022 Dashboards.
+
+| ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
+|---|---|---|---|---|---|---|
+| UCH-FR-005 | Billing linked to waste collection | Partly | Should | Small | Days missed come off the next bill. Staff enter them or load a file until Solid Waste is built. | needs SWM* |
+| UCH-FR-010 | Event and construction waste charges | Partly | Should | Small | Charged and given a pickup day. The pickup is followed here until Solid Waste is built. | needs SWM* |
+| UCH-FR-011 | Reminders and recovery | Partly | Must | Small | Reminders and notices go out in steps. Cases are followed here until Legal Cases is built. | feeds LGL* |
+| UCH-FR-012 | Exemptions | Partly | Should | Small | Given with proof and an end date. Checked by hand until Government Schemes is built. | nothing else |
+| UCH-FR-013 | Disputes | Partly | Must | Small | Come from Grievance and go back with the answer. Appeals are followed here until Legal Cases is built. | needs GRV; feeds LGL* |
+| UCH-FR-019 | Processions and use of roads | Partly | Must | Small | Route on the map, clashes, departments' agreement, standing permits and the check afterwards. NOC numbers are typed in. Orders to sanitation, lighting and engineering are followed here until those modules are built. | feeds WTR, SWM*, ENG*, SLM*, FIN |
+| UCH-FR-020 | Documents, deposits and legal cases | Partly | Must | Small | Deposits are held as a liability in Finance. Papers and cases stay here until Document Management and Legal Cases are ready. | needs DMS*, LGL*; feeds FIN |
 
 ### 3.7 SWM Solid Waste
 
@@ -250,17 +237,17 @@ No code. Trade and property registers it needs already exist; vehicles and roste
 | ID | Requirement | Priority | Size | Depends on |
 |---|---|---|---|---|
 | SWM-FR-001 | Generator register | Must | Medium | needs PTX, TRL |
-| SWM-FR-002 | Segregation record | Must | Medium | feeds UCH* |
-| SWM-FR-003 | Door-to-door collection | Must | Large | feeds UCH* |
+| SWM-FR-002 | Segregation record | Must | Medium | feeds UCH |
+| SWM-FR-003 | Door-to-door collection | Must | Large | feeds UCH |
 | SWM-FR-004 | Transfer stations, bins and dumping points | Must | Medium | needs TPL* |
 | SWM-FR-005 | Street sweeping beats | Must | Medium | needs HRM* |
 | SWM-FR-006 | Vehicles and routes | Must | Large | needs HRM*, ENG* |
 | SWM-FR-007 | Processing plants | Must | Medium | feeds FIN |
 | SWM-FR-008 | Landfill and old dumpsites | Must | Medium | nothing else |
 | SWM-FR-009 | Construction waste | Must | Medium | needs ENG*, BPM |
-| SWM-FR-010 | Special waste | Should | Medium | needs UCH* |
+| SWM-FR-010 | Special waste | Should | Medium | needs UCH |
 | SWM-FR-011 | Public toilets | Must | Medium | nothing else |
-| SWM-FR-012 | Sanitation service requests | Must | Medium | needs GRV; feeds UCH* |
+| SWM-FR-012 | Sanitation service requests | Must | Medium | needs GRV; feeds UCH |
 | SWM-FR-013 | Worker safety | Must | Medium | needs HRM*; feeds INV* |
 | SWM-FR-014 | Fines and enforcement | Must | Medium | needs LGL* |
 | SWM-FR-015 | Swachh Survekshan reporting | Must | Large | needs GRV |
@@ -328,9 +315,9 @@ No code. The road register (ENG-FR-016) is used by nine other modules.
 | ENG-FR-011 | Road-cutting permission | Must | Medium | needs WTR |
 | ENG-FR-012 | Running bills | Must | Large | feeds FIN, INV* |
 | ENG-FR-013 | Price variation | Should | Medium | feeds FIN |
-| ENG-FR-014 | Completion and defect period | Must | Medium | feeds MPM*, PTX, WTR, TRL, UCH*, SWM*, BPM, SLM*, TPL*, FNC, FIN |
+| ENG-FR-014 | Completion and defect period | Must | Medium | feeds MPM*, PTX, WTR, TRL, UCH, SWM*, BPM, SLM*, TPL*, FNC, FIN |
 | ENG-FR-015 | Contractor rating | Should | Medium | nothing else |
-| ENG-FR-016 | Road register | Must | Large | feeds PTX, WTR, TRL, UCH*, SWM*, BPM, SLM*, TPL*, FNC |
+| ENG-FR-016 | Road register | Must | Large | feeds PTX, WTR, TRL, UCH, SWM*, BPM, SLM*, TPL*, FNC |
 | ENG-FR-017 | Storm water drains | Must | Large | needs GRV |
 | ENG-FR-018 | Road and drain service requests | Must | Medium | needs GRV |
 | ENG-FR-019 | Scheme progress | Must | Medium | feeds FIN |
@@ -408,12 +395,12 @@ No code. Building Permissions needs its zoning rules and buffer zones, so those 
 
 | ID | Requirement | Priority | Size | Depends on |
 |---|---|---|---|---|
-| TPL-FR-001 | Master plan and zoning layers | Must | Large | feeds PTX, WTR, GRV, TRL, UCH*, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC |
+| TPL-FR-001 | Master plan and zoning layers | Must | Large | feeds PTX, WTR, GRV, TRL, UCH, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC |
 | TPL-FR-002 | Development control rules | Must | Large | feeds BPM |
 | TPL-FR-003 | Zoning check and land-use certificate | Must | Medium | needs DMS*; feeds BPM |
 | TPL-FR-004 | Change of land use | Must | Medium | needs DMS* |
 | TPL-FR-005 | Road widening | Must | Large | needs ENG* |
-| TPL-FR-006 | Planning analytics | Should | Medium | feeds PTX, WTR, GRV, TRL, UCH*, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC |
+| TPL-FR-006 | Planning analytics | Should | Medium | feeds PTX, WTR, GRV, TRL, UCH, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC |
 | TPL-FR-007 | Layout permission | Must | Large | needs DMS*; feeds FIN |
 | TPL-FR-008 | Layout works and mortgage release | Must | Medium | needs DMS* |
 | TPL-FR-009 | Open spaces to the city | Must | Medium | needs DMS*; feeds PRK*, MPM* |
@@ -428,10 +415,10 @@ No code. Building Permissions needs its zoning rules and buffer zones, so those 
 | TPL-FR-018 | Telecom towers | Should | Medium | feeds FIN, PTX |
 | TPL-FR-019 | Heritage and monuments | Must | Medium | feeds BPM |
 | TPL-FR-020 | Street naming and door numbers | Should | Medium | needs ENG*; feeds PTX |
-| TPL-FR-021 | Public planning portal | Must | Medium | feeds PTX, WTR, GRV, TRL, UCH*, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC |
+| TPL-FR-021 | Public planning portal | Must | Medium | feeds PTX, WTR, GRV, TRL, UCH, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC |
 | TPL-FR-022 | Dashboards | Must | Medium | feeds GRV |
-| TPL-FR-023 | Restricted and buffer zone catalogue | Must | Large | feeds BPM, PTX, WTR, GRV, TRL, UCH*, SWM*, DMS*, ENG*, SLM*, PRK*, MPM*, FNC |
-| TPL-FR-024 | Elevation, slope and flood zones | Must | Large | feeds PTX, WTR, GRV, TRL, UCH*, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC; outside access (2.5) |
+| TPL-FR-023 | Restricted and buffer zone catalogue | Must | Large | feeds BPM, PTX, WTR, GRV, TRL, UCH, SWM*, DMS*, ENG*, SLM*, PRK*, MPM*, FNC |
+| TPL-FR-024 | Elevation, slope and flood zones | Must | Large | feeds PTX, WTR, GRV, TRL, UCH, SWM*, DMS*, ENG*, BPM, SLM*, PRK*, MPM*, FNC; outside access (2.5) |
 
 ### 3.14 PRK Parks and Horticulture
 
@@ -452,7 +439,7 @@ No code.
 | PRK-FR-007 | Green budget | Must | Medium | nothing else |
 | PRK-FR-008 | Maintenance | Must | Medium | needs HRM*; feeds INV* |
 | PRK-FR-009 | Play equipment checks | Should | Small | nothing else |
-| PRK-FR-010 | Availability, tickets and feedback | Must | Medium | feeds UCH* |
+| PRK-FR-010 | Availability, tickets and feedback | Must | Medium | feeds UCH |
 | PRK-FR-011 | Park adoption | Should | Small | needs DMS* |
 | PRK-FR-012 | Tree service requests | Must | Medium | needs GRV, HRM* |
 | PRK-FR-013 | Tree cutting on private land | Must | Medium | nothing else |
@@ -479,7 +466,7 @@ No code.
 | MPM-FR-005 | Yearly verification | Must | Medium | needs DMS* |
 | MPM-FR-006 | Leases and auctions | Must | Large | needs DMS* |
 | MPM-FR-007 | Rent | Must | Medium | needs FIN, LGL* |
-| MPM-FR-008 | Halls and crematoria | Should | Medium | needs GRV; feeds UCH* |
+| MPM-FR-008 | Halls and crematoria | Should | Medium | needs GRV; feeds UCH |
 | MPM-FR-009 | Tower, hoarding and parking licences | Should | Small | feeds FIN |
 | MPM-FR-010 | Monetisation and PPP | Could | Medium | nothing else |
 | MPM-FR-011 | Encroachments | Must | Medium | needs GRV; feeds LGL* |
@@ -498,17 +485,17 @@ No code. Eleven modules send it cases, so it should be first in Phase 4.
 
 | ID | Requirement | Priority | Size | Depends on |
 |---|---|---|---|---|
-| LGL-FR-001 | Case register | Must | Medium | needs PTX, WTR, GRV, TRL, UCH*, SWM*, HRM*, BPM, TPL*, MPM*, FNC, DMS* |
+| LGL-FR-001 | Case register | Must | Medium | needs PTX, WTR, GRV, TRL, UCH, SWM*, HRM*, BPM, TPL*, MPM*, FNC, DMS* |
 | LGL-FR-002 | eCourts sync | Must | Large | nothing else |
 | LGL-FR-003 | Notices and opinions | Should | Small | needs DMS* |
 | LGL-FR-004 | Counsel panel | Must | Medium | nothing else |
 | LGL-FR-005 | Counters and remarks | Must | Medium | nothing else |
 | LGL-FR-006 | Hearing calendar | Must | Medium | nothing else |
 | LGL-FR-007 | Limitation clock | Must | Medium | nothing else |
-| LGL-FR-008 | Orders and results to modules | Must | Medium | needs DMS*; feeds PTX, WTR, GRV, TRL, UCH*, SWM*, HRM*, BPM, TPL*, MPM*, FNC |
+| LGL-FR-008 | Orders and results to modules | Must | Medium | needs DMS*; feeds PTX, WTR, GRV, TRL, UCH, SWM*, HRM*, BPM, TPL*, MPM*, FNC |
 | LGL-FR-009 | Compliance and contempt | Must | Medium | nothing else |
 | LGL-FR-010 | Appeal decisions | Must | Medium | nothing else |
-| LGL-FR-011 | Stays | Must | Medium | feeds PTX, WTR, GRV, TRL, UCH*, SWM*, HRM*, DMS*, BPM, TPL*, MPM*, FNC |
+| LGL-FR-011 | Stays | Must | Medium | feeds PTX, WTR, GRV, TRL, UCH, SWM*, HRM*, DMS*, BPM, TPL*, MPM*, FNC |
 | LGL-FR-012 | Advocate fees | Must | Medium | feeds FIN |
 | LGL-FR-013 | Court payments | Must | Medium | feeds FIN |
 | LGL-FR-014 | Settlement | Should | Small | nothing else |
@@ -552,7 +539,7 @@ Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
 
 Tests: one end-to-end file. The NOC path works. Audits, enforcement and incidents are not started.
 
-**Built:** 002 When a NOC is needed, and who issues it; 012 Event NOCs (the link to bookings waits for User Charges); 014 NOC register with QR.
+**Built:** 002 When a NOC is needed, and who issues it; 012 Event NOCs (a road permit records the NOC number, but does not check it here); 014 NOC register with QR.
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
@@ -633,7 +620,7 @@ The order follows the plan's phases, and finishes partly built modules before st
 
 | Batch | Work | Why here |
 |---|---|---|
-| 16 | User Charges (UCH), all 22 requirements | Its main sources already exist |
+| 16 (built) | User Charges (UCH), all 22 requirements | What is left of 005, 010, 011, 012, 013, 019 and 020 is built with the module it waits for |
 | 17 | Town Planning (TPL): zoning rules, layers, zone check and buffer zones (001, 002, 003, 023) | Building Permissions waits for these |
 | 18 | Building Permissions parts that need Town Planning: BPM-FR-002, 005, 013, 021 | Straight after batch 17 |
 | 19 | Rest of Town Planning | |
@@ -651,4 +638,4 @@ PTX-FR-033, WTR-FR-032 and the last part of GRV-FR-022 wait for the Document Man
 
 ### Next pick
 
-Batches 1 to 9 are built, so Water and Property Tax have nothing left that can be built without outside access or a later module. User Charges (batch 16) comes next, ahead of its turn, because a new module is due by 25 December 2026. Then what is left of Finance (batch 10), which finishes Phase 1 except for its outside connections.
+Batches 1 to 9 and 16 are built. Next is what is left of Finance (batch 10), which finishes Phase 1 except for its outside connections. Then Building Permissions (batch 12), which has no automated test yet, and Town Planning (batch 17), the last Phase 2 module with no code.

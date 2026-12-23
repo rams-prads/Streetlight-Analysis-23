@@ -1,5 +1,5 @@
 """
-Complaints handed to the module that owns the work (SRS GRV-FR-011 and 014, WTR-FR-028, PTX-FR-031; I-08).
+Complaints handed to the module that owns the work (SRS GRV-FR-011 and 014, WTR-FR-028, PTX-FR-031, UCH-FR-013; I-08).
 
 A complaint is made once and worked on once. Its kind says which module does the work, and as what; that module gets a record of its
 own, with its number, and works on it with its own people and rules. What happens there comes back here (relay), and the citizen
@@ -31,8 +31,8 @@ from .taxonomy import module_names, subcategories, topics
 router = APIRouter()
 
 WITH_MODULE, NEEDS_NUMBER, DONE, RETURNED, WITHDRAWN = "WITH_MODULE", "NEEDS_NUMBER", "DONE", "RETURNED", "WITHDRAWN"
-MODULES = ("WTR", "PTX")
-NUMBER_NAME = {"WTR": "consumer number", "PTX": "property number"}
+MODULES = ("WTR", "PTX", "UCH")
+NUMBER_NAME = {"WTR": "consumer number", "PTX": "property number", "UCH": "account, fine, booking or ticket number"}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -96,9 +96,10 @@ def share_photo(tenant_id: str, ref: Optional[str], source: str, target: str) ->
     if not ref:
         return
     from app.api.v1.ptx.admin import STORAGE_DIR as ptx
+    from app.api.v1.uch.uploads import STORAGE_DIR as uch
     from app.api.v1.water.admin import STORAGE_DIR as wtr
     from .admin import REF_PATTERN, STORAGE_DIR as grv
-    places = {"GRV": grv, "WTR": wtr, "PTX": ptx}
+    places = {"GRV": grv, "WTR": wtr, "PTX": ptx, "UCH": uch}
     old, new = places[source] / tenant_id / ref, places[target] / tenant_id / ref
     if REF_PATTERN.match(ref) and old.is_file() and not new.exists():
         new.parent.mkdir(parents=True, exist_ok=True)
@@ -122,6 +123,8 @@ async def hand_over(db: AsyncSession, t: GrvTicket, number: Optional[str] = None
     module = names.get(rule.module_code, rule.module_code)
     if rule.module_code == "WTR":
         person = await _to_water(db, t, h)
+    elif rule.module_code == "UCH":
+        person = await _to_user_charges(db, t, h)
     else:
         person = await _to_property_tax(db, t, h)
     if h.status == NEEDS_NUMBER:
@@ -176,6 +179,18 @@ async def _to_property_tax(db: AsyncSession, t: GrvTicket, h: GrvHandoff) -> Opt
     return None
 
 
+async def _to_user_charges(db: AsyncSession, t: GrvTicket, h: GrvHandoff) -> Optional[str]:
+    from app.api.v1.uch.recovery import receive
+    d, how, number = await receive(db, t.tenant_id, ticket_no=t.ticket_no, category=h.work_code, number=h.subject_no, text=t.description, mobile=t.mobile,
+                                   citizen=t.citizen_username, due_at=t.sla_due_at)
+    if d is None:
+        return None
+    h.module_ref, h.status, h.subject_no = d.dispute_no, WITH_MODULE, number
+    add_event(db, "system", t, "ACCOUNT_FOUND", f"About {number}, {how}", internal=True)
+    _take_date(t, d.due_at)
+    return None
+
+
 def _area_text(no: str, title: str, eta: datetime.datetime) -> str:
     return f"Part of a known problem in the area ({no}): {title.rstrip('. ')}. Expected to be fixed by {ist_text(eta)}"
 
@@ -192,7 +207,8 @@ async def withdraw(db: AsyncSession, t: GrvTicket, reason: str) -> None:
             await desk_withdrew(db, t.tenant_id, h.module_ref, text)
         elif await _alone(db, h):
             from app.api.v1.ptx.complaints import desk_withdrew as ptx_withdrew
-            await ptx_withdrew(db, t.tenant_id, h.module_ref, text)
+            from app.api.v1.uch.recovery import desk_withdrew as uch_withdrew
+            await (uch_withdrew if h.module_code == "UCH" else ptx_withdrew)(db, t.tenant_id, h.module_ref, text)
     h.status, h.note = WITHDRAWN, reason
     await db.flush()
 
@@ -230,7 +246,8 @@ async def send_change(db: AsyncSession, t: GrvTicket, note: Optional[str] = None
                            ward_id=t.ward_id if place else None, answer_=answer, level=level, note=note)
     else:
         from app.api.v1.ptx.complaints import desk_changed as ptx_changed
-        await ptx_changed(db, t.tenant_id, h.module_ref, due_at=due, level=level, note=note)
+        from app.api.v1.uch.recovery import desk_changed as uch_changed
+        await (uch_changed if h.module_code == "UCH" else ptx_changed)(db, t.tenant_id, h.module_ref, due_at=due, level=level, note=note)
 
 
 async def reopened(db: AsyncSession, t: GrvTicket, reason: str) -> None:
@@ -245,7 +262,8 @@ async def reopened(db: AsyncSession, t: GrvTicket, reason: str) -> None:
             await desk_reopened(db, t.tenant_id, h.module_ref, reason, t.sla_due_at)
         else:
             from app.api.v1.ptx.complaints import desk_reopened as ptx_reopened
-            await ptx_reopened(db, t.tenant_id, h.module_ref, reason, t.sla_due_at)
+            from app.api.v1.uch.recovery import desk_reopened as uch_reopened
+            await (uch_reopened if h.module_code == "UCH" else ptx_reopened)(db, t.tenant_id, h.module_ref, reason, t.sla_due_at)
         await db.flush()
     elif h.status == WITHDRAWN:
         await hand_over(db, t)
@@ -369,9 +387,11 @@ async def list_area_incidents(ward_id: Optional[str] = Query(None, alias="wardId
 
 async def _work_lists(db: AsyncSession, tenant_id: str) -> Dict[str, List[Dict]]:
     from app.api.v1.ptx.assess import codes
+    from app.api.v1.uch.common import get_setting as uch_setting
     from app.api.v1.water.calls import call_types
     return {"WTR": [{"code": k.code, "nameEn": k.name_en, "nameTe": k.name_te} for k in (await call_types(db, tenant_id)).values() if k.is_active],
-            "PTX": [{"code": c, "nameEn": k.name_en, "nameTe": k.name_te} for c, k in (await codes(db, tenant_id, "COMPLAINT_CATEGORY")).items()]}
+            "PTX": [{"code": c, "nameEn": k.name_en, "nameTe": k.name_te} for c, k in (await codes(db, tenant_id, "COMPLAINT_CATEGORY")).items()],
+            "UCH": [{"code": k["code"], "nameEn": k["name"], "nameTe": k["nameTe"]} for k in (await uch_setting(db, tenant_id, "disputes"))["kinds"]]}
 
 
 @router.get("/handoffs/options")

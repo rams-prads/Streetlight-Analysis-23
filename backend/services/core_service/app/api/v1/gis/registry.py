@@ -35,6 +35,8 @@ FIRE_LEGEND = [("Low risk", PAID), ("Moderate", DUE), ("High", "#C2571A"), ("Sev
 HYDRANT = "#1565C0"
 HYDRANT_COLOURS = {"WORKING": HYDRANT, "NOT_WORKING": ARREARS, "UNKNOWN": NONE}
 LOSS_COLOURS = {"GOOD": PAID, "NEAR": DUE, "HIGH": ARREARS, "NONE": NONE}
+PARK_COLOURS = {"FREE": PAID, "BUSY": DUE, "FULL": ARREARS}
+EVENT_COLOURS = {"ASKED": DUE, "AGREED": "#1565C0", "PERMITTED": PAID}
 FAULT_COLOURS = {"LEAK": DUE, "BURST": ARREARS, "ILLEGAL": "#7A2E8E"}
 
 # who may see a layer
@@ -192,6 +194,19 @@ LAYERS: List[LayerDef] = [
              _legend([("With the licensing desk", "#1565C0"), ("Waiting for payment", DUE), ("Returned to the trader", "#80A0AF")], "circle"),
              "Applications for a licence, a change or a move that are not decided yet", default_on=False),
 
+    LayerDef("uch-parking", "Parking places", "Parking and public places", "UCH", "polygon", EVERYONE, None, p.uch_parking,
+             {"type": "fill", "by": "state", "colors": PARK_COLOURS, "opacity": 0.55, "outline": "#0B2A5B", "width": 4, "radius": 7, "labels": True},
+             _legend([("Bays free", PAID), ("Nearly full", DUE), ("Full", ARREARS)], "fill"), "Bays on roads, lots and grounds, with how many are free now", default_on=False),
+    LayerDef("uch-spaces", "Parks, grounds and halls to book", "Parking and public places", "UCH", "point", EVERYONE, None, p.uch_spaces,
+             {"type": "circle", "icon": "plant", "by": "state", "colors": {"FREE": PAID, "IN_USE": DUE}, "radius": 7, "outline": "#ffffff"},
+             _legend([("Free now", PAID), ("In use now", DUE)], "circle"), "Places the city lets for functions and meetings", default_on=False),
+    LayerDef("uch-events", "Processions, pandals and rallies", "Parking and public places", "UCH", "polygon", STAFF, "events.view", p.uch_events,
+             {"type": "fill", "by": "state", "colors": EVENT_COLOURS, "opacity": 0.5, "outline": "#0B2A5B", "width": 5, "radius": 7, "labels": True},
+             _legend([("Asked for", DUE), ("Agreed, to be paid", "#1565C0"), ("Permitted", PAID)], "fill"), "Permits to use a road that are asked for or still to come", default_on=False),
+    LayerDef("uch-fines", "Spot fines for waste", "Parking and public places", "UCH", "point", STAFF, "fines.view", p.uch_fines,
+             {"type": "circle", "icon": "alert", "by": "state", "colors": {"DUE": ARREARS, "PAID": "#80A0AF"}, "radius": 6, "outline": "#ffffff"},
+             _legend([("Not paid", ARREARS), ("Paid", "#80A0AF")], "circle"), "Where fines were issued over the last ninety days", default_on=False),
+
     # ---- The citizen's own places ----
     LayerDef("my-properties", "My properties", "My places", "PTX", "polygon", CITIZEN, None, p.my_properties,
              {"type": "fill", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "opacity": 0.5, "outline": "#0B2A5B", "width": 2.5,
@@ -238,6 +253,7 @@ VIEWS = [
     ("siting", "Roads and land use", "ri-road-map-line", ["wards", "city-landuse", "city-roads", "city-places"]),
     ("vending", "Street vending", "ri-store-3-line", ["wards", "trl-vend-zones", "trl-vend-spots", "trl-vend-units"]),
     ("gaps", "Unlicensed and expired", "ri-alarm-warning-line", ["wards", "trl-lost-fees", "trl-lapsed", "trl-suspects"]),
+    ("public", "Parking and events", "ri-parking-box-line", ["wards", "uch-parking", "uch-spaces", "uch-events"]),
     ("fire", "Fire risk", "ri-fire-line", ["wards", "fnc-buildings", "fnc-hydrants"]),
 ]
 

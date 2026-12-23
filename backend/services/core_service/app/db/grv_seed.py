@@ -519,6 +519,34 @@ async def _seed_handoffs(db: AsyncSession) -> None:
     await db.commit()
 
 
+CHARGE_SUBS = [  # (code, English, Telugu, words, what it is in User Charges)
+    ("WASTE", "The waste charge is wrong", "చెత్త రుసుము తప్పుగా ఉంది", ["waste charge", "garbage charge", "garbage bill"], "CHARGE"),
+    ("NOT_COLLECTED", "Billed, but waste is not collected", "బిల్లు వచ్చింది, కానీ చెత్త తీసుకెళ్లడం లేదు", ["charged but"], "NOT_COLLECTED"),
+    ("PAYMENT", "A payment is not shown", "చెల్లింపు కనిపించడం లేదు", ["receipt"], "PAYMENT"), ("FINE", "A fine is wrong", "జరిమానా తప్పు", ["spot fine", "wrongly fined"], "FINE"),
+    ("BOOKING", "A booking, road permit or deposit", "బుకింగ్, రోడ్డు అనుమతి లేదా డిపాజిట్", ["booking", "deposit", "pandal"], "BOOKING"),
+    ("PARKING", "A parking charge, fine or towing", "పార్కింగ్ రుసుము, జరిమానా లేదా టోయింగ్", ["parking fine", "towed", "clamped"], "PARKING"),
+]
+
+
+async def _seed_charge_kind(db: AsyncSession) -> None:
+    """The kind of complaint that User Charges answers (UCH-FR-013). Once per city, on existing databases too."""
+    kind, depts = "CHARGES", set((await db.execute(select(GrvDepartment.code).where(GrvDepartment.tenant_id == TENANT))).scalars().all())
+    if "REVENUE" not in depts or await db.scalar(select(GrvCategory.id).where(GrvCategory.tenant_id == TENANT, GrvCategory.code == kind)):
+        return
+    after = await db.scalar(select(GrvCategory.sort_order).where(GrvCategory.tenant_id == TENANT, GrvCategory.code == "PAYMENT_MISSING"))
+    db.add(GrvCategory(tenant_id=TENANT, code=kind, department_code="REVENUE", name_en="Waste charge, fine, booking or parking", name_te="చెత్త రుసుము, జరిమానా, బుకింగ్ లేదా పార్కింగ్", sla_hours=360,
+                       default_priority="NORMAL", keywords_json=json.dumps(["waste charge", "garbage charge", "user charge", "spot fine", "parking charge", "parking fine"]), icon="ri-exchange-dollar-line", sort_order=after or 90))
+    db.add(GrvCategoryRule(tenant_id=TENANT, category_code=kind, request_type="COMPLAINT", module_code="UCH", updated_by=SEED_ACTOR))
+    db.add(GrvHandoffRule(tenant_id=TENANT, category_code=kind, subcategory_code="", module_code="UCH", work_code="CHARGE", updated_by=SEED_ACTOR))
+    for i, (code, en, te, words, work) in enumerate(CHARGE_SUBS):
+        db.add(GrvSubcategory(tenant_id=TENANT, category_code=kind, code=code, name_en=en, name_te=te, keywords_json=json.dumps(words), sort_order=i, updated_by=SEED_ACTOR))
+        db.add(GrvHandoffRule(tenant_id=TENANT, category_code=kind, subcategory_code=code, module_code="UCH", work_code=work, updated_by=SEED_ACTOR))
+    office = await db.scalar(select(GrvSetting).where(GrvSetting.tenant_id == TENANT, GrvSetting.key == "evidence.officeKinds"))
+    if office is not None and kind not in json.loads(office.value_json):
+        office.value_json = json.dumps(json.loads(office.value_json) + [kind])
+    await db.commit()
+
+
 async def seed_grv_data(db: AsyncSession) -> None:
     from app.db.grv_insight_seed import seed_articles
     from app.db.grv_rti_seed import seed_rti_data
@@ -531,6 +559,7 @@ async def seed_grv_data(db: AsyncSession) -> None:
     await seed_articles(db)
     if settings.ENVIRONMENT != "development":
         await _seed_handoffs(db)
+        await _seed_charge_kind(db)
         await seed_rti_data(db, development=False)
         return
     await _seed_accounts(db)
@@ -538,6 +567,7 @@ async def seed_grv_data(db: AsyncSession) -> None:
     if not done and created:
         await _seed_demo(db)
     await _seed_handoffs(db)
+    await _seed_charge_kind(db)
     await _seed_demo_assets(db)
     await _seed_demo_representatives(db)
     await _seed_demo_day(db)

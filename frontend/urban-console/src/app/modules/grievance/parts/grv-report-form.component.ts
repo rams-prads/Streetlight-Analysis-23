@@ -124,7 +124,7 @@ export class GrvReportFormComponent implements OnInit {
   /** The number the module that does this work goes by; asked for, never required. */
   numberLabel(): string {
     const module = this.chosen()?.moduleCode;
-    return module === 'PTX' ? this.L('Property number', 'ఆస్తి సంఖ్య') : module === 'WTR' ? this.L('Water connection number', 'నీటి కనెక్షన్ సంఖ్య') : '';
+    return module === 'PTX' ? this.L('Property number', 'ఆస్తి సంఖ్య') : module === 'WTR' ? this.L('Water connection number', 'నీటి కనెక్షన్ సంఖ్య') : module === 'UCH' ? this.L('Account, bill or fine number', 'ఖాతా, బిల్లు లేదా జరిమానా సంఖ్య') : '';
   }
 
   /** Name for the chosen kind of complaint. */

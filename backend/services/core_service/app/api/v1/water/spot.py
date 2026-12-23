@@ -185,6 +185,7 @@ async def special_cancel(request_no: str, payload: ReasonIn, ctx: WaterContext =
 
 async def combined(db: AsyncSession, tenant_id: str, prop: PtxProperty) -> Dict[str, Any]:
     from app.api.v1.ptx.common import balances as tax_balances, dues_total as tax_total
+    from app.api.v1.uch.billing import on_property
     tax = tax_total(await tax_balances(db, tenant_id, prop.id))
     conns = (await db.execute(select(WaterConnection).where(WaterConnection.tenant_id == tenant_id, WaterConnection.status != "CLOSED", _on_property(prop))
                               .order_by(WaterConnection.consumer_no))).scalars().all()
@@ -195,7 +196,9 @@ async def combined(db: AsyncSession, tenant_id: str, prop: PtxProperty) -> Dict[
         last = await db.scalar(select(WaterBill).where(WaterBill.connection_id == c.id).order_by(WaterBill.period_from.desc()).limit(1))
         total += Decimal(str(dues["totalDue"]))
         water.append({"consumerNo": c.consumer_no, "consumerName": c.consumer_name, "billNo": last.bill_no if last else None, "dueDate": last.due_date if last else None, "due": dues["totalDue"]})
-    return {"upin": prop.upin, "address": prop.address, "propertyTax": float(tax), "water": water, "total": float(money(total))}
+    charges = [{**x, "due": float(x["due"])} for x in await on_property(db, tenant_id, prop.id)]  # waste and other user charges (UCH-FR-007)
+    total += sum((Decimal(str(x["due"])) for x in charges), Decimal("0"))
+    return {"upin": prop.upin, "address": prop.address, "propertyTax": float(tax), "water": water, "userCharges": charges, "total": float(money(total))}
 
 
 async def combined_on(db: AsyncSession, tenant_id: str) -> bool:

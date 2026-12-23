@@ -1,8 +1,9 @@
-import { AfterViewInit, Component, ElementRef, HostListener, OnInit, computed, input, output, signal, viewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, OnInit, computed, effect, input, output, signal, viewChild } from '@angular/core';
 import { compressPhoto, currentPosition, dataUrlToBlob } from '../device/device';
 import { IconComponent } from '../components/icon/icon.component';
 import { ErrorSummaryComponent, FieldComponent, PjFormError } from '../ui';
-import { Ask, AskField, AskOption, AskValues, RegisterApi, askBody, askProblems, askShown, askStart } from './ask';
+import { ShapeKind, ShapeMapComponent } from '../ui/shape-map.component';
+import { Ask, AskField, AskOption, AskPreview, AskValues, RegisterApi, askBody, askProblems, askShown, askStart, shapeKindOf } from './ask';
 
 /** Plain words for what the server refused. */
 export function refusalText(err: any): string {
@@ -21,7 +22,7 @@ export function refusalText(err: any): string {
 @Component({
   selector: 'pj-ask',
   standalone: true,
-  imports: [ErrorSummaryComponent, FieldComponent, IconComponent],
+  imports: [ErrorSummaryComponent, FieldComponent, IconComponent, ShapeMapComponent],
   template: `
     @let a = ask();
     <div class="ptx-modal-backdrop" (click)="cancel()"></div>
@@ -63,11 +64,25 @@ export function refusalText(err: any): string {
                       @if (placeProblem() || err(f.key + '-place')) { <p class="ask-error" role="alert">{{ placeProblem() || err(f.key + '-place') }}</p> }
                     </div>
                   }
+                  @case ('shape') {
+                    <div class="ask-shape" [id]="f.key" tabindex="-1" role="group" [attr.aria-label]="f.label">
+                      <span class="ask-shape-label">{{ f.label }}</span>@if (f.hint) { <span class="pj-field-hint">{{ f.hint }}</span> }
+                      <pj-shape-map [draw]="kindOf(f)" [points]="v()[f.key]" (pointsChange)="set(f.key, $event)" [label]="f.label" [te]="!!a.te" />
+                      @if (err(f.key)) { <p class="ask-error" role="alert">{{ err(f.key) }}</p> }
+                    </div>
+                  }
                   @default { <pj-field [label]="f.label" [hint]="f.hint || ''" [optional]="!!f.optional" [error]="err(f.key)"><input class="pj-input" [type]="typeOf(f)" [attr.inputmode]="f.kind === 'number' || f.kind === 'money' ? 'decimal' : null" [attr.step]="f.kind === 'number' || f.kind === 'money' ? 'any' : null" [attr.min]="f.kind === 'text' ? null : f.min" [attr.max]="f.kind === 'text' ? null : f.max" [attr.maxlength]="f.kind === 'text' ? 200 : null" autocomplete="off" [id]="f.key" [value]="v()[f.key]" (input)="set(f.key, $any($event.target).value)" /></pj-field> }
                 }
               </div>
             }
           </div>
+          @if (worked(); as w) {
+            <section class="ask-worked" [class.wait]="working()" aria-live="polite" [attr.aria-label]="L('What this comes to', 'మొత్తం వివరాలు')">
+              <dl>@for (r of w.rows; track r.label) { <div [class.strong]="r.strong"><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd></div> }</dl>
+              @if (w.note) { <p>{{ w.note }}</p> }
+              @if (w.problem) { <p class="ask-error">{{ w.problem }}</p> }
+            </section>
+          }
           <button type="submit" hidden></button>
         </form>
       </div>
@@ -79,6 +94,7 @@ export function refusalText(err: any): string {
   `,
   styles: `
     .ask-title:focus { outline: none; }
+    .ptx-modal-form { display: grid; gap: var(--pj-space-4); min-width: 0; }
     .ask-intro { margin: 0; }
     .ask-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--pj-space-4); align-items: end; min-width: 0; }
     .ask-grid > div { min-width: 0; }
@@ -86,12 +102,22 @@ export function refusalText(err: any): string {
     .ask-error { margin: 0; color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
     .ask-place { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2) var(--pj-space-3); margin-top: var(--pj-space-3); }
     .ask-place .ask-error { flex-basis: 100%; }
+    .ask-shape { display: flex; flex-direction: column; gap: var(--pj-space-2); }
+    .ask-shape:focus { outline: none; }
+    .ask-shape-label { font-weight: var(--pj-weight-bold); }
+    .ask-worked { display: flex; flex-direction: column; gap: var(--pj-space-2); padding: var(--pj-space-3) var(--pj-space-4); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-sm); background: var(--pj-canvas); transition: opacity var(--pj-motion-fast) var(--pj-ease); }
+    .ask-worked.wait { opacity: 0.6; }
+    .ask-worked p { margin: 0; }
+    .ask-worked dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--pj-space-1) var(--pj-space-5); margin: 0; }
+    .ask-worked dl div { display: flex; justify-content: space-between; gap: var(--pj-space-3); min-width: 0; }
+    .ask-worked dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+    .ask-worked .strong { font-weight: var(--pj-weight-bold); }
     .ask-chips { display: flex; flex-wrap: wrap; gap: var(--pj-space-2); margin: var(--pj-space-2) 0 0; padding: 0; list-style: none; }
     .ask-chips button { display: inline-flex; align-items: center; gap: var(--pj-space-1); min-height: var(--pj-touch-min); padding: 0 var(--pj-space-3); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-full); background: var(--pj-surface); color: var(--pj-navy); font: inherit; cursor: pointer; }
     .ask-chips button:hover { border-color: var(--pj-navy); }
   `,
 })
-export class AskDialogComponent implements OnInit, AfterViewInit {
+export class AskDialogComponent implements OnInit, AfterViewInit, OnDestroy {
   private static next = 0;
   readonly id = `pj-ask-${++AskDialogComponent.next}`;
   readonly ask = input.required<Ask>();
@@ -108,6 +134,35 @@ export class AskDialogComponent implements OnInit, AfterViewInit {
   readonly placeProblem = signal('');
   private readonly loaded = signal<Record<string, AskOption[] | null>>({});
   readonly shown = computed(() => askShown(this.ask(), this.v()));
+  readonly worked = signal<AskPreview | null>(null);
+  readonly working = signal(false);
+  private timer?: ReturnType<typeof setTimeout>;
+  private turn = 0;
+
+  constructor() {
+    // the price is asked for once the person pauses; an answer to older words is dropped
+    effect(() => {
+      const p = this.ask().preview, v = this.v();
+      if (!p || !Object.keys(v).length) return;
+      clearTimeout(this.timer);
+      const turn = ++this.turn;
+      if (!p.ready(v)) { this.worked.set(null); return; }
+      this.working.set(true);
+      this.timer = setTimeout(() => p.load(askBody({ ...this.ask(), body: undefined }, v)).subscribe({
+        next: (w) => { if (turn === this.turn) { this.worked.set(w); this.working.set(false); } },
+        error: (e) => { if (turn === this.turn) { this.worked.set({ rows: [], problem: refusalText(e) }); this.working.set(false); } },
+      }), 400);
+    });
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.timer);
+    this.turn++;
+  }
+
+  kindOf(f: AskField): ShapeKind {
+    return shapeKindOf(f, this.v());
+  }
 
   ngOnInit(): void {
     this.v.set(askStart(this.ask().fields));
@@ -125,11 +180,11 @@ export class AskDialogComponent implements OnInit, AfterViewInit {
   }
 
   wide(f: AskField): boolean {
-    return ['long', 'choice', 'many', 'tick', 'files', 'proof'].includes(f.kind);
+    return ['long', 'choice', 'many', 'tick', 'files', 'proof', 'shape'].includes(f.kind);
   }
 
   typeOf(f: AskField): string {
-    return ({ mobile: 'tel', date: 'date', moment: 'datetime-local', number: 'number', money: 'number' } as Record<string, string>)[f.kind] || 'text';
+    return ({ mobile: 'tel', date: 'date', moment: 'datetime-local', time: 'time', number: 'number', money: 'number' } as Record<string, string>)[f.kind] || 'text';
   }
 
   optionsOf(f: AskField): AskOption[] {

@@ -36,6 +36,7 @@ export interface OverrideChange {
 export const LIVE_MATRIX_MODULES = [
   { code: 'PTX', name: 'Property Tax (PTX)' },
   { code: 'WTR', name: 'Water & Utility Billing (WTR)' },
+  { code: 'UCH', name: 'User Charges (UCH)' },
 ];
 
 /** Every role string either module's PERMISSIONS actually use, with a name worth showing in a column header. */
@@ -52,6 +53,8 @@ export const ROLE_LABELS: Record<string, string> = {
   water_officer: 'Water officer',
   meter_reader: 'Meter reader',
   water_field_staff: 'Water field staff',
+  parking_attendant: 'Parking attendant',
+  parking_contractor: 'Parking contractor',
 };
 
 export function roleLabel(role: string): string {
