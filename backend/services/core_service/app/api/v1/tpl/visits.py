@@ -16,10 +16,12 @@ from app.schemas.tpl import ActIn, ReasonIn
 from .cases import FLOWS, Act, ask
 from .common import TplContext, audit, day_te, day_text, get_setting, new_doc_no, note, tpl_context, ward_number, wards_of
 from .forms import option, read
+from .handoff import after_save
 
 router = APIRouter()
 V = TplVisit
 PURPOSES = {"SITE": "Look at the site", "WORKS": "Check the works", "STOPPED": "See whether work stopped", "REMOVAL": "Seal, remove or take down"}
+PURPOSES_TE = {"SITE": "స్థల పరిశీలన", "WORKS": "పనుల పరిశీలన", "STOPPED": "పని ఆగిందో లేదో పరిశీలన", "REMOVAL": "సీలు లేదా తొలగింపు"}
 
 
 async def inspectors(db: AsyncSession, tenant_id: str) -> List[Dict[str, Any]]:
@@ -58,7 +60,7 @@ async def waiting_visit(db: AsyncSession, tenant_id: str, case_no: str) -> Optio
 
 
 def visit_dict(v: TplVisit, wards: Optional[Dict[str, Any]] = None, public: bool = False) -> Dict[str, Any]:
-    return {"visitNo": v.visit_no, "refNo": v.ref_no, "purpose": v.purpose, "purposeText": PURPOSES[v.purpose], "title": v.title, "wardNumber": ward_number(wards or {}, v.ward_id), "latitude": v.latitude, "longitude": v.longitude, "plannedOn": v.planned_on,
+    return {"visitNo": v.visit_no, "refNo": v.ref_no, "purpose": v.purpose, "purposeText": PURPOSES[v.purpose], "purposeTextTe": PURPOSES_TE[v.purpose], "title": v.title, "wardNumber": ward_number(wards or {}, v.ward_id), "latitude": v.latitude, "longitude": v.longitude, "plannedOn": v.planned_on,
             "assignedTo": None if public else v.assigned_to, "state": v.state, "doneBy": None if public else v.done_by, "doneAt": v.done_at, "awayM": v.away_m, "photos": loads(v.photos_json, []), "found": loads(v.found_json, {}), "note": v.note,
             "late": v.state == "PLANNED" and v.planned_on < today()}
 
@@ -149,6 +151,7 @@ async def report(visit_no: str, p: ActIn, ctx: TplContext = Depends(tpl_context)
     flow = FLOWS[case.kind]
     said = await flow.visited(db, ctx, case, v, found) if flow.visited else None
     await db.commit()
+    await after_save(db, ctx)
     return {"visitNo": v.visit_no, "awayM": v.away_m, "message": said or ("Visit reported." + (f" You were {v.away_m} m from the site; the report says so." if far else ""))}
 
 

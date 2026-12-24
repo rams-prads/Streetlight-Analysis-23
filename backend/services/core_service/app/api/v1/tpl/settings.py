@@ -60,7 +60,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
                   {"code": "ARCH", "name": "Arch or bus shelter", "nameTe": "ఆర్చి లేదా బస్ షెల్టర్"}],
         "zones": [{"code": "A", "name": "Main roads"}, {"code": "B", "name": "Other roads"}],
         "yearlyPerSqm": {"HOARDING": {"A": 1200, "B": 700}, "DIGITAL": {"A": 3000, "B": 1800}, "SIGN": {"A": 600, "B": 400}, "ARCH": {"A": 900, "B": 600}},
-        "deposit": 5000, "apartM": 50, "remindDays": 30, "bannerDays": 7, "removalCost": 5000, "isSample": True},
+        "deposit": 5000, "apartM": 50, "remindDays": 30, "bannerDays": 7, "bannerPerSqmDay": 10, "removalCost": 5000, "isSample": True},
     "towers": {
         "kinds": [{"code": "GROUND", "name": "Tower on the ground", "nameTe": "నేలపై టవర్"}, {"code": "ROOF", "name": "Tower on a roof", "nameTe": "భవనంపై టవర్"}, {"code": "POLE", "name": "Pole or small cell", "nameTe": "స్తంభం లేదా స్మాల్ సెల్"},
                   {"code": "CABLE", "name": "Cable under or over a road", "nameTe": "రోడ్డు కింద లేదా పైన కేబుల్"}],

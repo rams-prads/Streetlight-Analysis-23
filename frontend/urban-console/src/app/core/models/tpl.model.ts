@@ -13,6 +13,7 @@ export interface TplOptions {
   collect: string[];
   wards: { id: string; number: number; name: string }[];
   kinds: TplKind[];
+  adverts: { kinds: TplChoice[]; zones: TplChoice[]; apartM: number };
 }
 
 /** A piece of the plan, a road or a protected area, drawn on the planning map. */
@@ -34,7 +35,10 @@ export interface TplShape {
   limit?: ShapeGeometry | null;
   touches?: boolean;
   problem?: boolean;
+  /** A plot kept by the city until the works are done. */
+  held?: boolean;
   label?: string;
+  nameTe?: string;
 }
 export interface TplShapes { landUse: TplShape[]; roads: TplShape[]; areas: TplShape[] }
 
@@ -81,10 +85,17 @@ export interface TplCaseRow {
 }
 
 export interface TplAction { code: string; label: string; labelTe?: string; tone: 'main' | 'plain' | 'danger'; locked: string | null; intro: string | null; fields: TplField[] }
-export interface TplCheckLine { state: 'ok' | 'fail' | 'warn' | 'info'; what: string; text: string; source: string | null }
+export interface TplCheckLine { state: 'ok' | 'fail' | 'warn' | 'info'; what: string; whatTe?: string; text: string; textTe?: string; source: string | null }
+/** A new application of a kind: what it asks, and which answers its price and drawing are worked out from. */
+export interface TplForm { kind: string; name: string; nameTe: string; about: string; aboutTe: string; preview?: string[] | null; fields: TplField[] }
+export interface TplPreview { rows: { label: string; labelTe?: string; value: string; strong?: boolean }[]; problem?: string; warn?: string[]; warnTe?: string[]; marked?: TplShape[] }
+/** A plot, road or open space of a layout, or a new part of a plot. */
+export interface TplPiece { plotNo: string; kind: 'PLOT' | 'ROAD' | 'OPEN_SPACE' | 'AMENITY' | 'UTILITY'; kindText: string; kindTextTe: string; areaSqm: number; held: boolean; releasedOn: string | null; upin: string | null; deedNo: string | null }
+export interface TplWork { code: string; name: string; nameTe?: string; freesPercent: number; state: 'WAITING' | 'TO_CHECK' | 'PASSED' | 'FAILED'; on?: string; left?: string }
+export interface TplObjectionRow { objectionNo: string; person: string; text: string; state: 'OPEN' | 'ACCEPTED' | 'REJECTED'; answer: string | null; createdAt: string }
 export interface TplPaperRef { ref: string; title: string }
 export interface TplVisitRow {
-  visitNo: string; refNo: string; purpose: string; purposeText: string; title: string; wardNumber: number | null; latitude: number | null; longitude: number | null; plannedOn: string; assignedTo: string | null; state: 'PLANNED' | 'DONE' | 'CALLED_OFF';
+  visitNo: string; refNo: string; purpose: string; purposeText: string; purposeTextTe: string; title: string; wardNumber: number | null; latitude: number | null; longitude: number | null; plannedOn: string; assignedTo: string | null; state: 'PLANNED' | 'DONE' | 'CALLED_OFF';
   doneBy: string | null; doneAt: string | null; awayM: number | null; photos: string[]; found: Record<string, any>; note: string | null; late: boolean; distanceM?: number | null;
 }
 
@@ -102,6 +113,11 @@ export interface TplCase extends TplCaseRow {
   decisionNote: string | null;
   ask: string | null;
   hasPaper: boolean;
+  marked?: TplShape[];
+  plots?: TplPiece[];
+  works?: TplWork[];
+  notice?: { on: string; until: string; text: string; open: boolean };
+  objections?: TplObjectionRow[];
   actions: TplAction[];
   history: { text: string; textTe: string; at: string; actor?: string }[];
   [more: string]: any;

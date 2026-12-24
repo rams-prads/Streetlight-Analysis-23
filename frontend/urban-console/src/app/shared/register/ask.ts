@@ -1,11 +1,12 @@
 import { Observable } from 'rxjs';
-import { ShapeKind, shapeOfPoints } from '../ui/shape-map.component';
+import { ShapeBeside, ShapeKind, shapeOfPoints } from '../ui/shape-map.component';
+import { asCollection } from './map-file';
 
 /** One step a person can take on a record, as a form: what is asked, and where the answers are sent. */
 
 export interface AskOption { value: string; text: string; help?: string }
 
-export type AskKind = 'text' | 'long' | 'mobile' | 'date' | 'moment' | 'time' | 'number' | 'money' | 'select' | 'choice' | 'many' | 'tick' | 'files' | 'proof' | 'shape';
+export type AskKind = 'text' | 'long' | 'mobile' | 'date' | 'moment' | 'time' | 'number' | 'money' | 'select' | 'choice' | 'many' | 'tick' | 'files' | 'proof' | 'shape' | 'mapfile';
 export type AskValues = Record<string, any>;
 
 export interface AskField {
@@ -38,7 +39,7 @@ export interface AskField {
 }
 
 /** What the server works out from the answers so far: a price, whether the place is free. */
-export interface AskPreview { rows: { label: string; value: string; strong?: boolean }[]; problem?: string; note?: string; /** Worth knowing, but no reason to stop. */ warn?: string[] }
+export interface AskPreview { rows: { label: string; value: string; strong?: boolean }[]; problem?: string; note?: string; /** Worth knowing, but no reason to stop. */ warn?: string[]; /** What the answers draw, shown on the form's map. */ shapes?: ShapeBeside[] }
 
 export interface Ask {
   heading: string;
@@ -72,10 +73,15 @@ export interface RegisterApi {
 const NUMBERS: AskKind[] = ['number', 'money'];
 const isEmpty = (v: any) => v == null || (Array.isArray(v) ? !v.length : String(v).trim() === '');
 
+/** Every question this names has an answer, as far as it is asked at all: enough to work something out from. */
+export function askHas(fields: AskField[], v: AskValues, keys: string[]): boolean {
+  return keys.every((k) => { const f = fields.find((x) => x.key === k); return !f || (!!f.when && !f.when(v)) || !isEmpty(v[k]); });
+}
+
 export function askStart(fields: AskField[]): AskValues {
   const v: AskValues = {};
   for (const f of fields) {
-    v[f.key] = f.kind === 'proof' ? { photoRef: '', latitude: null, longitude: null } : (f.value ?? (['many', 'files', 'shape'].includes(f.kind) ? [] : f.kind === 'tick' ? false : ''));
+    v[f.key] = f.kind === 'proof' ? { photoRef: '', latitude: null, longitude: null } : (f.value ?? (['many', 'files', 'shape', 'mapfile'].includes(f.kind) ? [] : f.kind === 'tick' ? false : ''));
   }
   return v;
 }
@@ -113,7 +119,7 @@ export function askProblems(ask: Ask, v: AskValues): { fieldId: string; text: st
       continue;
     }
     if (isEmpty(x)) {
-      if (!f.optional) add(f, f.missing || (te ? `${f.label}: నమోదు చేయండి` : `${['select', 'choice', 'many', 'date', 'moment', 'time'].includes(f.kind) ? 'Choose' : f.kind === 'files' ? 'Attach' : 'Enter'} ${/^(the|who|what|why|how|when|where)\b/i.test(f.label) ? lower(f.label) : `the ${lower(f.label)}`}`));
+      if (!f.optional) add(f, f.missing || (te ? `${f.label}: నమోదు చేయండి` : `${['select', 'choice', 'many', 'date', 'moment', 'time'].includes(f.kind) ? 'Choose' : ['files', 'mapfile'].includes(f.kind) ? 'Attach' : 'Enter'} ${/^(the|who|what|why|how|when|where)\b/i.test(f.label) ? lower(f.label) : `the ${lower(f.label)}`}`));
       continue;
     }
     if (f.kind === 'mobile' && !/^[6-9]\d{9}$/.test(String(x).trim())) add(f, te ? '10 అంకెల మొబైల్ సంఖ్య నమోదు చేయండి' : 'Enter a 10-digit mobile number');
@@ -137,6 +143,7 @@ export function askBody(ask: Ask, v: AskValues): any {
     const x = v[f.key];
     if (f.kind === 'proof') Object.assign(out, { photoRef: x.photoRef || null, latitude: x.latitude, longitude: x.longitude });
     else if (f.kind === 'files') out[f.key] = x.map((d: { ref: string }) => d.ref);
+    else if (f.kind === 'mapfile') out[f.key] = x.length ? asCollection(x) : null;
     else if (f.kind === 'shape') out[f.key] = shapeOfPoints(x, shapeKindOf(f, v));
     else if (f.kind === 'tick' || f.kind === 'many') out[f.key] = x;
     else if (isEmpty(x)) out[f.key] = null;

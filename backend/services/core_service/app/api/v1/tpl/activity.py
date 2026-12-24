@@ -19,7 +19,7 @@ router = APIRouter()
 Say = Callable[[Dict[str, Any], str], str]
 AREAS = {"CASES": "Applications and cases", "PLANS": "Plans", "RULES": "Rules and protected areas", "ROADS": "Roads and rights", "MONEY": "Money", "SETUP": "Settings and nightly work"}
 # the page that opens each kind of record, under the names the screens use
-PAGES = {"case": "case", "CASE": "case", "plan": "plan", "PLAN": "plan", "area": "areas", "AREA": "areas", "receipt": "receipts", "adjustment": "changes", "road": "road", "ROAD": "road", "tdr": "tdr", "TDR": "tdr"}
+PAGES = {"case": "case", "CASE": "case", "plan": "plan", "PLAN": "plan", "area": "areas", "AREA": "areas", "receipt": "receipts", "adjustment": "changes", "road": "road", "ROAD": "road", "tdr": "tdr", "TDR": "tdr", "street": "street", "STREET": "street", "ad-site": "sites", "handoff": "handoffs"}
 
 
 def _why(v: Dict[str, Any], key: str = "reason") -> str:
@@ -46,6 +46,12 @@ ACTIONS: Dict[str, Tuple[str, Say]] = {
     "AREA_CHANGED": ("RULES", lambda v, no: f"Changed the protected area {v.get('name') or no}{_why(v)}"),
     "AREA_ENDED": ("RULES", lambda v, no: f"Ended the protected area {v.get('name') or no}{_why(v)}"),
     "AREA_FILE": ("RULES", lambda v, no: f"Loaded a file of protected areas, {v.get('loaded') or 0} of them"),
+    "SITE_ADDED": ("SETUP", lambda v, no: f"Added the hoarding site {no}, {v.get('name') or ''}".rstrip(", ")),
+    "SITE_CHANGED": ("SETUP", lambda v, no: f"Changed the hoarding site {no}, {v.get('name') or ''}".rstrip(", ")),
+    "STREET_PROPOSED": ("ROADS", lambda v, no: f"Proposed the street name {v.get('name') or no}"),
+    "STREET_DECIDED": ("ROADS", lambda v, no: f"Recorded that the Council {'agreed to' if v.get('approve') else 'did not agree to'} street name {no}, resolution {v.get('resolutionNo') or ''}".rstrip(", ")),
+    "DOORS_NUMBERED": ("ROADS", lambda v, no: f"Numbered {v.get('doors') or 0} doors on street {no}"),
+    "HANDOFF_AGAIN": ("CASES", lambda v, no: f"Sent {no} to the other module again"),
     "PAYMENT_TAKEN": ("MONEY", lambda v, no: f"Took {inr(v.get('amount') or 0)} for {no}, receipt {v.get('receiptNo', '')}"),
     "CHEQUE_RETURNED": ("MONEY", lambda v, no: f"Marked the cheque of receipt {no} as returned{_why(v)}"),
     "DAY_CLOSED": ("MONEY", lambda v, no: "Closed the day and handed over the cash"),
@@ -113,7 +119,9 @@ async def list_activity(search: Optional[str] = Query(None), area: Optional[str]
 
 
 MESSAGE_WORDS = {"RECEIVED": "Application received", "RECEIPT": "Receipt", "REFUND": "Refund", "CHEQUE_RETURNED": "Returned cheque", "REFUSED": "Refused", "SENT_BACK": "Something is needed", "CERTIFICATE": "Certificate ready", "OBJECTION_IN": "Objection received",
-                 "OBJECTION_OUT": "Objection answered"}
+                 "OBJECTION_OUT": "Objection answered", "NOTICE_OUT": "Public notice", "CHARGES": "Charges to pay", "ORDER_OUT": "Land use order", "DRAFT_OUT": "Draft layout approved",
+                 "WORKS_CHECKED": "Works checked", "PLOTS_FREE": "Plots released", "LAYOUT_OUT": "Final layout", "PLOTS_OUT": "Plots approved", "LRS_OUT": "Regularised", "REBATE_OVER": "Rebate over",
+                 "AD_LIVE": "Advertisement permitted", "AD_REMIND": "Advertisement ending", "AD_OVER": "Advertisement over", "TAKEN_DOWN": "Taken down by the city", "DEPOSIT_BACK": "Deposit returned", "PERMIT_OUT": "Telecom permit"}
 
 
 @router.get("/messages")

@@ -236,3 +236,36 @@ class AdjustIn(CamelModel):
     receipt_no: Optional[str] = Field(None, max_length=40)
     amount: Optional[Decimal] = Field(None, gt=0, max_digits=12, decimal_places=2)
     reason: str = Field(min_length=5, max_length=1000)
+
+
+class SiteIn(CamelModel):
+    name: str = Field(min_length=3, max_length=200)
+    kind: str = Field(max_length=12)
+    zone: str = Field(max_length=10)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    max_sqm: float = Field(gt=0, le=1000)
+    is_open: bool = True
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+
+class StreetIn(CamelModel):
+    name: str = Field(min_length=3, max_length=150)
+    name_te: Optional[str] = Field(default=None, max_length=150)
+    old_name: Optional[str] = Field(default=None, max_length=150)
+    prefix: Optional[str] = Field(default=None, max_length=20, pattern=r"^[A-Za-z0-9/-]*$")
+    reason: str = Field(min_length=10, max_length=2000)
+    geometry: Dict[str, Any]
+    road_key: Optional[str] = Field(default=None, max_length=120)
+
+    @field_validator("geometry")
+    @classmethod
+    def _line(cls, v):
+        return _shape(v, ("LineString", "MultiLineString"))
+
+
+class StreetDecideIn(CamelModel):
+    approve: bool
+    resolution_no: str = Field(min_length=2, max_length=80)
+    resolution_on: datetime.date
+    note: Optional[str] = Field(default=None, max_length=1000)

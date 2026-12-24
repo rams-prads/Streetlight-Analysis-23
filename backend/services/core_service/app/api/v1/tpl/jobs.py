@@ -4,6 +4,7 @@ from typing import Any, Awaitable, Callable, Dict, List
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .common import TplContext, audit
+from .handoff import note_new_numbers, try_again
 from .plans import forget_shapes, plans_due
 from .rules import rules_due
 
@@ -21,4 +22,7 @@ async def daily(db: AsyncSession, ctx: TplContext) -> Dict[str, Any]:
     await db.commit()
     if plans:
         await forget_shapes(ctx.tenant_id)
+    out["plotNumbers"] = await note_new_numbers(db, ctx)
+    await db.commit()
+    out["handedOver"] = await try_again(db, ctx)  # each is saved on its own
     return out

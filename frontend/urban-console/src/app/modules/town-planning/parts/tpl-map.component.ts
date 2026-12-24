@@ -6,6 +6,7 @@ import { TplService } from '../../../core/services/tpl.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { loadBasemaps, loadMapConfig, loadMapLibrary } from '../../../shared/ui/mini-map.component';
 import { ShapeGeometry, ShapeKind, ShapePoint, shapeOfPoints } from '../../../shared/ui/shape-map.component';
+import { PIECES, pieceKey, pieceToken } from '../tpl-utils';
 import { hoverText, metresWide } from './tpl-map-text';
 
 export type TplLayer = 'landUse' | 'roads' | 'areas';
@@ -94,6 +95,8 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
   /** Things of the page's own drawn over the plan: what a draft changes, the plots of a layout. */
   readonly marked = input<TplShape[]>([]);
   readonly browse = input(false);
+  /** The one of `marked` that is pointed out. */
+  readonly lit = input('');
   /** The plan as it stood on another day. */
   readonly day = input('');
   readonly pick = input(false);
@@ -129,6 +132,8 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
   readonly offered = computed(() => LAYERS.filter((l) => this.browse() || this.drawn()[l.key].length));
   readonly key = computed(() => {
     const d = this.drawn(), on = this.on(), out: { token: string; look: string; en: string; te: string }[] = [];
+    const pieces = this.marked().filter((m) => m.layer === 'PLOT'), has = new Set(pieces.map(pieceKey));
+    if (pieces.length) return PIECES.filter((p) => has.has(p.key)).map((p) => ({ ...p, look: '' }));
     if (on.landUse) out.push(...LAND_KEY.filter((k) => d.landUse.some((f) => f.kind === k.kind)).map((k) => ({ ...k, look: '' })));
     if (on.roads && d.roads.some((r) => (r.plannedWidthM || 0) > (r.widthM || 0))) out.push({ token: '--pj-problem-ink', look: 'line', en: 'Land a road will take', te: 'రోడ్డుకు పోయే భూమి' });
     if (on.areas && d.areas.some((a) => a.limit)) out.push({ token: '--pj-plan-water', look: 'ring', en: 'Limit around a protected area', te: 'రక్షిత ప్రాంతం పరిమితి' });
@@ -153,7 +158,7 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
       const set = (id: string, features: any[]) => (this.map!.getSource(id) as GeoJSONSource).setData({ type: 'FeatureCollection', features } as any);
       set('plot', [plot, shape].filter((g): g is ShapeGeometry => !!g).map((geometry) => ({ type: 'Feature', geometry, properties: {} })));
       set('dots', draw ? points.map((p) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: {} })) : []);
-      set('marked', marked.filter((f) => f.geometry).map((f) => ({ type: 'Feature', geometry: f.geometry, properties: { ...this.facts(f), id: f.id || f.key || '', label: f.label || '', tint: f.problem ? token('--pj-problem-ink') : f.layer === 'LANDUSE' && f.kind ? this.facts(f)['colour'] : token('--pj-navy') } })));
+      set('marked', marked.filter((f) => f.geometry).map((f) => ({ type: 'Feature', geometry: f.geometry, properties: { ...this.facts(f), id: f.id || f.key || '', label: f.label || '', lit: !!this.lit() && (f.id || f.key) === this.lit(), tint: f.problem ? token('--pj-problem-ink') : f.layer === 'PLOT' ? token(pieceToken(f)) : f.layer === 'LANDUSE' && f.kind ? this.facts(f)['colour'] : token('--pj-navy') } })));
       // moves only when the page is about something new, not when a layer is switched or a corner is drawn
       const about = JSON.stringify([plot?.coordinates, plot ? 0 : marked.map((m) => m.id || m.key)]);
       if ((plot || marked.length) && about !== this.fittedTo) { const first = !this.fittedTo; this.fittedTo = about; this.fit(first ? 0 : undefined); }
@@ -217,8 +222,8 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
     map.addLayer({ id: 'area-line', type: 'line', source: 'areas', filter: ['!=', ['geometry-type'], 'Point'], layout: round, paint: { 'line-color': colour, 'line-width': 2.5 } });
     map.addLayer({ id: 'area-dot', type: 'circle', source: 'areas', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 7, 'circle-color': colour, 'circle-stroke-color': token('--pj-surface'), 'circle-stroke-width': 2 } });
     const mark = ['get', 'tint'] as any;
-    map.addLayer({ id: 'marked-fill', type: 'fill', source: 'marked', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': mark, 'fill-opacity': 0.3 } });
-    map.addLayer({ id: 'marked-line', type: 'line', source: 'marked', filter: ['!=', ['geometry-type'], 'Point'], layout: round, paint: { 'line-color': mark, 'line-width': 2.5 } });
+    map.addLayer({ id: 'marked-fill', type: 'fill', source: 'marked', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': mark, 'fill-opacity': ['case', ['==', ['get', 'layer'], 'PLOT'], 0.62, 0.3] as any } });
+    map.addLayer({ id: 'marked-line', type: 'line', source: 'marked', filter: ['!=', ['geometry-type'], 'Point'], layout: round, paint: { 'line-color': ['case', ['==', ['get', 'layer'], 'PLOT'], navy, mark] as any, 'line-width': ['case', ['get', 'lit'], 5, ['==', ['get', 'layer'], 'PLOT'], 1.25, 2.5] as any } });
     map.addLayer({ id: 'marked-dot', type: 'circle', source: 'marked', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 7, 'circle-color': mark, 'circle-stroke-color': token('--pj-surface'), 'circle-stroke-width': 2 } });
     map.addLayer({ id: 'plot-halo', type: 'line', source: 'plot', filter: ['!=', ['geometry-type'], 'Point'], layout: round, paint: { 'line-color': token('--pj-surface'), 'line-width': 7 } });
     map.addLayer({ id: 'plot-fill', type: 'fill', source: 'plot', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': token('--pj-saffron'), 'fill-opacity': 0.25 } });

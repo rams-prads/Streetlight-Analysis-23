@@ -8,7 +8,7 @@ import datetime
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,7 +24,8 @@ from .check import Spot, facts_of, find_spot, look_up
 from .common import (
     Ref, TplContext, audit, balances, charge_once, day_text, get_setting, history, mask_mobile, new_doc_no, note, owed, owed_by, tell, tpl_context, ward_number, wards_of,
 )
-from .forms import ask, read
+from .forms import ask, read, settle
+from .handoff import after_save
 from .uploads import keep_papers, papers_of
 
 router = APIRouter()
@@ -73,6 +74,9 @@ class Flow:
     paper: Optional[Callable[..., Awaitable[Dict[str, Any]]]] = None           # the certificate or order it ends in
     visit_asks: Optional[Callable[..., Awaitable[List[Dict[str, Any]]]]] = None
     visited: Optional[Callable[..., Awaitable[str]]] = None
+    preview: Optional[Callable[..., Awaitable[Dict[str, Any]]]] = None       # what the answers come to, before they are sent: rows, warnings, a problem, shapes
+    preview_of: Tuple[str, ...] = ()  # the questions that have to be answered for it; "land" is a number or a drawing
+    reopens: bool = False  # it ends when CHARGES are paid, so a cheque that comes back opens it again
     about: str = ""
     about_te: str = ""
     plot_check: bool = True
@@ -203,10 +207,11 @@ async def charge(db: AsyncSession, ctx: TplContext, case: TplCase, component: st
     await charge_once(db, ctx, ref_of(case), component, amount, gst=gst, deposit=deposit, text=text)
 
 
-async def pay_or(db: AsyncSession, ctx: TplContext, case: TplCase, then: str) -> bool:
+async def pay_or(db: AsyncSession, ctx: TplContext, case: TplCase, then: str, at: str = "PAY") -> bool:
     """Waits for payment when there is anything to pay, or goes on. True when it waits."""
     if await due_of(db, case) > HALF_PAISA:
-        await move(db, ctx, case, "PAY")
+        keep(case, payState=at)
+        await move(db, ctx, case, at)
         return True
     await move(db, ctx, case, then)
     return False
@@ -295,9 +300,9 @@ def section(title: str, rows: Sequence[Dict[str, Any]], te: Optional[str] = None
     return {"title": title, "titleTe": te, "rows": [r for r in rows if r["value"] not in (None, "", [])]}
 
 
-def verdict(state: str, what: str, text: str, source: Optional[str] = None) -> Dict[str, Any]:
+def verdict(state: str, what: str, text: str, source: Optional[str] = None, what_te: Optional[str] = None, text_te: Optional[str] = None) -> Dict[str, Any]:
     """One line of the page's checks: ok, fail, warn or info."""
-    return {"state": state, "what": what, "text": text, "source": source}
+    return {"state": state, "what": what, "whatTe": what_te, "text": text, "textTe": text_te, "source": source}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -312,7 +317,7 @@ def _flow(kind: str) -> Flow:
 
 
 async def _fields(db: AsyncSession, ctx: TplContext, fields: Fields, *args: Any) -> List[Dict[str, Any]]:
-    return list(await fields(db, ctx, *args) if callable(fields) else fields)
+    return settle(await fields(db, ctx, *args) if callable(fields) else fields)
 
 
 @router.get("/case-kinds")
@@ -327,7 +332,21 @@ async def case_kinds(ctx: TplContext = Depends(tpl_context)):
 async def case_form(kind: str, ctx: TplContext = Depends(tpl_context), db: AsyncSession = Depends(get_read_db)):
     flow = _flow(kind)
     ctx.require(*flow.open_by)
-    return {"kind": flow.kind, "name": flow.label, "nameTe": flow.label_te, "about": flow.about, "aboutTe": flow.about_te, "fields": await _fields(db, ctx, flow.asks)}
+    return {"kind": flow.kind, "name": flow.label, "nameTe": flow.label_te, "about": flow.about, "aboutTe": flow.about_te, "preview": list(flow.preview_of) if flow.preview else None, "fields": await _fields(db, ctx, flow.asks)}
+
+
+@router.post("/case-kinds/{kind}/preview")
+async def preview_case(kind: str, p: OpenIn, ctx: TplContext = Depends(tpl_context), db: AsyncSession = Depends(get_read_db)):
+    """What the answers so far come to: the charges, the plots drawn, what does not fit. Papers are not looked at, and nothing is kept."""
+    flow = _flow(kind)
+    ctx.require(*flow.open_by)
+    if flow.preview is None:
+        raise not_found("There is nothing to show before it is sent.")
+    try:
+        fields = [f if f["key"] in flow.preview_of else dict(f, optional=True) for f in await _fields(db, ctx, flow.asks)]
+        return await flow.preview(db, ctx, read(fields, {k: v for k, v in p.values.items() if k not in ("person", "mobile")}, ctx.tenant_id))
+    except HTTPException as exc:
+        return {"rows": [], "problem": str(exc.detail)}
 
 
 @router.post("/case-kinds/{kind}/open", status_code=201)
@@ -339,6 +358,7 @@ async def open_case(kind: str, p: OpenIn, ctx: TplContext = Depends(tpl_context)
     due = await due_of(db, case)
     await inform(db, case, "RECEIVED", f"Your {ref_of(case).label} was received." + (f" Rs {due} is to be paid." if due > HALF_PAISA else ""), f"మీ దరఖాస్తు {case.case_no} అందింది." + (f" రూ. {due} చెల్లించాలి." if due > HALF_PAISA else ""))
     await db.commit()
+    await after_save(db, ctx)
     return {"caseNo": case.case_no, "due": max(due, ZERO), "message": f"{flow.label} {case.case_no} opened."}
 
 
@@ -356,7 +376,7 @@ def case_dict(c: TplCase, wards: Dict[str, Any], due: Any = ZERO, citizen: bool 
     return {"caseNo": c.case_no, "kind": c.kind, "kindText": flow.label, "kindTextTe": flow.label_te, "group": flow.group, "state": c.state, "stateText": en, "stateTextTe": te, "title": c.title, "titleTe": c.title_te or c.title, "person": c.person, "firm": c.firm,
             "mobile": mask_mobile(c.mobile) if citizen else c.mobile, "wardNumber": ward_number(wards, c.ward_id), "address": c.address, "surveyNo": c.survey_no, "upin": c.upin, "latitude": c.latitude, "longitude": c.longitude, "areaSqm": c.area_sqm,
             "source": c.source, "sourceNo": c.source_no, "waitsFor": c.waits_for, "waitsText": WAITS_TEXT[c.waits_for], "dueOn": c.due_on, "daysLate": late, "openedOn": c.opened_on, "closedOn": c.closed_on, "documentNo": c.document_no,
-            "issuedOn": c.issued_on, "validUntil": c.valid_until, "assignedTo": None if citizen else c.assigned_to, "due": max(due, ZERO), "verdict": (loads(c.checks_json, {}) or {}).get("verdict")}
+            "issuedOn": c.issued_on, "validUntil": c.valid_until, "assignedTo": None if citizen else c.assigned_to, "due": max(due, ZERO), "verdict": (loads(c.checks_json, {}) or {}).get("verdict") if FLOWS[c.kind].group != "ADVERTS" else None}
 
 
 def _mine(ctx: TplContext) -> List[Any]:
@@ -460,7 +480,7 @@ async def one_case(case_no: str, ctx: TplContext = Depends(tpl_context), db: Asy
     reached = details(case).get("back", {}).get("to") if case.state == "SENT_BACK" else details(case).get("lastStep") if case.state not in order else case.state
     at = order.index(reached) if reached in order else None
     spot = spot_of(case)
-    answer = loads(case.checks_json, None)
+    answer = loads(case.checks_json, None) if flow.group != "ADVERTS" else None  # what may be built says nothing about a hoarding or a tower
     drawn: Dict[str, Any] = {"plot": case.geometry, "point": [case.longitude, case.latitude] if case.latitude is not None else None, "shapes": None}
     if spot is not None:  # the map shows what stands around it today
         drawn["shapes"] = (await look_up(db, ctx.tenant_id, spot))["shapes"]
@@ -497,8 +517,10 @@ async def act(case_no: str, code: str, p: ActIn, ctx: TplContext = Depends(tpl_c
     if case.state in order or before in order:
         keep(case, lastStep=case.state if case.state in order else before)
     audit(db, ctx, f"CASE_{a.code}", "case", case.case_no, {"state": before}, {"state": case.state})
+    state = case.state
     await db.commit()
-    return {"caseNo": case.case_no, "state": case.state, "message": said}
+    await after_save(db, ctx)
+    return {"caseNo": case_no.strip().upper(), "state": state, "message": said}
 
 
 @router.get("/cases/{case_no}/paper")

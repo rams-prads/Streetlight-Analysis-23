@@ -73,10 +73,10 @@ export class EmptyStateComponent {
   host: { class: 'pj-error-state', role: 'alert' },
   template: `
     <p class="pj-error-title"><app-icon name="ri-error-warning-line" [size]="24"></app-icon><span>{{ heading() }}</span></p>
-    <p>{{ safeText() }}</p>
-    <p>{{ todo() }}</p>
+    <p>{{ te() && safeText() === SAFE ? 'మీరు ఇచ్చిన వివరాలు పోలేదు.' : safeText() }}</p>
+    <p>{{ te() && todo() === TODO ? 'ఇంటర్నెట్ కనెక్షన్ చూసి మళ్లీ ప్రయత్నించండి.' : todo() }}</p>
     <button type="button" class="pj-btn pj-btn-secondary" (click)="retry.emit()">
-      <app-icon name="ri-refresh-line" [size]="20"></app-icon> Try again
+      <app-icon name="ri-refresh-line" [size]="20"></app-icon> {{ te() ? 'మళ్లీ ప్రయత్నించండి' : 'Try again' }}
     </button>
     @if (contact()) { <p class="pj-error-contact">If it keeps happening, contact the help desk: {{ contact() }}</p> }
   `,
@@ -84,8 +84,12 @@ export class EmptyStateComponent {
 export class ErrorStateComponent {
   /** What failed, plainly: "We could not load the properties". */
   readonly heading = input.required<string>();
-  readonly safeText = input<string>('Nothing you entered has been lost.');
-  readonly todo = input<string>('Check your connection and try again.');
+  protected readonly SAFE = 'Nothing you entered has been lost.';
+  protected readonly TODO = 'Check your connection and try again.';
+  readonly safeText = input<string>(this.SAFE);
+  readonly todo = input<string>(this.TODO);
+  /** Telugu, on a citizen's page. */
+  readonly te = input(false);
   /** The help desk phone and email from the city's settings; the line is left out when there are none. */
   readonly phone = input<string | null | undefined>('');
   readonly email = input<string | null | undefined>('');

@@ -8,7 +8,7 @@ import { PJ_UI } from '../../../shared/ui';
 import { UchPapersComponent } from '../../user-charges/parts/uch-parts';
 import { TplMapComponent } from '../parts/tpl-map.component';
 
-type Open = TplPlan & { mine: { objectionNo: string; text: string; state: string; answer: string | null; createdAt: string }[] };
+type Open = TplPlan & { refType: 'PLAN' | 'CASE'; mine: { objectionNo: string; text: string; state: string; answer: string | null; createdAt: string }[] };
 
 /** Plans open for objections, each on a map with what it changes; an objection is sent from here and its answer comes back here. */
 @Component({
@@ -17,7 +17,7 @@ type Open = TplPlan & { mine: { objectionNo: string; text: string; state: string
   imports: [...PJ_UI, AskDialogComponent, TplMapComponent, UchPapersComponent],
   template: `
     @if (done(); as t) { <div class="ptx-alert ptx-notice ok" role="status"><span>{{ t }}</span></div> }
-    @if (failed()) { <pj-error-state [heading]="L('We could not load the plans', 'ప్రణాళికలు తెరవలేకపోయాం')" (retry)="load()" /> }
+    @if (failed()) { <pj-error-state [te]="te()" [heading]="L('We could not load the plans', 'ప్రణాళికలు తెరవలేకపోయాం')" (retry)="load()" /> }
     @else if (rows(); as plans) {
       @for (p of plans; track p.planNo) {
         <article class="uch-card tpl-open-plan" [attr.aria-labelledby]="'p-' + p.planNo">
@@ -68,7 +68,7 @@ export class TplDraftPlansComponent implements OnInit {
 
   object(p: Open): Ask {
     return {
-      heading: this.L('Send an objection', 'అభ్యంతరం పంపండి'), intro: this.L(`About ${p.name}. The planning office answers each one.`, `${p.nameTe || p.name} గురించి. ప్రతి అభ్యంతరానికి కార్యాలయం జవాబిస్తుంది.`), path: `/plans/${encodeURIComponent(p.planNo)}/objections`, saveText: this.L('Send it', 'పంపండి'), te: this.te(),
+      heading: this.L('Send an objection', 'అభ్యంతరం పంపండి'), intro: this.L(`About ${p.name}. The planning office answers each one.`, `${p.nameTe || p.name} గురించి. ప్రతి అభ్యంతరానికి కార్యాలయం జవాబిస్తుంది.`), path: `/${p.refType === 'CASE' ? 'cases' : 'plans'}/${encodeURIComponent(p.planNo)}/object`, saveText: this.L('Send it', 'పంపండి'), te: this.te(),
       fields: [
         { key: 'person', label: this.L('Your name', 'మీ పేరు'), kind: 'text', min: 3 }, { key: 'mobile', label: this.L('Mobile number', 'మొబైల్ నంబరు'), kind: 'mobile', hint: this.L('The answer is sent here', 'జవాబు ఇక్కడికి వస్తుంది') },
         { key: 'text', label: this.L('What you object to, and why', 'మీ అభ్యంతరం, కారణం'), kind: 'long', min: 10 }, { key: 'at', label: this.L('The place it is about', 'దేని గురించిన స్థలం'), kind: 'shape', shape: 'point', optional: true },

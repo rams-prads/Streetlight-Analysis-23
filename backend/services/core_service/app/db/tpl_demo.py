@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import geo
 from app.db.models import User
 from app.db.tpl_models import TplCounter, TplPlan, TplPlanFeature
-from app.db.tpl_seed import CITIZEN, PLANNER, TENANT, there
+from app.db.tpl_seed import CASHIER, CITIZEN, COMMISSIONER, INSPECTOR, PLANNER, TENANT, there
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +96,10 @@ async def _draft(db: AsyncSession) -> None:
 
 
 async def seed_demo(db: AsyncSession) -> None:
+    from app.db.tpl_demo_work import seed_work
     for step in (_whole_city, _draft):
         await step(db)
+    if await _once(db, "work"):
+        await db.commit()
+        await seed_work(db, {who: await _person(db, who) for who in (PLANNER, COMMISSIONER, INSPECTOR, CASHIER, CITIZEN)})
     logger.info("Town planning: sample work added.")

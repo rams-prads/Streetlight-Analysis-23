@@ -133,6 +133,14 @@ async def change(table, *where, **values):
         await db.commit()
 
 
+async def nightly():
+    """What runs by itself every night."""
+    from app.api.v1.tpl.common import system_context
+    from app.api.v1.tpl.jobs import daily
+    async with AsyncSessionLocal() as db:
+        return await daily(db, system_context("GWMC"))
+
+
 async def rows(table, *where):
     async with AsyncSessionLocal() as db:
         return list((await db.execute(select(table).where(*where))).scalars().all())

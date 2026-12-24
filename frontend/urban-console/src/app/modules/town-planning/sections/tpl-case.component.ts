@@ -6,12 +6,14 @@ import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { dateText } from '../../../shared/format/pj-format';
 import { Ask, AskDialogComponent } from '../../../shared/register';
 import { PJ_UI, PjSummaryRow } from '../../../shared/ui';
+import { ShapeGeometry } from '../../../shared/ui/shape-map.component';
 import { UchHistoryComponent, UchPapersComponent, UchPhotoComponent } from '../../user-charges/parts/uch-parts';
+import { TplCaseLandComponent } from '../parts/tpl-case-land.component';
 import { TplAnswerComponent } from '../parts/tpl-answer.component';
 import { TplMapComponent } from '../parts/tpl-map.component';
 import { TplToolsComponent } from '../parts/tpl-tools.component';
 import { stepAsk } from '../tpl-fields';
-import { adjustAsk } from '../tpl-registers';
+import { adjustAsk, answerAsk } from '../tpl-registers';
 import { can, caseTag, num, rupees } from '../tpl-utils';
 
 const CHECK_ICON: Record<string, string> = { ok: 'ri-checkbox-circle-line', fail: 'ri-close-circle-line', warn: 'ri-error-warning-line', info: 'ri-information-line' };
@@ -23,12 +25,12 @@ const CHECK_ICON: Record<string, string> = { ok: 'ri-checkbox-circle-line', fail
 @Component({
   selector: 'app-tpl-case',
   standalone: true,
-  imports: [...PJ_UI, AskDialogComponent, IconComponent, TplAnswerComponent, TplMapComponent, TplToolsComponent, UchHistoryComponent, UchPapersComponent, UchPhotoComponent],
+  imports: [...PJ_UI, AskDialogComponent, IconComponent, TplAnswerComponent, TplCaseLandComponent, TplMapComponent, TplToolsComponent, UchHistoryComponent, UchPapersComponent, UchPhotoComponent],
   template: `
     <button type="button" class="pj-link uch-back" (click)="navigate.emit(citizen() ? 'mine' : 'applications')"><app-icon name="ri-arrow-left-line" [size]="18"></app-icon> {{ citizen() ? L('My applications', 'నా దరఖాస్తులు') : 'All applications' }}</button>
     <app-tpl-tools #tools [o]="o()" [te]="te()" (changed)="load()" (navigate)="navigate.emit($event)" />
     @if (done(); as t) { <div class="ptx-alert ptx-notice ok" role="status"><span>{{ t }}</span><button type="button" class="pj-btn pj-btn-tertiary" (click)="done.set('')">{{ L('Dismiss', 'మూసివేయండి') }}</button></div> }
-    @if (failed()) { <pj-error-state [heading]="L('We could not open this application', 'ఈ దరఖాస్తు తెరవలేకపోయాం')" (retry)="load()" /> }
+    @if (failed()) { <pj-error-state [te]="te()" [heading]="L('We could not open this application', 'ఈ దరఖాస్తు తెరవలేకపోయాం')" (retry)="load()" /> }
     @else if (c(); as x) {
       <header class="uch-card tpl-case-head">
         <div class="tpl-case-name"><h1>{{ te() ? x.titleTe : x.title }}</h1>
@@ -43,7 +45,7 @@ const CHECK_ICON: Record<string, string> = { ok: 'ri-checkbox-circle-line', fail
         <div class="uch-side tpl-case-about">
           @if (own().length) {
             <section class="uch-card" aria-labelledby="tc-checks"><h2 id="tc-checks">{{ L('Checks', 'పరిశీలనలు') }}</h2>
-              <ul class="tpl-lines">@for (k of own(); track $index) { <li [class]="k.state"><app-icon [name]="icon[k.state]" [size]="18"></app-icon><span><b>{{ k.what }}</b> {{ k.text }}@if (k.source) { <small>{{ k.source }}</small> }</span></li> }</ul></section>
+              <ul class="tpl-lines">@for (k of own(); track $index) { <li [class]="k.state"><app-icon [name]="icon[k.state]" [size]="18"></app-icon><span><b>{{ (te() && k.whatTe) || k.what }}</b> {{ (te() && k.textTe) || k.text }}@if (k.source) { <small>{{ k.source }}</small> }</span></li> }</ul></section>
           }
           <section class="uch-card" aria-labelledby="tc-asked"><h2 id="tc-asked">{{ L('What was asked', 'అడిగినది') }}</h2>
             <pj-summary-list [rows]="who()" />
@@ -59,12 +61,13 @@ const CHECK_ICON: Record<string, string> = { ok: 'ri-checkbox-circle-line', fail
           }
         </div>
         <div class="tpl-case-map">
-          @if (x.map.plot || marks().length) { <app-tpl-map [plot]="x.map.plot" [marked]="marks()" [shapes]="x.map.shapes" [browse]="!citizen() || !x.map.shapes" [te]="te()" [label]="L('Map of ', 'మ్యాప్: ') + x.title" height="min(58vh, 520px)" /> }
+          @if (place() || marks().length) { <app-tpl-map [plot]="place()" [marked]="marks()" [lit]="lit()" [shapes]="x.map.shapes" [browse]="!citizen() || !x.map.shapes" [te]="te()" [label]="L('Map of ', 'మ్యాప్: ') + x.title" height="min(58vh, 520px)" (chosen)="lit.set($event)" /> }
+          @if (x.notice || x.works || x.plots?.length) { <app-tpl-case-land [x]="x" [te]="te()" [lit]="lit()" [mayAnswer]="may('plans.manage')" (show)="lit.set($event)" (answer)="asking.set(reply($event))" /> }
           @if (x.answer; as a) {
             <section class="uch-card">@if (planChecked()) { <p class="ptx-muted tpl-when">{{ L('Checked against the plan on', 'ప్రణాళికతో పరిశీలించిన తేదీ:') }} {{ planChecked() }}</p> }<app-tpl-answer [answer]="a" [te]="te()" /></section>
           }
           @for (v of x.visits; track v.visitNo) {
-            <section class="uch-card tpl-visit"><div class="uch-block-head"><h3>{{ v.purposeText }}, {{ date(v.doneAt || v.plannedOn, lang()) }}</h3><pj-tag [tone]="v.state === 'DONE' ? 'done' : v.state === 'PLANNED' ? 'pending' : 'neutral'">{{ v.state === 'DONE' ? L('Done', 'పూర్తయింది') : v.state === 'PLANNED' ? L('Planned', 'నిర్ణయించారు') : L('Called off', 'రద్దు') }}</pj-tag></div>
+            <section class="uch-card tpl-visit"><div class="uch-block-head"><h3>{{ te() ? v.purposeTextTe : v.purposeText }}, {{ date(v.doneAt || v.plannedOn, lang()) }}</h3><pj-tag [tone]="v.state === 'DONE' ? 'done' : v.state === 'PLANNED' ? 'pending' : 'neutral'">{{ v.state === 'DONE' ? L('Done', 'పూర్తయింది') : v.state === 'PLANNED' ? L('Planned', 'నిర్ణయించారు') : L('Called off', 'రద్దు') }}</pj-tag></div>
               @if (v.note) { <p>{{ v.note }}</p> } @if (v.doneBy) { <p class="ptx-muted">{{ v.doneBy }}@if (v.awayM != null) {, {{ v.awayM }} m from the place on the map}</p> }
               @if (v.photos.length) { <div class="tpl-photos">@for (p of v.photos; track p) { <app-uch-photo [ref]="p" [alt]="'Photo from the visit on ' + date(v.doneAt || v.plannedOn)" /> }</div> }</section>
           }
@@ -102,6 +105,9 @@ export class TplCaseComponent implements OnInit {
   readonly num = (v: any) => num(v) || 0;
   readonly date = dateText;
   readonly adjust = adjustAsk;
+  readonly reply = answerAsk;
+  /** The plot pointed out on the map. */
+  readonly lit = signal('');
   readonly citizen = computed(() => can(this.o(), 'portal.use') && !can(this.o(), 'cases.view'));
   readonly te = computed(() => this.citizen() && this.i18n.lang() === 'te');
   readonly lang = computed<'en' | 'te'>(() => (this.te() ? 'te' : 'en'));
@@ -109,7 +115,9 @@ export class TplCaseComponent implements OnInit {
   readonly tag = computed(() => caseTag(this.c()!, this.te()));
   readonly own = computed(() => this.c()!.checks);
   /** Plots of a layout, land to give up and the like, which each kind sends under its own name. */
-  readonly marks = computed(() => (this.c()?.['marked'] || []) as any[]);
+  readonly marks = computed(() => this.c()?.marked || []);
+  /** The land, or only the point when it was never drawn: a hoarding, a tower, a property without a surveyed shape. */
+  readonly place = computed<ShapeGeometry | null>(() => { const m = this.c()!.map; return m.plot || (m.point ? { type: 'Point', coordinates: m.point } : null); });
   readonly planChecked = computed(() => (this.c()?.checkedAt ? dateText(this.c()!.checkedAt!, this.lang()) : ''));
 
   readonly who = computed<PjSummaryRow[]>(() => {
@@ -159,7 +167,7 @@ export class TplCaseComponent implements OnInit {
     const x = this.c()!;
     if (x.waitsFor === 'NONE') return this.L('Nothing more to do.', 'ఇంకేమీ చేయాల్సిన పని లేదు.');
     if (this.citizen()) return x.waitsFor === 'PERSON' ? this.L('It waits for you.', 'మీ కోసం వేచి ఉంది.') : this.L('The office is working on it. You will get a message when it moves.', 'కార్యాలయం పరిశీలిస్తోంది. మార్పు ఉంటే మీకు సందేశం వస్తుంది.');
-    return `${x.waitsText}.`;
+    return `Waiting for ${x.waitsText}.`;
   }
 
   step(a: TplAction): void {

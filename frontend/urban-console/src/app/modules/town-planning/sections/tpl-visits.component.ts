@@ -99,7 +99,7 @@ export class TplVisitsComponent implements OnInit {
   report(v: TplVisitRow): void {
     this.problem.set('');
     this.api.get<{ fields: TplField[] }>(`/visits/${encodeURIComponent(v.visitNo)}/form`).subscribe({
-      next: (f) => this.asking.set({ heading: `Report the visit to ${v.title}`, intro: `${v.purposeText}. Take the photo at the site: its place is kept with it.`, path: `/visits/${encodeURIComponent(v.visitNo)}/report`, saveText: 'Send the report', fields: fieldsOf(f.fields), body: (x) => ({ values: x }) }),
+      next: (f) => this.asking.set({ heading: v.title, intro: `Take the photo at the site: its place is kept with it.`, path: `/visits/${encodeURIComponent(v.visitNo)}/report`, saveText: 'Send the report', fields: fieldsOf(f.fields), body: (x) => ({ values: x }) }),
       error: (e) => this.problem.set(refusalText(e)),
     });
   }

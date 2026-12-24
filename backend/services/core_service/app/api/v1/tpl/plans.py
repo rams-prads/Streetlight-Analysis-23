@@ -164,8 +164,9 @@ async def open_plans(ctx: TplContext = Depends(tpl_context), db: AsyncSession = 
     for p in rows:
         O = TplObjection
         mine = (await db.execute(select(O).where(O.tenant_id == ctx.tenant_id, O.ref_type == "PLAN", O.ref_no == p.plan_no, O.username == ctx.username).order_by(O.created_at.desc()))).scalars().all() if ctx.is_citizen else []
-        out.append({**await plan_page(db, ctx, p), "createdBy": None, "approvedBy": None, "mine": [objection_dict(o) for o in mine]})
-    return out
+        out.append({**await plan_page(db, ctx, p), "refType": "PLAN", "createdBy": None, "approvedBy": None, "mine": [objection_dict(o) for o in mine]})
+    from .landuse import open_notices
+    return out + await open_notices(db, ctx)
 
 
 @router.get("/plans/{plan_no}")

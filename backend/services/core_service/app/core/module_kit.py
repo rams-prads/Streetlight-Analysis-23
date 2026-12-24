@@ -2,10 +2,12 @@
 Small helpers every module API needs: business dates, error shortcuts, pagination (AGENTS.md 3.1) and JSON for text columns.
 Property Tax and Water still carry their own copies; new modules start from these.
 """
+import contextlib
 import datetime
 import json
 import os
-from typing import Any, Dict, List, Optional
+from contextvars import ContextVar
+from typing import Any, Dict, Iterator, List, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -14,9 +16,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 BUSINESS_UTC_OFFSET = datetime.timedelta(minutes=int(os.getenv("PTX_TZ_OFFSET_MINUTES", "330")))
 
 
+_AGO: ContextVar[datetime.timedelta] = ContextVar("days_ago", default=datetime.timedelta(0))
+
+
 def utcnow() -> datetime.datetime:
     """Naive UTC timestamp (columns are TIMESTAMP WITHOUT TIME ZONE, like the core models)."""
-    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - _AGO.get()
+
+
+@contextlib.contextmanager
+def days_ago(days: int) -> Iterator[None]:
+    """Sample data only: inside it, this task's clock stands that many days back, so a seeded past goes through the same steps as real work."""
+    token = _AGO.set(datetime.timedelta(days=days))
+    try:
+        yield
+    finally:
+        _AGO.reset(token)
 
 
 def today() -> datetime.date:

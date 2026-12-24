@@ -51,6 +51,7 @@
           @for (k of [current() ? routeKey() : '']; track k) {
             @switch (current()?.section) {
               @case ('mine') { <app-tpl-mine [o]="o" (navigate)="go($event)" /> }
+              @case ('new') { <app-tpl-apply [o]="o" (navigate)="go($event)" /> }
               @case ('apply') { <app-tpl-apply [o]="o" (navigate)="go($event)" /> }
               @case ('pay') { <app-tpl-pay [o]="o" [no]="view()" (navigate)="go($event)" /> }
               @case ('draft-plans') { <app-tpl-draft-plans [o]="o" /> }

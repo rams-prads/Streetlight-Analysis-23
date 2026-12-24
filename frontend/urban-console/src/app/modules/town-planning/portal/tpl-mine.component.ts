@@ -24,7 +24,7 @@ import { caseTag, dayFrom, num, rupees } from '../tpl-utils';
       </div>
       <div class="trl-me-hero-acts"><button type="button" class="pj-btn trl-btn-light trl-big" (click)="navigate.emit('check')"><app-icon name="ri-map-pin-range-line" [size]="20"></app-icon> {{ L('Check a plot', 'స్థలం పరిశీలించండి') }}</button><button type="button" class="pj-btn trl-btn-ghost trl-big" (click)="navigate.emit('apply')"><app-icon name="ri-file-add-line" [size]="20"></app-icon> {{ L('Apply', 'దరఖాస్తు చేయండి') }}</button></div>
     </section>
-    @if (failed()) { <pj-error-state [heading]="L('We could not open your applications', 'మీ దరఖాస్తులు తెరవలేకపోయాం')" (retry)="load()" /> } @else {
+    @if (failed()) { <pj-error-state [te]="te()" [heading]="L('We could not open your applications', 'మీ దరఖాస్తులు తెరవలేకపోయాం')" (retry)="load()" /> } @else {
       @if (todo().length) {
         <section class="uch-card uch-topay" [class.late]="lateOnes()" aria-labelledby="tm-todo">
           <div class="uch-topay-sum"><h2 id="tm-todo">{{ L('Waiting for you', 'మీ కోసం వేచి ఉన్నవి') }}</h2><b>{{ owed() ? rupees(owed()) : todo().length }}</b><p>{{ owed() ? L('to pay in all', 'మొత్తం చెల్లించాలి') : L('to do', 'చేయాల్సినవి') }}</p></div>

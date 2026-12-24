@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from app.core import geo
-from app.core.module_kit import bad_request
+from app.core.module_kit import bad_request, today
 
 MOBILE = re.compile(r"^[6-9][0-9]{9}$")
 SHAPE_TYPES = {"point": ("Point",), "line": ("LineString",), "area": ("Polygon", "MultiPolygon")}
@@ -25,6 +25,13 @@ def option(value: str, text: str, te: Optional[str] = None, help: Optional[str] 
 
 def options_of(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [option(r["code"], r["name"], r.get("nameTe")) for r in rows]
+
+
+def settle(fields: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Days written as today or tomorrow, as the day they are when the form is opened or sent."""
+    day = today()
+    words = {"today": day.isoformat(), "tomorrow": (day + datetime.timedelta(days=1)).isoformat()}
+    return [{k: words.get(v, v) if k in ("min", "max", "value") and isinstance(v, str) and f["kind"] == "date" else v for k, v in f.items()} for f in fields]
 
 
 def _asked(f: Dict[str, Any], values: Dict[str, Any]) -> bool:
@@ -52,7 +59,7 @@ def read(fields: Sequence[Dict[str, Any]], values: Dict[str, Any], tenant_id: st
     """The answers, checked and in their own types. Anything not asked for is dropped."""
     from .uploads import upload_exists
     out: Dict[str, Any] = {}
-    for f in fields:
+    for f in settle(fields):
         key, label, kind = f["key"], f["label"], f["kind"]
         if not _asked(f, {**values, **out}):
             continue
@@ -121,6 +128,11 @@ def read(fields: Sequence[Dict[str, Any]], values: Dict[str, Any], tenant_id: st
             v = v if isinstance(v, list) else [v]
             if len(v) > 10 or any(not upload_exists(tenant_id, x) for x in v):
                 raise bad_request("One of the files did not arrive. Attach it again.")
+        elif kind == "mapfile":
+            if not isinstance(v, dict) or not isinstance(v.get("features"), list) or not v["features"]:
+                raise bad_request(f"{label}: no shapes were found in the file. Save the drawing as GeoJSON.")
+            if len(v["features"]) > 2000:
+                raise bad_request(f"{label}: up to 2,000 shapes can be read at once.")
         elif kind == "shape":
             want = SHAPE_TYPES.get(f.get("shape") or "area", SHAPE_TYPES["area"])
             if not isinstance(v, dict) or v.get("type") not in want or not geo.valid_shape(v):

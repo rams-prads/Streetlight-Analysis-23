@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewEncapsulation, computed, effect, inject, signal } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, HostListener, OnDestroy, OnInit, ViewEncapsulation, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { APP_VERSION } from '../../core/constants/version';
@@ -35,6 +35,7 @@ const PIN_KEY = 'urban_nav_pinned';
 /** Pages reached from other pages, not from the menu. A citizen's application opens from their first page. */
 const INNER: TplNavItem[] = [
   { section: 'pay', icon: '', en: 'Pay', te: 'చెల్లింపు', hint: '', permission: 'portal.use' },
+  { section: 'new', icon: '', en: 'Take an application', te: 'దరఖాస్తు స్వీకరించండి', hint: 'For someone at the counter: choose what they ask for', permission: 'cases.open' },
   { section: 'applications', icon: '', en: 'Your application', te: 'మీ దరఖాస్తు', hint: '', permission: 'portal.use' },
 ];
 
@@ -98,6 +99,10 @@ export class TplShellComponent implements OnInit, OnDestroy {
       if (this.progressTimer) clearTimeout(this.progressTimer);
       if (busy) this.progressTimer = setTimeout(() => this.showProgress.set(true), 180);
       else this.showProgress.set(false);
+    });
+    // the menu is longer than a laptop's screen: the page one is on stays in sight
+    afterRenderEffect(() => {
+      if (this.current()) (this.host.nativeElement as HTMLElement).querySelector('.pj-side-item[aria-current]')?.scrollIntoView({ block: 'nearest' });
     });
   }
 

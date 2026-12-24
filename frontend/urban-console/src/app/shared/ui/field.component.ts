@@ -21,7 +21,7 @@ type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   host: { class: 'pj-field', '[class.invalid]': '!!error()' },
   template: `
     <label class="pj-field-label" [attr.for]="controlId()">
-      {{ label() }}@if (optional()) {<span class="pj-field-optional"> (optional)</span>}
+      {{ label() }}@if (optional()) {<span class="pj-field-optional"> ({{ optionalText() }})</span>}
     </label>
     @if (hint()) { <span class="pj-field-hint" [id]="hintId">{{ hint() }}</span> }
     @if (error()) {
@@ -39,6 +39,8 @@ export class FieldComponent implements AfterContentInit {
   readonly error = input<string>('');
   /** Adds "(optional)" to the label. Fields are required unless marked. */
   readonly optional = input<boolean>(false);
+  /** That word in the person's language. */
+  readonly optionalText = input('optional');
 
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private control = signal<Control | null>(null);

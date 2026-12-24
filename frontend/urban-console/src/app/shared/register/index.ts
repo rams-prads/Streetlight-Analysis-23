@@ -2,3 +2,4 @@
 export * from './ask';
 export * from './ask-dialog.component';
 export * from './work-register.component';
+export * from './map-file';

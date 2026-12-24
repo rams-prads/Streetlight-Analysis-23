@@ -8,7 +8,7 @@ export type ShapePoint = [number, number];
 export type ShapeKind = 'area' | 'line' | 'point';
 export interface ShapeGeometry { type: string; coordinates: any }
 /** Something else drawn for comparison: a clash, a neighbour. */
-export interface ShapeBeside { geometry: ShapeGeometry; problem?: boolean }
+export interface ShapeBeside { geometry: ShapeGeometry; problem?: boolean; /** A colour token: drawn as a filled piece with a thin edge, such as one plot of many. */ tint?: string }
 
 const none = () => ({ type: 'FeatureCollection' as const, features: [] as any[] });
 const asSet = (features: any[]) => ({ type: 'FeatureCollection' as const, features });
@@ -111,7 +111,7 @@ export class ShapeMapComponent implements AfterViewInit, OnDestroy {
       const drawn = draw ? shapeOfPoints(points, draw) || (points.length > 1 ? { type: 'LineString', coordinates: points } : null) : shape;
       this.put('main', drawn && drawn.type !== 'Point' ? [asFeature(drawn)] : []);
       this.put('dots', draw ? points.map((p) => asFeature({ type: 'Point', coordinates: p })) : drawn?.type === 'Point' ? [asFeature(drawn)] : []);
-      this.put('beside', beside.map((b) => asFeature(b.geometry, { problem: !!b.problem })));
+      this.put('beside', beside.map((b) => asFeature(b.geometry, { problem: !!b.problem, tint: b.tint ? colour(b.tint) : '' })));
       if (!this.fitted && (drawn || beside.length)) this.fit(0);
     });
   }
@@ -139,6 +139,7 @@ export class ShapeMapComponent implements AfterViewInit, OnDestroy {
         center: [0, 0], zoom: 1, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false,
       }));
       map.on('click', (e) => {
+        this.fitted = true; // the map stays where the person is drawing
         const p: ShapePoint = [e.lngLat.lng, e.lngLat.lat];
         if (this.draw() === 'point') this.points.set([p]);
         else if (this.draw()) this.points.update((all) => [...all, p]);
@@ -157,7 +158,9 @@ export class ShapeMapComponent implements AfterViewInit, OnDestroy {
   private layers(map: MlMap): void {
     for (const id of ['beside', 'main', 'dots']) map.addSource(id, { type: 'geojson', data: none() });
     const besideInk = ['case', ['get', 'problem'], colour('--pj-problem-ink'), colour('--pj-slate')] as any;
-    map.addLayer({ id: 'beside-line', type: 'line', source: 'beside', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': besideInk, 'line-width': 4, 'line-opacity': 0.75 } });
+    const tinted = ['!=', ['get', 'tint'], ''] as any;
+    map.addLayer({ id: 'beside-fill', type: 'fill', source: 'beside', filter: ['all', tinted, ['==', ['geometry-type'], 'Polygon']], paint: { 'fill-color': ['get', 'tint'] as any, 'fill-opacity': 0.45 } });
+    map.addLayer({ id: 'beside-line', type: 'line', source: 'beside', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', tinted, colour('--pj-navy'), besideInk] as any, 'line-width': ['case', tinted, 1.25, 4] as any, 'line-opacity': 0.75 } });
     map.addLayer({ id: 'beside-dot', type: 'circle', source: 'beside', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 7, 'circle-color': besideInk, 'circle-stroke-color': colour('--pj-surface'), 'circle-stroke-width': 2 } });
     map.addLayer({ id: 'main-fill', type: 'fill', source: 'main', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': colour('--pj-teal-ink'), 'fill-opacity': 0.18 } });
     map.addLayer({ id: 'main-line', type: 'line', source: 'main', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': colour('--pj-teal-ink'), 'line-width': 4 } });

@@ -33,7 +33,7 @@ import { num } from '../tpl-utils';
       @if (d.payable) {
         <div class="pj-cols even">
           <section class="pj-citizen-card"><h2 class="pj-heading">{{ L('What it is made of', 'ఇందులో ఏముంది') }}</h2><pj-summary-list [rows]="makeUp()" /></section>
-          <section class="pj-citizen-card"><h2 class="pj-heading">{{ te() ? d.titleTe : d.title }}</h2><p>{{ L('The office starts on it as soon as it is paid.', 'చెల్లించిన వెంటనే కార్యాలయం పని మొదలుపెడుతుంది.') }}</p>
+          <section class="pj-citizen-card"><h2 class="pj-heading">{{ te() ? d.titleTe : d.title }}</h2><p>{{ L('The next step starts as soon as it is paid.', 'చెల్లించిన వెంటనే తదుపరి దశ మొదలవుతుంది.') }}</p>
             <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main" (click)="start()" [disabled]="busy()" [attr.aria-busy]="busy()">{{ L('Pay', 'చెల్లించండి') }} {{ exact(owed()) }}</button></div>
             <p class="pj-muted">{{ L('UPI, cards and net banking go through the payment gateway.', 'UPI, కార్డులు, నెట్ బ్యాంకింగ్ చెల్లింపు గేట్‌వే ద్వారా.') }}</p></section>
         </div>

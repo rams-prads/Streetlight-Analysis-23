@@ -53,6 +53,21 @@ export const TPL_NAV: TplNavGroup[] = [
     ],
   },
   {
+    key: 'land', en: 'Layouts and land', te: 'లేఅవుట్లు, భూమి', items: [
+      { section: 'layouts', icon: 'ri-layout-grid-line', en: 'Approved layouts', te: 'ఆమోదిత లేఅవుట్లు', hint: 'Every approved layout, its plots and those still held as security', permission: 'cases.view' },
+      { section: 'old-plots', icon: 'ri-file-edit-line', en: 'Old plots', te: 'పాత ప్లాట్లు', hint: 'Plots of layouts never approved, being made regular', permission: 'cases.view' },
+      { section: 'street', icon: 'ri-signpost-line', en: 'Street names', te: 'వీధి పేర్లు', hint: 'Names proposed, decided by the Council, and the doors on each street', permission: 'cases.view' },
+      { section: 'doors', icon: 'ri-home-7-line', en: 'Door numbers', te: 'ఇంటి నంబర్లు', hint: 'Find a door by its new or its old number', permission: 'cases.view' },
+      { section: 'handoffs', icon: 'ri-share-forward-line', en: 'Sent to other modules', te: 'ఇతర విభాగాలకు పంపినవి', hint: 'New plots, towers and open spaces, and whether each was taken', permission: 'cases.view' },
+    ],
+  },
+  {
+    key: 'adverts', en: 'Hoardings and towers', te: 'హోర్డింగ్‌లు, టవర్లు', items: [
+      { section: 'adverts', icon: 'ri-advertisement-line', en: 'Permissions', te: 'అనుమతులు', hint: 'Hoardings, banners, towers and cables, asked for and permitted', permission: 'cases.view' },
+      { section: 'sites', icon: 'ri-map-pin-2-line', en: 'Hoarding sites', te: 'హోర్డింగ్ స్థలాలు', hint: 'The city’s own places for hoardings: free, asked for and taken', permission: 'cases.view' },
+    ],
+  },
+  {
     key: 'oversee', en: 'Oversight', te: 'పర్యవేక్షణ', items: [
       { section: 'activity', icon: 'ri-history-line', en: 'Activity', te: 'కార్యకలాపాలు', hint: 'Who did what, and when, in Town Planning', permission: 'activity.view' },
       { section: 'messages', icon: 'ri-message-2-line', en: 'Messages sent', te: 'పంపిన సందేశాలు', hint: 'Everything applicants were told. SMS is not connected yet, so messages are kept here', permission: 'activity.view' },
@@ -62,4 +77,4 @@ export const TPL_NAV: TplNavGroup[] = [
 ];
 
 /** Names other screens use for the same page. */
-export const TPL_ALIASES: Record<string, string> = { cases: 'applications', adjustments: 'changes', case: 'applications', enforcement: 'applications', road: 'roads', plan: 'plans' };
+export const TPL_ALIASES: Record<string, string> = { cases: 'applications', adjustments: 'changes', case: 'applications', enforcement: 'applications', road: 'roads', plan: 'plans', streets: 'street' };

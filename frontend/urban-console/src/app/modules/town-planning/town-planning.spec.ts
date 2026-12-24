@@ -1,18 +1,20 @@
 import { UrlSegment } from '@angular/router';
+import { of } from 'rxjs';
 import { tplPage } from '../../app.routes';
 import { TplOptions } from '../../core/models/tpl.model';
 import { tableOf } from '../../shared/register/register-export';
 import { factsOfPlace } from '../building-permissions/sections/bpm-place.component';
 import { hoverText } from './parts/tpl-map-text';
-import { asCollection, readShapes } from './parts/tpl-load.component';
+import { askHas, asCollection, readShapes } from '../../shared/register';
 import { planWork, queueLink } from './sections/tpl-home.component';
-import { fieldsOf, openAsk, stepAsk, whenOf } from './tpl-fields';
+import { LRS_COLUMNS, cellsOf, readLrsList } from './parts/tpl-lrs-list.component';
+import { fieldsOf, openAsk, previewOf, previewReady, stepAsk, whenOf } from './tpl-fields';
 import { TPL_CITIZEN_NAV, TPL_NAV } from './tpl-nav';
 import { outlineOf } from './tpl-paper';
-import { TPL_LISTS, TplList, pieceAsk, tplSpec } from './tpl-registers';
-import { awayText, can, caseTag, metres } from './tpl-utils';
+import { TPL_LISTS, TplList, pieceAsk, siteAsk, streetAsk, streetDecideAsk, tplSpec } from './tpl-registers';
+import { awayText, can, caseTag, metres, pieceKey } from './tpl-utils';
 
-const O = { can: ['plans.view', 'plans.manage', 'cases.work', 'rules.approve'], wards: [{ id: 'w1', number: 1, name: 'One' }], kinds: [{ kind: 'CERTIFICATE', name: 'Land-use certificate' }], areaKinds: [], groups: [], payModes: [], adjustKinds: [] } as unknown as TplOptions;
+const O = { can: ['plans.view', 'plans.manage', 'cases.work', 'rules.approve'], wards: [{ id: 'w1', number: 1, name: 'One' }], kinds: [{ kind: 'CERTIFICATE', name: 'Land-use certificate' }], areaKinds: [], groups: [], payModes: [], adjustKinds: [], adverts: { kinds: [{ code: 'HOARDING', name: 'Hoarding' }], zones: [{ code: 'MAIN', name: 'Main roads' }], apartM: 50 } } as unknown as TplOptions;
 const HOOKS = { go: () => {}, paper: () => {}, ask: () => {}, load: () => {}, areaKinds: () => [], points: () => [] } as any;
 const url = (path: string) => path.split('/').map((p) => new UrlSegment(p, {}));
 
@@ -73,6 +75,68 @@ describe('Town planning: forms', () => {
   it('keeps what a road was when only its width changes', () => {
     const ask = pieceAsk('TPN-1', { landUses: [], owners: [], wards: [], layers: [] }, { layer: 'ROAD', key: 'R1', name: 'Hunter Road', kind: 'MAIN', widthM: 15 });
     expect(ask.body!({ widthM: 18, use: '', owner: '' })).toMatchObject({ layer: 'ROAD', key: 'R1', kind: 'MAIN', widthM: 18 });
+  });
+});
+
+describe('Town planning: what an application comes to', () => {
+  const FIELDS = fieldsOf([{ key: 'number', label: 'Number', kind: 'text', optional: true }, { key: 'plot', label: 'Plot', kind: 'shape' }, { key: 'how', label: 'How', kind: 'choice' }, { key: 'width', label: 'Width', kind: 'number', when: { how: 'GRID' } }] as any);
+
+  it('works out a price once the land and the sizes are given, not before', () => {
+    const ready = previewReady({ preview: ['land', 'width'] }, FIELDS);
+    expect(ready({ number: '', plot: [], how: 'GRID', width: '12' })).toBe(false);
+    expect(ready({ number: '312', plot: [], how: 'GRID', width: '' })).toBe(false);
+    expect(ready({ number: '312', plot: [], how: 'GRID', width: '12' })).toBe(true);
+    expect(ready({ number: '', plot: [[79.5, 18], [79.6, 18], [79.6, 18.1]], how: 'FILE', width: '' })).toBe(true);
+    expect(askHas(FIELDS, { how: 'GRID', width: '' }, ['width'])).toBe(false);
+  });
+
+  it('draws each piece in the colour of its kind, a plot held as security apart', () => {
+    const got = previewOf({ rows: [{ label: 'Plots', labelTe: 'ప్లాట్లు', value: '57' }], marked: [{ kind: 'PLOT', geometry: { type: 'Polygon', coordinates: [] } }, { kind: 'ROAD', geometry: null }] } as any, true);
+    expect(got.rows[0].label).toBe('ప్లాట్లు');
+    expect(got.shapes).toHaveLength(1);
+    expect(pieceKey({ kind: 'PLOT', held: true } as any)).toBe('HELD');
+    expect(pieceKey({ kind: 'ROAD' } as any)).toBe('ROAD');
+  });
+
+  it('asks for a price only for the kinds that have one', () => {
+    const form = { kind: 'LAYOUT', name: 'Layout', fields: [] } as any, api = { post: () => of({ rows: [] }) } as any;
+    expect(openAsk({ ...form, preview: null }, {}, false, '', api).preview).toBeUndefined();
+    expect(openAsk({ ...form, preview: ['land'] }, {}, false, '', api).preview).toBeDefined();
+  });
+});
+
+describe('Town planning: a list of old plots', () => {
+  const HEAD = LRS_COLUMNS.map((c) => c.label).join(','), LINE = 'LRS/9,"312, part",7,"1,200",55/2019,5-3-2019,"\u20b9 4,500",yes,"Rao, K.",9000000001';
+
+  it('reads the file as Excel saves it, commas in quotes and all', () => {
+    expect(cellsOf('\uFEFFa,"b ""c"", d"\r\n\r\n1,2\n')).toEqual([['a', 'b "c", d'], ['1', '2']]);
+    const { rows, problem } = readLrsList(`${HEAD}\r\n${LINE}\r\n`);
+    expect(problem).toBe('');
+    expect(rows[0]).toMatchObject({ fromNo: 'LRS/9', number: '312, part', areaSqm: '1200', deedOn: '2019-03-05', value: '4500', openSpace: true, person: 'Rao, K.' });
+  });
+
+  it('says what is wrong with a file before anything is sent', () => {
+    expect(readLrsList(HEAD).problem).toContain('no lines');
+    expect(readLrsList('Name,Plot number\nRao,7').problem).toContain('Survey number');
+    expect(readLrsList(`${HEAD}\n${Array(501).fill(LINE).join('\n')}`).problem).toContain('501');
+  });
+});
+
+describe('Town planning: streets and hoarding sites', () => {
+  it('sends a site as a place, new or changed', () => {
+    const add = siteAsk(O), change = siteAsk(O, { siteNo: 'THS/1', name: 'Hunter Road', longitude: 79.5, latitude: 18 });
+    expect(add.body!({ name: 'A', place: { type: 'Point', coordinates: [79.5, 18] } })).toEqual({ name: 'A', longitude: 79.5, latitude: 18 });
+    expect([add.method, change.method, change.path]).toEqual(['post', 'put', '/sites/THS%2F1']);
+  });
+
+  it('names a road by its own line, or by one drawn for it', () => {
+    const line = { type: 'LineString', coordinates: [[79.5, 18], [79.6, 18]] }, ask = streetAsk({ roads: () => of([{ key: 'R1', name: 'Second Lane', geometry: line }]) } as any);
+    let shown: any[] = [];
+    ask.fields.find((f) => f.key === 'roadKey')!.load!().subscribe((o: any) => (shown = o));
+    expect(shown[0].text).toBe('Second Lane (R1)');
+    expect(ask.body!({ how: 'PLAN', roadKey: 'R1', name: 'New' })).toEqual({ name: 'New', roadKey: 'R1', geometry: line });
+    expect(ask.body!({ how: 'DRAW', roadKey: 'R1', line: 'drawn' })).toEqual({ roadKey: null, geometry: 'drawn' });
+    expect(streetDecideAsk({ name: 'New', streetNo: 'TST-1' }).body!({ approve: 'no' })).toEqual({ approve: false });
   });
 });
 

@@ -32,6 +32,7 @@ async def options(ctx: TplContext = Depends(tpl_context), db: AsyncSession = Dep
         "can": sorted(p for p in PERMISSIONS if ctx.can(p)), "username": ctx.username, "collect": (await get_setting(db, ctx.tenant_id, "collect"))["counter"],
         "wards": [{"id": w.id, "number": w.ward_number, "name": w.ward_name} for w in (await wards_of(db, ctx.tenant_id)).values() if ctx.ward_ids is None or w.id in ctx.ward_ids],
         "kinds": [{"kind": f.kind, "name": f.label, "nameTe": f.label_te, "group": f.group, "about": f.about, "aboutTe": f.about_te, "open": any(ctx.can(p) for p in f.open_by)} for f in flows],
+        "adverts": {k: (await get_setting(db, ctx.tenant_id, "adverts"))[k] for k in ("kinds", "zones", "apartM")},
     }
 
 

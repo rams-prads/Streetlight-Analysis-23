@@ -1,6 +1,8 @@
-import { TplAction, TplField } from '../../core/models/tpl.model';
-import { Ask, AskField, AskKind, AskValues } from '../../shared/register';
+import { map } from 'rxjs/operators';
+import { TplAction, TplField, TplForm, TplPreview } from '../../core/models/tpl.model';
+import { Ask, AskField, AskKind, AskPreview, AskValues, RegisterApi, askHas } from '../../shared/register';
 import { pointsOfShape } from '../../shared/ui/shape-map.component';
+import { pieceToken } from './tpl-utils';
 
 /** Asked only when each named answer is one of the values given. */
 export function whenOf(when: Record<string, any> | undefined): ((v: AskValues) => boolean) | undefined {
@@ -22,10 +24,25 @@ export function stepAsk(caseNo: string, a: TplAction, te = false): Ask {
   return { heading: label, intro: a.intro || undefined, path: `/cases/${encodeURIComponent(caseNo)}/act/${a.code}`, saveText: label, danger: a.tone === 'danger', te, fields: fieldsOf(a.fields, te), body: (v) => ({ values: v }) };
 }
 
-/** A new application of a kind. `known` fills in what the page already knows. */
-export function openAsk(form: { kind: string; name: string; nameTe: string; about: string; aboutTe: string; fields: TplField[] }, known: AskValues = {}, te = false, saveText = ''): Ask {
+/** What the answers come to, in the person's language, with what they draw. */
+export function previewOf(p: TplPreview, te = false): AskPreview {
   return {
-    heading: (te && form.nameTe) || form.name, intro: (te && form.aboutTe) || form.about, path: `/case-kinds/${form.kind}/open`, saveText: saveText || (te ? 'పంపండి' : 'Send the application'), te,
-    fields: fieldsOf(form.fields, te).map((f) => (known[f.key] === undefined ? f : { ...f, value: known[f.key] })), body: (v) => ({ values: v }),
+    rows: p.rows.map((r) => ({ label: (te && r.labelTe) || r.label, value: r.value, strong: r.strong })), problem: p.problem, warn: (te && p.warnTe) || p.warn,
+    shapes: p.marked?.filter((m) => m.geometry).map((m) => ({ geometry: m.geometry, tint: pieceToken(m) })),
+  };
+}
+
+/** Whether there is enough to work a price from: the land is a number or a drawing. */
+export function previewReady(form: Pick<TplForm, 'preview'>, fields: AskField[]): (v: AskValues) => boolean {
+  const keys = form.preview || [], land = keys.includes('land');
+  return (v) => askHas(fields, v, keys.filter((k) => k !== 'land')) && (!land || askHas(fields, v, ['number']) || askHas(fields, v, ['plot']));
+}
+
+/** A new application of a kind. `known` fills in what the page already knows; with `api`, the price and the drawing show as the answers are given. */
+export function openAsk(form: TplForm, known: AskValues = {}, te = false, saveText = '', api?: RegisterApi): Ask {
+  const fields = fieldsOf(form.fields, te).map((f) => (known[f.key] === undefined ? f : { ...f, value: known[f.key] }));
+  return {
+    heading: (te && form.nameTe) || form.name, intro: (te && form.aboutTe) || form.about, path: `/case-kinds/${form.kind}/open`, saveText: saveText || (te ? 'పంపండి' : 'Send the application'), te, fields, body: (v) => ({ values: v }),
+    preview: form.preview && api ? { ready: previewReady(form, fields), load: (v) => api.post<TplPreview>(`/case-kinds/${form.kind}/preview`, { values: v }).pipe(map((p) => previewOf(p, te))) } : undefined,
   };
 }

@@ -1,4 +1,4 @@
-import { TplChoice, TplOptions, TplVerdict } from '../../core/models/tpl.model';
+import { TplChoice, TplOptions, TplShape, TplVerdict } from '../../core/models/tpl.model';
 import { AskOption } from '../../shared/register';
 import { PjTone } from '../../shared/ui';
 
@@ -43,6 +43,14 @@ export const VERDICT: Record<TplVerdict, { tone: PjTone; icon: string; short: st
   NO: { tone: 'problem', icon: 'ri-close-circle-line', short: 'Cannot build', shortTe: 'నిర్మించకూడదు' },
   UNKNOWN: { tone: 'neutral', icon: 'ri-map-pin-line', short: 'Not in the plan', shortTe: 'ప్రణాళికలో లేదు' },
 };
+
+/** What a layout is drawn in: its plots, those the city keeps for now, and the land that is not sold. */
+export const PIECES: { key: string; token: string; en: string; te: string }[] = [
+  { key: 'PLOT', token: '--pj-land-residential', en: 'Plots', te: 'ప్లాట్లు' }, { key: 'HELD', token: '--pj-land-commercial', en: 'Held as security', te: 'హామీగా ఉంచినవి' }, { key: 'OPEN_SPACE', token: '--pj-land-green', en: 'Open space', te: 'ఖాళీ స్థలం' },
+  { key: 'AMENITY', token: '--pj-land-public', en: 'Public use', te: 'ప్రజా అవసరాలు' }, { key: 'UTILITY', token: '--pj-land-mixed', en: 'Utilities', te: 'సదుపాయాలు' }, { key: 'ROAD', token: '--pj-plan-road', en: 'Roads', te: 'రోడ్లు' },
+];
+export const pieceKey = (f: Pick<TplShape, 'kind' | 'held'>): string => (f.held ? 'HELD' : f.kind || 'PLOT');
+export const pieceToken = (f: Pick<TplShape, 'kind' | 'held'>): string => PIECES.find((p) => p.key === pieceKey(f))?.token || '--pj-land-residential';
 
 export const PLAN_TONE: Record<string, PjTone> = { DRAFT: 'neutral', OBJECTIONS: 'pending', APPROVED: 'info', IN_FORCE: 'done', REPLACED: 'neutral', WITHDRAWN: 'neutral' };
 export const RULE_TEXT: Record<string, { text: string; tone: PjTone }> = {

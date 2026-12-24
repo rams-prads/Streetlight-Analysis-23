@@ -20,8 +20,9 @@ from app.db.tpl_models import TplCase
 from app.db.tpl_money_models import TplAdjustment, TplDayClose, TplLedger, TplPayOrder, TplReceipt
 from app.schemas.tpl import AdjustIn, DayCloseIn, DayVerifyIn, DecideIn, OnlinePayIn, OnlineStartIn, PayIn, ReturnChequeIn
 
-from .cases import COMPONENTS, FLOWS, ref_of, move
+from .cases import COMPONENTS, FLOWS, details, keep, move, ref_of
 from .common import Ref, TplContext, audit, balances, get_setting, new_doc_no, note, owed, post, take_off, tell, tpl_context, ward_number, wards_of
+from .handoff import after_save
 
 router = APIRouter()
 COUNTER, PORTAL, ONLINE = "COUNTER", "PORTAL", "ONLINE"
@@ -54,8 +55,12 @@ def receipt_dict(r: TplReceipt) -> Dict:
 
 async def after_paid(db: AsyncSession, ctx: TplContext, case: TplCase) -> None:
     """What a full payment sets going, by kind."""
-    flow = FLOWS[case.kind]
-    if flow.paid:
+    flow, resume = FLOWS[case.kind], details(case).get("resume")
+    if resume and case.closed_on is None:  # it had moved on before the cheque came back: it goes on from there
+        keep(case, resume=None)
+        await move(db, ctx, case, resume["state"])
+        case.due_on = datetime.date.fromisoformat(resume["dueOn"]) if resume.get("dueOn") else case.due_on
+    elif flow.paid:
         await flow.paid(db, ctx, case)
 
 
@@ -64,8 +69,16 @@ async def after_unpaid(db: AsyncSession, ctx: TplContext, case: TplCase) -> None
     flow = FLOWS[case.kind]
     if flow.unpaid:
         await flow.unpaid(db, ctx, case)
-    elif case.closed_on is None and any(state == "PAY" for state, *_ in flow.steps):
-        await move(db, ctx, case, "PAY")  # it waits for its fee again
+        return
+    known, at = [state for state, *_ in flow.steps], details(case).get("payState") or "PAY"
+    if case.closed_on is None and at in known:  # it waits for its fee again
+        if case.state != at:
+            keep(case, resume={"state": case.state, "dueOn": case.due_on})
+        await move(db, ctx, case, at)
+    elif flow.reopens and case.closed_on is not None and case.issued_on is not None:
+        case.closed_on = case.document_no = case.document_code = case.issued_on = case.valid_until = None
+        await move(db, ctx, case, "CHARGES")
+        note(db, ctx, "CASE", case.case_no, "The payment did not stand, so the document no longer does", te="చెల్లింపు చెల్లలేదు, కాబట్టి పత్రం ఇక చెల్లదు")
 
 
 async def hold_deposit(db: AsyncSession, ctx: TplContext, ref: Ref, amount: Any) -> None:
@@ -176,6 +189,7 @@ async def collect(p: PayIn, ctx: TplContext = Depends(tpl_context), db: AsyncSes
     receipt = await take_payment(db, ctx, ref, obj, amount=p.amount, mode=p.mode, channel=COUNTER, key=f"HAND:{p.idempotency_key}", payer=p.payer_name,
                                  instrument={"no": (p.reference or "").strip() or None, "bank": p.bank, "date": p.instrument_date})
     await db.commit()
+    await after_save(db, ctx)
     return {**receipt_dict(receipt), "message": f"Receipt {receipt.receipt_no} given for {inr(receipt.amount)}."}
 
 
@@ -216,6 +230,7 @@ async def finish_online(order_id: str, p: OnlinePayIn, ctx: TplContext = Depends
     receipt = await take_payment(db, ctx, ref, obj, amount=order.amount, mode=ONLINE, channel=PORTAL, key=f"ORDER:{order.order_id}", txn_id=order.gateway_txn_id)
     order.status, order.receipt_id = "PAID", receipt.id
     await db.commit()
+    await after_save(db, ctx)
     return {**receipt_dict(receipt), "message": f"Paid. Receipt {receipt.receipt_no}."}
 
 

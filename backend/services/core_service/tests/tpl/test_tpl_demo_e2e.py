@@ -1,0 +1,47 @@
+"""The sample months: every story runs to its end, dates go forwards, the cashier's days are closed and Finance agrees with what is owed."""
+import datetime
+import logging
+import os
+
+os.environ["TPL_DEMO"] = os.environ["UCH_DEMO"] = "1"
+from tpl_kit import *  # noqa: E402,F401,F403
+from tpl_kit import CITIZEN, COMMISSIONER, PLANNER, books_agree, rows, today  # noqa: E402
+from app.db.tpl_land_models import TplHandoff  # noqa: E402
+from app.db.tpl_models import TplCase, TplVisit  # noqa: E402
+from app.db.tpl_money_models import TplDayClose, TplReceipt  # noqa: E402
+
+stopped = []
+
+
+class _Listen(logging.Handler):
+    def emit(self, record):
+        stopped.append(record.getMessage())
+
+
+logging.getLogger("app.db.tpl_demo_work").addHandler(_Listen(logging.WARNING))
+
+
+def test_the_sample_months(run):
+    async def steps(api):
+        assert not stopped, stopped
+        cases = await rows(TplCase)
+        states = {(c.kind, c.state) for c in cases}
+        assert states >= {("LAYOUT", "DONE"), ("LAYOUT", "WORKS"), ("LAYOUT", "HEAD"), ("LAYOUT", "OFFICE"), ("LAND_USE", "DONE"), ("LAND_USE", "NOTICE"), ("LAND_USE", "COUNCIL"), ("PLOTS", "DONE"), ("PLOTS", "OFFICE"), ("LRS", "CHARGES"),
+                          ("LRS", "DONE"), ("HOARDING", "LIVE"), ("HOARDING", "EXPIRED"), ("HOARDING", "CHARGES"), ("BANNER", "OFFICE"), ("TOWER", "DONE"), ("TOWER", "CHARGES"), ("CERTIFICATE", "ISSUED")}, states
+        assert all(c.opened_on <= (c.closed_on or today()) <= today() for c in cases) and min(c.opened_on for c in cases) < today()
+        numbers = [c.case_no for c in sorted(cases, key=lambda c: (c.created_at, c.case_no)) if c.kind == "LRS"]
+        assert numbers == sorted(numbers), "numbers follow the days"
+        assert not [h.result for h in await rows(TplHandoff) if h.state == "SENT"]
+        old = [r for r in await rows(TplReceipt, TplReceipt.receipt_date < today()) if r.channel != "PORTAL"]
+        assert old and all(r.day_close_id for r in old) and all(d.status == "VERIFIED" for d in await rows(TplDayClose))
+        assert await rows(TplVisit, TplVisit.state == "PLANNED")
+        for user in (PLANNER, COMMISSIONER, CITIZEN):
+            page = await api.get("/cases", user, limit=100)
+            for c in page["items"]:
+                await api.get(f"/cases/{c['caseNo']}", user)
+        streets = (await api.get("/streets", PLANNER))["items"]
+        assert {s["state"] for s in streets} == {"NAMED", "PROPOSED", "REFUSED"} and max(s["doors"] for s in streets) > 0
+        assert {s["state"] for s in (await api.get("/sites", PLANNER))["items"]} == {"FREE", "ASKED", "TAKEN", "CLOSED"}
+        if min(r.receipt_date for r in await rows(TplReceipt)) >= datetime.date((today() - datetime.timedelta(days=90)).year, 4, 1):  # the sample books begin with the financial year
+            await books_agree(api)
+    run(steps)

@@ -77,18 +77,23 @@ async def _of_property(db: AsyncSession, tenant_id: str, prop: PtxProperty) -> S
     return Spot(shape, rough, prop.id, prop.upin, no, None, prop.ward_id, prop.address, prop.door_no)
 
 
+SURVEY_WORDS = re.compile(r"^(?:survey|sy|s)\.?\s*(?:number|no)\.?[\s:]*(?=\S)", re.I)  # "Sy. No. 312", "Survey No 312"
+
+
 async def spot_by_number(db: AsyncSession, tenant_id: str, number: str) -> Spot:
     """A property number, land number (ULPIN), old assessment number, door number or survey number."""
     n = number.strip()
     P = PtxProperty
     base = select(P).where(P.tenant_id == tenant_id, P.status == "ACTIVE")
-    prop = await db.scalar(base.where(or_(func.upper(P.upin) == n.upper(), P.old_assessment_no == n, func.upper(P.door_no) == n.upper())).order_by((func.upper(P.upin) != n.upper()), P.upin).limit(1))
-    if prop is None:
+    bare = SURVEY_WORDS.sub("", n)
+    said_survey = bare != n
+    prop = None if said_survey else await db.scalar(base.where(or_(func.upper(P.upin) == n.upper(), P.old_assessment_no == n, func.upper(P.door_no) == n.upper())).order_by((func.upper(P.upin) != n.upper()), P.upin).limit(1))
+    if prop is None and not said_survey:
         prop = await db.scalar(base.join(PtxUnitId, PtxUnitId.property_id == P.id).join(PtxParcel, PtxParcel.id == PtxUnitId.parcel_id).where(func.upper(PtxParcel.parcel_no) == n.upper()).order_by(P.upin).limit(1))
     if prop is not None:
         return await _of_property(db, tenant_id, prop)
     F = TplPlanFeature
-    f = await db.scalar(select(F).where(F.tenant_id == tenant_id, F.layer == "SURVEY", func.upper(F.feature_key) == n.upper(), *on_day(F, today())).limit(1))
+    f = await db.scalar(select(F).where(F.tenant_id == tenant_id, F.layer == "SURVEY", func.upper(F.feature_key).in_({n.upper(), bare.upper(), f"SY. NO. {bare.upper()}"}), *on_day(F, today())).order_by(F.feature_key).limit(1))
     if f is not None:
         return Spot(f.geometry, f.is_approximate, survey_no=f.feature_key)
     raise not_found(f"{n} was not found. Give a property, land or survey number, or click the plot on the map.")
