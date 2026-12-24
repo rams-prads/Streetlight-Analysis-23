@@ -34,7 +34,7 @@ export interface AccessibleTenant {
 
 /** Modules that have their own screens today. Every other module is listed, but is not built yet. */
 export const MODULE_WORKSPACES: { [code: string]: string } = {
-  PTX: '/modules/ptx', WTR: '/modules/wtr', FIN: '/modules/fin', TRL: '/modules/trl', UCH: '/modules/uch', GRV: '/modules/grv', FNC: '/modules/fnc', BPM: '/modules/bpm',
+  PTX: '/modules/ptx', WTR: '/modules/wtr', FIN: '/modules/fin', TRL: '/modules/trl', UCH: '/modules/uch', GRV: '/modules/grv', FNC: '/modules/fnc', BPM: '/modules/bpm', TPL: '/modules/tpl',
 };
 
 export interface ModuleMetadata {

@@ -200,4 +200,18 @@ PERMISSION_LABELS: Dict[str, Dict[str, str]] = {
         "home.view": "See what waits and the report", "map.view": "See parking, bookable places and road permits on the City Map", "settings.view": "View the settings", "settings.manage": "Change the settings",
         "portal.use": "See, pay and ask for their own charges, bookings, permits and passes",
     },
+    "TPL": {
+        "check.use": "Check what may be built on a plot", "plans.view": "View plans, building rules and protected areas", "plans.manage": "Draft plans, load map files and answer objections",
+        "plans.approve": "Approve plans and record council resolutions", "rules.propose": "Propose building rules", "rules.approve": "Approve or refuse building rules",
+        "areas.manage": "Add, change and end protected areas", "cases.view": "View planning applications and enforcement cases", "cases.open": "Enter an application at the office",
+        "cases.work": "Check applications and take their ordinary steps", "cases.approve": "Take the Commissioner's decisions on applications and cases",
+        "enforce.open": "Report illegal construction and encroachments", "visits.plan": "Plan site visits and call them off", "visits.do": "Visit sites and report with photos",
+        "roads.manage": "Draw road widening lines, send notices and settle land", "roads.approve": "Approve road widening lines", "tdr.view": "View development rights certificates",
+        "tdr.manage": "Prepare, transfer and use development rights", "tdr.approve": "Approve development rights certificates", "sites.manage": "Keep the register of hoarding sites and no-advertising zones",
+        "streets.manage": "Propose street names and give door numbers", "streets.approve": "Approve street names", "money.view": "View receipts and what is owed", "payment.collect": "Take payments at the counter",
+        "payment.return": "Record a returned cheque", "dayclose.submit": "Count and hand in the day's cash", "dayclose.verify": "Check a cashier's cash",
+        "adjust.ask": "Ask for a write-off, a refund or a receipt to be cancelled", "adjust.approve": "Approve write-offs, refunds and cancelled receipts", "home.view": "See what waits and the city's open cases",
+        "report.view": "See the report and the ward analysis", "map.view": "See protected areas and planning cases on the City Map", "activity.view": "See who did what, and the messages sent",
+        "settings.view": "View the settings", "settings.manage": "Change the settings", "portal.use": "Apply, pay, answer and object for their own land",
+    },
 }

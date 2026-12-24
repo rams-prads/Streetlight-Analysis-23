@@ -12,6 +12,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx import common as ptx_common
+from app.api.v1.tpl import common as tpl_common
 from app.api.v1.trl import common as trl_common
 from app.api.v1.uch import common as uch_common
 from app.api.v1.water import common as water_common
@@ -19,6 +20,8 @@ from app.core.module_kit import not_found, today
 from app.core.ptx_calc import money
 from app.db.fin_models import FinSourceLink
 from app.db.ptx_models import PtxDayClose, PtxLedger, PtxProperty, PtxReceipt, PtxRemittance, PtxSetting
+from app.db.tpl_models import TplCase, TplSetting
+from app.db.tpl_money_models import TplDayClose, TplLedger, TplReceipt, TplRemittance
 from app.db.trl_models import TrlDayClose, TrlEstablishment, TrlLedger, TrlReceipt, TrlRemittance, TrlSetting
 from app.db.uch_models import UchDayClose, UchLedger, UchReceipt, UchRemittance, UchSetting, UchUser
 from app.db.water_models import WaterConnection, WaterDayClose, WaterLedger, WaterReceipt, WaterRemittance, WaterSetting
@@ -26,10 +29,11 @@ from app.db.water_models import WaterConnection, WaterDayClose, WaterLedger, Wat
 
 class Module:
     def __init__(self, code: str, name: str, common, ledger, receipt, day_close, remittance, setting, owner_model, owner_column,
-                 owner_number, prefix: str):
+                 owner_number, prefix: str, owner_key=None):
         self.code, self.name, self.common = code, name, common
         self.ledger, self.receipt, self.day_close, self.remittance, self.setting = ledger, receipt, day_close, remittance, setting
         self.owner_model, self.owner_column, self.owner_number, self.prefix = owner_model, owner_column, owner_number, prefix
+        self.owner_key = owner_model.id if owner_key is None else owner_key  # what owner_column points at
 
     @property
     def ledger_type(self) -> str:
@@ -64,7 +68,7 @@ class Module:
         """Module entries from the date the books begin that have not reached them yet, oldest first."""
         L = self.ledger
         stmt = (select(L, self.owner_number)
-                .outerjoin(self.owner_model, self.owner_model.id == self.owner_column)
+                .outerjoin(self.owner_model, self.owner_key == self.owner_column)
                 .where(L.tenant_id == tenant_id, L.entry_date >= begin, L.entry_date <= upto, self._unposted(tenant_id))
                 .order_by(L.entry_date, L.created_at, L.id))
         out = []
@@ -124,6 +128,8 @@ MODULES: Dict[str, Module] = {
                   TrlLedger.establishment_id, TrlEstablishment.licence_no, "TRM"),
     "UCH": Module("UCH", "User Charges", uch_common, UchLedger, UchReceipt, UchDayClose, UchRemittance, UchSetting, UchUser,
                   UchLedger.user_id, UchUser.user_no, "URM"),
+    "TPL": Module("TPL", "Town Planning", tpl_common, TplLedger, TplReceipt, TplDayClose, TplRemittance, TplSetting, TplCase,
+                  TplLedger.ref_no, TplCase.case_no, "TRE", owner_key=TplCase.case_no),
 }
 
 

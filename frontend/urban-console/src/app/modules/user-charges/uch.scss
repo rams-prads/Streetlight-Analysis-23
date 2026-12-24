@@ -146,7 +146,7 @@ app-uch-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .uch-setting .uch-group > legend { float: left; grid-column: 1 / -1; margin: 0; }
   .uch-setting .uch-group:not(.plain) { padding: var(--pj-space-3) var(--pj-space-4); border: 1px solid var(--pj-line-soft); border-radius: var(--pj-radius-md); }
   .uch-val { display: grid; gap: var(--pj-space-1); span { font-size: var(--pj-text-small); color: var(--pj-slate); } }
-  .uch-tick { display: flex; align-items: center; gap: var(--pj-space-2); min-height: var(--pj-touch-min); input { width: 1.25rem; height: 1.25rem; accent-color: var(--pj-navy); } }
+  label.uch-tick.uch-tick { display: flex; flex-direction: row; align-items: center; text-align: left; gap: var(--pj-space-2); min-height: var(--pj-touch-min); input { width: 1.25rem; height: 1.25rem; accent-color: var(--pj-navy); } }
   .uch-vals { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2); }
   .uch-item { display: inline-flex; align-items: center; gap: var(--pj-space-1); .pj-input { width: 9rem; } }
   .uch-rows { display: grid; gap: var(--pj-space-2); justify-items: start; }
@@ -202,5 +202,5 @@ app-uch-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .uch-print-only .uch-labels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   // what is behind the paper would print as blank pages, and a paper inside a scrolling page would be cut off at one
   body.ptx-printing :has(> :is(.uch-print-only, .wr-paper, .uch-report)) > :not(.uch-print-only, .wr-paper, .uch-report) { display: none; }
-  body.ptx-printing:has(.uch-print-only, .wr-paper, .uch-report) :is(.app-layout, .app-body, .app-content, .ptx.uch, app-uch-shell, .pj-ws, .ptx-main) { position: static; height: auto; min-height: 0; max-height: none; overflow: visible; }
+  body.ptx-printing:has(.uch-print-only, .wr-paper, .uch-report) :is(.app-layout, .app-body, .app-content, .ptx.uch, app-uch-shell, app-tpl-shell, .pj-ws, .ptx-main) { position: static; height: auto; min-height: 0; max-height: none; overflow: visible; }
 }

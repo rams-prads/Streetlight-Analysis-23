@@ -9,7 +9,10 @@ export interface BpmFeeLine { en: string; amount: number; basis: string }
 export interface BpmCheck { code: string; en: string; ok?: boolean | null }
 export interface BpmStage { stage: string; en: string; at: string; by: string; approvedSqm: number; measuredSqm: number; deviationPct: number; ok: boolean; remark: string | null; penalty: number }
 export interface BpmEvent { at: string; by: string; action: string; remark: string }
+/** What Town Planning's map says of the place, and what an officer has to confirm there. */
+export interface BpmPlanning { verdict: string; headline: string; approximate: boolean; doubts: string[] }
 export interface BpmApplication {
+  planning?: BpmPlanning | null;
   id: string; appNo: string; route: string; projectName: string; address: string; wardNo: number | null; surveyNo: string | null;
   lat: number | null; lng: number | null; zone: string; zoneEn: string; use: string; useEn: string; plotSqm: number; roadWidthM: number;
   nearWaterBody: boolean; heightM: number; floors: number; cellars: number; builtUpSqm: number; groundCoverSqm: number;
@@ -69,6 +72,7 @@ const ACTIONS: { [a: string]: string } = {
   RECEIVED: 'Application received', FEE_PAID: 'Fee paid', INSPECTION_SET: 'Site inspection set', INSPECTED: 'Site inspected',
   NOC_RECEIVED: 'NOC received', APPROVED: 'Permit issued', REJECTED: 'Rejected', COMMENCED: 'Work started',
   STAGE_CHECKED: 'Stage inspected', PENALTY_PAID: 'Penalty paid', OC_ISSUED: 'Occupancy certificate issued', REVOKED: 'Permit revoked',
+  PLAN_CHANGED: 'The city\'s plan changed', TO_CONFIRM: 'To confirm on site',
   DEEMED_APPROVED: 'Approved by law (21 days)', POST_CHECKED: 'Self-certification verified',
 };
 export function actionText(a: string): string {

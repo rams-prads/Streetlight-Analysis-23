@@ -1,0 +1,129 @@
+import { UrlSegment } from '@angular/router';
+import { tplPage } from '../../app.routes';
+import { TplOptions } from '../../core/models/tpl.model';
+import { tableOf } from '../../shared/register/register-export';
+import { factsOfPlace } from '../building-permissions/sections/bpm-place.component';
+import { hoverText } from './parts/tpl-map-text';
+import { asCollection, readShapes } from './parts/tpl-load.component';
+import { planWork, queueLink } from './sections/tpl-home.component';
+import { fieldsOf, openAsk, stepAsk, whenOf } from './tpl-fields';
+import { TPL_CITIZEN_NAV, TPL_NAV } from './tpl-nav';
+import { outlineOf } from './tpl-paper';
+import { TPL_LISTS, TplList, pieceAsk, tplSpec } from './tpl-registers';
+import { awayText, can, caseTag, metres } from './tpl-utils';
+
+const O = { can: ['plans.view', 'plans.manage', 'cases.work', 'rules.approve'], wards: [{ id: 'w1', number: 1, name: 'One' }], kinds: [{ kind: 'CERTIFICATE', name: 'Land-use certificate' }], areaKinds: [], groups: [], payModes: [], adjustKinds: [] } as unknown as TplOptions;
+const HOOKS = { go: () => {}, paper: () => {}, ask: () => {}, load: () => {}, areaKinds: () => [], points: () => [] } as any;
+const url = (path: string) => path.split('/').map((p) => new UrlSegment(p, {}));
+
+describe('Town planning: pages', () => {
+  it('knows its own addresses and nobody else’s', () => {
+    expect(tplPage(url('modules/tpl/check'))?.posParams?.['section'].path).toBe('check');
+    expect(tplPage(url('modules/tpl/applications/TLC-1'))?.posParams?.['view'].path).toBe('TLC-1');
+    expect(tplPage(url('modules/trl/check'))).toBeNull();
+    expect(tplPage(url('modules/tpl/a/b/c'))).toBeNull();
+  });
+
+  it('gives every page one place in the menu, and a permission', () => {
+    for (const nav of [TPL_NAV, TPL_CITIZEN_NAV]) {
+      const pages = nav.flatMap((g) => g.items);
+      expect(new Set(pages.map((p) => p.section)).size).toBe(pages.length);
+      expect(pages.every((p) => p.en && p.te && p.hint && p.permission.length)).toBe(true);
+    }
+    expect(can(O, 'plans.view')).toBe(true);
+    expect(can(O, 'tdr.approve')).toBe(false);
+    expect(can(null, 'plans.view')).toBe(false);
+  });
+
+  it('describes each list fully, with as many cells as headings', () => {
+    for (const kind of TPL_LISTS) {
+      const spec = tplSpec(kind as TplList, O, HOOKS);
+      expect(spec.path.startsWith('/')).toBe(true);
+      expect(spec.one && spec.many && spec.emptyHeading).toBeTruthy();
+      expect(tableOf(spec, []).heads.length).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe('Town planning: forms', () => {
+  const FIELD = { key: 'reason', label: 'Reason', labelTe: 'కారణం', kind: 'long', hint: 'Say why', when: { how: ['A', 'B'] } } as any;
+
+  it('asks a question only when the answers before it call for it', () => {
+    expect(whenOf(undefined)).toBeUndefined();
+    const when = whenOf({ how: ['A', 'B'], sure: true })!;
+    expect(when({ how: 'A', sure: true })).toBe(true);
+    expect(when({ how: 'C', sure: true })).toBe(false);
+    expect(when({ how: 'A', sure: false })).toBe(false);
+  });
+
+  it('speaks the person’s language, and leaves out what has no translation', () => {
+    expect(fieldsOf([FIELD], true)[0]).toMatchObject({ label: 'కారణం', hint: undefined });
+    expect(fieldsOf([FIELD])[0]).toMatchObject({ label: 'Reason', hint: 'Say why' });
+  });
+
+  it('sends a step to its application, and fills in what is known', () => {
+    const step = stepAsk('TLC/1', { code: 'REFUSE', label: 'Refuse', tone: 'danger', locked: null, intro: null, fields: [FIELD] });
+    expect(step.path).toBe('/cases/TLC%2F1/act/REFUSE');
+    expect(step.danger).toBe(true);
+    const open = openAsk({ kind: 'CERTIFICATE', name: 'Certificate', nameTe: '', about: '', aboutTe: '', fields: [{ key: 'person', label: 'Your name', kind: 'text' }] }, { person: 'Asha' });
+    expect(open.fields[0].value).toBe('Asha');
+    expect(open.body!({ person: 'Asha' })).toEqual({ values: { person: 'Asha' } });
+  });
+
+  it('keeps what a road was when only its width changes', () => {
+    const ask = pieceAsk('TPN-1', { landUses: [], owners: [], wards: [], layers: [] }, { layer: 'ROAD', key: 'R1', name: 'Hunter Road', kind: 'MAIN', widthM: 15 });
+    expect(ask.body!({ widthM: 18, use: '', owner: '' })).toMatchObject({ layer: 'ROAD', key: 'R1', kind: 'MAIN', widthM: 18 });
+  });
+});
+
+describe('Town planning: words', () => {
+  it('marks an application late only when the office holds it', () => {
+    const x = { stateText: 'Checked by the office', stateTextTe: 'పరిశీలన', daysLate: 2, waitsFor: 'OFFICE', state: 'OFFICE' };
+    expect(caseTag(x)).toEqual({ tone: 'problem', text: 'Checked by the office, late' });
+    expect(caseTag({ ...x, waitsFor: 'PERSON' })).toEqual({ tone: 'info', text: 'Checked by the office' });
+    expect(caseTag({ ...x, daysLate: 0, waitsFor: 'NONE', state: 'REFUSED', stateText: 'Refused' }).tone).toBe('problem');
+  });
+
+  it('says widths and distances plainly', () => {
+    expect(metres(9.144)).toBe('9.1\u00a0m');
+    expect(metres(null)).toBe('');
+    expect(awayText(434)).toBe('430 m away');
+    expect(awayText(2350)).toBe('2.4 km away');
+    expect(hoverText({ layer: 'ROAD', name: 'Hunter Road', widthM: 15, plannedWidthM: 24 } as any)).toBe('Hunter Road: 15 m wide, planned 24 m');
+    expect(hoverText({ areaNo: 'TPA-1', name: 'Bhadrakali Lake', limitM: 30, approximate: true } as any)).toBe('Bhadrakali Lake: limit of 30 m (approximate)');
+  });
+
+  it('puts late work first and leads each line to its list', () => {
+    const work = planWork([{ page: 'applications', text: 'To check', count: 3, late: 0, view: 'OFFICE' }, { page: 'applications', text: 'To sign', count: 2, late: 1, view: 'MINE' }] as any);
+    expect(work).toHaveLength(1);
+    expect(work[0].tasks.map((t) => t.label)).toEqual(['To sign', 'To check']);
+    expect(queueLink({ page: 'applications', view: 'MINE', kind: 'LAYOUT' } as any)).toBe('applications?view=MINE&kinds=LAYOUT');
+    expect(queueLink({ page: 'visits', view: 'LATE' } as any)).toBe('visits');
+  });
+
+  it('sends a map file back as the collection the server reads', () => {
+    const file = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'A' }, geometry: { type: 'Point', coordinates: [79.5, 18] } }] };
+    expect(asCollection(readShapes(JSON.stringify(file)).features)).toEqual(file);
+    expect(readShapes('{}').problem).toContain('not a GeoJSON file');
+  });
+
+  it('draws a plot’s outline for paper, whatever its size', () => {
+    const d = outlineOf({ type: 'Polygon', coordinates: [[[79.5, 18], [79.5001, 18], [79.5001, 18.0001], [79.5, 18.0001], [79.5, 18]]] } as any);
+    expect(d.startsWith('M')).toBe(true);
+    expect(d.match(/[\d.]+/g)!.map(Number).every((n) => n >= 0 && n <= 100)).toBe(true);
+    expect(outlineOf(null)).toBe('');
+  });
+});
+
+describe('Building permissions: what the city’s plan fills in', () => {
+  const A = { zone: { code: 'R', approximate: true }, road: { widthM: 9.1, approximate: false }, place: { approximate: false, areaSqm: 201, isPoint: false, surveyNo: null, parcelNo: 'P9', wardNumber: 14, address: 'Ambedkar Nagar' } } as any;
+
+  it('takes the facts, and is sure only of what was measured', () => {
+    expect(factsOfPlace(18, 79.5, A)).toEqual({ lat: 18, lng: 79.5, zone: 'R', roadWidthM: 9.1, plotSqm: 201, surveyNo: 'P9', wardNo: 14, address: 'Ambedkar Nagar', sure: { zone: false, road: true } });
+    expect(factsOfPlace(18, 79.5, { ...A, place: { ...A.place, isPoint: true, approximate: true } }).plotSqm).toBeUndefined();
+  });
+
+  it('keeps the place when the plan has no answer', () => {
+    expect(factsOfPlace(18, 79.5, null)).toEqual({ lat: 18, lng: 79.5, sure: { zone: false, road: false } });
+  });
+});

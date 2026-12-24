@@ -37,7 +37,7 @@ SPECIAL_CODES = {
     "OPENING": "Arrears brought in from the old system", "REFUNDS_PAYABLE": "Refunds approved, not yet paid",
     "DEPOSIT_CLEARING": "Deposits billed, not yet held", "SUSPENSE": "Suspense: entries that have no account",
 }
-DEPOSIT_CODES, HOLD_DEPOSITS = ("BUCKET:DEPOSIT", "DEPOSIT_CLEARING"), ("WTR", "UCH")  # only these modules hold refundable deposits
+DEPOSIT_CODES, HOLD_DEPOSITS = ("BUCKET:DEPOSIT", "DEPOSIT_CLEARING"), ("WTR", "UCH", "TPL")  # only these modules hold refundable deposits
 
 
 async def source_codes(db: AsyncSession, tenant_id: str, module: Module) -> List[Tuple[str, str]]:

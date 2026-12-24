@@ -331,3 +331,227 @@ def nearest_bearing(geom: dict, lng: float, lat: float) -> float:
 def angle_between(a: float, b: float) -> float:
     d = abs(a - b) % 180
     return min(d, 180 - d)
+
+
+# ------------------------------------------------------------------------------------------------
+# Shapes against shapes, for Town Planning: how much of a plot a zone, a buffer or a widened road takes
+# ------------------------------------------------------------------------------------------------
+
+def shape_bbox(geom: dict) -> Optional[BBox]:
+    """The box of any shape: point, line or polygon."""
+    return line_bbox(geom) if "Line" in (geom.get("type") or "") else bbox(geom)
+
+
+def grow_bbox(box: BBox, metres: float) -> BBox:
+    dx, dy = metres / m_per_deg_lng(box[1]), metres / M_PER_DEG_LAT
+    return (box[0] - dx, box[1] - dy, box[2] + dx, box[3] + dy)
+
+
+def valid_shape(geom: dict) -> bool:
+    """A point, line or polygon with real places in it."""
+    try:
+        kind, coords = geom.get("type"), geom["coordinates"]
+        if kind == "Point":
+            points = [coords]
+        elif kind in ("LineString", "MultiLineString"):
+            lines = [coords] if kind == "LineString" else coords
+            if not lines or any(len(line) < 2 for line in lines):
+                return False
+            points = [c for line in lines for c in line]
+        else:
+            return valid_polygon(geom) and area_m2(geom) > 0
+        return all(len(c) >= 2 and -180 <= float(c[0]) <= 180 and -90 <= float(c[1]) <= 90 for c in points)
+    except (AttributeError, TypeError, ValueError, KeyError, IndexError):
+        return False
+
+
+def corners(geom: dict) -> List[Point]:
+    kind, coords = geom.get("type"), geom.get("coordinates")
+    if kind == "Point":
+        return [(coords[0], coords[1])]
+    if kind in ("LineString", "MultiLineString"):
+        return [(c[0], c[1]) for line in ([coords] if kind == "LineString" else coords) for c in line]
+    return [(c[0], c[1]) for poly in polygons(geom) for ring in poly for c in ring]
+
+
+def middle(geom: dict) -> Optional[Point]:
+    """Where to put a pin on any shape."""
+    kind = geom.get("type")
+    if kind == "Point":
+        return (geom["coordinates"][0], geom["coordinates"][1])
+    if kind in ("LineString", "MultiLineString"):
+        lines = [geom["coordinates"]] if kind == "LineString" else geom["coordinates"]
+        return along(max(lines, key=len), 0.5)
+    at = centroid(geom)
+    if at is None or contains(geom, *at):
+        return at
+    spots = inside_points(geom, 9)  # a bent plot whose middle falls outside it
+    return min(spots, key=lambda p: distance_m(p, at)) if spots else at
+
+
+def distance_from(geom: dict, lng: float, lat: float) -> float:
+    """Metres from a point to any shape; 0 inside a polygon."""
+    kind = geom.get("type")
+    if kind == "Point":
+        return distance_m((lng, lat), (geom["coordinates"][0], geom["coordinates"][1]))
+    return line_distance_m(geom, lng, lat) if "Line" in (kind or "") else distance_to_m(geom, lng, lat)
+
+
+def _edges(geom: dict) -> List[Tuple[Point, Point]]:
+    kind, coords = geom.get("type"), geom.get("coordinates")
+    lines = [coords] if kind == "LineString" else coords if kind == "MultiLineString" else [ring for poly in polygons(geom) for ring in poly]
+    return [((a[0], a[1]), (b[0], b[1])) for line in lines for a, b in zip(line, line[1:])]
+
+
+def _cross(p: Point, q: Point, r: Point, s: Point) -> bool:
+    def turn(a: Point, b: Point, c: Point) -> float:
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    return turn(p, q, r) * turn(p, q, s) < 0 and turn(r, s, p) * turn(r, s, q) < 0
+
+
+def shape_gap_m(a: dict, b: dict) -> float:
+    """Metres between the nearest parts of two shapes; 0 when they touch or overlap."""
+    if a.get("type") != "Point" and b.get("type") != "Point" and any(_cross(p, q, r, s) for p, q in _edges(a) for r, s in _edges(b)):
+        return 0.0
+    return min([distance_from(b, x, y) for x, y in corners(a)] + [distance_from(a, x, y) for x, y in corners(b)])
+
+
+def _triangles(ring: List[Point]) -> List[List[Point]]:
+    """Cuts a simple outline into triangles, ear by ear."""
+    pts = ring if _ring_area(ring) > 0 else ring[::-1]
+    pts = [p for i, p in enumerate(pts) if math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 1e-9]
+    out: List[List[Point]] = []
+
+    def turn(a: Point, b: Point, c: Point) -> float:
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    while len(pts) > 3:
+        for i, b in enumerate(pts):
+            a, c = pts[i - 1], pts[(i + 1) % len(pts)]
+            t = turn(a, b, c)
+            if t <= 1e-12:
+                if abs(t) <= 1e-12:  # on a straight side: nothing to cut off
+                    pts.pop(i)
+                    break
+                continue
+            if not any(p not in (a, b, c) and turn(a, b, p) >= 0 and turn(b, c, p) >= 0 and turn(c, a, p) >= 0 for p in pts):
+                out.append([a, b, c])
+                pts.pop(i)
+                break
+        else:
+            break  # an outline that crosses itself: keep what was cut
+    if len(pts) == 3:
+        out.append(pts)
+    return out
+
+
+def _clip(piece: List[Point], ring: List[Point]) -> List[Point]:
+    """What of an outline is inside a convex one drawn anticlockwise."""
+    for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]):
+        out: List[Point] = []
+        side = [(bx - ax) * (y - ay) - (by - ay) * (x - ax) for x, y in piece]
+        for i, p in enumerate(piece):
+            q, sp, sq = piece[(i + 1) % len(piece)], side[i], side[(i + 1) % len(piece)]
+            if sp >= 0:
+                out.append(p)
+            if sp * sq < 0:
+                t = sp / (sp - sq)
+                out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+        piece = out
+        if len(piece) < 3:
+            return []
+    return piece
+
+
+def _flat(geom: dict, x0: float, y0: float, kx: float, ky: float) -> List[Tuple[int, List[List[Point]]]]:
+    """Each outline (+1) and hole (-1) of a shape in metres, as triangles."""
+    return [(1 if i == 0 else -1, _triangles([((c[0] - x0) * kx, (c[1] - y0) * ky) for c in ring[:-1]])) for poly in polygons(geom) for i, ring in enumerate(poly)]
+
+
+def overlap_m2(a: dict, b: dict) -> float:
+    """The area two polygons share, whatever their shape."""
+    if not polygons(a) or not polygons(b) or not bbox_overlaps(bbox(a), bbox(b)):
+        return 0.0
+    x0, y0, kx, ky = _plane(a)
+    total = 0.0
+    second = _flat(b, x0, y0, kx, ky)
+    for sa, first in _flat(a, x0, y0, kx, ky):
+        for sb, others in second:
+            total += sa * sb * sum(abs(_ring_area(part)) for t in first for u in others if (part := _clip(t, u)))
+    return max(total, 0.0)
+
+
+def inside_points(geom: dict, across: int = 15) -> List[Point]:
+    """Points spread evenly over a polygon, to ask a question of every part of it."""
+    box = bbox(geom)
+    if not box or not polygons(geom):
+        return []
+    dx, dy = (box[2] - box[0]) / across, (box[3] - box[1]) / across
+    return [p for i in range(across) for j in range(across) if contains(geom, *(p := (box[0] + (i + 0.5) * dx, box[1] + (j + 0.5) * dy)))]
+
+
+def _offset(line: List[Point], metres: float) -> List[Point]:
+    """A line moved sideways to its left (metres, in a flat plane), its corners kept sharp unless that would throw them far out."""
+    out: List[Point] = []
+    normals = []
+    for (ax, ay), (bx, by) in zip(line, line[1:]):
+        length = math.hypot(bx - ax, by - ay) or 1e-9
+        normals.append((-(by - ay) / length, (bx - ax) / length))
+    for i, (x, y) in enumerate(line):
+        n, m = normals[max(i - 1, 0)], normals[min(i, len(normals) - 1)]
+        sx, sy = n[0] + m[0], n[1] + m[1]
+        size = sx * sx + sy * sy
+        if size < 0.35:  # nearly turning back: two corners instead of a spike
+            out += [(x + n[0] * metres, y + n[1] * metres), (x + m[0] * metres, y + m[1] * metres)]
+        else:
+            out.append((x + sx * 2 * metres / size, y + sy * 2 * metres / size))
+    return out
+
+
+def strip(geom: dict, half_m: float) -> Optional[dict]:
+    """The ground a road of twice this half-width covers along its centre line."""
+    lines = [geom["coordinates"]] if geom.get("type") == "LineString" else geom.get("coordinates") or []
+    out = []
+    for coords in lines:
+        x0, y0 = coords[0][0], coords[0][1]
+        kx, ky = m_per_deg_lng(y0), M_PER_DEG_LAT
+        line = [((c[0] - x0) * kx, (c[1] - y0) * ky) for c in coords]
+        line = [p for i, p in enumerate(line) if i == 0 or math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) > 1e-6]
+        if len(line) < 2 or half_m <= 0:
+            continue
+        ring = _offset(line, half_m) + _offset(line, -half_m)[::-1]
+        ring = [[round(x / kx + x0, 7), round(y / ky + y0, 7)] for x, y in ring]
+        out.append([ring + [ring[0]]])
+    if not out:
+        return None
+    return {"type": "Polygon", "coordinates": out[0]} if len(out) == 1 else {"type": "MultiPolygon", "coordinates": out}
+
+
+def buffer(geom: dict, metres: float) -> Optional[dict]:
+    """An outline a distance outside any shape, to draw a limit on the map. Decisions measure the distance itself."""
+    if metres <= 0:
+        return geom if polygons(geom) else None
+    if geom.get("type") == "Point":
+        x, y = geom["coordinates"][:2]
+        kx, ky = m_per_deg_lng(y), M_PER_DEG_LAT
+        ring = [[round(x + metres * math.cos(k * math.pi / 24) / kx, 7), round(y + metres * math.sin(k * math.pi / 24) / ky, 7)] for k in range(48)]
+        return {"type": "Polygon", "coordinates": [ring + [ring[0]]]}
+    if "Line" in (geom.get("type") or ""):
+        return strip(geom, metres)
+    out = []
+    for poly in polygons(geom):
+        x0, y0 = poly[0][0][0], poly[0][0][1]
+        kx, ky = m_per_deg_lng(y0), M_PER_DEG_LAT
+        ring = [((c[0] - x0) * kx, (c[1] - y0) * ky) for c in poly[0][:-1]]
+        ring = ring if _ring_area(ring) < 0 else ring[::-1]  # clockwise: left is outside
+        grown: List[Point] = []
+        for i, (x, y) in enumerate(ring):
+            (px, py), (qx, qy) = ring[i - 1], ring[(i + 1) % len(ring)]
+            a, b = math.atan2(x - px, -(y - py)), math.atan2(qx - x, -(qy - y))
+            swing = (a - b + math.pi) % (2 * math.pi) - math.pi  # how far the outside turns here
+            steps = max(1, int(abs(swing) / (math.pi / 12))) if swing > 0 else 1
+            for k in range(steps + 1):
+                t = a - swing * k / steps
+                grown.append((x + metres * math.cos(t), y + metres * math.sin(t)))
+        coords = [[round(x / kx + x0, 7), round(y / ky + y0, 7)] for x, y in grown]
+        out.append([coords + [coords[0]]])
+    return {"type": "Polygon", "coordinates": out[0]} if len(out) == 1 else {"type": "MultiPolygon", "coordinates": out}

@@ -3,11 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { BpmService } from '../../../core/services/bpm.service';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
-import { BpmApplication, BpmCheck, BpmFeeLine, BpmNoc, BpmRule, BpmSetup, ROUTE_VAR, errorText, routeIcon, routeText, rupees } from '../bpm-utils';
+import { BpmApplication, BpmCheck, BpmFeeLine, BpmNoc, BpmPlanning, BpmRule, BpmSetup, ROUTE_VAR, errorText, routeIcon, routeText, rupees } from '../bpm-utils';
+import { BpmPlaceComponent, BpmPlaceFacts } from './bpm-place.component';
 
 interface Preview {
   route: string; routeWhy: string; scrutiny: BpmRule[]; scrutinyOk: boolean; nocs: BpmNoc[]; fee: number; feeLines: BpmFeeLine[];
   feesAreSample: boolean; rulesAreSample: boolean; checklist: BpmCheck[];
+  planning?: BpmPlanning | null;
 }
 
 /**
@@ -19,7 +21,7 @@ interface Preview {
 @Component({
   selector: 'app-bpm-apply',
   standalone: true,
-  imports: [FormsModule, ...PJ_UI, IconComponent],
+  imports: [FormsModule, ...PJ_UI, IconComponent, BpmPlaceComponent],
   template: `
     @if (sent(); as a) {
       <section class="fnc-sent ptx-home-panel">
@@ -37,18 +39,19 @@ interface Preview {
         <form class="fnc-apply-form" (ngSubmit)="send()" #f="ngForm">
           <section class="ptx-home-panel">
             <h2 class="fnc-sub">The plot</h2>
+            <app-bpm-place [use]="m.buildingUse" (facts)="fill($event)" />
             <div class="wtr-form-grid">
               <pj-field label="Name of the project"><input class="pj-input" name="pn" [(ngModel)]="m.projectName" required minlength="3" placeholder="For example Ravi Kumar residence" /></pj-field>
               <pj-field label="Address"><input class="pj-input" name="addr" [(ngModel)]="m.address" required minlength="5" /></pj-field>
               <pj-field label="Survey or plot number (optional)"><input class="pj-input" name="sv" [(ngModel)]="m.surveyNo" /></pj-field>
               <pj-field label="Ward (optional)"><input class="pj-input short" type="number" name="ward" min="1" [(ngModel)]="m.wardNo" /></pj-field>
-              <pj-field label="Land-use zone" hint="From the master plan">
-                <select class="pj-input" name="zone" [(ngModel)]="m.zone" (ngModelChange)="changed()" required>
+              <pj-field label="Land-use zone" [hint]="sure().zone ? 'Taken from the city plan' : 'As in the master plan'">
+                <select class="pj-input" name="zone" [disabled]="sure().zone" [(ngModel)]="m.zone" (ngModelChange)="changed()" required>
                   @for (z of setup()?.zones || []; track z.code) { <option [value]="z.code">{{ z.en }}</option> }
                 </select>
               </pj-field>
               <pj-field label="Plot area (sq m)" [hint]="sqYd(m.plotSqm)"><input class="pj-input short" type="number" name="plot" min="1" step="any" [(ngModel)]="m.plotSqm" (ngModelChange)="changed()" required /></pj-field>
-              <pj-field label="Width of the road in front (m)"><input class="pj-input short" type="number" name="road" min="1" step="any" [(ngModel)]="m.roadWidthM" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Width of the road in front (m)" [hint]="sure().road ? 'Taken from the city plan' : ''"><input class="pj-input short" [disabled]="sure().road" type="number" name="road" min="1" step="any" [(ngModel)]="m.roadWidthM" (ngModelChange)="changed()" required /></pj-field>
             </div>
             <label class="pj-choice"><input type="checkbox" name="water" [(ngModel)]="m.nearWaterBody" (ngModelChange)="changed()" /><span>The plot is near a lake, tank or nala</span></label>
           </section>
@@ -98,6 +101,12 @@ interface Preview {
               <div class="fnc-preview-grade"><strong><app-icon [name]="routeIcon(x.route)" [size]="22"></app-icon> {{ routeText(x.route) }}</strong></div>
               <p class="bpm-why">{{ x.routeWhy }}</p>
 
+              @if (x.planning; as pl) {
+                <h3 class="fnc-sub">On the city's plan</h3>
+                <p class="bpm-why">{{ pl.headline }}.</p>
+                @if (pl.doubts.length) { <ul class="bpm-doubts">@for (d of pl.doubts; track d) { <li><app-icon name="ri-error-warning-line" [size]="18"></app-icon><span>{{ d }}</span></li> }</ul><p class="bpm-sample">An officer confirms these at the site.</p> }
+              }
+
               <h3 class="fnc-sub">Plan check <span class="fnc-count" [class.ok]="x.scrutinyOk">{{ passed() }} of {{ x.scrutiny.length }}</span></h3>
               <ul class="bpm-rules compact">
                 @for (r of x.scrutiny; track r.code) {
@@ -144,6 +153,7 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
   readonly sent = signal<BpmApplication | null>(null);
   readonly sending = signal(false);
   readonly error = signal('');
+  readonly sure = signal({ zone: false, road: false });
   readonly staff = computed(() => !!this.setup()?.staff);
   readonly passed = computed(() => (this.p()?.scrutiny ?? []).filter((r) => r.ok).length);
   readonly routeText = routeText;
@@ -161,7 +171,7 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
   }
 
   private blank(): any {
-    return { projectName: '', address: '', surveyNo: '', wardNo: null, zone: 'R', buildingUse: 'HOUSE', plotSqm: 200, roadWidthM: 9,
+    return { lat: null, lng: null, projectName: '', address: '', surveyNo: '', wardNo: null, zone: 'R', buildingUse: 'HOUSE', plotSqm: 200, roadWidthM: 9,
       nearWaterBody: false, heightM: 9, floors: 3, cellars: 0, groundCoverSqm: 120, builtUpSqm: 330, setbackFrontM: 3, setbackRearM: 1.5,
       setbackSideM: 1.5, parkingSlots: 1, applicantName: '', applicantMobile: '', architectName: '', architectLicence: '', selfCertified: false };
   }
@@ -186,12 +196,26 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
     }, 250);
   }
 
+  /** The place was marked: what the plan knows replaces what was typed; a name, an address or a number already typed stays. */
+  fill(f: BpmPlaceFacts): void {
+    const m = this.m;
+    Object.assign(m, { lat: f.lat, lng: f.lng });
+    if (f.zone && this.setup()?.zones.some((z) => z.code === f.zone)) m.zone = f.zone;
+    if (f.roadWidthM) m.roadWidthM = f.roadWidthM;
+    if (f.plotSqm) m.plotSqm = Math.round(f.plotSqm * 10) / 10;
+    if (f.wardNo) m.wardNo = f.wardNo;
+    if (f.surveyNo && !m.surveyNo) m.surveyNo = f.surveyNo;
+    if (f.address && !m.address) m.address = f.address;
+    this.sure.set(f.sure);
+    this.changed();
+  }
+
   private body(preview = false): any {
     const m = this.m;
     const n = (v: any, d = 0) => (v === '' || v == null || isNaN(Number(v)) ? d : Number(v));
     return {
       projectName: preview ? m.projectName || 'Preview' : m.projectName, address: preview ? m.address || 'Preview' : m.address,
-      surveyNo: m.surveyNo || null, wardNo: m.wardNo || null, zone: m.zone, buildingUse: m.buildingUse,
+      lat: m.lat, lng: m.lng, surveyNo: m.surveyNo || null, wardNo: m.wardNo || null, zone: m.zone, buildingUse: m.buildingUse,
       plotSqm: n(m.plotSqm, 1) || 1, roadWidthM: n(m.roadWidthM, 1) || 1, nearWaterBody: !!m.nearWaterBody,
       heightM: n(m.heightM, 1) || 1, floors: n(m.floors, 1) || 1, cellars: n(m.cellars), groundCoverSqm: n(m.groundCoverSqm, 1) || 1,
       builtUpSqm: n(m.builtUpSqm, 1) || 1, setbackFrontM: n(m.setbackFrontM), setbackRearM: n(m.setbackRearM), setbackSideM: n(m.setbackSideM),
@@ -219,6 +243,7 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
   reset(): void {
     this.m = this.blank();
     this.sent.set(null);
+    this.sure.set({ zone: false, road: false });
     this.changed();
   }
 }

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.fin import common as fin_common
 from app.api.v1.ptx import common as ptx_common
 from app.api.v1.trl import common as trl_common
+from app.api.v1.tpl import common as tpl_common
 from app.api.v1.uch import common as uch_common
 from app.api.v1.water import common as water_common
 from app.core.auth import get_current_tenant, get_current_user
@@ -31,6 +32,7 @@ _MODULES: Dict[str, Tuple[Callable[[], Dict[str, Set[str]]], Callable[[], Set[st
     "FIN": (fin_common.permission_catalog, fin_common.role_catalog, fin_common.ADMIN),
     "TRL": (trl_common.permission_catalog, trl_common.role_catalog, trl_common.ADMIN),
     "UCH": (uch_common.permission_catalog, uch_common.role_catalog, uch_common.ADMIN),
+    "TPL": (tpl_common.permission_catalog, tpl_common.role_catalog, tpl_common.ADMIN),
 }
 
 

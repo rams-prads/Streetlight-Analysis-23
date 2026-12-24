@@ -1,0 +1,79 @@
+<div class="ptx trl uch tpl" [attr.lang]="i18n.lang()" [attr.aria-busy]="busy()">
+  <div class="ptx-progress no-print" [class.on]="showProgress()" role="progressbar" aria-label="Loading" [attr.aria-hidden]="!showProgress()"></div>
+  @if (loadError()) {
+    <div class="ptx-boot">
+      <pj-error-state heading="We could not open Town Planning" [todo]="loadError()" (retry)="load()" />
+    </div>
+  } @else if (!options()) {
+    <div class="ptx-boot"><p class="ptx-muted">Loading…</p></div>
+  }
+
+  @if (options(); as o) {
+    <div class="pj-ws" [class.pj-density-compact]="!citizen()" [class.rail]="rail()" [class.drawer-open]="drawerOpen()">
+      @if (drawerOpen()) { <div class="pj-side-backdrop no-print" (click)="drawerOpen.set(false)"></div> }
+
+      <aside class="pj-side no-print" aria-label="Town planning navigation">
+        <div class="pj-side-head">
+          <span class="pj-side-head-title"><app-icon name="tpl" [size]="20"></app-icon> Town Planning</span>
+          <button class="pj-frame-btn pj-side-close" (click)="drawerOpen.set(false)" aria-label="Close menu"><app-icon name="close" [size]="18"></app-icon></button>
+        </div>
+
+        <nav class="pj-side-list">
+          @for (g of groups(); track g.key) {
+            <div class="pj-side-group">
+              <div class="pj-side-title" [attr.title]="label(g)">{{ label(g) }}</div>
+              @for (it of g.items; track it.section) {
+                <button type="button" class="pj-side-item" [class.active]="current()?.section === it.section" [attr.aria-current]="current()?.section === it.section ? 'page' : null" (click)="open(it)">
+                  <app-icon [name]="it.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(it) }}</span>
+                </button>
+              }
+            </div>
+          }
+        </nav>
+
+        <div class="pj-side-foot">
+          <button class="pj-side-item pj-side-pin" (click)="toggleRail()" [attr.aria-pressed]="!rail()"
+            [attr.aria-label]="rail() ? 'Keep the menu open' : 'Collapse the menu to icons'">
+            <app-icon [name]="rail() ? 'ri-pushpin-line' : 'ri-unpin-line'" [size]="20"></app-icon><span class="pj-side-text">{{ rail() ? 'Keep the menu open' : 'Rest the menu as icons' }}</span>
+          </button>
+          <div class="pj-side-version" [attr.title]="appVersion.name + ' v' + appVersion.version + ' (build ' + appVersion.versionCode + ')'"><strong>v{{ appVersion.version }}</strong><span>Build {{ appVersion.versionCode }}</span></div>
+          <div class="pj-side-credit">Developed by <strong>{{ appVersion.developer }}</strong> with <i class="ri-heart-fill pj-side-heart" aria-label="love"></i> from {{ appVersion.location }}</div>
+        </div>
+      </aside>
+
+      <div class="ptx-main">
+        @if (current(); as c) {
+          @if (!ownHeading()) { <pj-page-header [title]="label(c)" [hint]="hint(c)" tenancy="Level 2 — City / ULB municipal body" /> }
+        }
+
+        <main class="ptx-page" id="pj-content" tabindex="-1">
+          <!-- nothing is drawn for a page this person may not see, while they are moved to one they may -->
+          @for (k of [current() ? routeKey() : '']; track k) {
+            @switch (current()?.section) {
+              @case ('mine') { <app-tpl-mine [o]="o" (navigate)="go($event)" /> }
+              @case ('apply') { <app-tpl-apply [o]="o" (navigate)="go($event)" /> }
+              @case ('pay') { <app-tpl-pay [o]="o" [no]="view()" (navigate)="go($event)" /> }
+              @case ('draft-plans') { <app-tpl-draft-plans [o]="o" /> }
+              @case ('home') { <app-tpl-home [o]="o" (navigate)="go($event)" /> }
+              @case ('check') { <app-tpl-check [o]="o" (navigate)="go($event)" /> }
+              @case ('applications') {
+                @if (view()) { <app-tpl-case [o]="o" [no]="view()" (navigate)="go($event)" /> } @else if (citizen()) { <app-tpl-mine [o]="o" (navigate)="go($event)" /> } @else { <app-tpl-list kind="applications" [o]="o" (navigate)="go($event)" /> }
+              }
+              @case ('plans') {
+                @if (view()) { <app-tpl-plan [o]="o" [no]="view()" (navigate)="go($event)" /> } @else { <app-tpl-list kind="plans" [o]="o" (navigate)="go($event)" /> }
+              }
+              @case ('visits') { <app-tpl-visits [o]="o" (navigate)="go($event)" /> }
+              @case ('collect') { <app-tpl-collect [o]="o" (navigate)="go($event)" /> }
+              @case ('day-close') { <app-uch-day-close [o]="$any(o)" /> }
+              @case ('rules') { <app-tpl-rules [o]="o" /> }
+              @case ('settings') { <app-uch-settings [o]="$any(o)" placeholder="Fees, days, notices" /> }
+              @default { @if (current() && isList()) { <app-tpl-list [kind]="$any(section())" [o]="o" (navigate)="go($event)" /> } }
+            }
+          }
+        </main>
+
+        <footer class="ptx-footer no-print">© 2026 PUROJAS. All rights reserved.</footer>
+      </div>
+    </div>
+  }
+</div>

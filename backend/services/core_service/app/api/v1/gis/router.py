@@ -12,6 +12,7 @@ City Map API (/api/v1/gis): one map for every module (SRS v2 4.2, PLT-FR-036).
 
 Privacy: a citizen only ever receives their own places, plus public ward and zone boundaries.
 """
+import datetime
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -571,6 +572,16 @@ def _road_width(props: Dict[str, Any], by_class: Dict[str, float]) -> Tuple[Opti
     return None, "IMPORT"
 
 
+async def _tell_planning(db: AsyncSession, gctx: GisContext, kind: str) -> None:
+    """Roads, land use and wards loaded here become a dated version of the city's plan, where Town Planning is in use (SRS TPL-FR-001)."""
+    from app.api.v1.tpl.common import system_context
+    from app.api.v1.tpl.plans import follow_map
+    from app.db.tpl_models import TplPlan
+    if kind in ("ROAD", "LANDUSE", "WARD") and await db.scalar(select(TplPlan.id).where(TplPlan.tenant_id == gctx.tenant_id).limit(1)):
+        await db.flush()
+        await follow_map(db, system_context(gctx.tenant_id, gctx.username), f"File loaded on the City Map on {datetime.date.today():%d %b %Y}", [kind])
+
+
 async def _import_layer(db: AsyncSession, gctx: GisContext, body: GisImportRequest) -> Dict:
     """
     Loads roads, land use or places. A feature replaces the one loaded before under the same id or name. OpenStreetMap
@@ -647,6 +658,7 @@ async def _import_layer(db: AsyncSession, gctx: GisContext, body: GisImportReque
     db.add(TenantAuditLog(tenant_id=gctx.tenant_id, action="GIS_IMPORT", performed_by=gctx.username, details=json.dumps({
         "kind": body.kind, "received": len(feats), "created": created, "replaced": replaced, "unmatched": len(unmatched),
         "invalid": len(invalid), "reason": body.reason})))
+    await _tell_planning(db, gctx, body.kind)
     await db.commit()
     return {"kind": body.kind, "received": len(feats), "created": created, "replaced": replaced,
             "unmatched": unmatched[:50], "unmatchedCount": len(unmatched), "invalid": invalid[:50], "invalidCount": len(invalid),
@@ -703,6 +715,7 @@ async def import_shapes(body: GisImportRequest, gctx: GisContext = Depends(gis_c
     db.add(TenantAuditLog(tenant_id=gctx.tenant_id, action="GIS_IMPORT", performed_by=gctx.username, details=json.dumps({
         "kind": body.kind, "received": len(feats), "created": created, "replaced": replaced, "unmatched": len(unmatched),
         "invalid": len(invalid), "reason": body.reason})))
+    await _tell_planning(db, gctx, body.kind)
     await db.commit()
     for scope in {gctx.cache_scope, f"stats:tenant:{gctx.tenant_id}:sub:{gctx.tenant_id}"}:
         await redis_client.delete(f"{scope}:gis:{body.kind}")

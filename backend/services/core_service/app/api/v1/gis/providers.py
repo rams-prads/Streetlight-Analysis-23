@@ -15,6 +15,9 @@ from app.api.v1.ptx.reports import gis_layer_data as ptx_layer_data
 from app.api.v1.trl import places as trl_places, vend_geo
 from app.api.v1.trl.common import get_setting as trl_setting
 from app.api.v1.trl.oversight import OPEN_SUSPECTS, ward_rows as trl_ward_rows
+from app.api.v1.tpl.cases import FLOWS as PLANNING_KINDS, WAITS_TEXT
+from app.api.v1.tpl.shapes import on_day
+from app.api.v1.tpl.rules import rules_on
 from app.api.v1.uch.common import get_setting as uch_setting, local_now, named, when_text
 from app.api.v1.uch.parking import inside_now
 from app.api.v1.uch.roads import EVENT_TEXT
@@ -28,6 +31,7 @@ from app.core import geo
 from app.core.module_kit import today
 from app.core.ptx_calc import DUES_BUCKETS as PTX_BUCKETS, money, payment_status as ptx_status
 from app.core.redis import redis_client
+from app.core.tpl_calc import reach_of
 from app.core.trl_calc import renewal_year
 from app.core.water_calc import payment_status as water_status
 from app.db.fnc_models import FncApplication
@@ -35,6 +39,7 @@ from app.db.gis_models import GisFeature, GisGeometry
 from app.db.ptx_models import PtxFootprint, PtxProperty
 from app.db.trl_models import (TrlApplication, TrlCitizenLink, TrlEstablishment, TrlMobileUnit, TrlPlace, TrlSuspect,
                                TrlTradeCategory, TrlVendAction, TrlVendor)
+from app.db.tpl_models import TplArea, TplCase, TplPlanFeature
 from app.db.uch_models import UchFine
 from app.db.uch_place_models import UchBooking, UchParkPlace, UchRoadEvent, UchSpace
 from app.db.water_models import WaterComplaint, WaterConnection, utcnow
@@ -542,6 +547,39 @@ async def uch_fines(db, gctx) -> List[Feature]:
     rows = (await db.execute(select(UchFine).where(UchFine.tenant_id == gctx.tenant_id, UchFine.issued_on >= since, UchFine.state != "REMOVED", gctx.uch.in_scope(UchFine.ward_id)))).scalars().all()
     return [f for f in (feature(f"uch-fine:{x.fine_no}", point(x.longitude, x.latitude), {
         "fineNo": x.fine_no, "name": x.offence, "place": x.place, "on": x.issued_on.isoformat(), "state": "PAID" if x.state == "PAID" else "DUE", "label": x.offence}) for x in rows) if f]
+
+
+async def tpl_areas(db, gctx) -> List[Feature]:
+    """Lakes, drains, monuments, railway lines and the rest that limit building, with how far each limit reaches."""
+    kinds = {k["code"]: k for k in (await rules_on(db, gctx.tenant_id))["protected"]}
+    out = []
+    for a in (await db.execute(select(TplArea).where(TplArea.tenant_id == gctx.tenant_id, *on_day(TplArea, today())))).scalars().all():
+        kind = kinds.get(a.kind)
+        if kind is None:
+            continue
+        reach = reach_of(kind, {c: getattr(a, c) for c in ("size_ha", "width_m", "voltage_kv", "grade", "own_limit_m")})
+        out.append(feature(f"tpl-area:{a.area_no}", a.geometry, {
+            "areaNo": a.area_no, "name": a.name, "kind": kind["name"], "group": kind["group"], "limit": f"{reach:g} m around it" if reach else "Inside it only", "allowed": kind["allowed"], "authority": kind["authority"],
+            "approximate": a.is_approximate, "label": a.name}))
+    return [f for f in out if f]
+
+
+async def tpl_widening(db, gctx) -> List[Feature]:
+    """Roads at the width the plan gives them, where that is wider than they are today."""
+    F, out = TplPlanFeature, []
+    for f in (await db.execute(select(F).where(F.tenant_id == gctx.tenant_id, F.layer == "ROAD", F.planned_width_m > func.coalesce(F.width_m, 0), *on_day(F, today())))).scalars().all():
+        out.append(feature(f"tpl-road:{f.feature_key}", geo.strip(f.geometry, f.planned_width_m / 2) if f.geometry["type"] == "LineString" else f.geometry, {
+            "name": f.name or "Road", "width": f"{f.width_m:g} m" if f.width_m else "Not recorded", "planned": f"{f.planned_width_m:g} m", "approximate": f.is_approximate, "label": f.name}))
+    return [f for f in out if f]
+
+
+async def tpl_cases(db, gctx) -> List[Feature]:
+    """Planning applications nobody has decided yet; late ones stand out."""
+    C, now = TplCase, today()
+    rows = (await db.execute(select(C).where(C.tenant_id == gctx.tenant_id, C.closed_on.is_(None), C.issued_on.is_(None), C.latitude.isnot(None), gctx.tpl.in_scope(C.ward_id)))).scalars().all()
+    return [f for f in (feature(f"tpl-case:{c.case_no}", point(c.longitude, c.latitude), {
+        "caseNo": c.case_no, "name": c.title, "kind": PLANNING_KINDS[c.kind].label if c.kind in PLANNING_KINDS else c.kind, "with": WAITS_TEXT[c.waits_for], "dueOn": c.due_on.isoformat() if c.due_on else None,
+        "state": "PERSON" if c.waits_for == "PERSON" else "LATE" if c.due_on and c.due_on < now else "OPEN", "approximate": c.is_approximate, "label": c.title}) for c in rows) if f]
 
 
 async def my_licences(db, gctx) -> List[Feature]:

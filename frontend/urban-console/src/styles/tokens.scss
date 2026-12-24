@@ -58,6 +58,16 @@
   --pj-map-wtr: #0369A1;       --pj-map-wtr-soft: #E0F2FE;    // Water
   --pj-map-plt: #4338CA;       --pj-map-plt-soft: #EEF2FF;    // boundaries and the platform's own layers
 
+  // ---- planning map: the land uses and protected areas in the City Map's own colours ------------------------------------
+  --pj-land-residential: #E9C46A;  --pj-land-commercial: #C2588A;  --pj-land-mixed: #80A0AF;
+  --pj-land-industrial: #5C4A8F;   --pj-land-public: #2A9D8F;      --pj-land-green: #3D8D51;
+  --pj-plan-water: #1565C0;        // lakes, rivers and drains
+  --pj-plan-nature: #3D8D51;       // forest
+  --pj-plan-heritage: #7A2E8E;     // monuments
+  --pj-plan-safety: #B7791F;       // power lines, railway, airport
+  --pj-plan-ads: #64748B;          // where no hoarding may stand
+  --pj-plan-road: #6B7785;         // a road at its width today
+
   // ---- official papers (bills, receipts, certificates) -------------------------------------------------------------------
   --pj-doc-sub: #5D7886;       // secondary text on printed papers
 

@@ -7,7 +7,7 @@ import { ShapeGeometry } from '../../../shared/ui/shape-map.component';
 
 export type UchMarkKind = 'parking' | 'booking' | 'event';
 /** One thing on the map. `short` is written beside its picture ("12 of 40"); `text` is the line in its card; `go` is where its button leads. */
-export interface UchMark { id: string; kind: UchMarkKind; lat: number; lng: number; geometry?: ShapeGeometry | null; title: string; short?: string; text: string; go: string; full?: boolean }
+export interface UchMark { id: string; kind: UchMarkKind; /** In place of its kind's picture. */ icon?: string; lat: number; lng: number; geometry?: ShapeGeometry | null; title: string; short?: string; text: string; go: string; full?: boolean }
 interface Group { key: string; marks: UchMark[]; lat: number; lng: number }
 
 const ICON: Record<UchMarkKind, string> = { parking: 'ri-parking-line', booking: 'ri-calendar-check-line', event: 'ri-road-map-line' };
@@ -46,7 +46,7 @@ export function groupMarks(marks: UchMark[], xy: (m: UchMark) => { x: number; y:
           @for (g of groups(); track g.key) {
             <button #pin type="button" class="cm-pin" [class]="'cm-pin ' + (g.marks.length > 1 ? 'many' : g.marks[0].kind)" [class.full]="g.marks.length === 1 && g.marks[0].full" [class.on]="open()?.key === g.key" [attr.data-key]="g.key"
               [attr.aria-label]="g.marks.length > 1 ? g.marks.length + ' things here: ' + names(g) : g.marks[0].title + ', ' + g.marks[0].text" (click)="choose(g, $event)">
-              @if (g.marks.length > 1) { <b>{{ g.marks.length }}</b> here } @else { <app-icon [name]="icon[g.marks[0].kind]" [size]="16"></app-icon>@if (g.marks[0].short) { <span>{{ g.marks[0].short }}</span> } }
+              @if (g.marks.length > 1) { <b>{{ g.marks.length }}</b> here } @else { <app-icon [name]="g.marks[0].icon || icon[g.marks[0].kind]" [size]="16"></app-icon>@if (g.marks[0].short) { <span>{{ g.marks[0].short }}</span> } }
             </button>
           }
         </div>
@@ -57,7 +57,7 @@ export function groupMarks(marks: UchMark[], xy: (m: UchMark) => { x: number; y:
         </div>
         @if (open(); as g) {
           <div class="cm-card" role="dialog" [attr.aria-label]="g.marks.length > 1 ? 'Things here' : g.marks[0].title">
-            <ul>@for (m of g.marks; track m.id) { <li><app-icon [name]="icon[m.kind]" [size]="18"></app-icon><div><button type="button" class="pj-row-link" (click)="go.emit(m.go)">{{ m.title }}</button><small>{{ m.text }}</small></div></li> }</ul>
+            <ul>@for (m of g.marks; track m.id) { <li><app-icon [name]="m.icon || icon[m.kind]" [size]="18"></app-icon><div><button type="button" class="pj-row-link" (click)="go.emit(m.go)">{{ m.title }}</button><small>{{ m.text }}</small></div></li> }</ul>
             <button type="button" class="cm-close" (click)="close()" aria-label="Close"><app-icon name="ri-close-line" [size]="18"></app-icon></button>
           </div>
         }

@@ -24,7 +24,7 @@ const BILL_CYCLES = Object.fromEntries(Object.entries(CYCLE_TEXT).filter(([code]
     @let r = list;
     <div class="uch-split">
       <section class="uch-block" aria-label="Settings">
-        <pj-filter-bar searchLabel="Search settings" placeholder="Bills, fines, parking" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" />
+        <pj-filter-bar searchLabel="Search settings" [placeholder]="placeholder()" [(query)]="r.search" (search)="r.reload()" [showFilters]="false" />
         @if (r.failed()) { <pj-error-state heading="We could not load the settings" (retry)="r.load()" /> } @else {
           <ul class="uch-pick" [attr.aria-busy]="r.loading()">@for (s of r.rows(); track s.key) { <li><button type="button" [attr.aria-pressed]="picked()?.key === s.key" (click)="pick(s)"><b>{{ s.name }}</b><span>{{ s.isDefault ? 'As it came' : 'Changed by the city' }}</span></button></li> } @empty { @if (!r.loading()) { <li><pj-empty-state icon="ri-settings-3-line" heading="No setting matches" text="Try a shorter word." /></li> } }</ul>
           <pj-pagination [loading]="r.loading()" [total]="r.total()" [skip]="r.skip()" [limit]="r.limit()" one="setting" many="settings" (skipChange)="r.setSkip($event)" (limitChange)="r.setLimit($event)" />
@@ -49,6 +49,7 @@ const BILL_CYCLES = Object.fromEntries(Object.entries(CYCLE_TEXT).filter(([code]
 })
 export class UchSettingsComponent implements OnInit {
   readonly o = input.required<UchOptions>();
+  readonly placeholder = input('Bills, fines, parking');
   private api = inject(UchService);
   readonly list = new PjRegister<Setting>((q) => this.api.get<UchPage<Setting>>('/settings', q).pipe(tap((p) => { if (!this.picked() && p.items.length) this.pick(p.items.find((s) => s.key === this.saved) || p.items[0]); })), {});
   readonly picked = signal<Setting | null>(null);
@@ -71,7 +72,8 @@ export class UchSettingsComponent implements OnInit {
 
   ngOnInit(): void {
     this.list.limit.set(20);
-    this.api.get<{ code: string; nameEn: string }[]>('/categories').subscribe((rows) => this.kinds.set(Object.fromEntries(rows.map((c) => [c.code, c.nameEn]))));
+    // Town Planning shows its own settings here and has no billing categories
+    if (can(this.o(), 'rates.view')) this.api.get<{ code: string; nameEn: string }[]>('/categories').subscribe((rows) => this.kinds.set(Object.fromEntries(rows.map((c) => [c.code, c.nameEn]))));
     this.list.load();
   }
 

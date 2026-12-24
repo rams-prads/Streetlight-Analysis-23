@@ -62,6 +62,14 @@ export function uchPage(segments: UrlSegment[]): UrlMatchResult | null {
   return { consumed: segments, posParams };
 }
 
+/** Town Planning pages: modules/tpl/:section with an optional :view (an application's or a plan's number). */
+export function tplPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'tpl') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
 /** Water pages: modules/wtr/:section with an optional :view (a part of the section chosen in the sidebar). */
 export function waterPage(segments: UrlSegment[]): UrlMatchResult | null {
   if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'wtr') return null;
@@ -149,6 +157,13 @@ export const routes: Routes = [
     matcher: uchPage,
     canActivate: [authGuard],
     loadComponent: () => import('./modules/user-charges/uch-shell.component').then((m) => m.UchShellComponent),
+  },
+  // Module 13 - Town Planning (lazy loaded)
+  { path: 'modules/tpl', redirectTo: 'modules/tpl/home', pathMatch: 'full' },
+  {
+    matcher: tplPage,
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/town-planning/tpl-shell.component').then((m) => m.TplShellComponent),
   },
   // Module 3 - Citizen Service Desk & Grievance (lazy loaded)
   { path: 'modules/grv', redirectTo: 'modules/grv/overview', pathMatch: 'full' },

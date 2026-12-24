@@ -90,6 +90,7 @@ app-bpm-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
   // ---- apply ---------------------------------------------------------------------------------------------------------------
   .bpm-why { margin: var(--pj-space-2) 0 0; font-size: var(--pj-text-small); color: var(--pj-slate); }
+  .bpm-doubts { display: grid; gap: var(--pj-space-2); margin: var(--pj-space-2) 0 0; padding: 0; list-style: none; font-size: var(--pj-text-small); li { display: flex; gap: var(--pj-space-2); } app-icon { flex: none; margin-top: 2px; color: var(--pj-pending-ink); } }
   .bpm-sample { margin: var(--pj-space-2) 0 0; font-size: var(--pj-text-caption); color: var(--pj-slate); font-style: italic; }
   .bpm-selfcert { margin: var(--pj-space-3) 0; padding: var(--pj-space-3); border-radius: var(--pj-radius-sm); background: var(--pj-pending-bg); align-items: flex-start; }
   .bpm-block-note { display: flex; gap: var(--pj-space-2); align-items: center; color: var(--pj-problem-ink); font-size: var(--pj-text-small); margin: var(--pj-space-3) 0 0; }

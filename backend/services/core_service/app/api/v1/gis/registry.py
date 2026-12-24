@@ -37,6 +37,9 @@ HYDRANT_COLOURS = {"WORKING": HYDRANT, "NOT_WORKING": ARREARS, "UNKNOWN": NONE}
 LOSS_COLOURS = {"GOOD": PAID, "NEAR": DUE, "HIGH": ARREARS, "NONE": NONE}
 PARK_COLOURS = {"FREE": PAID, "BUSY": DUE, "FULL": ARREARS}
 EVENT_COLOURS = {"ASKED": DUE, "AGREED": "#1565C0", "PERMITTED": PAID}
+PLAN_COLOURS = {"WATER": "#1565C0", "NATURE": PAID, "HERITAGE": "#7A2E8E", "SAFETY": DUE, "ADS": NONE}
+PLAN_GROUPS = [("Lakes, rivers and drains", "#1565C0"), ("Forest and nature", PAID), ("Monuments and heritage", "#7A2E8E"), ("Lines, airport and safety", DUE), ("No hoardings", NONE)]
+CASE_COLOURS = {"OPEN": "#1565C0", "LATE": ARREARS, "PERSON": "#80A0AF"}
 FAULT_COLOURS = {"LEAK": DUE, "BURST": ARREARS, "ILLEGAL": "#7A2E8E"}
 
 # who may see a layer
@@ -207,6 +210,16 @@ LAYERS: List[LayerDef] = [
              {"type": "circle", "icon": "alert", "by": "state", "colors": {"DUE": ARREARS, "PAID": "#80A0AF"}, "radius": 6, "outline": "#ffffff"},
              _legend([("Not paid", ARREARS), ("Paid", "#80A0AF")], "circle"), "Where fines were issued over the last ninety days", default_on=False),
 
+    LayerDef("tpl-areas", "Protected areas", "Town planning", "TPL", "polygon", EVERYONE, None, p.tpl_areas,
+             {"type": "fill", "by": "group", "colors": PLAN_COLOURS, "opacity": 0.4, "outline": "#0B2A5B", "width": 3, "radius": 6, "labels": True},
+             _legend(PLAN_GROUPS, "fill"), "Lakes, drains, monuments, railway and power lines that limit building near them", default_on=False),
+    LayerDef("tpl-widening", "Roads to be widened", "Town planning", "TPL", "polygon", EVERYONE, None, p.tpl_widening,
+             {"type": "fill", "color": ARREARS, "opacity": 0.35, "outline": ARREARS, "width": 1.5, "labels": True},
+             _legend([("Land the road will take", ARREARS)], "fill"), "Roads at the width the master plan gives them", default_on=False),
+    LayerDef("tpl-cases", "Planning applications", "Town planning", "TPL", "point", STAFF, "cases.view", p.tpl_cases,
+             {"type": "circle", "icon": "file", "by": "state", "colors": CASE_COLOURS, "radius": 6, "outline": "#ffffff"},
+             _legend([("In time", "#1565C0"), ("Late", ARREARS), ("Waits for the applicant", "#80A0AF")], "circle"), "Applications to the town planning section that are not decided yet", default_on=False),
+
     # ---- The citizen's own places ----
     LayerDef("my-properties", "My properties", "My places", "PTX", "polygon", CITIZEN, None, p.my_properties,
              {"type": "fill", "by": "paymentStatus", "colors": PAYMENT_COLOURS, "opacity": 0.5, "outline": "#0B2A5B", "width": 2.5,
@@ -254,6 +267,7 @@ VIEWS = [
     ("vending", "Street vending", "ri-store-3-line", ["wards", "trl-vend-zones", "trl-vend-spots", "trl-vend-units"]),
     ("gaps", "Unlicensed and expired", "ri-alarm-warning-line", ["wards", "trl-lost-fees", "trl-lapsed", "trl-suspects"]),
     ("public", "Parking and events", "ri-parking-box-line", ["wards", "uch-parking", "uch-spaces", "uch-events"]),
+    ("planning", "Town planning", "ri-map-2-line", ["wards", "city-landuse", "city-roads", "tpl-areas", "tpl-widening", "tpl-cases"]),
     ("fire", "Fire risk", "ri-fire-line", ["wards", "fnc-buildings", "fnc-hydrants"]),
 ]
 

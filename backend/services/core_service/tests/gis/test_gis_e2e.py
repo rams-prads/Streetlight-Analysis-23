@@ -143,7 +143,7 @@ async def scenario():
             citizen_ward = await api.get(f"/wards/{ward_id[14]}/summary", CITIZEN)
             assert citizen_ward["wardNumber"] == 14 and citizen_ward["tax"] is None and citizen_ward["water"] is None
             ids = await api.layer_ids(CITIZEN)
-            assert ids == {"zones", "wards", "localities", "my-properties", "my-connections", "my-complaints", "my-licences", "uch-spaces", "uch-parking"}
+            assert ids == {"zones", "wards", "localities", "my-properties", "my-connections", "my-complaints", "my-licences", "uch-spaces", "uch-parking", "tpl-areas", "tpl-widening"}
             for layer in ("ptx-parcels", "ptx-properties", "wtr-connections", "wtr-complaints"):
                 await api.get(f"/layers/{layer}", CITIZEN, expect=403)
             assert [f["properties"]["upin"] for f in await api.features("my-properties", CITIZEN)] == [MY_UPIN]

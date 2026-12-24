@@ -36,7 +36,9 @@ from app.api.v1.fnc import router as fnc_router
 from app.db.fnc_seed import seed_fnc_data
 from app.api.v1.bpm import router as bpm_router
 from app.db.bpm_seed import seed_bpm_data
+from app.api.v1.tpl import router as tpl_router
 from app.api.v1.uch import router as uch_router
+from app.db.tpl_seed import seed_tpl_data
 from app.db.uch_seed import seed_uch_data
 
 logging.basicConfig(level=logging.INFO)
@@ -99,6 +101,25 @@ async def _user_charge_jobs() -> None:
             raise
         except Exception:
             logger.exception("User charge jobs failed; trying again next time.")
+
+
+async def _town_planning_jobs() -> None:
+    """Every six hours: plans and rules whose day has come, lapsed permissions, reminders, and notices nobody answered."""
+    from sqlalchemy import select
+    from app.api.v1.tpl.common import system_context
+    from app.api.v1.tpl.jobs import daily
+    from app.db.tpl_models import TplPlan
+    while True:
+        await asyncio.sleep(6 * 3600)
+        try:
+            async with AsyncSessionLocal() as session:
+                tenants = (await session.execute(select(TplPlan.tenant_id).distinct())).scalars().all()
+                for tenant in tenants:
+                    logger.info("Town planning jobs for %s: %s", tenant, await daily(session, system_context(tenant)))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Town planning jobs failed; trying again next time.")
 
 
 @asynccontextmanager
@@ -231,10 +252,18 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Building Permissions seed failed; the rest of the service continues.")
 
+    # Module 13 (Town Planning): its processes and the first set of building rules; a sample plan, protected areas and applications in development only
+    try:
+        async with AsyncSessionLocal() as session:
+            await seed_tpl_data(session)
+    except Exception:
+        logger.exception("Town planning module seed failed; the rest of the service continues.")
+
     # Late complaints move up their department's chain without anyone pressing a button (GRV-G15)
     grv_jobs = asyncio.create_task(_grievance_jobs()) if os.getenv("GRV_AUTO_JOBS", "1") != "0" else None
     bpm_jobs = asyncio.create_task(_bpm_jobs()) if os.getenv("BPM_AUTO_JOBS", "1") != "0" else None
     uch_jobs = asyncio.create_task(_user_charge_jobs()) if os.getenv("UCH_AUTO_JOBS", "1") != "0" else None
+    tpl_jobs = asyncio.create_task(_town_planning_jobs()) if os.getenv("TPL_AUTO_JOBS", "1") != "0" else None
 
     yield
 
@@ -244,6 +273,8 @@ async def lifespan(app: FastAPI):
         bpm_jobs.cancel()
     if uch_jobs:
         uch_jobs.cancel()
+    if tpl_jobs:
+        tpl_jobs.cancel()
 
     # Cleanup
     nightly.cancel()
@@ -308,6 +339,7 @@ app.include_router(grv_router, prefix=settings.API_V1_STR)
 app.include_router(fnc_router, prefix=settings.API_V1_STR)
 app.include_router(bpm_router, prefix=settings.API_V1_STR)
 app.include_router(uch_router, prefix=settings.API_V1_STR)
+app.include_router(tpl_router, prefix=settings.API_V1_STR)
 
 @app.get("/health", tags=["Health"])
 async def health_check():

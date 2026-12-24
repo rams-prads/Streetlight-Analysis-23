@@ -121,7 +121,7 @@ async def _refunds_waiting(db, ctx, search, ids, skip, limit):
         if head is None or fund is None:
             continue
         L, undone = module.ledger, aliased(module.ledger)
-        stmt = (select(L, module.owner_number).outerjoin(module.owner_model, module.owner_model.id == module.owner_column)
+        stmt = (select(L, module.owner_number).outerjoin(module.owner_model, module.owner_key == module.owner_column)
                 .join(FinSourceLink, (FinSourceLink.source_id == L.id) & (FinSourceLink.source_type == module.ledger_type)
                       & (FinSourceLink.tenant_id == ctx.tenant_id))
                 .where(L.tenant_id == ctx.tenant_id, L.txn_type == "REFUND", L.amount > 0, L.is_reversal.is_(False),

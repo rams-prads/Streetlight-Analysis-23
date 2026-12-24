@@ -20,6 +20,7 @@ import json
 import math
 import secrets
 from collections import Counter
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
@@ -28,6 +29,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.occupancy import open_by_link, receive_certificate
+from app.api.v1.tpl.link import plan_at, remember, remembered
+from app.api.v1.tpl.rules import bpm_settings, set_on
 from app.core.auth import get_current_tenant, get_current_user
 from app.db.bpm_models import BpmApplication, BpmCounter, BpmSetting
 from app.db.session import get_read_db, get_write_db
@@ -203,6 +206,9 @@ async def settings_of(db: AsyncSession, tenant_id: str) -> Dict[str, Any]:
     out = dict(DEFAULT_SETTINGS)
     for r in rows:
         out[r.key] = loads(r.value_json, out.get(r.key))
+    planning = await set_on(db, tenant_id)  # zones, uses and building rules are Town Planning's once it has a set in force (SRS I-01)
+    if planning is not None:
+        out.update(bpm_settings(loads(planning.rules_json, {})))
     return out
 
 
@@ -229,6 +235,73 @@ def _first(table: List[List[float]], value: float) -> List[float]:
 
 def _m(x: float) -> str:
     return f"{x:g} m"
+
+
+PLAN_ROW = "PLAN"  # plan-check rows that come from Town Planning's map start with this
+
+
+def on_plan(s: Dict[str, Any], b: Any, plan: Optional[Dict[str, Any]]) -> Tuple[Any, List[Dict[str, Any]], List[str]]:
+    """
+    The same building with what Town Planning knows of the place: (the building, extra plan-check rows, what an officer has to confirm on site).
+    Surveyed facts replace what was typed. An approximate map never replaces or refuses anything: it is a question for the site visit.
+    """
+    if plan is None:
+        return b, [], []
+    site = SimpleNamespace(**{k: getattr(b, k) for k in ("zone", "building_use", "plot_sqm", "road_width_m", "near_water_body", "height_m", "built_up_sqm", "ground_cover_sqm",
+                                                         "setback_front_m", "setback_rear_m", "setback_side_m", "parking_slots")})
+    rows: List[Dict[str, Any]] = []
+    doubts: List[str] = []
+    zone, road, loose = plan.get("zone"), plan.get("road"), plan["place"]["approximate"]
+    names = {z["code"]: z["en"] for z in s["zones"]}
+    if zone and zone["code"] != b.zone:
+        if zone["approximate"] or loose:
+            doubts.append(f"The city's plan shows about here a {zone['name'].lower()} zone, not {names.get(b.zone, b.zone).lower()}.")
+        else:
+            site.zone = zone["code"]
+    if road and road.get("widthM") and abs(road["widthM"] - b.road_width_m) > 0.05:
+        if not (road["approximate"] or loose):
+            site.road_width_m = road["widthM"]
+        elif b.road_width_m > road["widthM"] * 1.1:
+            doubts.append(f"{road['name'] or 'The road in front'} is about {_m(road['widthM'])} wide on the city's plan, not {_m(b.road_width_m)}.")
+    for a in plan["areas"]:
+        if a["group"] == "WATER" and a["effect"] != "NOTE":
+            site.near_water_body = True
+        if a["effect"] == "NO" and a["share"] >= 0.95:
+            if a["approximate"]:
+                doubts.append(a["text"])
+            else:
+                rows.append({"code": f"{PLAN_ROW}-{a['areaNo']}", "en": f"Outside the limit of {a['name']}", "required": f"{_m(a['limitM'])} or more away" if a["limitM"] else "not inside it",
+                             "proposed": f"{_m(a['awayM'])} away" if a["awayM"] else "inside", "ok": False})
+        elif a["effect"] == "NO":
+            doubts.append(a["text"])
+    for land in plan["land"]:
+        if land["stops"]:
+            text = f"Survey number {land['surveyNo']} is on record as {land['ownerName'].lower()}."
+            if land["approximate"]:
+                doubts.append(text)
+            else:
+                rows.append({"code": f"{PLAN_ROW}-{land['surveyNo']}", "en": "Land that may be built on", "required": "private land", "proposed": land["ownerName"].lower(), "ok": False})
+    doubts += [f"About {take['areaSqm']:g} sq m will go to {take['road']} when it is widened." if take["areaSqm"] else f"{take['road']} will be widened." for take in plan["takes"]]
+    return site, rows, doubts
+
+
+def _seen_by_officer(route: str, why: str, doubts: List[str]) -> Tuple[str, str]:
+    """A plan with something to confirm on site is not approved by itself."""
+    if doubts and route != "SINGLE_WINDOW":
+        return "SINGLE_WINDOW", "An officer has to confirm something on site first, so it goes by single window"
+    return route, why
+
+
+def _stopped(a: BpmApplication) -> List[str]:
+    """What Town Planning's map says no to."""
+    return [f"{r['en']}: {r['proposed']}" for r in loads(a.scrutiny_json, []) if r["code"].startswith(PLAN_ROW) and not r["ok"]]
+
+
+def _plan_view(plan: Optional[Dict[str, Any]], doubts: List[str]) -> Optional[Dict[str, Any]]:
+    if plan is None:
+        return None
+    keep = ("verdict", "headline", "headlineTe", "approximate", "zone", "road", "takes", "place", "conditions", "rulesVersion")
+    return {**{k: plan.get(k) for k in keep}, "doubts": doubts}
 
 
 def route_for(s: Dict[str, Any], plot_sqm: float, height_m: float, use: str = "HOUSE") -> Tuple[str, str]:
@@ -265,13 +338,17 @@ def plan_check(s: Dict[str, Any], b: Any) -> List[Dict[str, Any]]:
     for code, en, need, have in (("FRONT", "Front setback", front, b.setback_front_m), ("REAR", "Rear setback", rear, b.setback_rear_m),
                                  ("SIDE", "Side setbacks", side, b.setback_side_m)):
         out.append({"code": code, "en": en, "required": f"at least {_m(need)}", "proposed": _m(have), "ok": have >= need})
+    if rules.get("maxFloorArea"):
+        _, ratio = _first(rules["maxFloorArea"], b.road_width_m)
+        have = b.built_up_sqm / b.plot_sqm if b.plot_sqm else 0
+        out.append({"code": "FLOOR_AREA", "en": "All floors together, against the plot", "required": f"up to {ratio:g} times", "proposed": f"{have:.2f} times", "ok": have <= ratio + 1e-9})
     need_slots = math.ceil(b.built_up_sqm / 100 * float(use["parkingPer100Sqm"]))
     out.append({"code": "PARKING", "en": "Parking", "required": f"at least {need_slots} {'slot' if need_slots == 1 else 'slots'}",
                 "proposed": f"{b.parking_slots} {'slot' if b.parking_slots == 1 else 'slots'}", "ok": b.parking_slots >= need_slots})
     return out
 
 
-def nocs_for(s: Dict[str, Any], b: Any) -> List[Dict[str, Any]]:
+def nocs_for(s: Dict[str, Any], b: Any, plan: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     out = []
     for n in s["nocs"]:
         why = None
@@ -290,6 +367,10 @@ def nocs_for(s: Dict[str, Any], b: Any) -> List[Dict[str, Any]]:
             why = "Within the buffer of a lake or nala"
         if why:
             out.append({"code": n["code"], "en": n["en"], "why": why, "ref": None, "at": None})
+    for n in (plan or {}).get("nocs", []):  # a monument, a railway, an airport's height zone and so on, from the map
+        if all(n["code"] != x["code"] for x in out):
+            why = next((a["name"] for a in plan["areas"] if a["noc"] and a["noc"]["code"] == n["code"]), n["authority"])
+            out.append({"code": n["code"], "en": n["name"], "why": f"Because of {why}", "ref": None, "at": None})
     return out
 
 
@@ -383,7 +464,7 @@ def describe(a: BpmApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None) ->
             "schedule": ctx.staff and sw and a.status in ("SCRUTINY", "INSPECTION") and not a.inspected_at,
             "inspect": ctx.staff and sw and a.status == "INSPECTION",
             "noc": ctx.staff and a.status in ("SCRUTINY", "INSPECTION", "APPROVED", "CONSTRUCTION") and out["nocsPending"] > 0,
-            "approve": ctx.staff and sw and a.status == "INSPECTION" and a.inspected_at is not None and allok and out["nocsPending"] == 0,
+            "approve": ctx.staff and sw and a.status == "INSPECTION" and a.inspected_at is not None and allok and out["nocsPending"] == 0 and not _stopped(a),
             "reject": ctx.staff and a.status in ("SCRUTINY", "INSPECTION"),
             "commence": a.status == "APPROVED",
             "stage": ctx.staff and a.status == "CONSTRUCTION" and next_stage is not None,
@@ -405,6 +486,7 @@ async def grant_deemed(db: AsyncSession, tenant_id: str) -> int:
     rows = (await db.execute(select(BpmApplication).where(
         BpmApplication.tenant_id == tenant_id, BpmApplication.route == "SINGLE_WINDOW",
         BpmApplication.status.in_(("SCRUTINY", "INSPECTION")), BpmApplication.fee_paid_at <= cutoff))).scalars().all()
+    rows = [a for a in rows if not _stopped(a)]  # no permit by lapse of time where the plan allows no building; it stays on the late list
     for a in rows:
         _issue_permit(a, s, await next_number(db, tenant_id, "permit"), DEEMED_BY, tenant_id)
         pending = sum(1 for n in loads(a.nocs_json, []) if not n.get("ref"))
@@ -415,6 +497,25 @@ async def grant_deemed(db: AsyncSession, tenant_id: str) -> int:
     if rows:
         await db.commit()
     return len(rows)
+
+
+async def planning_changed(db: AsyncSession, tenant_id: str, app_no: str, why: str, changes: List[str], plan: Dict[str, Any]) -> Optional[str]:
+    """
+    Town Planning's answer about this place is different now (I-29). The application gets the new NOCs and limits and a line in its history; nothing is
+    refused here. Returns the project's name, or None once it is decided.
+    """
+    a = await db.scalar(select(BpmApplication).where(BpmApplication.tenant_id == tenant_id, BpmApplication.app_no == app_no).with_for_update())
+    if a is None or a.status not in OPEN:
+        return None
+    s = await settings_of(db, tenant_id)
+    site, rows, doubts = on_plan(s, a, plan)
+    a.scrutiny_json = json.dumps([r for r in loads(a.scrutiny_json, []) if not r["code"].startswith(PLAN_ROW)] + rows)
+    had = {n["code"]: n for n in loads(a.nocs_json, [])}
+    need = nocs_for(s, site, plan)
+    a.nocs_json = json.dumps([had.get(n["code"], n) for n in need] + [n for code, n in had.items() if n.get("ref") and all(code != x["code"] for x in need)])
+    a.route, _ = _seen_by_officer(a.route, "", doubts or [r["en"] for r in rows])
+    add_event(a, "Town Planning", "PLAN_CHANGED", f"Checked again because {why[0].lower() + why[1:]}: " + ". ".join(changes))
+    return a.project_name
 
 
 async def get_app(db: AsyncSession, ctx: Ctx, no: str) -> BpmApplication:
@@ -475,10 +576,12 @@ async def preview(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession =
     """The route, plan check, NOCs, fees and documents the application would get, before it is sent."""
     _sane(body)
     s = await settings_of(db, ctx.tenant_id)
-    route, why = route_for(s, body.plot_sqm, body.height_m, body.building_use)
-    checks = plan_check(s, body)
+    plan = await plan_at(db, ctx.tenant_id, body.lat, body.lng, use=body.building_use, height_m=body.height_m)
+    site, rows, doubts = on_plan(s, body, plan)
+    route, why = _seen_by_officer(*route_for(s, body.plot_sqm, body.height_m, body.building_use), doubts)
+    checks = plan_check(s, site) + rows
     fee, lines = fees_for(s, route, body)
-    return {"route": route, "routeWhy": why, "scrutiny": checks, "scrutinyOk": all(c["ok"] for c in checks), "nocs": nocs_for(s, body),
+    return {"route": route, "routeWhy": why, "scrutiny": checks, "scrutinyOk": all(c["ok"] for c in checks), "nocs": nocs_for(s, site, plan), "planning": _plan_view(plan, doubts),
             "fee": fee, "feeLines": lines, "feesAreSample": bool(s["fees"].get("isSample")) and route != "EXEMPT",
             "rulesAreSample": bool(s["rules"].get("isSample")), "checklist": s["checklist"] if route == "SINGLE_WINDOW" else []}
 
@@ -487,8 +590,10 @@ async def preview(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession =
 async def apply(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_write_db)):
     _sane(body)
     s = await settings_of(db, ctx.tenant_id)
-    route, _ = route_for(s, body.plot_sqm, body.height_m, body.building_use)
-    checks = plan_check(s, body)
+    plan = await plan_at(db, ctx.tenant_id, body.lat, body.lng, use=body.building_use, height_m=body.height_m)
+    site, rows, doubts = on_plan(s, body, plan)
+    route, _ = _seen_by_officer(*route_for(s, body.plot_sqm, body.height_m, body.building_use), doubts)
+    checks = plan_check(s, site) + rows
     failed = [c["en"] for c in checks if not c["ok"]]
     if failed:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The plan breaks these building rules: " + "; ".join(failed) + ". Fix the plan and send it again.")
@@ -500,21 +605,32 @@ async def apply(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = D
     a = BpmApplication(
         tenant_id=ctx.tenant_id, sub_tenant_id=ctx.sub_tenant_id, app_no=f"{ctx.tenant_id}-BPM-{n:07d}", route=route,
         project_name=body.project_name.strip(), address=body.address.strip(), ward_no=body.ward_no, survey_no=(body.survey_no or "").strip() or None,
-        lat=body.lat, lng=body.lng, zone=body.zone, building_use=body.building_use, plot_sqm=body.plot_sqm, road_width_m=body.road_width_m,
-        near_water_body=1 if body.near_water_body else 0, height_m=body.height_m, floors=body.floors, cellars=body.cellars,
+        lat=body.lat, lng=body.lng, zone=site.zone, building_use=body.building_use, plot_sqm=body.plot_sqm, road_width_m=site.road_width_m,
+        near_water_body=1 if site.near_water_body else 0, height_m=body.height_m, floors=body.floors, cellars=body.cellars,
         built_up_sqm=body.built_up_sqm, ground_cover_sqm=body.ground_cover_sqm, setback_front_m=body.setback_front_m,
         setback_rear_m=body.setback_rear_m, setback_side_m=body.setback_side_m, parking_slots=body.parking_slots,
         applicant_name=body.applicant_name.strip(), applicant_mobile=body.applicant_mobile,
         applicant_username=None if ctx.staff else ctx.username, architect_name=(body.architect_name or "").strip() or None,
         architect_licence=(body.architect_licence or "").strip() or None, channel="COUNTER" if ctx.staff else "PORTAL",
-        scrutiny_json=json.dumps(checks), nocs_json=json.dumps(nocs_for(s, body)), fee=fee, fee_lines_json=json.dumps(lines),
+        scrutiny_json=json.dumps(checks), nocs_json=json.dumps(nocs_for(s, site, plan)), fee=fee, fee_lines_json=json.dumps(lines),
         status="FEE_DUE", checklist_json="{}", stages_json="[]", events_json="[]", created_at=now, updated_at=now)
     word = {"EXEMPT": "registration only", "INSTANT": "instant approval", "SINGLE_WINDOW": "single window"}[route]
     add_event(a, ctx.name, "RECEIVED", f"Plan check passed all {len(checks)} rules; {word}; fee Rs {fee:,.0f}"
               + (" (self-certified by the owner)" if route == "INSTANT" else ""))
+    if doubts:
+        add_event(a, "Town Planning", "TO_CONFIRM", "To confirm on site: " + " ".join(doubts))
     db.add(a)
+    if plan is not None:
+        await remember(db, ctx.tenant_id, "BPM", a.app_no, plan)
     await db.commit()
-    return describe(a, s, ctx)
+    return {**describe(a, s, ctx), "planning": _plan_view(plan, doubts)}
+
+
+@router.get("/place")
+async def place(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180), use: Optional[str] = Query(None), ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
+    """What Town Planning's map says of a place, with the shapes to draw. `known` is false in a city that has not set it up."""
+    plan = await plan_at(db, ctx.tenant_id, lat, lng, use=use, shapes=True)
+    return {"known": plan is not None, "plan": plan}
 
 
 @router.post("/applications/{no}/pay")
@@ -522,6 +638,8 @@ async def pay(no: str, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(g
     a = await get_app(db, ctx, no)
     s = await settings_of(db, ctx.tenant_id)
     ref = "SIM-PG-" + secrets.token_hex(4).upper()  # stand-in gateway: no money moves
+    if a.status == "FEE_DUE" and _stopped(a):
+        raise HTTPException(status.HTTP_409_CONFLICT, "The city's plan changed after this was sent and no longer allows building here. Ask the town planning office before paying.")
     if a.status == "FEE_DUE":
         a.fee_paid_at, a.fee_ref = utcnow(), ref
         add_event(a, ctx.name, "FEE_PAID", f"Fee of Rs {a.fee:,.0f} paid ({ref})")
@@ -577,7 +695,9 @@ async def list_applications(
 
 @router.get("/applications/{no}")
 async def get_application(no: str, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
-    return describe(await get_app(db, ctx, no), await settings_of(db, ctx.tenant_id), ctx)
+    a, s = await get_app(db, ctx, no), await settings_of(db, ctx.tenant_id)
+    plan = await remembered(db, ctx.tenant_id, "BPM", a.app_no)
+    return {**describe(a, s, ctx), "planning": _plan_view(plan, on_plan(s, a, plan)[2])}
 
 
 class ActionIn(CamelModel):
@@ -623,6 +743,8 @@ async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSes
         a.nocs_json = json.dumps(nocs)
         add_event(a, ctx.name, "NOC_RECEIVED", f"{hit['en']} received ({ref})")
     elif body.action == "APPROVE":
+        if _stopped(a):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Town Planning allows no building here. " + "; ".join(_stopped(a)) + ". Reject it, or have the map corrected first.")
         if not can["approve"]:
             raise HTTPException(status.HTTP_409_CONFLICT, "The site, documents and every NOC must be in order before approval.")
         _issue_permit(a, s, await next_number(db, ctx.tenant_id, "permit"), ctx.name, ctx.tenant_id)

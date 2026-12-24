@@ -198,6 +198,14 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
           </div>
         </div>
 
+        @if (a.planning; as pl) {
+          <section class="fnc-block" aria-labelledby="bpm-plan">
+            <h3 id="bpm-plan" class="fnc-block-title">On the city's plan</h3>
+            <p class="bpm-why">{{ pl.headline }}.@if (pl.approximate) { The map is approximate here. }</p>
+            @if (pl.doubts.length) { <ul class="bpm-doubts">@for (d of pl.doubts; track d) { <li><app-icon name="ri-error-warning-line" [size]="18"></app-icon><span>{{ d }}</span></li> }</ul> }
+          </section>
+        }
+
         <section class="fnc-block" aria-labelledby="bpm-check">
           <div class="fnc-block-head">
             <h3 id="bpm-check" class="fnc-block-title">Plan check</h3>
