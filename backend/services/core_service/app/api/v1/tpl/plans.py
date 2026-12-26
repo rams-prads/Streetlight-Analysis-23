@@ -13,7 +13,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import geo
-from app.core.module_kit import bad_request, conflict, dumps, loads, not_found, page, paginate, today, utcnow
+from app.core.module_kit import bad_request, conflict, counted, dumps, loads, not_found, page, paginate, today, utcnow
 from app.core.redis import redis_client
 from app.core.tpl_calc import FT, metres, number_text
 from app.core.tpl_rules import LAND_OWNERS
@@ -307,7 +307,7 @@ async def load_file(plan_no: str, p: PlanFileIn, ctx: TplContext = Depends(tpl_c
             word = str(props.get("land_use") or props.get("landuse") or props.get("use") or "").strip().upper().replace(" ", "_")
             kind = USE_WORDS.get(word, word)
             if kind not in uses:
-                problems.append(f"{label}: {word.lower() or 'no'} land use")
+                problems.append(f"{label}: " + (f"{word.lower().replace('_', ' ')} is not a land use in the building rules" if word else "no land use is given"))
                 continue
         elif p.layer == "ROAD":
             width = _number(props.get("width_m")) or (round(_number(props["width_ft"]) * FT, 2) if _number(props.get("width_ft")) else None)
@@ -540,7 +540,7 @@ async def follow_map(db: AsyncSession, ctx: TplContext, name: str, layers: Seque
         f = await _put(db, ctx, plan, layer, key, geometry, found=found, planned=planned, **facts)
         f.valid_from = today()
         boxes.append((f.min_lng, f.min_lat, f.max_lng, f.max_lat))
-    note(db, ctx, "PLAN", plan.plan_no, f"{len(fresh)} pieces taken from the City Map")
+    note(db, ctx, "PLAN", plan.plan_no, f"{counted(len(fresh), 'piece')} taken from the City Map")
     await db.flush()
     from .recheck import recheck_all
     await recheck_all(db, ctx, name, boxes)

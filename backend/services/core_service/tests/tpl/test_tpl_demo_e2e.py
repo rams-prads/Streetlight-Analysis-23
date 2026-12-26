@@ -5,7 +5,7 @@ import os
 
 os.environ["TPL_DEMO"] = os.environ["UCH_DEMO"] = "1"
 from tpl_kit import *  # noqa: E402,F401,F403
-from tpl_kit import CITIZEN, COMMISSIONER, PLANNER, books_agree, rows, today  # noqa: E402
+from tpl_kit import CITIZEN, COMMISSIONER, PLANNER, books_agree, d, rows, today  # noqa: E402
 from app.db.tpl_land_models import TplHandoff  # noqa: E402
 from app.db.tpl_models import TplCase, TplVisit  # noqa: E402
 from app.db.tpl_money_models import TplDayClose, TplReceipt  # noqa: E402
@@ -51,6 +51,16 @@ def test_the_sample_months(run):
         assert rights["counts"]["ACTIVE"] >= 3 and rights["counts"]["PROPOSED"] == 1 and (await api.get("/tdrs", CITIZEN))["total"] == 1
         land = await api.get("/my-land", CITIZEN)
         assert [k["state"] for k in land] == ["TOLD"] and land[0]["canObject"] and any(a["code"] == "CHOOSE" for a in land[0]["actions"])
+        # the report agrees with the receipts, and the wards have something to say
+        since = min(r.receipt_date for r in await rows(TplReceipt)).replace(day=1).isoformat()
+        told = await api.get("/report", COMMISSIONER, fromMonth=since)
+        assert d(told["totals"]["money"]) == sum((r.amount for r in await rows(TplReceipt, TplReceipt.status == "VALID")), d(0)) == sum(d(w["money"]) for w in told["wards"])
+        assert told["tdr"]["issuedSqm"] > 0 and told["layouts"]["held"] > 0 and told["adverts"]["live"] == 3 and told["enforcement"]["notices"] > 0 and told["roads"]["done"] >= 1
+        analysis = await api.get("/wards", COMMISSIONER)
+        assert analysis["totals"]["short"] > 0 and all(w["counted"] and w["perHa"] for w in analysis["wards"]) and {p["code"] for p in analysis["places"]} == {"SCHOOL", "HOSPITAL", "PARK", "MARKET"}
+        for layer in ("tpl-layouts", "tpl-violations", "tpl-hoardings", "tpl-cases"):
+            assert (await api.get(f"/layers/{layer}", PLANNER, base="/api/v1/gis"))["features"], layer
+        assert any(q["page"] == "tdrs" for q in (await api.get("/home", COMMISSIONER))["queues"])
         if min(r.receipt_date for r in await rows(TplReceipt)) >= datetime.date((today() - datetime.timedelta(days=90)).year, 4, 1):  # the sample books begin with the financial year
             await books_agree(api)
     run(steps)

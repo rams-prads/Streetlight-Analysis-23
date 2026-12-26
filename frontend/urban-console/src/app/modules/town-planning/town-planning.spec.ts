@@ -1,12 +1,19 @@
 import { UrlSegment } from '@angular/router';
 import { of } from 'rxjs';
-import { tplPage } from '../../app.routes';
+import { tplPage, tplPublicPage } from '../../app.routes';
 import { TplOptions } from '../../core/models/tpl.model';
 import { tableOf } from '../../shared/register/register-export';
 import { factsOfPlace } from '../building-permissions/sections/bpm-place.component';
 import { hoverText } from './parts/tpl-map-text';
 import { askHas, asCollection, readShapes } from '../../shared/register';
 import { planWork, queueLink } from './sections/tpl-home.component';
+import { moneyBars, standText } from './sections/tpl-report.component';
+import { lacksText, levelOf, shortOf } from './sections/tpl-wards.component';
+import { factText } from './public/tpl-public-ask.component';
+import { heldText } from './public/tpl-public-layouts.component';
+import { TPL_PUBLIC_NAV } from './public/tpl-public.component';
+import { drawnHere } from '../gis/gis-drawn';
+import { scaleOf } from '../user-charges/parts/uch-chart.component';
 import { objectAsk } from './portal/tpl-draft-plans.component';
 import { roadMarks } from './sections/tpl-road.component';
 import { linesOf, reportBody, reportProblems } from './parts/tpl-drive-report.component';
@@ -256,5 +263,67 @@ describe('Town planning: roads and development rights', () => {
     expect(linkOf('tdr', 'TDR-1')).toBe('tdrs?search=TDR-1');
     expect(objectAsk({ refType: 'ROAD', planNo: 'TRW-1', name: 'Lane', nameTe: null }).path).toBe('/road-works/TRW-1/object');
     expect(queueLink({ page: 'enforcement', view: 'mine', kind: 'ILLEGAL', text: '', count: 1, late: 0 })).toBe('violations?view=mine&kinds=ILLEGAL');
+  });
+});
+
+describe('Town planning: report, wards and the open pages', () => {
+  it('sends an objection to each kind of notice where the server takes it', () => {
+    const at = (refType: 'PLAN' | 'CASE' | 'ROAD') => objectAsk({ refType, planNo: 'N 1', name: 'x', nameTe: null }).path;
+    expect([at('PLAN'), at('CASE'), at('ROAD')]).toEqual(['/plans/N%201/objections', '/cases/N%201/object', '/road-works/N%201/object']);
+  });
+
+  it('counts in whole steps on a chart that is not about money', () => {
+    expect(scaleOf(3, true)).toEqual([0, 1, 2, 3]);
+    expect(scaleOf(20, true).every(Number.isInteger)).toBe(true);
+    expect(scaleOf(0, true)).toEqual([0, 1]);
+  });
+
+  it('says where the open ones are, the late first', () => {
+    expect(standText({ steps: [{ code: 'A', text: 'Checked', count: 5, late: 0 }, { code: 'B', text: 'Visit', count: 1, late: 1 }] })).toBe('Visit: 1 (1 late), Checked: 5');
+  });
+
+  it('keeps every rupee when small heads are put together', () => {
+    const rows = Array.from({ length: 10 }, (_, i) => ({ text: `H${i}`, amount: `${i + 1}.50` })), got = moneyBars(rows);
+    expect(got).toHaveLength(8);
+    expect(got.reduce((s, r) => s + r.amount, 0)).toBe(60);
+    expect(got[0]).toMatchObject({ name: 'H9', share: 100 });
+    expect(moneyBars([{ text: 'None', amount: '0.00' }])).toEqual([]);
+  });
+
+  it('tells what a ward lacks, of everything or of one kind', () => {
+    const a = (code: string, short: number) => ({ code, name: code, have: 0, need: short, short, withinM: 800, reachedPercent: null }), w = { short: 3, amenities: [a('SCHOOL', 2), a('PARK', 1), a('MARKET', 0)] };
+    expect(lacksText(w)).toBe('2 schools, 1 park');
+    expect(lacksText(w, 'MARKET')).toBe('');
+    expect([shortOf(w, ''), shortOf(w, 'PARK')]).toEqual([3, 1]);
+    expect([0, 1, 2, 3].map(levelOf)).toEqual([0, 1, 1, 2]);
+  });
+
+  it('warns a buyer about each plot the city still holds', () => {
+    expect(heldText(['3', '7', '9'])).toContain('Plots 3, 7 and 9 are held');
+    expect(heldText(['3'])).toContain('Do not buy it yet');
+    expect(heldText(Array.from({ length: 15 }, (_, i) => `${i + 1}`))).toContain('and 3 more');
+    expect(heldText([])).not.toContain('Do not');
+  });
+
+  it('says on the City Map what was clicked, a pin before the land under it', () => {
+    const at = { lat: 17.9, lng: 79.5 }, hits = [
+      { geometry: { type: 'Polygon' }, properties: { id: 'tpl-area:PA-1', name: 'Lake', kind: 'Lake or tank', limit: '30 m around it', authority: null, approximate: true } },
+      { geometry: { type: 'Polygon' }, properties: { id: 'ward:14' } },
+      { geometry: { type: 'Point' }, properties: { id: 'tpl-case:TLP-1', caseNo: 'TLP-1', name: 'Sai Nagar', kind: 'Layout', dueOn: '2026-12-30' } },
+      { geometry: { type: 'Point' }, properties: { id: 'tpl-case:TLP-1', caseNo: 'TLP-1', name: 'Sai Nagar', kind: 'Layout' } },
+    ];
+    const [pin, lake, ...more] = drawnHere(hits, at, false, (d) => `on ${d}`);
+    expect(more).toEqual([]);
+    expect(pin).toMatchObject({ title: 'Sai Nagar', kind: 'Layout', open: { path: ['/modules/tpl', 'applications', 'TLP-1'] }, facts: [{ label: 'Number', value: 'TLP-1' }, { label: 'Due by', value: 'on 2026-12-30' }] });
+    expect(lake).toMatchObject({ approximate: true, facts: [{ label: 'Limit', value: '30 m around it' }], open: { path: ['/modules/tpl', 'check'], query: at } });
+    expect(drawnHere(hits, at, true, (d) => d)[1].facts[0].label).toBe('పరిమితి');
+  });
+
+  it('opens its public addresses and no others', () => {
+    expect(tplPublicPage(url('public/planning'))?.posParams).toEqual({});
+    expect(tplPublicPage(url('public/planning/paper/TLC-1'))?.posParams?.['view'].path).toBe('TLC-1');
+    expect(tplPublicPage(url('public/licence/1'))).toBeNull();
+    expect(TPL_PUBLIC_NAV.every((p) => p.te && p.hintTe)).toBe(true);
+    expect(factText({ label: 'Given on', labelTe: '', value: '2026-12-01' })).toBe('1 Dec 2026');
   });
 });

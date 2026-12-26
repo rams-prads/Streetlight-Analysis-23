@@ -61,7 +61,7 @@ class GisGeometry(Base):
 FEATURE_LAYERS = {
     "ROAD": ("Roads and widths", ("LineString", "MultiLineString")),
     "LANDUSE": ("Land use", ("Polygon", "MultiPolygon")),
-    "PLACE": ("Schools, hospitals and places of worship", ("Point",)),
+    "PLACE": ("Schools, hospitals, markets, parks and places of worship", ("Point",)),
 }
 
 

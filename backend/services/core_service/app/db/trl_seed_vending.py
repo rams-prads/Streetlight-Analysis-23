@@ -219,7 +219,7 @@ async def seed_vending_map(db: AsyncSession) -> None:
     for z in zones:
         if z.ward_id not in wards:
             continue
-        a, b = sample_road_line(wards[z.ward_id], z.ward_id, z.name)
+        a, b = sample_road_line(wards[z.ward_id], z.name)
         dx, dy = (b[0] - a[0]) * geo.m_per_deg_lng(a[1]), (b[1] - a[1]) * geo.M_PER_DEG_LAT
         length = (dx * dx + dy * dy) ** 0.5 or 1.0
         direction = (dx / length, dy / length)
@@ -245,7 +245,7 @@ async def seed_vending_map(db: AsyncSession) -> None:
     outlines = sorted(wards.items())
     for i, u in enumerate(units):
         ward_id, outline = outlines[i % len(outlines)]
-        a, b = sample_road_line(outline, ward_id, u.place)
+        a, b = sample_road_line(outline, u.place)
         lng, lat = geo.along([a, b], 0.3 + 0.4 * ((i % 5) / 4))
         db.add(TrlPlace(tenant_id=TENANT, ref_kind="VEND_UNIT", ref_id=u.id, latitude=round(lat, 7), longitude=round(lng, 7), source="SAMPLE",
                         set_by=SEED_ACTOR, set_at=now))

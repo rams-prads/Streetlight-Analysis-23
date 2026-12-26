@@ -200,4 +200,4 @@ async def take_list(p: ListIn, ctx: TplContext = Depends(tpl_context), db: Async
         except HTTPException as exc:
             wrong.append({"line": i, "number": str(line.get("fromNo") or line.get("deedNo") or ""), "problem": str(exc.detail)})
     await db.commit()
-    return {"opened": opened, "wrong": wrong, "message": f"{len(opened)} opened" + (f", {len(wrong)} need a change." if wrong else ".")}
+    return {"opened": opened, "wrong": wrong, "message": f"{len(opened)} opened" + (f", {len(wrong)} {'needs' if len(wrong) == 1 else 'need'} a change." if wrong else ".")}

@@ -4,8 +4,9 @@ their own map screens: ptx.reports.gis_layer_data, water.reports.gis_layer_data)
 disagree. Shapes come from the platform geometry store (GisGeometry).
 """
 import datetime
+import json
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,7 @@ from app.api.v1.trl import places as trl_places, vend_geo
 from app.api.v1.trl.common import get_setting as trl_setting
 from app.api.v1.trl.oversight import OPEN_SUSPECTS, ward_rows as trl_ward_rows
 from app.api.v1.tpl.cases import FLOWS as PLANNING_KINDS, WAITS_TEXT
+from app.api.v1.tpl.layouts import PUBLIC_STATES
 from app.api.v1.tpl.shapes import on_day
 from app.api.v1.tpl.rules import rules_on
 from app.api.v1.uch.common import get_setting as uch_setting, local_now, named, when_text
@@ -39,6 +41,7 @@ from app.db.gis_models import GisFeature, GisGeometry
 from app.db.ptx_models import PtxFootprint, PtxProperty
 from app.db.trl_models import (TrlApplication, TrlCitizenLink, TrlEstablishment, TrlMobileUnit, TrlPlace, TrlSuspect,
                                TrlTradeCategory, TrlVendAction, TrlVendor)
+from app.db.tpl_land_models import TplPlot, TplSite
 from app.db.tpl_models import TplArea, TplCase, TplPlanFeature
 from app.db.uch_models import UchFine
 from app.db.uch_place_models import UchBooking, UchParkPlace, UchRoadEvent, UchSpace
@@ -573,13 +576,60 @@ async def tpl_widening(db, gctx) -> List[Feature]:
     return [f for f in out if f]
 
 
-async def tpl_cases(db, gctx) -> List[Feature]:
-    """Planning applications nobody has decided yet; late ones stand out."""
+ENFORCE_KINDS = [f.kind for f in PLANNING_KINDS.values() if f.group == "ENFORCE"]
+
+
+async def _planning(db, gctx, *where: Any, owner: str) -> List[Feature]:
+    """Open cases as points; late ones stand out. Nobody is named."""
     C, now = TplCase, today()
-    rows = (await db.execute(select(C).where(C.tenant_id == gctx.tenant_id, C.closed_on.is_(None), C.issued_on.is_(None), C.latitude.isnot(None), gctx.tpl.in_scope(C.ward_id)))).scalars().all()
+    rows = (await db.execute(select(C).where(C.tenant_id == gctx.tenant_id, C.closed_on.is_(None), C.latitude.isnot(None), gctx.tpl.in_scope(C.ward_id), *where))).scalars().all()
     return [f for f in (feature(f"tpl-case:{c.case_no}", point(c.longitude, c.latitude), {
-        "caseNo": c.case_no, "name": c.title, "kind": PLANNING_KINDS[c.kind].label if c.kind in PLANNING_KINDS else c.kind, "with": WAITS_TEXT[c.waits_for], "dueOn": c.due_on.isoformat() if c.due_on else None,
+        "caseNo": c.case_no, "name": c.title, "kind": PLANNING_KINDS[c.kind].label if c.kind in PLANNING_KINDS else c.kind, "with": owner if c.waits_for == "PERSON" else WAITS_TEXT[c.waits_for], "dueOn": c.due_on.isoformat() if c.due_on else None,
         "state": "PERSON" if c.waits_for == "PERSON" else "LATE" if c.due_on and c.due_on < now else "OPEN", "approximate": c.is_approximate, "label": c.title}) for c in rows) if f]
+
+
+async def tpl_cases(db, gctx) -> List[Feature]:
+    """Planning applications nobody has decided yet."""
+    return await _planning(db, gctx, TplCase.issued_on.is_(None), TplCase.kind.not_in(ENFORCE_KINDS), owner=WAITS_TEXT["PERSON"])
+
+
+async def tpl_violations(db, gctx) -> List[Feature]:
+    """Unpermitted buildings, encroachments and hoardings still being dealt with."""
+    return await _planning(db, gctx, TplCase.kind.in_(ENFORCE_KINDS), owner="the owner")
+
+
+async def tpl_layouts(db, gctx) -> List[Feature]:
+    """The plots of every layout the city approved, for anyone who may buy one."""
+    P, C = TplPlot, TplCase
+    rows = (await db.execute(select(P, C.title, C.is_approximate, C.longitude, C.latitude).join(C, (C.tenant_id == P.tenant_id) & (C.case_no == P.case_no)).where(P.tenant_id == gctx.tenant_id, C.kind == "LAYOUT", C.state.in_(PUBLIC_STATES)))).all()
+    words = {"PLOT": "Plot", "OPEN_SPACE": "Open space", "ROAD": "Road", "AMENITY": "Land for a public use"}
+    # a layout is named once, on its piece nearest the middle: a name on every plot would cover the map
+    middle: Dict[str, Tuple[float, str]] = {}
+    for x, _, _, lng, lat in rows:
+        at = x.geometry and lng is not None and geo.centroid(x.geometry)
+        if at:
+            middle[x.case_no] = min(middle.get(x.case_no, (float("inf"), "")), ((at[0] - float(lng)) ** 2 + (at[1] - float(lat)) ** 2, x.id))
+    named, out = {i for _, i in middle.values()}, []
+    for x, layout, rough, *_ in sorted(rows, key=lambda r: r[0].id not in named):
+        held = x.kind == "PLOT" and x.mortgaged and x.released_on is None
+        out.append(feature(f"tpl-plot:{x.id}", x.geometry, {
+            "name": f"{words.get(x.kind, x.kind)} {x.plot_no}", "layout": layout, "area": f"{float(x.area_sqm):,.0f} sq m", "held": "Held by the city as security; it cannot be sold yet" if held else None,
+            "state": "HELD" if held else {"PLOT": "PLOT", "ROAD": "ROAD"}.get(x.kind, "OPEN"), "approximate": rough, "label": layout if x.id in named else None}))
+    return [f for f in out if f]
+
+
+async def tpl_hoardings(db, gctx) -> List[Feature]:
+    """Hoardings up with a permission or after it ran out, and the city's own sites nobody has taken."""
+    C, S, soon = TplCase, TplSite, today() + datetime.timedelta(days=30)
+    up = (await db.execute(select(C).where(C.tenant_id == gctx.tenant_id, C.kind == "HOARDING", C.state.in_(("LIVE", "EXPIRED")), C.latitude.isnot(None), gctx.tpl.in_scope(C.ward_id)))).scalars().all()
+    asked = {json.loads(d or "{}").get("siteNo") for d in (await db.execute(select(C.details_json).where(C.tenant_id == gctx.tenant_id, C.kind == "HOARDING", C.closed_on.is_(None) | (C.state == "LIVE")))).scalars().all()}
+    out = [feature(f"tpl-case:{c.case_no}", point(c.longitude, c.latitude), {
+        "caseNo": c.case_no, "name": c.title, "kind": PLANNING_KINDS[c.kind].label, "until": c.valid_until.isoformat() if c.valid_until else None, "approximate": c.is_approximate, "label": c.title,
+        "state": "OVER" if c.state == "EXPIRED" else "SOON" if c.valid_until and c.valid_until <= soon else "LIVE"}) for c in up]
+    for s in (await db.execute(select(S).where(S.tenant_id == gctx.tenant_id, S.is_open.is_(True), gctx.tpl.in_scope(S.ward_id)))).scalars().all():
+        if s.site_no not in asked:
+            out.append(feature(f"tpl-site:{s.site_no}", point(s.longitude, s.latitude), {"siteNo": s.site_no, "name": s.name, "kind": "Free site of the city", "largest": f"{s.max_sqm:g} sq m", "state": "FREE", "approximate": False, "label": s.name}))
+    return [f for f in out if f]
 
 
 async def my_licences(db, gctx) -> List[Feature]:

@@ -14,7 +14,7 @@ import { KeycloakAuthService } from './keycloak.service';
 export class TplService {
   private http = inject(HttpClient);
   private auth = inject(KeycloakAuthService);
-  private base = `${environment.apiUrl}/tpl`;
+  protected readonly base: string = `${environment.apiUrl}/tpl`;
   /** Requests still running. */
   readonly pending = signal(0);
 
@@ -25,14 +25,14 @@ export class TplService {
     });
   }
 
-  private headers(json = true): HttpHeaders {
+  protected headers(json = true): HttpHeaders {
     // these records belong to the city (ULB), so the city is the data tenant whenever one is chosen
     const city = this.auth.getSubTenantId() || sessionStorage.getItem('urban_sub_tenant') || '';
     const h = new HttpHeaders({ Authorization: `Bearer ${this.auth.getToken()}`, 'X-Tenant-ID': city || this.auth.getTenantId(), 'X-Sub-Tenant-ID': city, 'X-Silent-Request': 'true' });
     return json ? h.set('Content-Type', 'application/json') : h;
   }
 
-  private params(values: Record<string, any> = {}): HttpParams {
+  protected params(values: Record<string, any> = {}): HttpParams {
     return Object.entries(values).reduce((p, [k, v]) => (v === undefined || v === null || v === '' ? p : p.set(k, String(v))), new HttpParams());
   }
 
@@ -41,7 +41,7 @@ export class TplService {
   }
 
   post<T = any>(path: string, body: any = {}): Observable<T> {
-    return this.track(this.http.post<T>(`${this.base}${path}`, body, { headers: this.headers() }));
+    return this.track(this.http.post<T>(`${this.base}${path}`, body, { headers: this.headers(), params: this.params() }));
   }
 
   put<T = any>(path: string, body: any): Observable<T> {
@@ -55,7 +55,7 @@ export class TplService {
   }
 
   file(ref: string): Observable<Blob> {
-    return this.track(this.http.get(`${this.base}/files/${encodeURIComponent(ref)}`, { headers: this.headers(false), responseType: 'blob' }));
+    return this.track(this.http.get(`${this.base}/files/${encodeURIComponent(ref)}`, { headers: this.headers(false), params: this.params(), responseType: 'blob' }));
   }
 
   options(): Observable<TplOptions> {

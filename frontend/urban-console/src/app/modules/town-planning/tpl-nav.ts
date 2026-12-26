@@ -84,6 +84,8 @@ export const TPL_NAV: TplNavGroup[] = [
   },
   {
     key: 'oversee', en: 'Oversight', te: 'పర్యవేక్షణ', items: [
+      { section: 'report', icon: 'ri-bar-chart-box-line', en: 'Report', te: 'నివేదిక', hint: 'Applications, enforcement, layouts, rights and money, month by month and ward by ward', permission: 'report.view' },
+      { section: 'wards', icon: 'ri-community-line', en: 'Ward analysis', te: 'వార్డుల విశ్లేషణ', hint: 'What each ward has and lacks, how crowded it is and what is being built', permission: 'report.view' },
       { section: 'activity', icon: 'ri-history-line', en: 'Activity', te: 'కార్యకలాపాలు', hint: 'Who did what, and when, in Town Planning', permission: 'activity.view' },
       { section: 'messages', icon: 'ri-message-2-line', en: 'Messages sent', te: 'పంపిన సందేశాలు', hint: 'Everything applicants were told. SMS is not connected yet, so messages are kept here', permission: 'activity.view' },
       { section: 'settings', icon: 'ri-settings-3-line', en: 'Settings', te: 'సెట్టింగ్‌లు', hint: 'Fees, days and lists, each change with its reason and date', permission: 'settings.view' },

@@ -16,6 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 BUSINESS_UTC_OFFSET = datetime.timedelta(minutes=int(os.getenv("PTX_TZ_OFFSET_MINUTES", "330")))
 
 
+def counted(n: int, one: str) -> str:
+    """1 plot, 2 plots: a count in a sentence."""
+    return f"{n} {one}" if n == 1 else f"{n} {one}s"
+
+
 _AGO: ContextVar[datetime.timedelta] = ContextVar("days_ago", default=datetime.timedelta(0))
 
 

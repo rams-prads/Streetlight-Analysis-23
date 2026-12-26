@@ -267,6 +267,10 @@ app-gis-workspace { display: flex; flex-direction: column; flex: 1; min-height: 
   &.mono { font-family: var(--pj-font-mono); font-size: var(--pj-text-caption); } }
 .gis-pp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 0.625rem; }
 .gis-pp-pad { padding: 0.5rem 0 1rem; }
+.gis-pp-facts { display: grid; gap: 0.5rem; margin: 0; font-size: 0.85rem;
+  div { display: grid; grid-template-columns: minmax(6.5rem, 2fr) 3fr; gap: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--g-line); }
+  dt { color: var(--g-ink-2); } dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; } }
+.gis-pp-also { margin-top: 1rem; h3 { font-size: 1rem; margin: 0.125rem 0 0.5rem; } }
 .gis-tile {
   position: relative; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.875rem 0.875rem 0.75rem; border-radius: 14px;
   background: var(--g-soft); border: 1px solid var(--g-line); overflow: hidden; min-width: 0;

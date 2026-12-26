@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import geo
-from app.core.module_kit import bad_request, forbidden, not_found, page, paginate, today, utcnow
+from app.core.module_kit import bad_request, counted, forbidden, not_found, page, paginate, today, utcnow
 from app.core.tpl_calc import document_code, inr, metres, road_takes
 from app.db.gis_models import GisGeometry
 from app.db.ptx_models import PtxProperty
@@ -173,7 +173,7 @@ async def new_work(p: RoadWorkIn, ctx: TplContext = Depends(tpl_context), db: As
     db.add(w)
     await db.flush()
     n = await _list_takings(db, ctx, w)
-    note(db, ctx, "ROAD", w.work_no, f"Drawn up: from {metres(w.width_m) if w.width_m else 'an unknown width'} to {metres(w.planned_width_m)}, {n} plots touched")
+    note(db, ctx, "ROAD", w.work_no, f"Drawn up: from {metres(w.width_m) if w.width_m else 'an unknown width'} to {metres(w.planned_width_m)}, {counted(n, 'plot')} touched")
     audit(db, ctx, "ROAD_WORK_OPENED", "road", w.work_no, None, {"plannedWidthM": w.planned_width_m, "plots": n})
     await db.commit()
     return {"workNo": w.work_no, "message": f"{w.work_no} opened. {n} {'plot gives' if n == 1 else 'plots give'} up land."}
@@ -185,7 +185,7 @@ async def new_work(p: RoadWorkIn, ctx: TplContext = Depends(tpl_context), db: As
 
 async def _recount(db: AsyncSession, ctx: TplContext, w: TplRoadWork, _: Dict[str, Any]) -> str:
     n = await _list_takings(db, ctx, w)
-    return f"Listed again from today's map: {n} plots."
+    return f"Listed again from today's map: {counted(n, 'plot')}."
 
 
 async def _approve(db: AsyncSession, ctx: TplContext, w: TplRoadWork, v: Dict[str, Any]) -> str:
@@ -466,7 +466,7 @@ async def open_roads(db: AsyncSession, ctx: TplContext) -> List[Dict[str, Any]]:
     for w in (await db.execute(select(W).where(W.tenant_id == ctx.tenant_id, W.state == "NOTIFIED", W.objections_until >= today()).order_by(W.objections_until))).scalars().all():
         mine = (await db.execute(select(O).where(O.tenant_id == ctx.tenant_id, O.ref_no == w.work_no, O.username == ctx.username).order_by(O.created_at.desc()))).scalars().all() if ctx.is_citizen else []
         n = sum(1 for k in await takings_of(db, ctx.tenant_id, w.work_no) if k.state != "LEFT_OUT")
-        out.append({"refType": "ROAD", "planNo": w.work_no, "name": f"{w.name} to be {metres(w.planned_width_m)} wide", "nameTe": f"{w.name}: {w.planned_width_m:g} మీ. వెడల్పు", "kind": "ROAD", "state": "OBJECTIONS", "about": f"{w.reason} {n} plots give up land along it.", "aboutTe": None,
+        out.append({"refType": "ROAD", "planNo": w.work_no, "name": f"{w.name} to be {metres(w.planned_width_m)} wide", "nameTe": f"{w.name}: {w.planned_width_m:g} మీ. వెడల్పు", "kind": "ROAD", "state": "OBJECTIONS", "about": f"{w.reason} {counted(n, 'plot')} give up land along it.", "aboutTe": None,
                     "publishedOn": w.approved_on, "objectionsUntil": w.objections_until, "pieces": 1, "papers": [], "mine": [objection_dict(o) for o in mine],
                     "features": [{"id": w.work_no, "layer": "ROAD", "key": w.work_no, "name": w.name, "kind": None, "kindName": None, "widthM": w.width_m, "plannedWidthM": w.planned_width_m, "change": f"From {metres(w.width_m) if w.width_m else 'an unknown width'} to {metres(w.planned_width_m)}",
                                   "changeTe": f"{w.planned_width_m:g} మీ. వెడల్పునకు", "geometry": w.geometry, "approximate": w.is_approximate}]})

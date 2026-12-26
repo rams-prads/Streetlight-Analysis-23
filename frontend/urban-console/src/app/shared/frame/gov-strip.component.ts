@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { IconComponent } from '../components/icon/icon.component';
 import { FrameContextService } from './frame-context.service';
 
@@ -13,7 +13,9 @@ import { FrameContextService } from './frame-context.service';
   host: { class: 'pj-strip no-print' },
   template: `
     <div class="pj-strip-where">
-      @if (ctx.isSuperAdmin()) {
+      @if (city()) {
+        <span class="pj-strip-short">{{ city() }}</span><span class="pj-strip-gov">{{ city() }}</span>
+      } @else if (ctx.isSuperAdmin()) {
         <span class="pj-strip-short">PUROJAS administration</span>
         <span class="pj-strip-gov">PUROJAS platform administration</span>
       } @else {
@@ -47,6 +49,8 @@ import { FrameContextService } from './frame-context.service';
 })
 export class GovStripComponent {
   ctx = inject(FrameContextService);
+  /** The city a page open to anyone is about; otherwise it is the city the person signed in to. */
+  readonly city = input('');
 
   /** On a phone A+ is the only size button, so pressing it again goes back to normal. */
   narrow(): boolean {

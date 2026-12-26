@@ -185,7 +185,7 @@
         <!-- measured, so the card eases to the height of what it shows; new content fades in -->
         <div class="gis-card-body" #cardBody>
           @for (k of [cardKey()]; track k) {
-            <app-gis-passport animate.enter="gis-swap" [data]="selection()" [ward]="ward()" [loading]="identifying()" (closed)="closeCard()"
+            <app-gis-passport animate.enter="gis-swap" [data]="selection()" [drawn]="drawn()" [ward]="ward()" [loading]="identifying()" (closed)="closeCard()"
               (zoomWard)="zoomWard($event)" (showWard)="openWard($event)"></app-gis-passport>
           }
         </div>

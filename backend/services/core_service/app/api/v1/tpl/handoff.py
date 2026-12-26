@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import geo
-from app.core.module_kit import bad_request, dumps, loads, not_found, page, paginate, today, utcnow
+from app.core.module_kit import bad_request, counted, dumps, loads, not_found, page, paginate, today, utcnow
 from app.db.ptx_models import PtxApplication, PtxProperty
 from app.db.session import AsyncSessionLocal, get_read_db, get_write_db
 from app.db.tpl_land_models import TplHandoff, TplPlot
@@ -155,7 +155,7 @@ async def _split(db: AsyncSession, ctx: TplContext, row: TplHandoff) -> str:
     for p in plots:
         p.sent_at = now
     row.details_json = dumps({**d, "apps": [no]})
-    return f"sub-division {no} opened for {len(plots)} plots"
+    return f"sub-division {no} opened for {counted(len(plots), 'plot')}"
 
 
 async def _merge(db: AsyncSession, ctx: TplContext, row: TplHandoff) -> str:
@@ -182,7 +182,7 @@ async def _plots(db: AsyncSession, ctx: TplContext, row: TplHandoff) -> str:
         apps[p.plot_no] = await _file(db, ctx.tenant_id, case, "NEW_ASSESSMENT", property=_part(p, case, d.get("name") or case.title), owners=[owner])
         p.sent_at = utcnow()
         await remember(db, row, byPlot=apps, apps=list(apps.values()))
-    return f"{len(apps)} plots opened as new sites"
+    return f"{counted(len(apps), 'plot')} opened as new sites"
 
 
 DELIVER.update({("PTX", "PLOTS"): _plots, ("PTX", "SPLIT"): _split, ("PTX", "MERGE"): _merge})

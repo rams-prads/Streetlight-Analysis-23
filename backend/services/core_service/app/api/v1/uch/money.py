@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import get_current_tenant
-from app.core.module_kit import bad_request, conflict, dumps, loads, not_found, page, paginate, today, utcnow
+from app.core.module_kit import bad_request, conflict, counted, dumps, loads, not_found, page, paginate, today, utcnow
 from app.core.uch_calc import ZERO, document_code, money, split_in_order, split_payment, inr
 from app.db.fin_models import money_realised
 from app.db.models import Ward
@@ -453,7 +453,7 @@ async def close_day(p: DayCloseIn, ctx: UchContext = Depends(uch_context), db: A
         r.day_close_id = d.id
     audit(db, ctx, "DAY_CLOSED", "day_close", d.id, None, _close_dict(d))
     await db.commit()
-    return {**_close_dict(d), "message": f"Day closed: {len(valid)} receipts, {inr(cash)} in cash to hand over."}
+    return {**_close_dict(d), "message": f"Day closed: {counted(len(valid), 'receipt')}, {inr(cash)} in cash to hand over."}
 
 
 @router.get("/day-closes")

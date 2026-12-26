@@ -422,14 +422,14 @@ def _spread(key: str) -> float:
     return (zlib.crc32(key.encode("utf-8")) % 10007) / 10007
 
 
-def sample_road_line(shape: dict, ward_id: str, road: str) -> tuple:
+def sample_road_line(shape: dict, road: str) -> tuple:
     """
     A road as a line across its ward, for the demonstration city only: the longest of a few chords between points inside the
     ward's outline, the same on every run.
     """
     from app.core import geo
     box = geo.bbox(shape)
-    rnd = random.Random(f"{ward_id}:{road}")
+    rnd = random.Random(f"{box}:{road}")  # not the ward's id: that differs in every new database
     inside = []
     for _ in range(400):
         pt = (rnd.uniform(box[0], box[2]), rnd.uniform(box[1], box[3]))
@@ -467,7 +467,7 @@ async def seed_trl_places(db: AsyncSession) -> None:
 
     def road_line(ward_id: str, road: str):
         if (ward_id, road) not in lines:
-            lines[(ward_id, road)] = sample_road_line(shapes[ward_id], ward_id, road)
+            lines[(ward_id, road)] = sample_road_line(shapes[ward_id], road)
         return lines[(ward_id, road)]
 
     def beside(ward_id: str, road: Optional[str], width_ft: float, door: str) -> Optional[tuple]:
@@ -558,7 +558,7 @@ async def seed_city_layers(db: AsyncSession) -> None:
     for (ward_id, road), width in sorted(usual.items()):
         if ward_id not in shapes:
             continue
-        a, b = sample_road_line(shapes[ward_id], ward_id, road)
+        a, b = sample_road_line(shapes[ward_id], road)
         add("ROAD", f"{road}@{ward_id[:8]}", {"type": "LineString", "coordinates": [list(a), list(b)]}, name=road, width_ft=width,
             notified="Main" in road)
         add("LANDUSE", f"shops {road}@{ward_id[:8]}", strip(a, b, 35.0), name=f"Along {road}", kind="COMMERCIAL")

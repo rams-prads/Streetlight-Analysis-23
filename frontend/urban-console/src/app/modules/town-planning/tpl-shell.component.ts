@@ -22,9 +22,11 @@ import { TplDriveComponent } from './sections/tpl-drive.component';
 import { TplHomeComponent } from './sections/tpl-home.component';
 import { TplListComponent } from './sections/tpl-list.component';
 import { TplPlanComponent } from './sections/tpl-plan.component';
+import { TplReportComponent } from './sections/tpl-report.component';
 import { TplRoadComponent } from './sections/tpl-road.component';
 import { TplRulesComponent } from './sections/tpl-rules.component';
 import { TplVisitsComponent } from './sections/tpl-visits.component';
+import { TplWardsComponent } from './sections/tpl-wards.component';
 import { UchDayCloseComponent } from '../user-charges/sections/uch-money.component';
 import { UchSettingsComponent } from '../user-charges/sections/uch-settings.component';
 import { UchService } from '../../core/services/uch.service';
@@ -56,7 +58,7 @@ const LISTS: Record<string, string> = { new: 'applications', 'report-case': 'vio
   // the photo, papers, day close and settings of User Charges are used here as they are, reading from this module
   providers: [{ provide: UchService, useExisting: TplService }],
   imports: [IconComponent, PageHeaderComponent, ErrorStateComponent, TplHomeComponent, TplCheckComponent, TplListComponent, TplCaseComponent, TplVisitsComponent, TplCollectComponent, TplPlanComponent, TplRulesComponent, TplMineComponent, TplApplyComponent,
-    TplPayComponent, TplDraftPlansComponent, TplDriveComponent, TplLandComponent, TplRoadComponent, UchDayCloseComponent, UchSettingsComponent],
+    TplPayComponent, TplDraftPlansComponent, TplDriveComponent, TplLandComponent, TplReportComponent, TplRoadComponent, TplWardsComponent, UchDayCloseComponent, UchSettingsComponent],
   templateUrl: './tpl-shell.component.html',
   styleUrls: ['../property-tax/ptx.scss', '../trade-licences/trl-portal.scss', '../user-charges/uch.scss', './tpl.scss'],
 })

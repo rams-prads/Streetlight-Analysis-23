@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import geo
 from app.core import tpl_layout as drawing
-from app.core.module_kit import bad_request, page, paginate, today
+from app.core.module_kit import bad_request, counted, page, paginate, today
 from app.core.tpl_calc import inr, months_after, sqm, worth
 from app.core.tpl_charges import charge_lines
 from app.db.session import get_read_db
@@ -216,7 +216,7 @@ async def _recommend(db: AsyncSession, ctx: TplContext, case: TplCase, v: Dict[s
         p.mortgaged = p.plot_no in v["mortgage"]
     keep(case, conditions=v.get("conditions"), although=v.get("why"), adviceBy=ctx.username)
     await move(db, ctx, case, "HEAD")
-    note(db, ctx, "CASE", case.case_no, f"Recommended for draft approval, {len(v['mortgage'])} plots to be held as security" + (f". Although a check failed: {v['why']}" if v.get("why") else ""), public=False)
+    note(db, ctx, "CASE", case.case_no, f"Recommended for draft approval, {counted(len(v['mortgage']), 'plot')} to be held as security" + (f". Although a check failed: {v['why']}" if v.get("why") else ""), public=False)
     return "Sent to the Commissioner."
 
 
@@ -344,7 +344,7 @@ async def _release(db: AsyncSession, ctx: TplContext, case: TplCase, v: Dict[str
     names = drawing.names_of(v["plots"])
     note(db, ctx, "CASE", case.case_no, f"Plots released from security: {names}", te=f"తాకట్టు నుండి విడుదలైన ప్లాట్లు: {drawing.names_te(v['plots'])}")
     await inform(db, case, "PLOTS_FREE", f"Layout {case.case_no}: plots {names} are released and may be sold.", f"లేఅవుట్ {case.case_no}: ప్లాట్లు {drawing.names_te(v['plots'])} విడుదలయ్యాయి, అమ్ముకోవచ్చు.")
-    return f"{len(v['plots'])} plots released."
+    return f"{counted(len(v['plots']), 'plot')} released."
 
 
 # the city's own share, and the end
@@ -375,7 +375,7 @@ async def _final(db: AsyncSession, ctx: TplContext, case: TplCase, v: Dict[str, 
     keep(case, finalBy=ctx.username)
     case.state, case.waits_for, case.due_on, case.closed_on = "DONE", "NONE", None, today()
     plots = [p for p in pieces if p.kind == "PLOT"]
-    await hand_over(db, ctx, "PTX", "PLOTS", case.case_no, f"{len(plots)} plots of {d['name']}", case_no=case.case_no, ward_id=case.ward_id, details={"upin": case.upin, "name": d["name"]})
+    await hand_over(db, ctx, "PTX", "PLOTS", case.case_no, f"{counted(len(plots), 'plot')} of {d['name']}", case_no=case.case_no, ward_id=case.ward_id, details={"upin": case.upin, "name": d["name"]})
     for kind, module in (("OPEN_SPACE", "PRK"), ("AMENITY", "MPM")):
         for p in (x for x in pieces if x.kind == kind):
             await hand_over(db, ctx, module, "OPEN_SPACE", f"{case.case_no}/{p.plot_no}", f"{drawing.PIECE_NAMES[kind][0]} {p.plot_no} of {d['name']}, {sqm(p.area_sqm)}", case_no=case.case_no, ward_id=case.ward_id,
@@ -401,9 +401,13 @@ async def _facts(db: AsyncSession, ctx: TplContext, case: TplCase) -> List[Dict[
                                          row("Although a check failed", None if ctx.is_citizen else d.get("although"))], "నిర్ణయించినది")]
 
 
+def held(p: TplPlot) -> bool:
+    """Kept by the city as security until the works are done."""
+    return bool(p.mortgaged and not p.released_on)
+
+
 async def _extra(db: AsyncSession, ctx: TplContext, case: TplCase) -> Dict[str, Any]:
     pieces = await plots_of(db, ctx.tenant_id, case.case_no)
-    held = lambda p: p.mortgaged and not p.released_on  # noqa: E731
     out: Dict[str, Any] = {"marked": [_mark(piece_dict(p), held(p)) for p in pieces if p.geometry],
                            "plots": [{**{k: v for k, v in piece_dict(p).items() if k != "geometry"}, "kindText": drawing.PIECE_NAMES[p.kind][0], "kindTextTe": drawing.PIECE_NAMES[p.kind][1], "held": held(p), "releasedOn": p.released_on, "upin": p.upin, "deedNo": p.deed_no} for p in pieces]}
     if case.state in ("WORKS", "FINAL", "DONE"):
@@ -443,6 +447,7 @@ register(Flow(
 # ------------------------------------------------------------------------------------------------
 
 PUBLIC_STATES = {"WORKS": "Draft approved, works going on", "FINAL": "Works done, final release next", "DONE": "Finally approved"}
+PUBLIC_STATES_TE = {"WORKS": "ముసాయిదా ఆమోదం, పనులు జరుగుతున్నాయి", "FINAL": "పనులు పూర్తి, తుది విడుదల తర్వాత", "DONE": "తుది ఆమోదం"}
 
 
 async def layout_list(db: AsyncSession, tenant_id: str, search: Optional[str], state: Optional[str], skip: int, limit: int) -> Dict[str, Any]:
@@ -465,9 +470,9 @@ async def layout_list(db: AsyncSession, tenant_id: str, search: Optional[str], s
     for c in cases:
         mine, d = plots.get(c.case_no, []), details(c)
         sold = [p for p in mine if p.kind == "PLOT"]
-        held = sorted((p.plot_no for p in sold if p.mortgaged and not p.released_on), key=lambda x: (len(x), x))
-        out.append({"caseNo": c.case_no, "name": c.title, "by": c.firm or None, "wardNumber": ward_number(wards, c.ward_id), "address": c.address, "surveyNo": c.survey_no, "areaSqm": c.area_sqm, "state": c.state, "stateText": PUBLIC_STATES[c.state], "documentNo": c.document_no or d.get("draftNo"),
-                    "issuedOn": c.issued_on or d.get("draftOn"), "plots": len(sold), "held": held, "openSpaceSqm": round(sum(float(p.area_sqm) for p in mine if p.kind == "OPEN_SPACE"), 1), "latitude": c.latitude, "longitude": c.longitude})
+        kept = sorted((p.plot_no for p in sold if held(p)), key=lambda x: (len(x), x))
+        out.append({"caseNo": c.case_no, "name": c.title, "by": c.firm or None, "wardNumber": ward_number(wards, c.ward_id), "address": c.address, "surveyNo": c.survey_no, "areaSqm": c.area_sqm, "state": c.state, "stateText": PUBLIC_STATES[c.state], "stateTextTe": PUBLIC_STATES_TE[c.state], "documentNo": c.document_no or d.get("draftNo"),
+                    "issuedOn": c.issued_on or d.get("draftOn"), "plots": len(sold), "held": kept, "openSpaceSqm": round(sum(float(p.area_sqm) for p in mine if p.kind == "OPEN_SPACE"), 1), "latitude": c.latitude, "longitude": c.longitude})
     return {**page(out, total, skip, limit), "counts": counts}
 
 

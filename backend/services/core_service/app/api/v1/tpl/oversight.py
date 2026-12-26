@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.module_kit import bad_request, dumps, loads, not_found, page, today
 from app.core.tpl_calc import ZERO, money
 from app.db.session import get_read_db, get_write_db
+from app.db.tpl_land_models import TplDrive, TplGoods, TplRoadWork, TplTdr
 from app.db.tpl_models import TplCase, TplObjection, TplPlan, TplRecheck, TplRuleSet, TplSetting, TplVisit
 from app.db.tpl_money_models import TplAdjustment, TplDayClose, TplReceipt
 from app.schemas.tpl import SettingIn
@@ -66,6 +67,15 @@ async def _queues(db: AsyncSession, ctx: TplContext) -> List[Dict[str, Any]]:
         if not ctx.can("visits.plan"):
             own.append((V.assigned_to.is_(None)) | (V.assigned_to == ctx.username))
         out += _waiting("visits", "today", "Site visits due", await _count(db, V.id, *own), await _count(db, V.id, *own, V.planned_on < day))
+        D = TplDrive
+        due = [D.tenant_id == t, D.state == "PLANNED", D.planned_on <= day, (D.ward_id.is_(None)) | ctx.in_scope(D.ward_id)]
+        out += _waiting("drives", "PLANNED", "Removal drives to report", await _count(db, D.id, *due), await _count(db, D.id, *due, D.planned_on < day))
+    if ctx.can("cases.work"):
+        out += _waiting("goods", "KEPT", "Goods kept past their day", await _count(db, TplGoods.id, TplGoods.tenant_id == t, TplGoods.state == "KEPT", TplGoods.keep_until < day))
+    if ctx.can("roads.approve"):
+        out += _waiting("road-works", "DRAFT", "Roads to approve for widening", await _count(db, TplRoadWork.id, TplRoadWork.tenant_id == t, TplRoadWork.state == "DRAFT"))
+    if ctx.can("tdr.approve"):
+        out += _waiting("tdrs", "PROPOSED", "Development rights to approve", await _count(db, TplTdr.id, TplTdr.tenant_id == t, TplTdr.state == "PROPOSED"))
     if ctx.can("plans.manage"):
         out += _waiting("objections", "OPEN", "Objections to answer", await _count(db, TplObjection.id, TplObjection.tenant_id == t, TplObjection.state == "OPEN"))
         out += _waiting("rechecks", "OPEN", "Applications a change of the map touched", await _count(db, TplRecheck.id, TplRecheck.tenant_id == t, TplRecheck.state == "OPEN"))

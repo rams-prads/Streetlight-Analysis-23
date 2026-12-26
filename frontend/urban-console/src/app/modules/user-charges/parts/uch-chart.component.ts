@@ -6,10 +6,10 @@ import { rupees } from '../uch-utils';
 export interface UchColumn { label: string; name: string; values: number[]; note?: string }
 
 /** Round steps for a scale from nothing to `most`, three to five of them, the last at or above it. */
-export function scaleOf(most: number): number[] {
+export function scaleOf(most: number, whole = false): number[] {
   if (!(most > 0)) return [0, 1];
-  const rough = most / 4, unit = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 2.5, 5, 10].map((n) => n * unit).find((s) => s >= rough)!;
+  const rough = whole ? Math.max(1, most / 4) : most / 4, unit = 10 ** Math.floor(Math.log10(rough));
+  const step = (whole ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10]).map((n) => n * unit).find((s) => s >= rough)!;
   return Array.from({ length: Math.ceil(most / step - 1e-9) + 1 }, (_, i) => i * step);
 }
 
@@ -36,11 +36,11 @@ export function scaleOf(most: number): number[] {
         }
       </div>
       <p class="uc-tip" [class.show]="at() >= 0" [style.left.%]="where()" [style.--uc-shift]="where() / -100" role="status">
-        @if (columns()[at()]; as c) { <b>{{ c.name }}</b>@for (v of c.values; track $index; let k = $index) { <span>@if (series().length > 1) { {{ series()[k] }} } {{ rupees(v) }}</span> } }
+        @if (columns()[at()]; as c) { <b>{{ c.name }}</b>@for (v of c.values; track $index; let k = $index) { <span>@if (series().length > 1) { {{ series()[k] }} } {{ exact(v) }}</span> } }
       </p>
     </div>
     <details class="no-print"><summary>The same as a table</summary><div class="pj-table-wrap"><table class="pj-table"><thead><tr><th scope="col">{{ first() }}</th>@for (s of series(); track s) { <th scope="col" class="pj-num">{{ s }}</th> }@if (noteHead()) { <th scope="col" class="pj-num">{{ noteHead() }}</th> }</tr></thead>
-      <tbody>@for (c of columns(); track $index) { <tr><td>{{ c.name }}</td>@for (v of c.values; track $index) { <td class="pj-num">{{ rupees(v) }}</td> }@if (noteHead()) { <td class="pj-num">{{ c.note || '–' }}</td> }</tr> }</tbody></table></div></details>
+      <tbody>@for (c of columns(); track $index) { <tr><td>{{ c.name }}</td>@for (v of c.values; track $index) { <td class="pj-num">{{ exact(v) }}</td> }@if (noteHead()) { <td class="pj-num">{{ c.note || '–' }}</td> }</tr> }</tbody></table></div></details>
   `,
   styles: `
     :host { display: grid; gap: var(--pj-space-3); min-width: 0; }
@@ -77,9 +77,11 @@ export class UchChartComponent {
   /** Only every so many columns has its label written, counted back from the last. */
   readonly every = input(1);
   readonly at = signal(-1);
-  readonly rupees = rupees;
-  readonly short = moneyShort;
-  readonly ticks = computed(() => scaleOf(Math.max(0, ...this.columns().flatMap((c) => c.values))));
+  /** Plain numbers, not money. */
+  readonly plain = input(false);
+  readonly exact = (v: number) => (this.plain() ? v.toLocaleString('en-IN') : rupees(v));
+  readonly short = (v: number) => (this.plain() ? v.toLocaleString('en-IN') : moneyShort(v));
+  readonly ticks = computed(() => scaleOf(Math.max(0, ...this.columns().flatMap((c) => c.values)), this.plain()));
   readonly where = computed(() => ((Math.max(0, this.at()) + 0.5) / Math.max(1, this.columns().length)) * 100);
 
   high(v: number): number {

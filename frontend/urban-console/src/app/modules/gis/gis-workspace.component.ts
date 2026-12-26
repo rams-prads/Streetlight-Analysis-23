@@ -19,6 +19,7 @@ import { GisVendingPanelComponent } from './gis-vending-panel.component';
 import { GisDrivePanelComponent, GisWardChoice } from './gis-drive-panel.component';
 import { GisNearPanelComponent } from './gis-near-panel.component';
 import { GisI18nService } from './gis-i18n';
+import { GisDrawn, drawnHere } from './gis-drawn';
 import { GisLayersPanelComponent } from './gis-layers-panel.component';
 import { GisLegendPanelComponent } from './gis-legend-panel.component';
 import { GisInsets, GisMapEngine, bboxOf, previewTile } from './gis-map.engine';
@@ -110,6 +111,8 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
   zoom = signal(0);
   cursor = signal<[number, number] | null>(null);
   selection = signal<GisIdentify | null>(null);
+  /** Drawn things under the click that say for themselves what they are: a planning case, a protected area, a parking place. */
+  drawn = signal<GisDrawn[]>([]);
   ward = signal<GisWardSummary | null>(null);
   identifying = signal(false);
   error = signal(false);
@@ -716,6 +719,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.basemapOpen.set(false);
     let at: [number, number] = [lng, lat];
     if (hit && hit.geometry?.type === 'Point') at = hit.geometry.coordinates as [number, number];
+    this.drawn.set(drawnHere(hits, { lat: at[1], lng: at[0] }, this.i18n.code === 'te', (d) => this.i18n.date(d)));
     this.engine?.select(hit && rank(hit) < 2 ? hit.geometry : { type: 'Point', coordinates: at });
     this.ward.set(null);
     this.identifying.set(true);
@@ -730,7 +734,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
     this.gis.identify(at[1], at[0]).subscribe({
       next: (r) => {
         this.identifying.set(false);
-        if (!r.property && !r.connections.length && !r.trades?.length && !r.suspects?.length && !r.vending && r.ward) {
+        if (!r.property && !r.connections.length && !r.trades?.length && !r.suspects?.length && !r.vending && !this.drawn().length && r.ward) {
           // open ground: the ward at a glance
           this.engine?.select(null);
           this.openWard(r.ward.wardId, false);
@@ -853,7 +857,7 @@ export class GisWorkspaceComponent implements AfterViewInit, OnDestroy {
           detail: p.share == null ? this.i18n.t('noTrades') : `${this.i18n.t('licensedShare')} ${p.share}% · ${this.i18n.t('target', { g: p.goodShare })}`,
           tone: p.band === 'GOOD' ? 'ok' : p.band === 'FAIR' ? 'warn' : p.band === 'LOW' ? 'bad' : undefined };
       default:
-        return p.label ? { title: p.label } : null;
+        return p.label || p.name ? { title: p.label || p.name, ...(p.kind && p.kind !== p.label ? { detail: p.kind } : p.layout && p.layout !== p.label ? { detail: p.layout } : {}) } : null;
     }
   }
 

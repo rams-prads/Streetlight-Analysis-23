@@ -74,6 +74,8 @@
               @case ('visits') { <app-tpl-visits [o]="o" (navigate)="go($event)" /> }
               @case ('collect') { <app-tpl-collect [o]="o" (navigate)="go($event)" /> }
               @case ('day-close') { <app-uch-day-close [o]="$any(o)" /> }
+              @case ('report') { <app-tpl-report [o]="o" /> }
+              @case ('wards') { <app-tpl-wards [o]="o" (navigate)="go($event)" /> }
               @case ('rules') { <app-tpl-rules [o]="o" /> }
               @case ('settings') { <app-uch-settings [o]="$any(o)" placeholder="Fees, days, notices" /> }
               @default { @if (current() && isList()) { <app-tpl-list [kind]="$any(section())" [o]="o" (navigate)="go($event)" /> } }

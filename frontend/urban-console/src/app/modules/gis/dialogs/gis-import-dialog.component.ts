@@ -61,7 +61,7 @@ function fromKml(text: string): any {
                 <b>notified</b> for a street notified for trade. An OpenStreetMap extract works too: its widths are estimated and marked approximate. }
               @case ('LANDUSE') { Land use areas of the master plan as GeoJSON or KML polygons, each with <b>landuse</b>: residential, commercial, mixed,
                 industrial, public or green. }
-              @case ('PLACE') { Schools, hospitals and places of worship as GeoJSON or KML points, each with a <b>name</b> and <b>kind</b>: school, hospital or worship. }
+              @case ('PLACE') { Schools, hospitals, markets, parks and places of worship as GeoJSON or KML points, each with a <b>name</b> and <b>kind</b>: school, hospital or worship. }
               @default { A GeoJSON file of polygons in WGS84 (longitude, latitude), as exported from QGIS or ArcGIS. Each shape must name its
                 record in a property called <b>{{ kind.matchBy }}</b>. Tip: download the current shapes, correct them, and load them back. }
             }

@@ -39,6 +39,8 @@ PARK_COLOURS = {"FREE": PAID, "BUSY": DUE, "FULL": ARREARS}
 EVENT_COLOURS = {"ASKED": DUE, "AGREED": "#1565C0", "PERMITTED": PAID}
 PLAN_COLOURS = {"WATER": "#1565C0", "NATURE": PAID, "HERITAGE": "#7A2E8E", "SAFETY": DUE, "ADS": NONE}
 PLAN_GROUPS = [("Lakes, rivers and drains", "#1565C0"), ("Forest and nature", PAID), ("Monuments and heritage", "#7A2E8E"), ("Lines, airport and safety", DUE), ("No hoardings", NONE)]
+LAYOUT_COLOURS = {"PLOT": "#E9C46A", "HELD": DUE, "OPEN": PAID, "ROAD": NONE}
+HOARDING_COLOURS = {"LIVE": PAID, "SOON": DUE, "OVER": ARREARS, "FREE": NONE}
 CASE_COLOURS = {"OPEN": "#1565C0", "LATE": ARREARS, "PERSON": "#80A0AF"}
 FAULT_COLOURS = {"LEAK": DUE, "BURST": ARREARS, "ILLEGAL": "#7A2E8E"}
 
@@ -173,9 +175,9 @@ LAYERS: List[LayerDef] = [
              {"type": "line", "by": "band", "colors": ROAD_COLOURS, "width": 4, "dashApproximate": True},
              _legend([("Up to 20 ft", ARREARS), ("Up to 30 ft", DUE), ("Over 30 ft", PAID), ("Width not known", NONE)], "line"),
              "Each road by the width band its trades are charged on; a dashed road is only approximate", default_on=False),
-    LayerDef("city-places", "Schools, hospitals and places of worship", "City layers", "TRL", "point", STAFF, "map.view", p.city_places,
+    LayerDef("city-places", "Schools, hospitals and other public places", "City layers", "TRL", "point", STAFF, "map.view", p.city_places,
              {"type": "circle", "dot": True, "color": "#5C4A8F", "radius": 6, "outline": "#ffffff"},
-             _legend([("A place trades may have to keep away from", "#5C4A8F")], "circle"), "Used by the city's distance rules, if it sets any",
+             _legend([("School, hospital, market, park or place of worship", "#5C4A8F")], "circle"), "Used by the distance rules of Trade Licences and by Town Planning's ward analysis",
              default_on=False),
     LayerDef("trl-vend-zones", "Vending zones", "Street vending", "TRL", "polygon", STAFF, "vending.view", p.trl_vend_zones,
              {"type": "fill", "by": "kind", "colors": ZONE_COLOURS, "opacity": 0.22, "width": 2, "dashApproximate": True},
@@ -219,6 +221,15 @@ LAYERS: List[LayerDef] = [
     LayerDef("tpl-cases", "Planning applications", "Town planning", "TPL", "point", STAFF, "cases.view", p.tpl_cases,
              {"type": "circle", "icon": "file", "by": "state", "colors": CASE_COLOURS, "radius": 6, "outline": "#ffffff"},
              _legend([("In time", "#1565C0"), ("Late", ARREARS), ("Waits for the applicant", "#80A0AF")], "circle"), "Applications to the town planning section that are not decided yet", default_on=False),
+    LayerDef("tpl-layouts", "Plots of approved layouts", "Town planning", "TPL", "polygon", EVERYONE, None, p.tpl_layouts,
+             {"type": "fill", "by": "state", "colors": LAYOUT_COLOURS, "opacity": 0.45, "outline": "#0B2A5B", "width": 1, "labels": True},
+             _legend([("Plot", "#E9C46A"), ("Held by the city as security", DUE), ("Open space or amenity", PAID), ("Road", NONE)], "fill"), "Every plot of a layout the city approved; one held as security cannot be sold yet", min_zoom=14, default_on=False),
+    LayerDef("tpl-violations", "Unpermitted buildings and encroachments", "Town planning", "TPL", "point", STAFF, "cases.view", p.tpl_violations,
+             {"type": "circle", "icon": "flag", "by": "state", "colors": CASE_COLOURS, "radius": 6, "outline": "#ffffff", "ring": True},
+             _legend([("In time", "#1565C0"), ("Late", ARREARS), ("Waits for the owner", "#80A0AF")], "circle"), "Enforcement cases that are not finished", default_on=False),
+    LayerDef("tpl-hoardings", "Hoardings", "Town planning", "TPL", "point", STAFF, "cases.view", p.tpl_hoardings,
+             {"type": "circle", "icon": "square", "by": "state", "colors": HOARDING_COLOURS, "radius": 6, "outline": "#ffffff"},
+             _legend([("Permitted", PAID), ("Ends within a month", DUE), ("Run out", ARREARS), ("Free site of the city", NONE)], "circle"), "Hoardings with a permission, those whose permission ran out, and the city's free sites", default_on=False),
 
     # ---- The citizen's own places ----
     LayerDef("my-properties", "My properties", "My places", "PTX", "polygon", CITIZEN, None, p.my_properties,
@@ -267,7 +278,7 @@ VIEWS = [
     ("vending", "Street vending", "ri-store-3-line", ["wards", "trl-vend-zones", "trl-vend-spots", "trl-vend-units"]),
     ("gaps", "Unlicensed and expired", "ri-alarm-warning-line", ["wards", "trl-lost-fees", "trl-lapsed", "trl-suspects"]),
     ("public", "Parking and events", "ri-parking-box-line", ["wards", "uch-parking", "uch-spaces", "uch-events"]),
-    ("planning", "Town planning", "ri-map-2-line", ["wards", "city-landuse", "city-roads", "tpl-areas", "tpl-widening", "tpl-cases"]),
+    ("planning", "Town planning", "ri-map-2-line", ["wards", "city-landuse", "city-roads", "tpl-areas", "tpl-widening", "tpl-layouts", "tpl-cases", "tpl-violations", "tpl-hoardings"]),
     ("fire", "Fire risk", "ri-fire-line", ["wards", "fnc-buildings", "fnc-hydrants"]),
 ]
 

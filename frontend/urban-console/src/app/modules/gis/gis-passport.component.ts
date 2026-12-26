@@ -1,8 +1,10 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { GisIdentify, GisSuspect, GisTrade, GisWardSummary } from '../../core/models/gis.model';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { GisI18nService } from './gis-i18n';
+import { GisDrawn } from './gis-drawn';
 import { citizenLinks, openLicence } from './gis-links';
 
 interface Tile {
@@ -28,8 +30,14 @@ interface Tile {
 @Component({
   selector: 'app-gis-passport',
   standalone: true,
-  imports: [IconComponent],
+  imports: [IconComponent, NgTemplateOutlet],
   template: `
+    <!-- what a drawn thing says of itself: its facts and one way on -->
+    <ng-template #facts let-x>
+      <dl class="gis-pp-facts">@for (f of x.facts; track f.label) { <div><dt>{{ f.label }}</dt><dd>{{ f.value }}</dd></div> }</dl>
+      @if (x.approximate) { <p class="gis-note-inline"><app-icon name="ri-map-pin-line" [size]="14"></app-icon>{{ i18n.t('approxPlace') }}</p> }
+    </ng-template>
+
     <div class="gis-pp">
       <button type="button" class="gis-icon-btn gis-pp-close" (click)="closed.emit()" [attr.aria-label]="i18n.t('close')" [title]="i18n.t('close')">
         <app-icon name="close" [size]="20"></app-icon></button>
@@ -78,6 +86,10 @@ interface Tile {
         @if (data!.tradesMore) {
           <p class="gis-note-inline"><app-icon name="ri-store-2-line" [size]="14"></app-icon>{{ i18n.t('moreTrades', { n: data!.tradesMore }) }}</p>
         }
+        @for (x of drawn; track x.id) {
+          <section class="gis-pp-also"><p class="gis-eyebrow">{{ x.kind }}</p><h3>{{ x.title }}</h3><ng-container *ngTemplateOutlet="facts; context: { $implicit: x }" />
+            @if (x.open; as o) { <button type="button" class="gis-text-btn" (click)="follow(o)">{{ o.label }}</button> }</section>
+        }
         @if (p()?.approximate) {
           <p class="gis-note-inline"><app-icon name="ri-shape-line" [size]="14"></app-icon>{{ i18n.t('approximateShort') }}</p>
         } @else if ((tradeOnly() && trades()[0].approximate) || (suspectOnly() && suspects()[0].approximate) || (vendingOnly() && data!.vending!.approximate)) {
@@ -91,6 +103,23 @@ interface Tile {
           <div class="gis-pp-links">
             @for (l of secondary(); track l.label) { <button type="button" class="gis-text-btn" (click)="l.run()">{{ l.label }}</button> }
           </div>
+        </footer>
+      } @else if (data && drawn.length) {
+        @for (x of drawn; track x.id; let first = $first) {
+          @if (first) {
+            <header class="gis-pp-head">
+              <p class="gis-eyebrow">{{ x.kind }}</p>
+              <h2>{{ x.title }}</h2>
+              @if (data.ward; as w) { <p class="gis-pp-address">{{ i18n.t('ward') }} {{ w.wardNumber }} · {{ w.wardName }}</p> }
+            </header>
+            <ng-container *ngTemplateOutlet="facts; context: { $implicit: x }" />
+          } @else {
+            <section class="gis-pp-also"><p class="gis-eyebrow">{{ x.kind }}</p><h3>{{ x.title }}</h3><ng-container *ngTemplateOutlet="facts; context: { $implicit: x }" /></section>
+          }
+        }
+        <footer class="gis-pp-foot">
+          @if (drawn[0].open; as o) { <button type="button" class="gis-btn solid wide" (click)="follow(o)">{{ o.label }}</button> }
+          @if (data.ward; as w) { <div class="gis-pp-links"><button type="button" class="gis-text-btn" (click)="showWard.emit(w.wardId)">{{ i18n.t('wardSummary', { n: w.wardNumber }) }}</button></div> }
         </footer>
       } @else if (ward) {
         <header class="gis-pp-head">
@@ -162,11 +191,16 @@ export class GisPassportComponent {
   private router = inject(Router);
   private links = citizenLinks;
   @Input() data: GisIdentify | null = null;
+  @Input() drawn: GisDrawn[] = [];
   @Input() ward: GisWardSummary | null = null;
   @Input() loading = false;
   @Output() closed = new EventEmitter<void>();
   @Output() zoomWard = new EventEmitter<GisWardSummary>();
   @Output() showWard = new EventEmitter<string>();
+
+  follow(o: NonNullable<GisDrawn['open']>): void {
+    this.router.navigate(o.path, { queryParams: o.query });
+  }
 
   hasPlace(): boolean {
     return !!(this.data?.property || this.data?.connections?.length || this.data?.trades?.length || this.data?.suspects?.length || this.data?.vending);

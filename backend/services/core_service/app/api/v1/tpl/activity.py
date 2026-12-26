@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.module_kit import BUSINESS_UTC_OFFSET, bad_request, loads, page, paginate
+from app.core.module_kit import BUSINESS_UTC_OFFSET, bad_request, counted, loads, page, paginate
 from app.core.uch_calc import inr
 from app.db.session import get_read_db
 from app.db.tpl_models import TplAuditLog, TplMessage
@@ -33,7 +33,7 @@ ACTIONS: Dict[str, Tuple[str, Say]] = {
     "VISIT_REPORTED": ("CASES", lambda v, no: f"Reported visit {no}" + (f", {v['awayM']} m from the site" if v.get("awayM") else "")),
     "OBJECTION_ANSWERED": ("PLANS", lambda v, no: f"Answered objection {no}"),
     "PLAN_STARTED": ("PLANS", lambda v, no: f"Started plan {no}, {v.get('name') or ''}".rstrip(", ")),
-    "PLAN_FILE": ("PLANS", lambda v, no: f"Loaded a file into plan {no}, {v.get('loaded') or 0} pieces"),
+    "PLAN_FILE": ("PLANS", lambda v, no: f"Loaded a file into plan {no}, {counted(v.get('loaded') or 0, 'piece')}"),
     "PLAN_PUBLISHED": ("PLANS", lambda v, no: f"Published plan {no} for objections"),
     "PLAN_APPROVED": ("PLANS", lambda v, no: f"Approved plan {no}"),
     "PLAN_IN_FORCE": ("PLANS", lambda v, no: f"Plan {no} came into force"),
@@ -50,12 +50,12 @@ ACTIONS: Dict[str, Tuple[str, Say]] = {
     "SITE_CHANGED": ("SETUP", lambda v, no: f"Changed the hoarding site {no}, {v.get('name') or ''}".rstrip(", ")),
     "STREET_PROPOSED": ("ROADS", lambda v, no: f"Proposed the street name {v.get('name') or no}"),
     "STREET_DECIDED": ("ROADS", lambda v, no: f"Recorded that the Council {'agreed to' if v.get('approve') else 'did not agree to'} street name {no}, resolution {v.get('resolutionNo') or ''}".rstrip(", ")),
-    "DOORS_NUMBERED": ("ROADS", lambda v, no: f"Numbered {v.get('doors') or 0} doors on street {no}"),
-    "DRIVE_PLANNED": ("CASES", lambda v, no: f"Planned the removal drive {no}, {len(v.get('cases') or [])} cases"),
+    "DOORS_NUMBERED": ("ROADS", lambda v, no: f"Numbered {counted(v.get('doors') or 0, 'door')} on street {no}"),
+    "DRIVE_PLANNED": ("CASES", lambda v, no: f"Planned the removal drive {no}, {counted(len(v.get('cases') or []), 'case')}"),
     "DRIVE_REPORTED": ("CASES", lambda v, no: f"Reported the removal drive {no}"),
     "DRIVE_CALLED_OFF": ("CASES", lambda v, no: f"Called off the removal drive {no}{_why(v)}"),
     "GOODS_DONE": ("CASES", lambda v, no: f"{'Gave back' if v.get('how') == 'RETURNED' else 'Disposed of'} the goods {no}{_why(v, 'note')}"),
-    "ROAD_WORK_OPENED": ("ROADS", lambda v, no: f"Opened the road widening {no}, {v.get('plots') or 0} plots touched"),
+    "ROAD_WORK_OPENED": ("ROADS", lambda v, no: f"Opened the road widening {no}, {counted(v.get('plots') or 0, 'plot')} touched"),
     "TDR_PROPOSED": ("ROADS", lambda v, no: f"Proposed the development rights {no}, {v.get('rightsSqm') or 0} sq m"),
     "TDR_DECIDED": ("ROADS", lambda v, no: f"{'Issued' if v.get('approved') else 'Refused'} the development rights {no}{_why(v, 'note')}"),
     "TDR_TRANSFERRED": ("ROADS", lambda v, no: f"Transferred {v.get('sqm') or 0} sq m of {no} to {v.get('to') or 'a buyer'}"),

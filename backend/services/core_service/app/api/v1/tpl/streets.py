@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import geo
-from app.core.module_kit import bad_request, conflict, not_found, page, paginate, today, utcnow
+from app.core.module_kit import bad_request, conflict, counted, not_found, page, paginate, today, utcnow
 from app.db.ptx_models import PtxProperty
 from app.db.ptx_parcel_models import PtxUnitId
 from app.db.session import get_read_db, get_write_db
@@ -238,7 +238,7 @@ async def number_doors(street_no: str, ctx: TplContext = Depends(tpl_context), d
         p = props[r["propertyId"]]
         db.add(TplDoor(tenant_id=ctx.tenant_id, door_no=r["doorNo"], street_no=s.street_no, property_id=p.id, upin=p.upin, unit_code=r["unitCode"], old_door_no=p.door_no, along_m=r["alongM"], side=r["side"], given_by=ctx.username))
         record_change(db, ctx.username, p, "door_no", r["doorNo"], f"Door number on {s.name} ({s.street_no})")
-    note(db, ctx, "STREET", s.street_no, f"{len(rows)} doors numbered, {rows[0]['doorNo']} to {rows[-1]['doorNo']}")
+    note(db, ctx, "STREET", s.street_no, f"{counted(len(rows), 'door')} numbered, {rows[0]['doorNo']} to {rows[-1]['doorNo']}")
     audit(db, ctx, "DOORS_NUMBERED", "street", s.street_no, None, {"doors": len(rows)})
     await db.commit()
     return {"message": f"{len(rows)} {'door has its' if len(rows) == 1 else 'doors have their'} number. Property Tax shows them now."}

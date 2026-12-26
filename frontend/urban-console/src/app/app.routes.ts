@@ -70,6 +70,15 @@ export function tplPage(segments: UrlSegment[]): UrlMatchResult | null {
   return { consumed: segments, posParams };
 }
 
+/** Town Planning's pages for anyone: public/planning/:section, with a paper's number after `paper`. */
+export function tplPublicPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 2 || segments.length > 4 || segments[0].path !== 'public' || segments[1].path !== 'planning') return null;
+  const posParams: { [name: string]: UrlSegment } = {};
+  if (segments[2]) posParams['section'] = segments[2];
+  if (segments[3]) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
 /** Water pages: modules/wtr/:section with an optional :view (a part of the section chosen in the sidebar). */
 export function waterPage(segments: UrlSegment[]): UrlMatchResult | null {
   if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'wtr') return null;
@@ -117,6 +126,8 @@ export const routes: Routes = [
   // the QR code at a parking place (User Charges)
   { path: 'park/:code', loadComponent: () => import('./modules/user-charges/bay-link').then((m) => m.UchBayLinkComponent) },
   { path: 'public/charge/:no', loadComponent: () => import('./modules/user-charges/public/uch-public-check.component').then((m) => m.UchPublicCheckComponent) },
+  // check a plot, the city's plans, approved layouts, an application's status and a paper, open to anyone (Town Planning)
+  { matcher: tplPublicPage, loadComponent: () => import('./modules/town-planning/public/tpl-public.component').then((m) => m.TplPublicComponent) },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, ptxHome] },
   { path: 'admin', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },
   { path: 'admin/:section', component: AdminDashboardComponent, canActivate: [authGuard, superAdminGuard] },

@@ -709,7 +709,14 @@ export class GisMapEngine {
     // a circle that has to move also keeps off the ward names
     const base = this.map.getContainer().getBoundingClientRect();
     const names = [...this.labelMarkers].filter(([id]) => this.visible.get(id) !== false)
-      .flatMap(([, list]) => list.map((m) => m.getElement().getBoundingClientRect()));
+      .flatMap(([id, list]) => list.map((m) => ({ id, el: m.getElement(), box: m.getElement().getBoundingClientRect() })))
+      .sort((a, b) => Number(b.id === 'wards') - Number(a.id === 'wards'))
+      .reduce<DOMRect[]>((kept, { el, box }) => {
+        // two names on one spot read as neither: the second waits until zooming in makes room, and a ward's name goes first
+        const room = !kept.some((k) => box.left < k.right && box.right > k.left && box.top < k.bottom && box.bottom > k.top);
+        el.style.visibility = room ? '' : 'hidden';
+        return room ? [...kept, box] : kept;
+      }, []);
     const onName = (x: number, y: number, r: number) => names.some((n) =>
       Math.hypot(x - Math.max(n.left - base.left, Math.min(x, n.right - base.left)), y - Math.max(n.top - base.top, Math.min(y, n.bottom - base.top))) < r);
     for (const b of [...this.bubbles.values()].sort((a, c) => c.count - a.count || a.key.localeCompare(c.key))) {

@@ -8,9 +8,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import geo
+from app.core.module_kit import dumps, today
+from app.db.gis_models import GisFeature
 from app.db.models import User
-from app.db.tpl_models import TplCounter, TplPlan, TplPlanFeature
-from app.db.tpl_seed import CASHIER, CITIZEN, COMMISSIONER, INSPECTOR, PLANNER, TENANT, there
+from app.db.tpl_models import TplCounter, TplPlan, TplPlanFeature, TplSetting
+from app.db.tpl_seed import CASHIER, CITIZEN, COMMISSIONER, INSPECTOR, PLANNER, TENANT, off, there
 
 logger = logging.getLogger(__name__)
 
@@ -95,9 +97,28 @@ async def _draft(db: AsyncSession) -> None:
     await answer_objection(first["objectionNo"], AnswerIn(accept=True, answer="The part beside the school will stay residential in the final plan."), planner, db)
 
 
+# (kind, name, ward, metres east and north of the ward's centre)
+PLACES = [("HOSPITAL", "Urban health centre, Subedari", 14, -140, 90), ("HOSPITAL", "Urban health centre, Mandi Bazar", 56, 120, -80), ("MARKET", "Vegetable market, Mandi Bazar", 56, -90, 60),
+          ("MARKET", "Rythu Bazar, Balasamudram", 22, 160, -110), ("SCHOOL", "Zilla Parishad High School, Mandi Bazar", 56, 60, 150)]
+#: people in each ward, so that the ward analysis has something to measure: samples, not the census
+PEOPLE = {"14": 11800, "22": 9600, "35": 13400, "48": 7200, "56": 14900}
+
+
+async def _public_places(db: AsyncSession) -> None:
+    """Clinics, markets and a second school beside the schools the City Map has, and how many people each ward holds."""
+    if not await _once(db, "places"):
+        return
+    for kind, name, ward, east, north in PLACES:
+        lng, lat = off(ward, east, north)
+        db.add(GisFeature(tenant_id=TENANT, layer="PLACE", feature_key=name, name=name, kind=kind, geometry={"type": "Point", "coordinates": [lng, lat]}, min_lng=lng, max_lng=lng, min_lat=lat, max_lat=lat,
+                          source="DEMO_APPROX", is_approximate=True, updated_by=PLANNER))
+    db.add(TplSetting(tenant_id=TENANT, key="people", effective_from=today(), reason="Sample counts for the demonstration", created_by=COMMISSIONER,
+                      value_json=dumps({"perHome": 4.3, "wards": PEOPLE, "source": "Sample counts for the demonstration. Enter the census count of each ward here."})))
+
+
 async def seed_demo(db: AsyncSession) -> None:
     from app.db.tpl_demo_work import seed_work
-    for step in (_whole_city, _draft):
+    for step in (_whole_city, _public_places, _draft):
         await step(db)
     if await _once(db, "work"):
         await db.commit()
