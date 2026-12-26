@@ -11,6 +11,7 @@ import { UchHistoryComponent, UchPapersComponent, UchPhotoComponent } from '../.
 import { TplCaseLandComponent } from '../parts/tpl-case-land.component';
 import { TplAnswerComponent } from '../parts/tpl-answer.component';
 import { TplMapComponent } from '../parts/tpl-map.component';
+import { TplNoticesComponent } from '../parts/tpl-notices.component';
 import { TplToolsComponent } from '../parts/tpl-tools.component';
 import { stepAsk } from '../tpl-fields';
 import { adjustAsk, answerAsk } from '../tpl-registers';
@@ -25,9 +26,9 @@ const CHECK_ICON: Record<string, string> = { ok: 'ri-checkbox-circle-line', fail
 @Component({
   selector: 'app-tpl-case',
   standalone: true,
-  imports: [...PJ_UI, AskDialogComponent, IconComponent, TplAnswerComponent, TplCaseLandComponent, TplMapComponent, TplToolsComponent, UchHistoryComponent, UchPapersComponent, UchPhotoComponent],
+  imports: [...PJ_UI, AskDialogComponent, IconComponent, TplAnswerComponent, TplCaseLandComponent, TplMapComponent, TplNoticesComponent, TplToolsComponent, UchHistoryComponent, UchPapersComponent, UchPhotoComponent],
   template: `
-    <button type="button" class="pj-link uch-back" (click)="navigate.emit(citizen() ? 'mine' : 'applications')"><app-icon name="ri-arrow-left-line" [size]="18"></app-icon> {{ citizen() ? L('My applications', 'నా దరఖాస్తులు') : 'All applications' }}</button>
+    <button type="button" class="pj-link uch-back" (click)="navigate.emit(back().go)"><app-icon name="ri-arrow-left-line" [size]="18"></app-icon> {{ back().text }}</button>
     <app-tpl-tools #tools [o]="o()" [te]="te()" (changed)="load()" (navigate)="navigate.emit($event)" />
     @if (done(); as t) { <div class="ptx-alert ptx-notice ok" role="status"><span>{{ t }}</span><button type="button" class="pj-btn pj-btn-tertiary" (click)="done.set('')">{{ L('Dismiss', 'మూసివేయండి') }}</button></div> }
     @if (failed()) { <pj-error-state [te]="te()" [heading]="L('We could not open this application', 'ఈ దరఖాస్తు తెరవలేకపోయాం')" (retry)="load()" /> }
@@ -47,7 +48,7 @@ const CHECK_ICON: Record<string, string> = { ok: 'ri-checkbox-circle-line', fail
             <section class="uch-card" aria-labelledby="tc-checks"><h2 id="tc-checks">{{ L('Checks', 'పరిశీలనలు') }}</h2>
               <ul class="tpl-lines">@for (k of own(); track $index) { <li [class]="k.state"><app-icon [name]="icon[k.state]" [size]="18"></app-icon><span><b>{{ (te() && k.whatTe) || k.what }}</b> {{ (te() && k.textTe) || k.text }}@if (k.source) { <small>{{ k.source }}</small> }</span></li> }</ul></section>
           }
-          <section class="uch-card" aria-labelledby="tc-asked"><h2 id="tc-asked">{{ L('What was asked', 'అడిగినది') }}</h2>
+          <section class="uch-card" aria-labelledby="tc-asked"><h2 id="tc-asked">{{ enforce() ? L('About the case', 'కేసు వివరాలు') : L('What was asked', 'అడిగినది') }}</h2>
             <pj-summary-list [rows]="who()" />
             @for (s of x.sections; track s.title) { @if (rowsOf(s).length) { <h3>{{ (te() && s.titleTe) || s.title }}</h3><pj-summary-list [rows]="rowsOf(s)" /> } }
             @if (x.papers.length) { <h3>{{ L('Papers', 'పత్రాలు') }}</h3><app-uch-papers [papers]="x.papers" /> }</section>
@@ -63,8 +64,9 @@ const CHECK_ICON: Record<string, string> = { ok: 'ri-checkbox-circle-line', fail
         <div class="tpl-case-map">
           @if (place() || marks().length) { <app-tpl-map [plot]="place()" [marked]="marks()" [lit]="lit()" [shapes]="x.map.shapes" [browse]="!citizen() || !x.map.shapes" [te]="te()" [label]="L('Map of ', 'మ్యాప్: ') + x.title" height="min(58vh, 520px)" (chosen)="lit.set($event)" /> }
           @if (x.notice || x.works || x.plots?.length) { <app-tpl-case-land [x]="x" [te]="te()" [lit]="lit()" [mayAnswer]="may('plans.manage')" (show)="lit.set($event)" (answer)="asking.set(reply($event))" /> }
+          <app-tpl-notices [x]="x" [te]="te()" (paper)="tools.paper('notice', $event)" />
           @if (x.answer; as a) {
-            <section class="uch-card">@if (planChecked()) { <p class="ptx-muted tpl-when">{{ L('Checked against the plan on', 'ప్రణాళికతో పరిశీలించిన తేదీ:') }} {{ planChecked() }}</p> }<app-tpl-answer [answer]="a" [te]="te()" /></section>
+            <section class="uch-card">@if (enforce()) { <details class="tpl-more"><summary>What the plan allows here</summary><app-tpl-answer [answer]="a" [te]="te()" /></details> } @else { @if (planChecked()) { <p class="ptx-muted tpl-when">{{ L('Checked against the plan on', 'ప్రణాళికతో పరిశీలించిన తేదీ:') }} {{ planChecked() }}</p> }<app-tpl-answer [answer]="a" [te]="te()" /> }</section>
           }
           @for (v of x.visits; track v.visitNo) {
             <section class="uch-card tpl-visit"><div class="uch-block-head"><h3>{{ te() ? v.purposeTextTe : v.purposeText }}, {{ date(v.doneAt || v.plannedOn, lang()) }}</h3><pj-tag [tone]="v.state === 'DONE' ? 'done' : v.state === 'PLANNED' ? 'pending' : 'neutral'">{{ v.state === 'DONE' ? L('Done', 'పూర్తయింది') : v.state === 'PLANNED' ? L('Planned', 'నిర్ణయించారు') : L('Called off', 'రద్దు') }}</pj-tag></div>
@@ -78,7 +80,7 @@ const CHECK_ICON: Record<string, string> = { ok: 'ri-checkbox-circle-line', fail
             @for (a of x.actions; track a.code) {
               <div class="tpl-act"><button type="button" class="pj-btn" [class.pj-btn-main]="a.tone === 'main'" [class.pj-btn-secondary]="a.tone === 'plain'" [class.pj-btn-danger]="a.tone === 'danger'" [disabled]="!!a.locked" [attr.aria-describedby]="a.locked ? 'lock-' + a.code : null" (click)="step(a)">{{ (te() && a.labelTe) || a.label }}</button>
                 @if (a.locked) { <small [id]="'lock-' + a.code"><app-icon name="ri-lock-line" [size]="14"></app-icon> {{ a.locked }}</small> }</div>
-            } @empty { <p>{{ waiting() }}</p> }
+            } @empty { @if (visitDue(); as v) { <p>Look at the site on {{ date(v.plannedOn) }} and report it from there.</p><button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit('visits')">Go to site visits</button> } @else { <p>{{ waiting() }}</p> } }
             @if (x.hasPaper) { <button type="button" class="pj-btn pj-btn-secondary" (click)="tools.paper('document', x.caseNo)"><app-icon name="ri-printer-line" [size]="18"></app-icon> {{ L('See the paper to print', 'ప్రింట్ చేయాల్సిన పత్రం') }}</button> }
             @if (x.decisionNote) { <p class="uch-why">{{ x.decisionNote }}</p> }
           </section>
@@ -93,6 +95,8 @@ export class TplCaseComponent implements OnInit {
   readonly o = input.required<TplOptions>();
   readonly no = input.required<string>();
   readonly navigate = output<string>();
+  /** What kind of work it is, so the menu can show where one is. */
+  readonly opened = output<string>();
   readonly api = inject(TplService);
   private i18n = inject(PtxI18nService);
   readonly tools = viewChild.required(TplToolsComponent);
@@ -109,6 +113,9 @@ export class TplCaseComponent implements OnInit {
   /** The plot pointed out on the map. */
   readonly lit = signal('');
   readonly citizen = computed(() => can(this.o(), 'portal.use') && !can(this.o(), 'cases.view'));
+  readonly enforce = computed(() => this.c()?.group === 'ENFORCE');
+  /** The list it came from. */
+  readonly back = computed(() => (this.citizen() ? { go: 'mine', text: this.L('My applications', 'నా దరఖాస్తులు') } : this.enforce() ? { go: 'violations', text: 'All cases' } : { go: 'applications', text: 'All applications' }));
   readonly te = computed(() => this.citizen() && this.i18n.lang() === 'te');
   readonly lang = computed<'en' | 'te'>(() => (this.te() ? 'te' : 'en'));
   readonly story = computed(() => (this.c()?.history || []).map((e) => (this.te() ? { ...e, text: e.textTe } : e)));
@@ -118,16 +125,18 @@ export class TplCaseComponent implements OnInit {
   readonly marks = computed(() => this.c()?.marked || []);
   /** The land, or only the point when it was never drawn: a hoarding, a tower, a property without a surveyed shape. */
   readonly place = computed<ShapeGeometry | null>(() => { const m = this.c()!.map; return m.plot || (m.point ? { type: 'Point', coordinates: m.point } : null); });
+  /** The visit this case waits for, for whoever goes on visits. */
+  readonly visitDue = computed(() => (can(this.o(), 'visits.do') && this.c()!.waitsFor === 'FIELD' && this.c()!.visits.find((v) => v.state === 'PLANNED')) || null);
   readonly planChecked = computed(() => (this.c()?.checkedAt ? dateText(this.c()!.checkedAt!, this.lang()) : ''));
 
   readonly who = computed<PjSummaryRow[]>(() => {
     const x = this.c()!, out: PjSummaryRow[] = [], add = (label: string, value: any, mono = false) => value && out.push({ label, value: String(value), mono });
-    add(this.L('Applicant', 'దరఖాస్తుదారు'), [x.person, x.firm].filter(Boolean).join(', '));
+    add(this.enforce() ? this.L('Owner', 'యజమాని') : this.L('Applicant', 'దరఖాస్తుదారు'), [x.person, x.firm].filter(Boolean).join(', '));
     add(this.L('Mobile', 'మొబైల్'), x.mobile);
     add(this.L('Address', 'చిరునామా'), x.address);
     add(this.L('Property', 'ఆస్తి సంఖ్య'), x.upin, true);
     add(this.L('Survey number', 'సర్వే సంఖ్య'), x.surveyNo);
-    add(this.L('Sent on', 'పంపిన తేదీ'), dateText(x.openedOn, this.lang()));
+    add(this.enforce() ? this.L('Found on', 'కనుగొన్న తేదీ') : this.L('Sent on', 'పంపిన తేదీ'), dateText(x.openedOn, this.lang()));
     return out;
   });
   readonly stepLine = computed(() => {
@@ -148,7 +157,7 @@ export class TplCaseComponent implements OnInit {
 
   load(): void {
     this.failed.set(false);
-    this.api.get<TplCase>(`/cases/${encodeURIComponent(this.no())}`).subscribe({ next: (x) => this.c.set(x), error: () => this.failed.set(!this.c()) });
+    this.api.get<TplCase>(`/cases/${encodeURIComponent(this.no())}`).subscribe({ next: (x) => { this.c.set(x); this.opened.emit(x.group); }, error: () => this.failed.set(!this.c()) });
   }
 
   L(en: string, te: string): string {
@@ -159,8 +168,10 @@ export class TplCaseComponent implements OnInit {
     return can(this.o(), ...keys);
   }
 
+  /** A detail already said at the top of the card is not said again. */
   rowsOf(s: TplCase['sections'][number]): PjSummaryRow[] {
-    return s.rows.filter((r) => r.value != null && r.value !== '').map((r) => ({ label: (this.te() && r.labelTe) || r.label, value: String(r.value) }));
+    const said = new Set(this.who().map((w) => w.value));
+    return s.rows.filter((r) => r.value != null && r.value !== '' && !(said.has(String(r.value)) && String(r.value).length > 3)).map((r) => ({ label: (this.te() && r.labelTe) || r.label, value: String(r.value) }));
   }
 
   waiting(): string {

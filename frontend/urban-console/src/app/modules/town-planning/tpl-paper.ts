@@ -2,7 +2,7 @@ import type { ShapeGeometry } from '../../shared/ui/shape-map.component';
 import { dateText } from '../../shared/format/pj-format';
 import { MODE_TEXT, num, rupees, sqMetres } from './tpl-utils';
 
-export type TplPaperKind = 'receipt' | 'document';
+export type TplPaperKind = 'receipt' | 'document' | 'notice' | 'taking' | 'tdr';
 
 /** A printed paper, ready to draw: both languages on every line, as each paper goes to people who read one or the other. */
 export interface TplPaper {
@@ -20,7 +20,8 @@ export interface TplPaper {
   check?: { no: string; code: string };
 }
 
-export const PAPER_PATH: Record<TplPaperKind, (no: string) => string> = { receipt: (no) => `/receipts/${encodeURIComponent(no)}`, document: (no) => `/cases/${encodeURIComponent(no)}/paper` };
+export const PAPER_PATH: Record<TplPaperKind, (no: string) => string> = { receipt: (no) => `/receipts/${encodeURIComponent(no)}`, document: (no) => `/cases/${encodeURIComponent(no)}/paper`,
+  notice: (no) => `/notices/${encodeURIComponent(no)}/paper`, taking: (no) => `/takings/${encodeURIComponent(no)}/paper`, tdr: (no) => `/tdrs/${encodeURIComponent(no)}/paper` };
 
 const facts = (rows: [string, string, string | number | null | undefined][]) => rows.filter(([, , v]) => v != null && v !== '').map(([en, te, v]) => ({ en, te, value: String(v) }));
 

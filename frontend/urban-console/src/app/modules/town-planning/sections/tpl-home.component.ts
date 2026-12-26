@@ -24,10 +24,11 @@ export interface TplHome {
 }
 
 /** The key each list keeps its buttons under, when it is not `state`. */
-const GROUP_KEY: Record<string, string> = { applications: 'view', visits: 'view', 'day-close': 'status' };
+const GROUP_KEY: Record<string, string> = { applications: 'view', violations: 'view', regularise: 'view', visits: 'view', 'day-close': 'status' };
 const KINDS: { name: string; pages: string[] }[] = [
   { name: 'Applications', pages: ['applications'] },
-  { name: 'On the ground', pages: ['visits', 'enforcement'] },
+  { name: 'On the ground', pages: ['visits', 'enforcement', 'drives', 'goods'] },
+  { name: 'Roads and rights', pages: ['road-works', 'tdrs'] },
   { name: 'Plan and rules', pages: ['objections', 'rechecks', 'plans', 'rules'] },
   { name: 'Money', pages: ['changes', 'day-close'] },
 ];
@@ -35,7 +36,7 @@ const ICON: Record<TplGroup, string> = { LAND: 'ri-landscape-line', ADVERTS: 'ri
 
 /** Where a line of work leads. */
 export function queueLink(q: Queue): string {
-  const page = q.page === 'enforcement' ? 'applications' : q.page;
+  const page = q.page === 'enforcement' ? 'violations' : q.page;
   const query = new URLSearchParams({ ...(q.view ? { [GROUP_KEY[page] || 'state']: q.view } : {}), ...(q.kind ? { kinds: q.kind } : {}) }).toString();
   return query && !['visits', 'rules'].includes(page) ? `${page}?${query}` : page;
 }

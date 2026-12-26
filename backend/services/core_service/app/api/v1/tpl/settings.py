@@ -8,7 +8,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "integrationLinks": {
         "I-01": {"module": "Building Permissions: zone, road and protected areas of a plot", "direction": "Out", "enabled": True},
         "I-37": {"module": "Property Tax: plots, splits, joined plots, towers and door numbers", "direction": "Out", "enabled": True},
-        "I-28": {"module": "Property Tax: buildings with less space around them than permitted", "direction": "Both", "enabled": True},
+        "I-28": {"module": "Property Tax: buildings with less space around them than permitted, and enforcement costs", "direction": "Both", "enabled": True},
         "I-08": {"module": "Grievances: illegal buildings and encroachments", "direction": "Both", "enabled": True},
         "I-09": {"module": "Finance: charges, receipts and refunds posted to the ledger", "direction": "Out", "enabled": False},
         "I-32": {"module": "Engineering: road register", "direction": "In", "enabled": False},
@@ -27,7 +27,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "collect": {"counter": ["CASH", "UPI", "CARD", "CHEQUE", "DD"]},
     "chequeReturnCharge": 200,
     # days for the office to finish each kind of application (SRS section 25)
-    "days": {"CERTIFICATE": 7, "LAND_USE": 60, "LAYOUT": 60, "WORKS": 30, "PLOTS": 15, "LRS": 60, "BRS": 30, "TDR": 30, "HOARDING": 15, "TOWER": 60, "ILLEGAL": 7, "ENCROACH": 7, "STREET": 15, "PAY": 30},
+    "days": {"CERTIFICATE": 7, "LAND_USE": 60, "LAYOUT": 60, "WORKS": 30, "PLOTS": 15, "LRS": 60, "BRS": 30, "TDR": 30, "HOARDING": 15, "TOWER": 60, "ILLEGAL": 7, "ENCROACH": 7, "ADVERT_OUT": 7, "STREET": 15, "PAY": 30},
     # how far from the site a visit may be reported before it says so
     "visits": {"awayM": 150},
     "check": {"frontageM": 40, "nearM": 400},
@@ -60,7 +60,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
                   {"code": "ARCH", "name": "Arch or bus shelter", "nameTe": "ఆర్చి లేదా బస్ షెల్టర్"}],
         "zones": [{"code": "A", "name": "Main roads"}, {"code": "B", "name": "Other roads"}],
         "yearlyPerSqm": {"HOARDING": {"A": 1200, "B": 700}, "DIGITAL": {"A": 3000, "B": 1800}, "SIGN": {"A": 600, "B": 400}, "ARCH": {"A": 900, "B": 600}},
-        "deposit": 5000, "apartM": 50, "remindDays": 30, "bannerDays": 7, "bannerPerSqmDay": 10, "removalCost": 5000, "isSample": True},
+        "deposit": 5000, "apartM": 50, "remindDays": 30, "bannerDays": 7, "bannerPerSqmDay": 10, "removalCost": 5000, "outFine": 10000, "isSample": True},
     "towers": {
         "kinds": [{"code": "GROUND", "name": "Tower on the ground", "nameTe": "నేలపై టవర్"}, {"code": "ROOF", "name": "Tower on a roof", "nameTe": "భవనంపై టవర్"}, {"code": "POLE", "name": "Pole or small cell", "nameTe": "స్తంభం లేదా స్మాల్ సెల్"},
                   {"code": "CABLE", "name": "Cable under or over a road", "nameTe": "రోడ్డు కింద లేదా పైన కేబుల్"}],
@@ -69,14 +69,15 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "source": "Right of Way Rules 2024 limit what may be charged; the amounts are samples", "isSample": True},
     # notices in the order the law requires; the next one opens when the last was served and its days are over. `days` 0: nothing to wait for
     "notices": {
-        "ILLEGAL": [{"code": "SHOW_CAUSE", "name": "Stop-work and show-cause notice", "nameTe": "పని నిలిపివేత, సంజాయిషీ నోటీసు", "days": 7, "says": "Stop the work now. Say in writing, within the days given, why the unauthorised part should not be removed."},
-                    {"code": "ORDER", "name": "Speaking order", "nameTe": "నిర్ణయ ఉత్తర్వు", "days": 15, "says": "Your answer, or your silence, has been considered. Remove the unauthorised part yourself within the days given."},
-                    {"code": "FINAL", "name": "Final notice of sealing or demolition", "nameTe": "సీలు లేదా కూల్చివేత తుది నోటీసు", "days": 3, "says": "The city will seal or remove the unauthorised part after the days given. You pay the cost."}],
-        "ENCROACH": [{"code": "NOTICE", "name": "Notice to clear public land", "nameTe": "ప్రభుత్వ స్థలం ఖాళీ చేయాలని నోటీసు", "days": 7, "says": "Clear the public land within the days given."},
-                     {"code": "FINAL", "name": "Final notice before removal", "nameTe": "తొలగింపునకు ముందు తుది నోటీసు", "days": 2, "says": "The city will clear the land after the days given and keep what it takes away."}],
+        "ILLEGAL": [{"code": "SHOW_CAUSE", "name": "Stop-work and show-cause notice", "nameTe": "పని నిలిపివేత, సంజాయిషీ నోటీసు", "days": 7, "mayAnswer": True, "says": "Stop the work now. Say in writing, within the days given, why the unauthorised part should not be removed."},
+                    {"code": "ORDER", "name": "Speaking order", "nameTe": "నిర్ణయ ఉత్తర్వు", "days": 15, "mayAnswer": False, "says": "Your answer, or your silence, has been considered. Remove the unauthorised part yourself within the days given."},
+                    {"code": "FINAL", "name": "Final notice of sealing or demolition", "nameTe": "సీలు లేదా కూల్చివేత తుది నోటీసు", "days": 3, "mayAnswer": False, "says": "The city will seal or remove the unauthorised part after the days given. You pay the cost."}],
+        "ENCROACH": [{"code": "NOTICE", "name": "Notice to clear public land", "nameTe": "ప్రభుత్వ స్థలం ఖాళీ చేయాలని నోటీసు", "days": 7, "mayAnswer": True, "says": "Clear the public land within the days given."},
+                     {"code": "FINAL", "name": "Final notice before removal", "nameTe": "తొలగింపునకు ముందు తుది నోటీసు", "days": 2, "mayAnswer": False, "says": "The city will clear the land after the days given and keep what it takes away."}],
+        "ADVERT_OUT": [{"code": "NOTICE", "name": "Notice to take down an advertisement", "nameTe": "ప్రకటన తొలగించాలని నోటీసు", "days": 3, "mayAnswer": True, "says": "Take the advertisement and its frame down within the days given, or show the permission for it. After that the city takes it down at your cost."}],
         "source": "Telangana Municipalities Act and the state's enforcement orders; the city confirms the days", "isSample": True},
     "illegal": {"finePerSqm": 1000, "isSample": True},
-    "encroach": {"kinds": [{"code": "ROAD", "name": "Road"}, {"code": "FOOTPATH", "name": "Footpath"}, {"code": "DRAIN", "name": "Drain or nala"}, {"code": "OPEN_SPACE", "name": "Park or open space"}, {"code": "LAND", "name": "Other public land"}],
+    "encroach": {"kinds": [{"code": "ROAD", "name": "Road", "nameTe": "రోడ్డు"}, {"code": "FOOTPATH", "name": "Footpath", "nameTe": "ఫుట్‌పాత్"}, {"code": "DRAIN", "name": "Drain or nala", "nameTe": "కాలువ లేదా నాలా"}, {"code": "OPEN_SPACE", "name": "Park or open space", "nameTe": "పార్కు లేదా ఖాళీ స్థలం"}, {"code": "LAND", "name": "Other public land", "nameTe": "ఇతర ప్రభుత్వ స్థలం"}],
                  "keepDays": 30, "returnCharge": 500, "removalCost": 2000, "isSample": True},
     "streets": {"start": 1, "sides": "ODD_LEFT", "useWard": True},
     # people for each one of these, and the walk to it; from URDPFI 2014, for the city to confirm

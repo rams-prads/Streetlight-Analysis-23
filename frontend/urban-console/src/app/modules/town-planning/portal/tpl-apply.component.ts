@@ -9,7 +9,7 @@ import { openAsk } from '../tpl-fields';
 import { can } from '../tpl-utils';
 
 export const KIND_ICON: Record<string, string> = {
-  CERTIFICATE: 'ri-file-shield-2-line', LAND_USE: 'ri-swap-box-line', LAYOUT: 'ri-layout-grid-line', PLOTS: 'ri-layout-column-line', LRS: 'ri-file-edit-line', BRS: 'ri-building-2-line', HOARDING: 'ri-advertisement-line', BANNER: 'ri-flag-line', TOWER: 'ri-signal-tower-line', ILLEGAL: 'ri-alarm-warning-line', ENCROACH: 'ri-barricade-line',
+  CERTIFICATE: 'ri-file-shield-2-line', LAND_USE: 'ri-swap-box-line', LAYOUT: 'ri-layout-grid-line', PLOTS: 'ri-layout-column-line', LRS: 'ri-file-edit-line', BRS: 'ri-building-2-line', HOARDING: 'ri-advertisement-line', BANNER: 'ri-flag-line', ADVERT_OUT: 'ri-spam-2-line', TOWER: 'ri-signal-tower-line', ILLEGAL: 'ri-alarm-warning-line', ENCROACH: 'ri-barricade-line',
 };
 
 /** Every permission and certificate a person may ask for; each opens its own form, and the application opens once it is sent. */
@@ -30,14 +30,16 @@ export const KIND_ICON: Record<string, string> = {
 })
 export class TplApplyComponent {
   readonly o = input.required<TplOptions>();
+  /** Only what the office reports by itself: buildings, encroachments and hoardings without permission. */
+  readonly report = input(false);
   readonly navigate = output<string>();
   readonly api = inject(TplService);
   private i18n = inject(PtxI18nService);
   private auth = inject(KeycloakAuthService);
   /** An application taken in at the office is in someone else's name. */
-  readonly staff = computed(() => can(this.o(), 'cases.open'));
+  readonly staff = computed(() => can(this.o(), 'cases.open', 'enforce.open'));
   readonly te = computed(() => !this.staff() && this.i18n.lang() === 'te');
-  readonly groups = computed(() => [{ key: 'LAND', en: 'Land and buildings', te: 'భూమి, భవనాలు' }, { key: 'ADVERTS', en: 'Hoardings and towers', te: 'హోర్డింగ్‌లు, టవర్లు' }]
+  readonly groups = computed(() => (this.report() ? [{ key: 'ENFORCE', en: 'What did you find?', te: 'ఏమి కనుగొన్నారు?' }] : [{ key: 'LAND', en: 'Land and buildings', te: 'భూమి, భవనాలు' }, { key: 'ADVERTS', en: 'Hoardings and towers', te: 'హోర్డింగ్‌లు, టవర్లు' }])
     .map((g) => ({ ...g, kinds: this.o().kinds.filter((k) => k.open && k.group === g.key) })).filter((g) => g.kinds.length));
   readonly icon = KIND_ICON;
   readonly asking = signal<Ask | null>(null);
@@ -45,7 +47,7 @@ export class TplApplyComponent {
 
   open(k: TplKind): void {
     this.problem.set('');
-    this.api.get<TplForm>(`/case-kinds/${k.kind}/form`).subscribe({ next: (f) => this.asking.set(openAsk(f, this.staff() ? {} : { person: this.auth.userProfile()?.name }, this.te(), '', this.api)), error: (e) => this.problem.set(refusalText(e)) });
+    this.api.get<TplForm>(`/case-kinds/${k.kind}/form`).subscribe({ next: (f) => this.asking.set(openAsk(f, this.staff() ? {} : { person: this.auth.userProfile()?.name }, this.te(), this.report() ? 'Open the case' : '', this.api)), error: (e) => this.problem.set(refusalText(e)) });
   }
 
   /** What was sent opens by itself: its fee or its next step is there. */

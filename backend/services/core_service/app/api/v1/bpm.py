@@ -781,8 +781,12 @@ async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSes
         add_event(a, ctx.name, "STAGE_CHECKED", f"{stage['en']}: " + (f"within the plan ({dev_pct:+g}%)" if ok else
                   f"{dev_pct:+g}% over the plan, beyond the {tol:g}% allowed; compounding penalty Rs {entry['penalty']:,.0f}"))
     elif body.action == "OC":
+        from app.api.v1.tpl.tdr import rights_waiting
         if not can["oc"]:
             raise HTTPException(status.HTTP_409_CONFLICT, "Every stage must be checked, the penalty paid and every NOC in before the occupancy certificate.")
+        rights = await rights_waiting(db, ctx.tenant_id, a.app_no)
+        if rights:
+            raise HTTPException(status.HTTP_409_CONFLICT, rights)
         n = await next_number(db, ctx.tenant_id, "oc")
         a.oc_no, a.oc_issued_at, a.status = f"{ctx.tenant_id}/OC/{now:%Y}/{n:05d}", now, "OC_ISSUED"
         add_event(a, ctx.name, "OC_ISSUED", f"Occupancy certificate {a.oc_no} issued")

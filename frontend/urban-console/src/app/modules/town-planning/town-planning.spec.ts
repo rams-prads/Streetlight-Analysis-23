@@ -7,15 +7,18 @@ import { factsOfPlace } from '../building-permissions/sections/bpm-place.compone
 import { hoverText } from './parts/tpl-map-text';
 import { askHas, asCollection, readShapes } from '../../shared/register';
 import { planWork, queueLink } from './sections/tpl-home.component';
+import { objectAsk } from './portal/tpl-draft-plans.component';
+import { roadMarks } from './sections/tpl-road.component';
+import { linesOf, reportBody, reportProblems } from './parts/tpl-drive-report.component';
 import { LRS_COLUMNS, cellsOf, readLrsList } from './parts/tpl-lrs-list.component';
 import { fieldsOf, openAsk, previewOf, previewReady, stepAsk, whenOf } from './tpl-fields';
 import { TPL_CITIZEN_NAV, TPL_NAV } from './tpl-nav';
 import { outlineOf } from './tpl-paper';
-import { TPL_LISTS, TplList, pieceAsk, siteAsk, streetAsk, streetDecideAsk, tplSpec } from './tpl-registers';
+import { TPL_LISTS, TplList, driveTag, goodsAsk, linkOf, roadWorkAsk, transferAsk, useAsk, pieceAsk, siteAsk, streetAsk, streetDecideAsk, tplSpec } from './tpl-registers';
 import { awayText, can, caseTag, metres, pieceKey } from './tpl-utils';
 
 const O = { can: ['plans.view', 'plans.manage', 'cases.work', 'rules.approve'], wards: [{ id: 'w1', number: 1, name: 'One' }], kinds: [{ kind: 'CERTIFICATE', name: 'Land-use certificate' }], areaKinds: [], groups: [], payModes: [], adjustKinds: [], adverts: { kinds: [{ code: 'HOARDING', name: 'Hoarding' }], zones: [{ code: 'MAIN', name: 'Main roads' }], apartM: 50 } } as unknown as TplOptions;
-const HOOKS = { go: () => {}, paper: () => {}, ask: () => {}, load: () => {}, areaKinds: () => [], points: () => [] } as any;
+const HOOKS = { go: () => {}, paper: () => {}, ask: () => {}, load: () => {}, areaKinds: () => [], points: () => [], roads: () => of([]), ready: () => of([]), tdrKinds: () => of([]), api: { post: () => of({ plots: [], areaSqm: 0, buildings: 0, strip: null }) } } as any;
 const url = (path: string) => path.split('/').map((p) => new UrlSegment(p, {}));
 
 describe('Town planning: pages', () => {
@@ -189,5 +192,69 @@ describe('Building permissions: what the city’s plan fills in', () => {
 
   it('keeps the place when the plan has no answer', () => {
     expect(factsOfPlace(18, 79.5, null)).toEqual({ lat: 18, lng: 79.5, sure: { zone: false, road: false } });
+  });
+});
+
+describe('Town planning: a removal drive', () => {
+  const lines = () => linesOf({ list: [{ caseNo: 'TEN-1', title: 'Stall', person: null, usualCost: 2000 }, { caseNo: 'TEN-2', title: 'Shed', person: 'R', usualCost: 0 }] } as any);
+
+  it('asks what happened at every case, and for a photo', () => {
+    expect(Object.keys(reportProblems(lines(), [], ''))).toEqual(['result-0', 'result-1', 'photos']);
+    const [a, b] = lines();
+    expect(reportProblems([{ ...a, result: 'REMOVED' }, { ...b, result: 'NOT_DONE' }], ['p.jpg'], '')).toEqual({ 'note-1': 'Say why it was not removed' });
+  });
+
+  it('asks where goods are kept only when some were taken', () => {
+    const [a, b] = lines(), took = [{ ...a, result: 'REMOVED' as const, goods: [{ item: 'Rack', quantity: '0', photoRef: null }] }, { ...b, result: 'OWNER' as const }];
+    expect(Object.keys(reportProblems(took, ['p.jpg'], ''))).toEqual(['quantity-0-0', 'kept']);
+    took[0].result = 'OWNER' as any;
+    expect(reportProblems(took, ['p.jpg'], '')).toEqual({});
+  });
+
+  it('sends a cost and goods only for what the city removed, the cost as written', () => {
+    const [a, b] = lines(), good = { item: ' Rack ', quantity: '2', photoRef: 'g.jpg' };
+    const body = reportBody([{ ...a, result: 'REMOVED', cost: '1500.50', goods: [good] }, { ...b, result: 'OWNER', cost: '900', goods: [good] }], ['p.jpg'], 'Store', '');
+    expect(body.results[0]).toEqual({ caseNo: 'TEN-1', result: 'REMOVED', cost: '1500.50', note: null, goods: [{ item: 'Rack', quantity: 2, photoRef: 'g.jpg' }] });
+    expect(body.results[1]).toMatchObject({ cost: null, goods: [] });
+    expect(body).toMatchObject({ keptAt: 'Store', note: null });
+  });
+
+  it('says when a drive is past its day and not reported', () => {
+    expect(driveTag({ state: 'PLANNED', late: true }).tone).toBe('problem');
+    expect(driveTag({ state: 'PLANNED', late: false }).text).toBe('To come');
+  });
+
+  it('offers to dispose of goods once their time is over', () => {
+    expect(goodsAsk({ over: true, quantity: 1, item: 'Rack', goodsNo: 'G', keptAt: 'Store', keepUntil: '2026-12-01', due: 0 }).fields[0].value).toBe('DISPOSED');
+    expect(goodsAsk({ over: false, quantity: 1, item: 'Rack', goodsNo: 'G', caseNo: 'C', keepUntil: '2026-12-30', due: 200 }).intro).toContain('to be paid');
+  });
+});
+
+describe('Town planning: roads and development rights', () => {
+  it('colours each plot by how far it has come, with the road on top', () => {
+    const got = roadMarks({ type: 'Polygon', coordinates: [] } as any, [{ takingNo: 'K1', state: 'GIVEN' }, { takingNo: 'K2', state: 'TOLD' }] as any, 'Lane');
+    expect(got.map((g) => g.tint)).toEqual(['--pj-land-green', '--pj-land-commercial', '--pj-problem-ink']);
+  });
+
+  it('works out a widening once the road and its width are known', () => {
+    const ask = roadWorkAsk(() => of([]), HOOKS.api), ready = ask.preview!.ready;
+    expect(ready({ how: 'PLAN', roadKey: 'R1', plannedWidthM: '' })).toBe(false);
+    expect(ready({ how: 'PLAN', roadKey: 'R1', plannedWidthM: '18' })).toBe(true);
+    expect(ready({ how: 'DRAW', name: 'New lane', plannedWidthM: '9', line: [[79.5, 18]] })).toBe(false);
+    expect(ask.body!({ how: 'PLAN', roadKey: 'R1', name: 'x', part: false, line: null, plannedWidthM: '18', widthM: '9', reason: '' })).toEqual({ roadKey: 'R1', name: null, geometry: null, widthM: null, plannedWidthM: '18', reason: null });
+  });
+
+  it('uses rights on a building, and the rest of them without asking how much', () => {
+    const x = { tdrNo: 'TDR-1', leftSqm: 150 };
+    expect(useAsk(x).fields.map((f) => f.key)).toEqual(['appNo', 'sqm']);
+    expect(useAsk(x, false, 'BPM-9', 20).body!({})).toEqual({ tdrNo: 'TDR-1', appNo: 'BPM-9' });
+    expect(transferAsk(x, true).te).toBe(true);
+  });
+
+  it('opens every record on its own page, and sends an objection where it belongs', () => {
+    expect(linkOf('road', 'TRW-1')).toBe('road-works/TRW-1');
+    expect(linkOf('tdr', 'TDR-1')).toBe('tdrs?search=TDR-1');
+    expect(objectAsk({ refType: 'ROAD', planNo: 'TRW-1', name: 'Lane', nameTe: null }).path).toBe('/road-works/TRW-1/object');
+    expect(queueLink({ page: 'enforcement', view: 'mine', kind: 'ILLEGAL', text: '', count: 1, late: 0 })).toBe('violations?view=mine&kinds=ILLEGAL');
   });
 });

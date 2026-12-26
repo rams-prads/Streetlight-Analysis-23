@@ -45,18 +45,18 @@ export class TplAnswerComponent {
 
   readonly place = computed(() => {
     const p = this.answer().place, L = (en: string, te: string) => this.L(en, te);
-    return [p.address || (p.upin ? `${L('Property', 'ఆస్తి')} ${p.upin}` : p.surveyNo ? `${L('Survey number', 'సర్వే సంఖ్య')} ${p.surveyNo}` : L('The place you chose', 'మీరు ఎంచుకున్న స్థలం')), p.wardNumber ? `${L('ward', 'వార్డు')} ${p.wardNumber}` : '', p.areaSqm ? `${p.approximate ? L('about ', 'సుమారు ') : ''}${sqMetres(p.areaSqm)}` : ''].filter(Boolean).join(', ');
+    return [p.address || (p.upin ? `${L('Property', 'ఆస్తి')} ${p.upin}` : p.surveyNo ? `${L('Survey number', 'సర్వే సంఖ్య')} ${p.surveyNo}` : L('The place you chose', 'మీరు ఎంచుకున్న స్థలం')), p.wardNumber ? `${L('ward', 'వార్డు')} ${p.wardNumber}` : '', p.areaSqm ? `${p.approximate ? L('about ', 'సుమారు ') : ''}${sqMetres(p.areaSqm, this.te())}` : ''].filter(Boolean).join(', ');
   });
 
   readonly facts = computed<Line[]>(() => {
     const a = this.answer(), l = a.limits, out: Line[] = [], L = (en: string, te: string) => this.L(en, te);
     if (a.zone) out.push({ label: L('Zone', 'జోన్'), value: (this.te() && a.zone.nameTe) || a.zone.name, note: a.zones.length > 1 ? L('More than one zone here', 'ఇక్కడ ఒకటి కంటే ఎక్కువ జోన్లు') : undefined });
-    if (a.road) out.push({ label: L('Road in front', 'ముందు రోడ్డు'), value: a.road.widthM ? `${a.road.approximate ? L('about ', 'సుమారు ') : ''}${metres(a.road.widthM)}` : L('Width not known', 'వెడల్పు తెలియదు'), note: a.road.name || undefined });
-    if (l.maxHeightM) out.push({ label: L('Height up to', 'గరిష్ఠ ఎత్తు'), value: metres(l.maxHeightM) });
+    if (a.road) out.push({ label: L('Road in front', 'ముందు రోడ్డు'), value: a.road.widthM ? `${a.road.approximate ? L('about ', 'సుమారు ') : ''}${metres(a.road.widthM, this.te())}` : L('Width not known', 'వెడల్పు తెలియదు'), note: a.road.name || undefined });
+    if (l.maxHeightM) out.push({ label: L('Height up to', 'గరిష్ఠ ఎత్తు'), value: metres(l.maxHeightM, this.te()) });
     if (l.coverPercent) out.push({ label: L('Plot covered up to', 'నిర్మాణ విస్తీర్ణం'), value: `${l.coverPercent}%` });
     if (l.floorArea) out.push({ label: L('Floor area up to', 'అంతస్తుల విస్తీర్ణం'), value: `${l.floorArea} ${L('times the plot', 'రెట్లు')}` });
     const g = a.verdict === 'NO' ? null : l.gaps?.[0];
-    if (g) out.push({ label: L('Gaps to leave', 'వదలాల్సిన ఖాళీ'), value: L(`${metres(g.front)} front, ${metres(g.back)} back, ${metres(g.side)} sides`, `ముందు ${metres(g.front)}, వెనుక ${metres(g.back)}, పక్కల ${metres(g.side)}`), note: l.gaps.length > 1 ? L(`For a building up to ${metres(g.upToM)}; more if it is higher`, `${metres(g.upToM)} ఎత్తు వరకు; ఎత్తు పెరిగితే ఎక్కువ`) : undefined });
+    if (g) out.push({ label: L('Gaps to leave', 'వదలాల్సిన ఖాళీ'), value: L(`${metres(g.front, this.te())} front, ${metres(g.back, this.te())} back, ${metres(g.side, this.te())} sides`, `ముందు ${metres(g.front, this.te())}, వెనుక ${metres(g.back, this.te())}, పక్కల ${metres(g.side, this.te())}`), note: l.gaps.length > 1 ? L(`For a building up to ${metres(g.upToM, this.te())}; more if it is higher`, `${metres(g.upToM, this.te())} ఎత్తు వరకు; ఎత్తు పెరిగితే ఎక్కువ`) : undefined });
     return out;
   });
   /** Reasons to refuse first, then what goes with a yes. */

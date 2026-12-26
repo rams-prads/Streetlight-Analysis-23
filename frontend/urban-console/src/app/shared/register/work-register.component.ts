@@ -24,6 +24,8 @@ export interface RegisterColumn<T> {
   num?: boolean;
   /** Draws how full it is, 0 to 100, under the words. */
   meter?: (row: T) => number | null;
+  /** The bar shows work done, where full is good; otherwise it shows a load, where nearly full is a warning. */
+  progress?: boolean;
   /** Shown from this width on. */
   from?: 'md' | 'lg';
 }
@@ -137,7 +139,7 @@ export function fact(label: string, value: string | number | null | undefined, m
                       <td [class]="cell(c)">
                         @if (first) { <button type="button" class="pj-row-link" (click)="open(row)">{{ c.text(row) }}</button> } @else { {{ c.text(row) || '–' }} }
                         @if (c.note?.(row); as note) { <span [class]="first && isNumber(note) ? 'pj-cell-sub' : 'ptx-cell-note'">{{ note }}</span> }
-                        @let full = c.meter?.(row); @if (full != null) { <span class="wr-meter" [class.high]="full >= 90" aria-hidden="true"><i [style.width.%]="full"></i></span> }
+                        @let full = c.meter?.(row); @if (full != null) { <span class="wr-meter" [class.high]="full >= 90 && !c.progress" aria-hidden="true"><i [style.width.%]="full"></i></span> }
                       </td>
                     }
                     <td><pj-tag [tone]="s.tag(row).tone">{{ s.tag(row).text }}</pj-tag></td>

@@ -150,9 +150,10 @@ async def report(visit_no: str, p: ActIn, ctx: TplContext = Depends(tpl_context)
     await db.flush()
     flow = FLOWS[case.kind]
     said = await flow.visited(db, ctx, case, v, found) if flow.visited else None
+    out = {"visitNo": v.visit_no, "awayM": v.away_m, "message": said or ("Visit reported." + (f" You were {v.away_m} m from the site; the report says so." if far else ""))}
     await db.commit()
     await after_save(db, ctx)
-    return {"visitNo": v.visit_no, "awayM": v.away_m, "message": said or ("Visit reported." + (f" You were {v.away_m} m from the site; the report says so." if far else ""))}
+    return out
 
 
 @router.post("/visits/{visit_no}/call-off")

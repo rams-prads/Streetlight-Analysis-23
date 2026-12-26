@@ -159,7 +159,7 @@ app-uch-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .uch-nocs { display: grid; margin: 0; padding: 0; list-style: none; li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pj-space-2); padding: var(--pj-space-2) 0; border-bottom: 1px solid var(--pj-line-soft); } small { display: block; flex-basis: 100%; color: var(--pj-slate); } }
   .uch-clashes { display: grid; gap: var(--pj-space-2); margin: 0; padding: 0; list-style: none; li { padding: var(--pj-space-2) var(--pj-space-3); background: var(--pj-pending-bg); border-radius: var(--pj-radius-sm); } .serious { background: var(--pj-problem-bg); color: var(--pj-problem-ink); } }
   .uch-photo { display: block; margin-top: var(--pj-space-4); img { width: 100%; max-height: 260px; object-fit: cover; border-radius: var(--pj-radius-md); display: block; } &.wait { height: 180px; background: var(--pj-line-soft); border-radius: var(--pj-radius-md); } }
-  .uch-papers { margin: 0; padding: 0; list-style: none; }
+  .uch-papers { margin: 0; padding: 0; list-style: none; .pj-link { text-align: left; } }
   .uch-history { display: grid; gap: var(--pj-space-3); margin: 0; padding: 0 0 0 var(--pj-space-4); list-style: none; border-left: 2px solid var(--pj-line); small { display: block; color: var(--pj-slate); } }
   .uch-why { margin: 0; padding: var(--pj-space-2) var(--pj-space-3); background: var(--pj-pending-bg); border-radius: var(--pj-radius-sm); }
 

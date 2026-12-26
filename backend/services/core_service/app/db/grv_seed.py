@@ -547,6 +547,23 @@ async def _seed_charge_kind(db: AsyncSession) -> None:
     await db.commit()
 
 
+# (kind, sub-category, what it is in Town Planning)
+PLANNING_KINDS = [("ILLEGAL_BUILDING", "", "ILLEGAL"), ("ENCROACHMENT", "", "ENCROACH"), ("ENCROACHMENT", "HOARDING", "ADVERT_OUT")]
+
+
+async def _seed_planning_rules(db: AsyncSession) -> None:
+    """Illegal buildings and encroachments go to Town Planning (TPL-FR-013, 014). Once per city, on existing databases too; a kind the cell already gave to someone stays there."""
+    if await db.scalar(select(GrvHandoffRule.id).where(GrvHandoffRule.tenant_id == TENANT, GrvHandoffRule.module_code == "TPL").limit(1)):
+        return
+    have = set((await db.execute(select(GrvCategory.code).where(GrvCategory.tenant_id == TENANT))).scalars().all())
+    subs = {(s.category_code, s.code) for s in (await db.execute(select(GrvSubcategory).where(GrvSubcategory.tenant_id == TENANT))).scalars().all()}
+    taken = {(r.category_code, r.subcategory_code) for r in (await db.execute(select(GrvHandoffRule).where(GrvHandoffRule.tenant_id == TENANT))).scalars().all()}
+    for kind, sub, work in PLANNING_KINDS:
+        if kind in have and (not sub or (kind, sub) in subs) and (kind, sub) not in taken:
+            db.add(GrvHandoffRule(tenant_id=TENANT, category_code=kind, subcategory_code=sub, module_code="TPL", work_code=work, updated_by=SEED_ACTOR))
+    await db.commit()
+
+
 async def seed_grv_data(db: AsyncSession) -> None:
     from app.db.grv_insight_seed import seed_articles
     from app.db.grv_rti_seed import seed_rti_data
@@ -560,6 +577,7 @@ async def seed_grv_data(db: AsyncSession) -> None:
     if settings.ENVIRONMENT != "development":
         await _seed_handoffs(db)
         await _seed_charge_kind(db)
+        await _seed_planning_rules(db)
         await seed_rti_data(db, development=False)
         return
     await _seed_accounts(db)
@@ -568,6 +586,7 @@ async def seed_grv_data(db: AsyncSession) -> None:
         await _seed_demo(db)
     await _seed_handoffs(db)
     await _seed_charge_kind(db)
+    await _seed_planning_rules(db)
     await _seed_demo_assets(db)
     await _seed_demo_representatives(db)
     await _seed_demo_day(db)

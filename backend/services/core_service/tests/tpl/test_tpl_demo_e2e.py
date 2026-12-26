@@ -27,7 +27,9 @@ def test_the_sample_months(run):
         cases = await rows(TplCase)
         states = {(c.kind, c.state) for c in cases}
         assert states >= {("LAYOUT", "DONE"), ("LAYOUT", "WORKS"), ("LAYOUT", "HEAD"), ("LAYOUT", "OFFICE"), ("LAND_USE", "DONE"), ("LAND_USE", "NOTICE"), ("LAND_USE", "COUNCIL"), ("PLOTS", "DONE"), ("PLOTS", "OFFICE"), ("LRS", "CHARGES"),
-                          ("LRS", "DONE"), ("HOARDING", "LIVE"), ("HOARDING", "EXPIRED"), ("HOARDING", "CHARGES"), ("BANNER", "OFFICE"), ("TOWER", "DONE"), ("TOWER", "CHARGES"), ("CERTIFICATE", "ISSUED")}, states
+                          ("LRS", "DONE"), ("HOARDING", "LIVE"), ("HOARDING", "EXPIRED"), ("HOARDING", "CHARGES"), ("BANNER", "OFFICE"), ("TOWER", "DONE"), ("TOWER", "CHARGES"), ("CERTIFICATE", "ISSUED"),
+                          ("ILLEGAL", "DONE"), ("ILLEGAL", "ORDER"), ("ILLEGAL", "COURT"), ("ILLEGAL", "NOTICES"), ("ILLEGAL", "FOUND"), ("ENCROACH", "COST"), ("ENCROACH", "DONE"), ("ENCROACH", "READY"), ("ENCROACH", "VENDING"),
+                          ("ADVERT_OUT", "COST"), ("ADVERT_OUT", "NOTICES"), ("BRS", "DONE"), ("BRS", "CHARGES"), ("BRS", "OFFICE")}, states
         assert all(c.opened_on <= (c.closed_on or today()) <= today() for c in cases) and min(c.opened_on for c in cases) < today()
         numbers = [c.case_no for c in sorted(cases, key=lambda c: (c.created_at, c.case_no)) if c.kind == "LRS"]
         assert numbers == sorted(numbers), "numbers follow the days"
@@ -42,6 +44,13 @@ def test_the_sample_months(run):
         streets = (await api.get("/streets", PLANNER))["items"]
         assert {s["state"] for s in streets} == {"NAMED", "PROPOSED", "REFUSED"} and max(s["doors"] for s in streets) > 0
         assert {s["state"] for s in (await api.get("/sites", PLANNER))["items"]} == {"FREE", "ASKED", "TAKEN", "CLOSED"}
+        works = (await api.get("/road-works", PLANNER))["items"]
+        assert {w["state"] for w in works} == {"DRAFT", "NOTIFIED", "TAKING", "DONE"} and all(w["plots"] >= 2 for w in works), [(w["name"], w["state"], w["plots"]) for w in works]
+        assert {d_["state"] for d_ in (await api.get("/drives", PLANNER))["items"]} == {"PLANNED", "DONE"} and (await api.get("/goods", PLANNER))["counts"]["KEPT"] == 2
+        rights = await api.get("/tdrs", PLANNER)
+        assert rights["counts"]["ACTIVE"] >= 3 and rights["counts"]["PROPOSED"] == 1 and (await api.get("/tdrs", CITIZEN))["total"] == 1
+        land = await api.get("/my-land", CITIZEN)
+        assert [k["state"] for k in land] == ["TOLD"] and land[0]["canObject"] and any(a["code"] == "CHOOSE" for a in land[0]["actions"])
         if min(r.receipt_date for r in await rows(TplReceipt)) >= datetime.date((today() - datetime.timedelta(days=90)).year, 4, 1):  # the sample books begin with the financial year
             await books_agree(api)
     run(steps)

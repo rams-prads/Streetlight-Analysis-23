@@ -55,6 +55,8 @@ class Office:
         """The citizen of the demonstration applies for themselves; everybody else at the counter."""
         from app.api.v1.tpl.cases import open_case
         from app.schemas.tpl import OpenIn
+        if who == "-":  # the city's own case
+            return (await open_case(kind, OpenIn(values=values), self.people[PLANNER], self.db))["caseNo"]
         person, mobile = PEOPLE[who]
         if who != "A" and kind in ("LAYOUT", "LRS"):
             values = {"from": "DESK", **values}
@@ -388,6 +390,177 @@ async def streets(w: Office) -> Story:
     await propose(StreetIn(name="Rani Rudrama Devi Road", name_te="రాణి రుద్రమదేవి రోడ్డు", reason="Asked for by three ward committees for the Kakatiya festival.", geometry=line, road_key=key), w.people[PLANNER], w.db)
 
 
+# ------------------------------------------------------------------------------------------------
+# Enforcement
+# ------------------------------------------------------------------------------------------------
+
+async def notice(w: Office, no: str, **more: Any) -> None:
+    """The next notice of the order: written by the office and given by the inspector the same day."""
+    await w.act(no, "NOTICE", **{**await w.offered(no, "NOTICE"), **more})
+    c = await w.db.scalar(select(TplCase).where(TplCase.tenant_id == TENANT, TplCase.case_no == no))
+    await w.act(no, "SERVED", INSPECTOR, how="HAND", photoRef=w.papers[0], latitude=c.latitude, longitude=c.longitude)
+
+
+async def building(w: Office, start: int, number: str, says: str, sqm: float, upto: str, answer: str = "") -> Story:
+    yield start
+    no = await w.open("ILLEGAL", "-", number=number, what="BEYOND", says=says, photos=w.paper)
+    if upto == "FOUND":
+        return
+    yield start - 1
+    await w.visit(no, "Measured from the road side; the work is going on.", found="UNAUTH", areaSqm=sqm, stage="WALLS", going="GOING")
+    yield start - 2
+    await notice(w, no)
+    if answer:
+        yield start - 4
+        await w.act(no, "ANSWER_IN", answer=answer, papers=w.paper)
+    if upto == "FIRST":
+        return
+    yield start - 10
+    await notice(w, no, **({"considered": "The permission shown covers two floors only, not this one."} if answer else {}))
+    if upto == "SECOND":
+        return
+    yield start - 27
+    await notice(w, no)
+    if upto == "COURT":
+        yield start - 29
+        await w.act(no, "COURT", court="High Court for the State of Telangana", courtNo="WP 4412/2026", says="No demolition until the next hearing.", papers=w.paper)
+        return
+    yield start - 32
+    await w.act(no, "ASK_ORDER", wanted="DEMOLISH", advice="Three notices were served and nothing was removed. The part over the permission can be taken down on its own.")
+    if upto == "ORDER":
+        return
+    yield start - 34
+    await w.act(no, "ORDER", COMMISSIONER, order="DEMOLISH", on=(today() + datetime.timedelta(days=3)).isoformat(), police="Hanamkonda police station", engineer="Ward engineering team")
+    yield start - 37
+    await w.visit(no, "The unauthorised walls were taken down with a machine.", result="REMOVED", cost="18500")
+    yield start - 45
+    await w.pay(no, "UPI")
+
+
+async def public_land(w: Office, start: int, kind: str, what: str, ward: int, x: float, y: float, address: str, says: str, person: str = "", mobile: str = "", found: str = "GOODS", sqm: float = 4, upto: str = "READY") -> Story:
+    """An encroachment or an advertisement, up to the removal list."""
+    yield start
+    no = await w.open(kind, "-", plot=spot(ward, x, y), what=what, address=address, says=says, photos=w.paper)
+    if upto == "FOUND":
+        return
+    yield start - 1
+    await w.visit(no, "Seen as reported.", **({"found": "OUT", "areaSqm": sqm} if kind == "ADVERT_OUT" else {"found": found, "areaSqm": sqm, **({"person": person, "mobile": mobile} if person else {})}))
+    if kind == "ADVERT_OUT" and person:
+        c = await w.db.scalar(select(TplCase).where(TplCase.tenant_id == TENANT, TplCase.case_no == no))
+        c.firm, c.mobile = person, mobile
+        await w.db.commit()
+    yield start - 2
+    await notice(w, no)
+    if upto == "NOTICES":
+        return
+    yield start - (6 if kind == "ADVERT_OUT" else 10)
+    if kind == "ENCROACH":
+        await notice(w, no)
+        yield start - 13
+    await w.act(no, "READY")
+
+
+async def drives(w: Office) -> Story:
+    """One drive done, with goods in the store, and one for tomorrow."""
+    from app.api.v1.tpl.drives import plan_drive, report_drive
+    from app.schemas.tpl import DriveIn, DriveReportIn
+
+    async def ready() -> List[str]:
+        return list((await w.db.execute(select(TplCase.case_no).where(TplCase.tenant_id == TENANT, TplCase.state == "READY", TplCase.waits_for == "OFFICE").order_by(TplCase.case_no))).scalars().all())
+    yield 27
+    first = await ready()
+    no = (await plan_drive(DriveIn(title="Balasamudram main road and market", planned_on=today() + datetime.timedelta(days=2), police="Two constables from Hanamkonda station", team="Ward sanitation team and one tractor", cases=first), w.people[PLANNER], w.db))["driveNo"]
+    yield 25
+    goods = {0: [{"item": "Steel display rack", "quantity": 2, "photoRef": w.papers[0]}, {"item": "Plastic chairs", "quantity": 6}]}
+    await report_drive(no, DriveReportIn.model_validate({"results": [{"caseNo": c, "result": "REMOVED", "cost": 2000, "note": "Cleared in the morning.", "goods": goods.get(i, [])} for i, c in enumerate(first)], "photos": [w.papers[1]], "keptAt": "Municipal store, Balasamudram"}),
+                       w.people[INSPECTOR], w.db)
+    yield 1
+    await plan_drive(DriveIn(title="Naimnagar footpaths", planned_on=today() + datetime.timedelta(days=2), police="Subedari police station told", team="Ward 35 team with a tractor", cases=(await ready())[:2]), w.people[PLANNER], w.db)
+
+
+async def a_vendor(w: Office) -> Story:
+    from app.db.trl_models import TrlVendor
+    yield 16
+    no = await w.open("ENCROACH", "-", plot=spot(22, -60, -40), what="FOOTPATH", address="Footpath near the bus stop, Balasamudram", says="A fruit cart stands on the footpath all day.")
+    yield 15
+    card = await w.db.scalar(select(TrlVendor.cov_no).where(TrlVendor.tenant_id == TENANT, TrlVendor.status == "CERTIFIED").order_by(TrlVendor.cov_no).limit(1))
+    await w.visit(no, "The vendor showed a vending certificate.", **({"found": "VENDOR", "covNo": card} if card else {"found": "OK"}))
+
+
+async def regularise(w: Office, start: int, who: str, number: str, permit: str, allowed: float, built: float, upto: str) -> Story:
+    yield start
+    no = await w.open("BRS", who, number=number, use="HOUSE", permitNo=permit, permittedSqm=allowed, builtSqm=built, why="One room upstairs is larger than in the drawing.", papers=w.paper)
+    await w.pay(no, "ONLINE" if who == "A" else "CASH")
+    if upto == "NEW":
+        return
+    yield start - 3
+    await w.visit(no, "Measured with the owner present.", extraSqm=built - allowed)
+    yield start - 5
+    await w.act(no, "APPROVE", use="HOUSE", permittedSqm=allowed, extraSqm=built - allowed)
+    if upto == "CHARGES":
+        return
+    yield start - 9
+    await w.pay(no, "UPI")
+
+
+# ------------------------------------------------------------------------------------------------
+# Roads and development rights
+# ------------------------------------------------------------------------------------------------
+
+async def widening(w: Office, start: int, name: str, ward: int, line: List[Any], width: float, planned: float, reason: str, upto: str) -> Story:
+    """A lane drawn beside a few homes of the sample ward."""
+    from app.api.v1.tpl.roads import act_on_taking, act_on_work, new_work, object_to_road, takings_of
+    from app.schemas.tpl import ActIn, DecideIn, ObjectionIn, RoadWorkIn
+    from app.api.v1.tpl.tdr import decide_tdr
+    planner, chief = w.people[PLANNER], w.people[COMMISSIONER]
+    yield start
+    no = (await new_work(RoadWorkIn(name=name, geometry={"type": "LineString", "coordinates": [off(ward, *p) for p in line]}, width_m=width, planned_width_m=planned, reason=reason), planner, w.db))["workNo"]
+    if upto == "DRAFT":
+        return
+    yield start - 6
+    await act_on_work(no, "APPROVE", ActIn(values={"resolutionNo": f"CR {100 - start // 2}/2026", "resolutionOn": today().isoformat()}), chief, w.db)
+    yield start - 9
+    said = (await object_to_road(no, ObjectionIn(person="A. Narsimha", mobile="9000000828", text="Please take the same width from both sides of the lane."), planner, w.db))["objectionNo"]
+    if upto == "NOTIFIED":
+        return
+    yield start - 14
+    await w.answers(said, False, "The width is measured from the middle of the lane, so both sides give the same.")
+    yield start - 38
+    await act_on_work(no, "BEGIN", ActIn(values={}), planner, w.db)
+    rows = [(k.taking_no, k.upin, float(k.area_sqm)) for k in await takings_of(w.db, TENANT, no)]
+    for i, (k, upin, size) in enumerate(rows):
+        yield start - 40 - i
+        await act_on_taking(k, "CHOOSE", ActIn(values={"choice": "MONEY" if i % 2 else "TDR"}), planner, w.db)
+        if upto == "TAKING" and i:
+            return
+        yield start - 44 - i
+        deed = {"givenSqm": round(size, 1), "deedNo": f"GD {410 + i}/2026", "deedOn": today().isoformat(), "papers": w.paper}
+        await act_on_taking(k, "GIVE", ActIn(values={**deed, **({"amount": round(size) * 9000} if i % 2 else {"landValue": 9000})}), planner, w.db)
+        if i % 2:
+            await act_on_taking(k, "PAID", ActIn(values={"reference": f"PV-2026-0{31 + i}", "on": today().isoformat()}), planner, w.db)
+        else:
+            tdr = next(x.tdr_no for x in await takings_of(w.db, TENANT, no) if x.taking_no == k)
+            await decide_tdr(tdr, DecideIn(approve=True), chief, w.db)
+    yield start - 52
+    await act_on_work(no, "FINISH", ActIn(values={}), planner, w.db)
+
+
+async def rights(w: Office) -> Story:
+    from app.api.v1.tpl.tdr import decide_tdr, new_tdr, transfer
+    from app.schemas.tpl import DecideIn, TdrIn, TdrTransferIn
+    planner, chief = w.people[PLANNER], w.people[COMMISSIONER]
+    yield 64
+    mine = (await new_tdr(TdrIn(holder=PEOPLE["A"][0], mobile=PEOPLE["A"][1], why="WATER", number="GWMC-P-00000001", land_sqm=120, land_value=7500, deed_no="GD 377/2026", note="Strip beside Waddepally Lake given to the city"), planner, w.db))["tdrNo"]
+    yield 60
+    await decide_tdr(mine, DecideIn(approve=True), chief, w.db)
+    yield 33
+    sold = (await transfer(mine, TdrTransferIn(to="Orugallu Homes", mobile="9000000829", sqm=90, deed_no="TD 58/2026"), w.people[CITIZEN], w.db))["tdrNo"]
+    yield 30
+    await decide_tdr(sold, DecideIn(approve=True), chief, w.db)
+    yield 4
+    await new_tdr(TdrIn(holder="Padma Kota Trust", mobile="9000000830", why="HERITAGE", land_sqm=310, land_value=8200, deed_no="HC 12/2026", note="Old stone house in Fort Warangal kept as it is"), planner, w.db)
+
+
 def stories(w: Office) -> List[Story]:
     return [
         sites(w), layout_finished(w), layout_in_works(w), layout_from_state(w), layout_for_the_chief(w), layout_new(w), land_use_done(w), land_use_notice(w), land_use_council(w), split_done(w), join_new(w), old_plot_list(w),
@@ -397,6 +570,18 @@ def stories(w: Office) -> List[Story]:
         hoarding(w, 190, "C", 0, 6, 4, "Orugallu Ads", ends_in=14), hoarding(w, 120, "G", 1, 4, 3, "City Screens"), hoarding(w, 140, "C", 3, 8, 4, "Orugallu Ads"), hoarding(w, 185, "E", 5, 6, 3, "Mahender Publicity", ends_in=-6),
         hoarding(w, 9, "A", 7, 4, 3, "Venkateshwara Stores", "CHARGES"), hoarding(w, 3, "H", 2, 6, 4, "Anuradha Silks", "NEW"),
         banner(w), tower_on_a_roof(w), tower_others(w), streets(w),
+        building(w, 110, "GWMC-P-00000011", "A second shop floor is being built over a one floor permission.", 46, "DONE"), building(w, 44, "GWMC-P-00000017", "Two more floors are going up beside the school.", 120, "ORDER"),
+        building(w, 41, "GWMC-P-00000015", "Pillars stand in the gap left for the fire engine.", 28, "COURT"), building(w, 21, "GWMC-P-00000020", "A room is being built on the common stairs.", 14, "SECOND", "The room is only for storing water tanks."),
+        building(w, 5, "GWMC-P-00000001", "A room is being added on the first floor.", 18, "FIRST"), building(w, 1, "GWMC-P-00000019", "Digging for a cellar without any board at the site.", 0, "FOUND"),
+        public_land(w, 45, "ENCROACH", "FOOTPATH", 22, 60, -30, "Balasamudram main road, near the bank", "A shop keeps racks and chairs on the footpath.", "S. Ramulu", "9000000821"), public_land(w, 42, "ENCROACH", "DRAIN", 14, 60, 40, "Behind the ward office, ward 14", "Steps are built over the drain.", found="BUILT", sqm=6),
+        public_land(w, 40, "ADVERT_OUT", "HOARDING", 22, -90, 30, "Balasamudram market corner", "A large board was put up at night.", "Star Coaching Centre", "9000000822", sqm=24),
+        public_land(w, 18, "ENCROACH", "ROAD", 35, 60, 40, "Naimnagar second lane", "A tea stall has put a shed on the road edge.", "K. Yadagiri", "9000000823"), public_land(w, 17, "ENCROACH", "FOOTPATH", 35, -70, 90, "Naimnagar main road", "Sacks of cement are kept on the footpath.", "Laxmi Traders", "9000000824"),
+        public_land(w, 15, "ENCROACH", "OPEN_SPACE", 48, 50, -30, "Park wall, Kakatiya Colony", "A shed leans on the wall of the park.", found="BUILT", sqm=9), public_land(w, 3, "ADVERT_OUT", "HOARDING", 56, 70, 40, "Waddepally road turning", "A film banner covers the signal.", "Sri Rama Talkies", "9000000825", sqm=12, upto="NOTICES"),
+        public_land(w, 0, "ENCROACH", "FOOTPATH", 14, 75, -40, "Hanamkonda chowrasta, east side", "Flower pots and boards block the footpath.", upto="FOUND"), drives(w), a_vendor(w),
+        regularise(w, 58, "F", "GWMC-P-00000018", "BP/1123/2014", 160, 176, "DONE"), regularise(w, 12, "B", "GWMC-P-00000014", "BP/2087/2011", 140, 158, "CHARGES"), regularise(w, 2, "H", "GWMC-P-00000022", "BP/0419/2016", 190, 214, "NEW"),
+        widening(w, 92, "Judicial Complex Lane", 22, [(14, -240), (14, 40), (49, 230), (49, 380)], 9, 15, "Fire engines cannot turn into the lane.", "DONE"), widening(w, 60, "Naimnagar School Lane", 35, [(12, -40), (12, 90), (19, 170), (19, 230), (42, 300), (42, 380)], 9, 15, "Children walk on the road because the lane has no footpath.", "TAKING"),
+        widening(w, 16, "Hanamkonda Temple Lane", 14, [(12, -120), (12, 60)], 9, 15, "The lane is blocked on festival days.", "NOTIFIED"), widening(w, 3, "Kakatiya Colony Lane", 48, [(10, -120), (10, -50), (15, -25), (15, 60)], 9, 18, "A bus route is asked for through the colony.", "DRAFT"),
+        rights(w),
     ]
 
 

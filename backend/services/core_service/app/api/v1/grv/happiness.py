@@ -18,6 +18,7 @@ from app.db.grv_insight_models import GrvCommitteeReport, GrvTouchRating
 from app.db.grv_models import GrvTicket, utcnow
 from app.db.ptx_models import PtxReceipt
 from app.db.session import get_read_db, get_write_db
+from app.db.tpl_money_models import TplReceipt
 from app.db.trl_models import TrlReceipt
 from app.db.uch_models import UchReceipt
 from app.db.water_models import WaterReceipt
@@ -32,7 +33,7 @@ from .taxonomy import kind_rules, module_names
 
 router = APIRouter()
 ASK_DAYS = 30  # a dealing is asked about for this long, while it is still remembered
-RECEIPTS = {"PTX": PtxReceipt, "WTR": WaterReceipt, "TRL": TrlReceipt, "UCH": UchReceipt}
+RECEIPTS = {"PTX": PtxReceipt, "WTR": WaterReceipt, "TRL": TrlReceipt, "UCH": UchReceipt, "TPL": TplReceipt}
 
 
 # ------------------------------------------------------------------------------------------------

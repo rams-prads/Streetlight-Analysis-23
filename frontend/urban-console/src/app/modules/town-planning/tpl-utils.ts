@@ -18,8 +18,8 @@ export function wardFilter(o: TplOptions) {
   return { key: 'ward', label: 'Ward', options: o.wards.map((w) => ({ value: w.id, text: `Ward ${w.number}, ${w.name}` })) };
 }
 
-export const metres = (v: number | null | undefined): string => (v == null ? '' : `${Number(v.toFixed(1))}\u00a0m`);
-export const sqMetres = (v: number | null | undefined): string => (v == null ? '' : `${Math.round(v).toLocaleString('en-IN')} sq m`);
+export const metres = (v: number | null | undefined, te = false): string => (v == null ? '' : `${Number(v.toFixed(1))}\u00a0${te ? 'మీ' : 'm'}`);
+export const sqMetres = (v: number | null | undefined, te = false): string => (v == null ? '' : `${Math.round(v).toLocaleString('en-IN')} ${te ? 'చ.మీ' : 'sq m'}`);
 
 /** How far, as a person would say it. */
 export function awayText(m: number | null | undefined): string {

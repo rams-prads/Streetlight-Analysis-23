@@ -269,3 +269,79 @@ class StreetDecideIn(CamelModel):
     resolution_no: str = Field(min_length=2, max_length=80)
     resolution_on: datetime.date
     note: Optional[str] = Field(default=None, max_length=1000)
+
+
+# ---- enforcement ------------------------------------------------------------------------------------------------------
+
+class DriveIn(CamelModel):
+    title: str = Field(min_length=3, max_length=200)
+    planned_on: datetime.date
+    police: Optional[str] = Field(default=None, max_length=200)
+    team: Optional[str] = Field(default=None, max_length=300)
+    cases: List[str] = Field(min_length=1, max_length=50)
+
+
+class GoodsIn(CamelModel):
+    item: str = Field(min_length=2, max_length=200)
+    quantity: int = Field(default=1, ge=1, le=10000)
+    photo_ref: Optional[str] = Field(default=None, max_length=60)
+
+
+class DriveResultIn(CamelModel):
+    case_no: str = Field(min_length=3, max_length=40)
+    result: Literal["REMOVED", "OWNER", "NOT_DONE"]
+    cost: Optional[Decimal] = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    note: Optional[str] = Field(default=None, max_length=1000)
+    goods: List[GoodsIn] = Field(default_factory=list, max_length=50)
+
+
+class DriveReportIn(CamelModel):
+    results: List[DriveResultIn] = Field(min_length=1, max_length=50)
+    photos: List[str] = Field(min_length=1, max_length=10)
+    kept_at: Optional[str] = Field(default=None, max_length=200)
+    note: Optional[str] = Field(default=None, max_length=2000)
+
+
+class GoodsDoneIn(CamelModel):
+    how: Literal["RETURNED", "DISPOSED"]
+    note: str = Field(min_length=3, max_length=500)
+
+
+# ---- roads and development rights --------------------------------------------------------------------------------------
+
+class RoadWorkIn(CamelModel):
+    road_key: Optional[str] = Field(default=None, max_length=120)
+    name: Optional[str] = Field(default=None, max_length=200)
+    geometry: Optional[Dict[str, Any]] = None
+    width_m: Optional[float] = Field(default=None, gt=0, le=200)
+    planned_width_m: float = Field(gt=0, le=200)
+    reason: Optional[str] = Field(default=None, max_length=2000)
+
+    @field_validator("geometry")
+    @classmethod
+    def _line(cls, v):
+        return _shape(v, ("LineString", "MultiLineString"))
+
+
+class TdrIn(CamelModel):
+    holder: str = Field(min_length=3, max_length=200)
+    mobile: str = Field(pattern=MOBILE)
+    why: Literal["HERITAGE", "WATER", "AMENITY"]
+    number: Optional[str] = Field(default=None, max_length=80)
+    land_sqm: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    land_value: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    deed_no: str = Field(min_length=3, max_length=40)
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+
+class TdrTransferIn(CamelModel):
+    to: str = Field(min_length=3, max_length=200)
+    mobile: str = Field(pattern=MOBILE)
+    sqm: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    deed_no: str = Field(min_length=3, max_length=80)
+
+
+class TdrUseIn(CamelModel):
+    tdr_no: str = Field(min_length=3, max_length=40)
+    app_no: str = Field(min_length=3, max_length=40)
+    sqm: Optional[Decimal] = Field(default=None, gt=0, max_digits=12, decimal_places=2)

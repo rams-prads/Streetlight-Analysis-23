@@ -241,7 +241,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "governance": {"ackHours": 1, "leagueLeast": 5},
     "happiness": {"transaction": 50, "quality": 25, "perception": 25, "leastAnswers": 5, "surveyMonths": 12},
     "hotspot": {"days": 60, "radiusM": 150, "placeTimes": 4, "assetTimes": 3, "quietDays": 30},
-    "handoff.modules": {"WTR": True, "PTX": True, "UCH": True},
+    "handoff.modules": {"WTR": True, "PTX": True, "UCH": True, "TPL": True},
     "guarantee": {"inForce": False, "law": "", "fromDate": ""},
     "otp": {"minutes": 10, "maxPerHour": 5, "maxAttempts": 5},
     # Right to Information Act 2005 and the state's RTI fee rules

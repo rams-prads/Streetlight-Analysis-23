@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import geo
 from app.core.module_kit import bad_request, dumps, loads, not_found, page, paginate, today, utcnow
 from app.db.ptx_models import PtxApplication, PtxProperty
-from app.db.session import get_read_db, get_write_db
+from app.db.session import AsyncSessionLocal, get_read_db, get_write_db
 from app.db.tpl_land_models import TplHandoff, TplPlot
 from app.db.tpl_models import TplCase
 
@@ -25,8 +25,9 @@ router = APIRouter()
 H = TplHandoff
 SQM_PER_SQYD = 0.83612736
 SQFT_PER_SQM = 10.7639
-MODULES = {"PTX": ("Property Tax", "I-37"), "PRK": ("Parks", "I-38"), "MPM": ("Municipal Property", "I-38"), "ENG": ("Engineering", "I-32"), "LGL": ("Legal Cases", "I-17"), "UCH": ("User Charges", "I-37")}
-KINDS = {"PLOTS": "New plots", "SPLIT": "Split plot", "MERGE": "Joined plots", "TOWER": "Rooftop tower", "DOOR": "Door numbers", "SETBACK": "Setback answer", "OPEN_SPACE": "Open spaces", "LEGAL": "Case for court", "ROAD": "Widened road"}
+MODULES = {"PTX": ("Property Tax", "I-37"), "PRK": ("Parks", "I-38"), "MPM": ("Municipal Property", "I-38"), "ENG": ("Engineering", "I-32"), "LGL": ("Legal Cases", "I-17"), "UCH": ("User Charges", "I-37"), "TRL": ("Trade Licences", None), "BPM": ("Building Permissions", "I-01")}
+LINKS = {("PTX", "SETBACK"): "I-28", ("PTX", "DUES"): "I-28"}  # where one module has more than one link
+KINDS = {"PLOTS": "New plots", "SPLIT": "Split plot", "MERGE": "Joined plots", "TOWER": "Rooftop tower", "DOOR": "Door numbers", "SETBACK": "Setback answer", "OPEN_SPACE": "Open spaces", "LEGAL": "Case for court", "ROAD": "Widened road", "VENDOR": "Street vendor", "DUES": "Enforcement cost", "RIGHTS": "Development rights", "STATUS": "Regularised building"}
 STATE_TEXT = {"SENT": "To be taken", "DONE": "Taken", "WAITING": "Waiting for the module"}
 
 #: (module, kind) -> deliver(db, ctx, row) returning what the other module did. It may save as it goes; what is done is kept in the row's details.
@@ -49,9 +50,13 @@ async def hand_over(db: AsyncSession, ctx: TplContext, module: str, kind: str, r
 
 
 async def run_later(db: AsyncSession, ctx: TplContext) -> None:
-    """Delivers what this request handed over. Called after its own work is saved."""
-    for row_id in ctx.extra.pop("later", []):
-        await deliver(db, ctx.tenant_id, row_id)
+    """Delivers what this request handed over, once its own work is saved. In a session of its own: a delivery that fails is undone there, and what the request
+    still has to show (a receipt, a case) is left alone."""
+    waiting = ctx.extra.pop("later", [])
+    if waiting:
+        async with AsyncSessionLocal() as own:
+            for row_id in waiting:
+                await deliver(own, ctx.tenant_id, row_id)
 
 
 async def after_save(db: AsyncSession, ctx: TplContext) -> None:
@@ -69,7 +74,8 @@ async def deliver(db: AsyncSession, tenant_id: str, row_id: str) -> bool:
     if run is None or row.state != "SENT":
         return False
     name, link = MODULES[row.module]
-    if not (await get_setting(db, tenant_id, "integrationLinks")).get(link, {}).get("enabled"):
+    link = LINKS.get((row.module, row.kind), link)
+    if link and not (await get_setting(db, tenant_id, "integrationLinks")).get(link, {}).get("enabled"):
         row.result = f"The link to {name} is switched off in Settings."
         await db.commit()
         return False

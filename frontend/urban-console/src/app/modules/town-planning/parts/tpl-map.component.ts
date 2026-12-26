@@ -21,6 +21,24 @@ const GROUP_TOKEN: Record<string, string> = { WATER: '--pj-plan-water', NATURE: 
 /** Closer than this the plan is read as the map moves; further out there would be too much of it. */
 const READ_FROM_ZOOM = 12.5;
 
+/** A round mark with a number in it, drawn at twice its size so it stays sharp. */
+function circleOf(text: string, ink: string): ImageData {
+  const size = 60, pen = Object.assign(document.createElement('canvas'), { width: size, height: size }).getContext('2d')!;
+  pen.beginPath();
+  pen.arc(size / 2, size / 2, size / 2 - 3, 0, Math.PI * 2);
+  pen.fillStyle = token(ink);
+  pen.fill();
+  pen.lineWidth = 4;
+  pen.strokeStyle = token('--pj-surface');
+  pen.stroke();
+  pen.fillStyle = token('--pj-on-dark');
+  pen.font = `600 ${text.length > 2 ? 22 : 27}px ${getComputedStyle(document.body).fontFamily}`;
+  pen.textAlign = 'center';
+  pen.textBaseline = 'middle';
+  pen.fillText(text, size / 2, size / 2 + 1);
+  return pen.getImageData(0, 0, size, size);
+}
+
 const none = () => ({ type: 'FeatureCollection' as const, features: [] as any[] });
 const flat = (c: any): number[][] => (typeof c?.[0] === 'number' ? [c] : (c || []).flatMap(flat));
 const token = (t: string) => getComputedStyle(document.documentElement).getPropertyValue(t).trim() || 'gray';
@@ -95,6 +113,8 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
   /** Things of the page's own drawn over the plan: what a draft changes, the plots of a layout. */
   readonly marked = input<TplShape[]>([]);
   readonly browse = input(false);
+  /** What the page's own colours mean. */
+  readonly legend = input<{ token: string; look: string; en: string; te: string }[]>([]);
   /** The one of `marked` that is pointed out. */
   readonly lit = input('');
   /** The plan as it stood on another day. */
@@ -131,7 +151,7 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
   readonly drawn = computed<TplShapes>(() => this.seen() || this.shapes() || { landUse: [], roads: [], areas: [] });
   readonly offered = computed(() => LAYERS.filter((l) => this.browse() || this.drawn()[l.key].length));
   readonly key = computed(() => {
-    const d = this.drawn(), on = this.on(), out: { token: string; look: string; en: string; te: string }[] = [];
+    const d = this.drawn(), on = this.on(), out: { token: string; look: string; en: string; te: string }[] = [...this.legend()];
     const pieces = this.marked().filter((m) => m.layer === 'PLOT'), has = new Set(pieces.map(pieceKey));
     if (pieces.length) return PIECES.filter((p) => has.has(p.key)).map((p) => ({ ...p, look: '' }));
     if (on.landUse) out.push(...LAND_KEY.filter((k) => d.landUse.some((f) => f.kind === k.kind)).map((k) => ({ ...k, look: '' })));
@@ -158,7 +178,9 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
       const set = (id: string, features: any[]) => (this.map!.getSource(id) as GeoJSONSource).setData({ type: 'FeatureCollection', features } as any);
       set('plot', [plot, shape].filter((g): g is ShapeGeometry => !!g).map((geometry) => ({ type: 'Feature', geometry, properties: {} })));
       set('dots', draw ? points.map((p) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: {} })) : []);
-      set('marked', marked.filter((f) => f.geometry).map((f) => ({ type: 'Feature', geometry: f.geometry, properties: { ...this.facts(f), id: f.id || f.key || '', label: f.label || '', lit: !!this.lit() && (f.id || f.key) === this.lit(), tint: f.problem ? token('--pj-problem-ink') : f.layer === 'PLOT' ? token(pieceToken(f)) : f.layer === 'LANDUSE' && f.kind ? this.facts(f)['colour'] : token('--pj-navy') } })));
+      const own = marked.filter((f) => f.geometry).map((f) => ({ type: 'Feature', geometry: f.geometry, properties: { ...this.facts(f), id: f.id || f.key || '', label: f.label || '', lit: !!this.lit() && (f.id || f.key) === this.lit(), tint: f.tint ? token(f.tint) : f.problem ? token('--pj-problem-ink') : f.layer === 'PLOT' ? token(pieceToken(f)) : f.layer === 'LANDUSE' && f.kind ? this.facts(f)['colour'] : token('--pj-navy') } }));
+      set('marked', own.filter((f) => f.geometry!.type !== 'Point'));
+      set('spots', own.filter((f) => f.geometry!.type === 'Point'));
       // moves only when the page is about something new, not when a layer is switched or a corner is drawn
       const about = JSON.stringify([plot?.coordinates, plot ? 0 : marked.map((m) => m.id || m.key)]);
       if ((plot || marked.length) && about !== this.fittedTo) { const first = !this.fittedTo; this.fittedTo = about; this.fit(first ? 0 : undefined); }
@@ -207,6 +229,9 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
 
   private layers(map: MlMap): void {
     for (const id of ['landUse', 'roads', 'limits', 'areas', 'marked', 'plot', 'dots']) map.addSource(id, { type: 'geojson', data: none() });
+    // places that would lie over each other are one circle with their number, red when one of them is late
+    map.addSource('spots', { type: 'geojson', data: none(), cluster: true, clusterRadius: 26, clusterMaxZoom: 18, clusterProperties: { bad: ['max', ['case', ['==', ['get', 'problem'], true], 1, 0]] } } as any);
+    map.on('styleimagemissing', (e) => { const said = /^spots-(\S+)-([01])$/.exec(e.id); if (said && !map.hasImage(e.id)) map.addImage(e.id, circleOf(said[1], said[2] === '1' ? '--pj-problem-ink' : '--pj-navy'), { pixelRatio: 2 }); });
     // a road is drawn as wide as it is on the ground: pixels for a metre double with every step of zoom
     const at = map.getCenter().lat, metre = (512 * 2 ** 10) / (40075016.7 * Math.cos((at * Math.PI) / 180));
     const onGround = (of: any, least: number) => ['interpolate', ['exponential', 2], ['zoom'], 10, ['max', least, ['*', of, metre]], 20, ['max', least, ['*', of, metre * 1024]]] as any;
@@ -224,7 +249,8 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
     const mark = ['get', 'tint'] as any;
     map.addLayer({ id: 'marked-fill', type: 'fill', source: 'marked', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': mark, 'fill-opacity': ['case', ['==', ['get', 'layer'], 'PLOT'], 0.62, 0.3] as any } });
     map.addLayer({ id: 'marked-line', type: 'line', source: 'marked', filter: ['!=', ['geometry-type'], 'Point'], layout: round, paint: { 'line-color': ['case', ['==', ['get', 'layer'], 'PLOT'], navy, mark] as any, 'line-width': ['case', ['get', 'lit'], 5, ['==', ['get', 'layer'], 'PLOT'], 1.25, 2.5] as any } });
-    map.addLayer({ id: 'marked-dot', type: 'circle', source: 'marked', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 7, 'circle-color': mark, 'circle-stroke-color': token('--pj-surface'), 'circle-stroke-width': 2 } });
+    map.addLayer({ id: 'marked-dot', type: 'circle', source: 'spots', filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': 7, 'circle-color': mark, 'circle-stroke-color': token('--pj-surface'), 'circle-stroke-width': 2 } });
+    map.addLayer({ id: 'marked-many', type: 'symbol', source: 'spots', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'spots-', ['to-string', ['get', 'point_count_abbreviated']], '-', ['to-string', ['get', 'bad']]], 'icon-allow-overlap': true } });
     map.addLayer({ id: 'plot-halo', type: 'line', source: 'plot', filter: ['!=', ['geometry-type'], 'Point'], layout: round, paint: { 'line-color': token('--pj-surface'), 'line-width': 7 } });
     map.addLayer({ id: 'plot-fill', type: 'fill', source: 'plot', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': token('--pj-saffron'), 'fill-opacity': 0.25 } });
     map.addLayer({ id: 'plot-line', type: 'line', source: 'plot', filter: ['!=', ['geometry-type'], 'Point'], layout: round, paint: { 'line-color': navy, 'line-width': 3.5 } });
@@ -247,11 +273,12 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
   }
 
   private under(e: MapMouseEvent): MapGeoJSONFeature[] {
-    return this.ready() ? this.map!.queryRenderedFeatures([[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]], { layers: ['marked-dot', 'marked-line', 'marked-fill', 'area-dot', 'area-line', 'area-fill', 'limit-fill', 'road-planned', 'road-now', 'use-fill'] }) : [];
+    return this.ready() ? this.map!.queryRenderedFeatures([[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]], { layers: ['marked-many', 'marked-dot', 'marked-line', 'marked-fill', 'area-dot', 'area-line', 'area-fill', 'limit-fill', 'road-planned', 'road-now', 'use-fill'] }) : [];
   }
 
   private hover(e: MapMouseEvent): void {
-    const lines = [...new Set(this.under(e).map((f) => (JSON.parse(f.properties['tip'] || '""') as string)).filter(Boolean))].slice(0, 3);
+    const under = this.under(e), many = under.find((f) => f.properties['cluster']);
+    const lines = many ? [this.L(`${many.properties['point_count']} here. Click to see each.`, `ఇక్కడ ${many.properties['point_count']}. విడిగా చూడటానికి నొక్కండి.`)] : [...new Set(under.map((f) => (JSON.parse(f.properties['tip'] || '""') as string)).filter(Boolean))].slice(0, 3);
     this.tip.set(lines.length ? { x: Math.min(e.point.x, this.canvas().nativeElement.clientWidth - 200), y: Math.min(e.point.y, this.canvas().nativeElement.clientHeight - 90), lines } : null);
   }
 
@@ -259,12 +286,20 @@ export class TplMapComponent implements AfterViewInit, OnDestroy {
     const p: ShapePoint = [e.lngLat.lng, e.lngLat.lat];
     if (this.draw() === 'point') return this.points.set([p]);
     if (this.draw()) return this.points.update((all) => [...all, p]);
-    const mine = this.under(e).find((f) => f.source === 'marked' && f.properties['id']);
+    const many = this.under(e).find((f) => f.properties['cluster']);
+    if (many) return void this.spread(many);
+    const mine = this.under(e).find((f) => ['marked', 'spots'].includes(f.source) && f.properties['id']);
     if (mine) return this.chosen.emit(mine.properties['id']);
     if (this.pick()) return this.picked.emit({ latitude: p[1], longitude: p[0] });
     const id = this.under(e).find((f) => ['roads', 'landUse'].includes(f.source) && f.properties['id'])?.properties['id'];
     const mineToo = id && [...this.drawn().roads, ...this.drawn().landUse].find((x) => x.id === id);
     if (mineToo) this.piece.emit(mineToo);
+  }
+
+  /** A circle with a number opens into the places it stands for. */
+  private async spread(many: MapGeoJSONFeature): Promise<void> {
+    const zoom = await (this.map!.getSource('spots') as GeoJSONSource).getClusterExpansionZoom(many.properties['cluster_id']);
+    if (!this.gone) this.map!.easeTo({ center: (many.geometry as any).coordinates, zoom: zoom + 0.4, duration: this.calm() ? 0 : 400 });
   }
 
   toggle(l: TplLayer): void {

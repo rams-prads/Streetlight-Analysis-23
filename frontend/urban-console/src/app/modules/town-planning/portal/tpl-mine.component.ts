@@ -73,6 +73,7 @@ export class TplMineComponent implements OnInit {
   readonly tiles = computed<PjService[]>(() => [
     { id: 'check', title: this.L('Check a plot', 'స్థలం పరిశీలించండి'), icon: 'ri-map-pin-range-line', sub: this.L('What may be built, and why', 'ఏమి నిర్మించవచ్చు, ఎందుకు') },
     { id: 'apply', title: this.L('Apply', 'దరఖాస్తు'), icon: 'ri-file-add-line', sub: this.L('Certificates and permissions', 'ధృవపత్రాలు, అనుమతులు') },
+    { id: 'my-land', title: this.L('Road land and rights', 'రోడ్డు భూమి, హక్కులు'), icon: 'ri-road-map-line', sub: this.L('Land a road needs, and TDR', 'రోడ్డుకు కావాల్సిన భూమి, TDR') },
     { id: 'draft-plans', title: this.L('Plans to comment on', 'అభ్యంతరాల కోసం ప్రణాళికలు'), icon: 'ri-discuss-line', sub: this.drafts() ? this.L(`${this.drafts()} open now`, `ఇప్పుడు ${this.drafts()}`) : this.L('None is open now', 'ఇప్పుడు ఏదీ లేదు') },
   ]);
 

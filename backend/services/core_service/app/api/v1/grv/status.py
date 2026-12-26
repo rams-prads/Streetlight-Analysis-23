@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.cases import TYPE_LABEL as PTX_CASES, plain_status as ptx_status
 from app.api.v1.ptx.common import balances as ptx_balances, dues_total as ptx_dues
+from app.api.v1.tpl.cases import FLOWS as TPL_FLOWS
+from app.api.v1.tpl.common import owed_by as tpl_owed
 from app.api.v1.trl.renewals import renewal_quote
 from app.api.v1.uch.citizen import users_of
 from app.api.v1.uch.common import balances as uch_balances, day_text, owed, owed_by, when_text as moment_text
@@ -28,6 +30,7 @@ from app.db.grv_insight_models import GrvStatusQuery
 from app.db.grv_models import GrvCategory, GrvRtiApplication, GrvTicket, utcnow
 from app.db.ptx_models import PtxApplication, PtxCitizenLink, PtxDemand, PtxParty, PtxProperty
 from app.db.session import get_read_db, get_write_db
+from app.db.tpl_models import TplCase
 from app.db.trl_models import TrlApplication, TrlCitizenLink, TrlEstablishment
 from app.db.uch_models import UchBill, UchFine, UchUser
 from app.db.uch_place_models import UchBooking, UchParkPass, UchRoadEvent
@@ -350,6 +353,25 @@ async def _uch_find(db: AsyncSession, tenant: str, number: str) -> Optional[Thin
     return None
 
 
+def _tpl_case(c: TplCase, due: Decimal) -> Thing:
+    flow = TPL_FLOWS[c.kind]
+    kind = "NOTICE" if flow.group == "ENFORCE" else "APPLICATION"
+    text = flow.state_text(c.state)[0] + (f", valid until {_day(c.valid_until)}" if c.valid_until and not due else "")
+    return thing("TPL", kind, c.case_no, flow.label, f"{text}.", place=c.address or c.title, due=due, due_on=c.due_on if c.waits_for == "PERSON" else None, needs_you=c.waits_for == "PERSON" and c.closed_on is None, finished_at=c.closed_on, holder=c.person or c.firm,
+                 mobile=c.mobile, owner=c.username)
+
+
+async def _tpl_mine(db: AsyncSession, tenant: str, username: str) -> List[Thing]:
+    rows = (await db.execute(select(TplCase).where(TplCase.tenant_id == tenant, func.lower(TplCase.username) == username.lower()).order_by(TplCase.created_at.desc()))).scalars().all()
+    due = await tpl_owed(db, tenant, "CASE", [c.case_no for c in rows])
+    return [_tpl_case(c, due.get(c.case_no, Decimal("0"))) for c in rows]
+
+
+async def _tpl_find(db: AsyncSession, tenant: str, number: str) -> Optional[Thing]:
+    c = await db.scalar(select(TplCase).where(TplCase.tenant_id == tenant, or_(TplCase.case_no == number, TplCase.document_no == number)))
+    return _tpl_case(c, (await tpl_owed(db, tenant, "CASE", [c.case_no])).get(c.case_no, Decimal("0"))) if c else None
+
+
 async def _grv_find(db: AsyncSession, tenant: str, number: str) -> Optional[Thing]:
     t = await _tickets(db, tenant, GrvTicket.ticket_no == number)
     if t:
@@ -363,7 +385,7 @@ Find = Callable[[AsyncSession, str, str], Awaitable[Optional[Thing]]]
 READERS: Dict[str, "tuple[Mine, Find]"] = {
     "GRV": (_grv_mine, _grv_find), "PTX": (_ptx_mine, _ptx_find), "WTR": (_wtr_mine, _wtr_find),
     "TRL": (_trl_mine, _trl_find), "BPM": (_bpm_mine, _bpm_find), "FNC": (_fnc_mine, _fnc_find),
-    "UCH": (_uch_mine, _uch_find),
+    "UCH": (_uch_mine, _uch_find), "TPL": (_tpl_mine, _tpl_find),
 }
 
 

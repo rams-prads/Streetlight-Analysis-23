@@ -159,17 +159,17 @@ def test_changes_at_the_desk_reach_the_module_and_back(run):  # GRV-FR-011, GRV-
         # the grievance cell keeps the rules, and can switch a module off
         rules = await api.get("/handoffs/rules", NODAL, search="No water")
         assert rules["total"] == 1 and {r["workCode"] for r in rules["items"][0]["rules"]} == {"NO_SUPPLY", "TANKER"}
-        assert {o["code"] for o in await api.get("/handoffs/options", NODAL)} == {"WTR", "PTX", "UCH"}
+        assert {o["code"] for o in await api.get("/handoffs/options", NODAL)} == {"WTR", "PTX", "UCH", "TPL"}
         await api.put("/handoffs/rules/LOW_PRESSURE", {"rules": [{"moduleCode": "WTR", "workCode": "NOPE"}]}, NODAL, expect=400)
         await api.put("/handoffs/rules/LOW_PRESSURE", {"rules": []}, HEALTH, expect=403)
         await api.put("/handoffs/rules/LOW_PRESSURE", {"rules": []}, NODAL)
         no = await file(api, "Very low pressure in the evening.", categoryCode="LOW_PRESSURE")
         assert (await api.get(f"/tickets/{no}", NODAL))["handoff"] is None
         await api.put("/handoffs/rules/LOW_PRESSURE", {"rules": [{"moduleCode": "WTR", "workCode": "LOW_PRESSURE"}]}, NODAL)
-        await api.put("/settings/handoff.modules", {"value": {"WTR": False, "PTX": True, "UCH": True}}, NODAL)
+        await api.put("/settings/handoff.modules", {"value": {"WTR": False, "PTX": True, "UCH": True, "TPL": True}}, NODAL)
         no = await file(api, "Very low pressure again this evening.", categoryCode="LOW_PRESSURE")
         assert (await api.get(f"/tickets/{no}", NODAL))["handoff"] is None
-        await api.put("/settings/handoff.modules", {"value": {"WTR": True, "PTX": True, "UCH": True}}, NODAL)
+        await api.put("/settings/handoff.modules", {"value": {"WTR": True, "PTX": True, "UCH": True, "TPL": True}}, NODAL)
         await api.act(no, NODAL, action="HAND_OVER")
         assert (await api.get(f"/tickets/{no}", NODAL))["handoff"]["status"] == "WITH_MODULE"
     run(steps)

@@ -237,6 +237,8 @@ async def _refuse(db: AsyncSession, ctx: TplContext, case: TplCase, v: Dict[str,
 async def undo_unpaid(db: AsyncSession, ctx: TplContext, case: TplCase) -> None:
     """A case that ends owes nothing more: what was charged and not paid is taken back."""
     from .common import take_off
+    from .tdr import give_back
+    await give_back(db, ctx, case)
     due = await due_of(db, case)
     if due > HALF_PAISA:
         await take_off(db, ctx, ref_of(case), due, "CORRECTION", "ADJUSTMENT", "Charge taken back: the application ended")
@@ -375,7 +377,7 @@ def case_dict(c: TplCase, wards: Dict[str, Any], due: Any = ZERO, citizen: bool 
     late = (today() - c.due_on).days if c.due_on and c.closed_on is None and c.due_on < today() else 0
     return {"caseNo": c.case_no, "kind": c.kind, "kindText": flow.label, "kindTextTe": flow.label_te, "group": flow.group, "state": c.state, "stateText": en, "stateTextTe": te, "title": c.title, "titleTe": c.title_te or c.title, "person": c.person, "firm": c.firm,
             "mobile": mask_mobile(c.mobile) if citizen else c.mobile, "wardNumber": ward_number(wards, c.ward_id), "address": c.address, "surveyNo": c.survey_no, "upin": c.upin, "latitude": c.latitude, "longitude": c.longitude, "areaSqm": c.area_sqm,
-            "source": c.source, "sourceNo": c.source_no, "waitsFor": c.waits_for, "waitsText": WAITS_TEXT[c.waits_for], "dueOn": c.due_on, "daysLate": late, "openedOn": c.opened_on, "closedOn": c.closed_on, "documentNo": c.document_no,
+            "source": c.source, "sourceNo": c.source_no, "waitsFor": c.waits_for, "waitsText": "the owner" if c.waits_for == PERSON and flow.group == "ENFORCE" else WAITS_TEXT[c.waits_for], "dueOn": c.due_on, "daysLate": late, "openedOn": c.opened_on, "closedOn": c.closed_on, "documentNo": c.document_no,
             "issuedOn": c.issued_on, "validUntil": c.valid_until, "assignedTo": None if citizen else c.assigned_to, "due": max(due, ZERO), "verdict": (loads(c.checks_json, {}) or {}).get("verdict") if FLOWS[c.kind].group != "ADVERTS" else None}
 
 

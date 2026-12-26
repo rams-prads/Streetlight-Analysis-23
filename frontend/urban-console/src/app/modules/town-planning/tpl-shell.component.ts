@@ -12,14 +12,17 @@ import { refusalText } from '../../shared/register';
 import { ErrorStateComponent } from '../../shared/ui';
 import { TplApplyComponent } from './portal/tpl-apply.component';
 import { TplDraftPlansComponent } from './portal/tpl-draft-plans.component';
+import { TplLandComponent } from './portal/tpl-land.component';
 import { TplMineComponent } from './portal/tpl-mine.component';
 import { TplPayComponent } from './portal/tpl-pay.component';
 import { TplCaseComponent } from './sections/tpl-case.component';
 import { TplCheckComponent } from './sections/tpl-check.component';
 import { TplCollectComponent } from './sections/tpl-collect.component';
+import { TplDriveComponent } from './sections/tpl-drive.component';
 import { TplHomeComponent } from './sections/tpl-home.component';
 import { TplListComponent } from './sections/tpl-list.component';
 import { TplPlanComponent } from './sections/tpl-plan.component';
+import { TplRoadComponent } from './sections/tpl-road.component';
 import { TplRulesComponent } from './sections/tpl-rules.component';
 import { TplVisitsComponent } from './sections/tpl-visits.component';
 import { UchDayCloseComponent } from '../user-charges/sections/uch-money.component';
@@ -36,8 +39,11 @@ const PIN_KEY = 'urban_nav_pinned';
 const INNER: TplNavItem[] = [
   { section: 'pay', icon: '', en: 'Pay', te: 'చెల్లింపు', hint: '', permission: 'portal.use' },
   { section: 'new', icon: '', en: 'Take an application', te: 'దరఖాస్తు స్వీకరించండి', hint: 'For someone at the counter: choose what they ask for', permission: 'cases.open' },
+  { section: 'report-case', icon: '', en: 'Report a case', te: 'కేసు నమోదు', hint: 'A building, an encroachment or a hoarding without permission', permission: 'enforce.open' },
   { section: 'applications', icon: '', en: 'Your application', te: 'మీ దరఖాస్తు', hint: '', permission: 'portal.use' },
 ];
+/** The list each of these pages adds to. */
+const LISTS: Record<string, string> = { new: 'applications', 'report-case': 'violations' };
 
 /**
  * Module 13 shell, laid out like the other modules: a sidebar grouped by kind of work and filtered by what the person may do (a citizen has
@@ -50,7 +56,7 @@ const INNER: TplNavItem[] = [
   // the photo, papers, day close and settings of User Charges are used here as they are, reading from this module
   providers: [{ provide: UchService, useExisting: TplService }],
   imports: [IconComponent, PageHeaderComponent, ErrorStateComponent, TplHomeComponent, TplCheckComponent, TplListComponent, TplCaseComponent, TplVisitsComponent, TplCollectComponent, TplPlanComponent, TplRulesComponent, TplMineComponent, TplApplyComponent,
-    TplPayComponent, TplDraftPlansComponent, UchDayCloseComponent, UchSettingsComponent],
+    TplPayComponent, TplDraftPlansComponent, TplDriveComponent, TplLandComponent, TplRoadComponent, UchDayCloseComponent, UchSettingsComponent],
   templateUrl: './tpl-shell.component.html',
   styleUrls: ['../property-tax/ptx.scss', '../trade-licences/trl-portal.scss', '../user-charges/uch.scss', './tpl.scss'],
 })
@@ -85,6 +91,9 @@ export class TplShellComponent implements OnInit, OnDestroy {
   );
   private readonly pages = computed<TplNavItem[]>(() => (this.options() ? [...this.groups().flatMap((g) => g.items), ...INNER.filter((i) => can(this.options(), ...[i.permission].flat()))] : []));
   readonly current = computed(() => this.pages().find((i) => i.section === this.section()) || null);
+  /** The menu item in use: a case opened from a list belongs to that list. */
+  readonly caseGroup = signal('');
+  readonly lit = computed(() => (this.section() === 'applications' && this.view() && this.caseGroup() === 'ENFORCE' && !this.citizen() ? 'violations' : (LISTS[this.section()] ?? this.current()?.section)));
   readonly isList = computed(() => !this.view() && TPL_LISTS.has(this.section()));
   /** Pages with a heading of their own. */
   readonly ownHeading = computed(() => ['mine', 'home'].includes(this.section()) || !!this.view());
@@ -102,7 +111,7 @@ export class TplShellComponent implements OnInit, OnDestroy {
     });
     // the menu is longer than a laptop's screen: the page one is on stays in sight
     afterRenderEffect(() => {
-      if (this.current()) (this.host.nativeElement as HTMLElement).querySelector('.pj-side-item[aria-current]')?.scrollIntoView({ block: 'nearest' });
+      if (this.lit()) (this.host.nativeElement as HTMLElement).querySelector('.pj-side-item[aria-current]')?.scrollIntoView({ block: 'nearest' });
     });
   }
 

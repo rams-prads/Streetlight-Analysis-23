@@ -23,7 +23,7 @@
             <div class="pj-side-group">
               <div class="pj-side-title" [attr.title]="label(g)">{{ label(g) }}</div>
               @for (it of g.items; track it.section) {
-                <button type="button" class="pj-side-item" [class.active]="current()?.section === it.section" [attr.aria-current]="current()?.section === it.section ? 'page' : null" (click)="open(it)">
+                <button type="button" class="pj-side-item" [class.active]="lit() === it.section" [attr.aria-current]="lit() === it.section ? 'page' : null" (click)="open(it)">
                   <app-icon [name]="it.icon" [size]="20"></app-icon><span class="pj-side-text">{{ label(it) }}</span>
                 </button>
               }
@@ -53,15 +53,23 @@
               @case ('mine') { <app-tpl-mine [o]="o" (navigate)="go($event)" /> }
               @case ('new') { <app-tpl-apply [o]="o" (navigate)="go($event)" /> }
               @case ('apply') { <app-tpl-apply [o]="o" (navigate)="go($event)" /> }
+              @case ('report-case') { <app-tpl-apply [o]="o" [report]="true" (navigate)="go($event)" /> }
+              @case ('my-land') { <app-tpl-land [o]="o" (navigate)="go($event)" /> }
               @case ('pay') { <app-tpl-pay [o]="o" [no]="view()" (navigate)="go($event)" /> }
               @case ('draft-plans') { <app-tpl-draft-plans [o]="o" /> }
               @case ('home') { <app-tpl-home [o]="o" (navigate)="go($event)" /> }
               @case ('check') { <app-tpl-check [o]="o" (navigate)="go($event)" /> }
               @case ('applications') {
-                @if (view()) { <app-tpl-case [o]="o" [no]="view()" (navigate)="go($event)" /> } @else if (citizen()) { <app-tpl-mine [o]="o" (navigate)="go($event)" /> } @else { <app-tpl-list kind="applications" [o]="o" (navigate)="go($event)" /> }
+                @if (view()) { <app-tpl-case [o]="o" [no]="view()" (navigate)="go($event)" (opened)="caseGroup.set($event)" /> } @else if (citizen()) { <app-tpl-mine [o]="o" (navigate)="go($event)" /> } @else { <app-tpl-list kind="applications" [o]="o" (navigate)="go($event)" /> }
               }
               @case ('plans') {
                 @if (view()) { <app-tpl-plan [o]="o" [no]="view()" (navigate)="go($event)" /> } @else { <app-tpl-list kind="plans" [o]="o" (navigate)="go($event)" /> }
+              }
+              @case ('road-works') {
+                @if (view()) { <app-tpl-road [o]="o" [no]="view()" (navigate)="go($event)" /> } @else { <app-tpl-list kind="road-works" [o]="o" (navigate)="go($event)" /> }
+              }
+              @case ('drives') {
+                @if (view()) { <app-tpl-drive [o]="o" [no]="view()" (navigate)="go($event)" /> } @else { <app-tpl-list kind="drives" [o]="o" (navigate)="go($event)" /> }
               }
               @case ('visits') { <app-tpl-visits [o]="o" (navigate)="go($event)" /> }
               @case ('collect') { <app-tpl-collect [o]="o" (navigate)="go($event)" /> }

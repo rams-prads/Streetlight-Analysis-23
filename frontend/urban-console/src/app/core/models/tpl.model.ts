@@ -39,6 +39,8 @@ export interface TplShape {
   held?: boolean;
   label?: string;
   nameTe?: string;
+  /** A colour token of the page's own choosing. */
+  tint?: string;
 }
 export interface TplShapes { landUse: TplShape[]; roads: TplShape[]; areas: TplShape[] }
 
@@ -93,6 +95,30 @@ export interface TplPreview { rows: { label: string; labelTe?: string; value: st
 export interface TplPiece { plotNo: string; kind: 'PLOT' | 'ROAD' | 'OPEN_SPACE' | 'AMENITY' | 'UTILITY'; kindText: string; kindTextTe: string; areaSqm: number; held: boolean; releasedOn: string | null; upin: string | null; deedNo: string | null }
 export interface TplWork { code: string; name: string; nameTe?: string; freesPercent: number; state: 'WAITING' | 'TO_CHECK' | 'PASSED' | 'FAILED'; on?: string; left?: string }
 export interface TplObjectionRow { objectionNo: string; person: string; text: string; state: 'OPEN' | 'ACCEPTED' | 'REJECTED'; answer: string | null; createdAt: string }
+/** A notice given on an enforcement case, and one the law still has ahead. */
+export interface TplNoticeRow { noticeNo: string; code: string; title: string; text: string; days: number | null; issuedOn: string; issuedBy: string | null; servedOn: string | null; servedHow: string | null; servedHowTe: string | null; photo: string | null; answerBy: string | null; answer: string | null; answeredAt: string | null; over: boolean }
+export interface TplNoticeAhead { code: string; title: string; titleTe?: string | null; days: number | null }
+export interface TplGoods { goodsNo: string; caseNo: string; item: string; quantity: number; photo: string | null; keptAt: string; takenOn: string; keepUntil: string; state: 'KEPT' | 'RETURNED' | 'DISPOSED'; doneOn: string | null; note: string | null; over: boolean }
+
+export type TplDriveResult = 'REMOVED' | 'OWNER' | 'NOT_DONE';
+export interface TplDriveCase extends TplCaseRow { result: TplDriveResult | null; cost: TplMoney | null; said: string | null; usualCost: TplMoney; goods: TplGoods[] }
+export interface TplDrive { driveNo: string; title: string; wardNumber: number | null; plannedOn: string; police: string | null; team: string | null; state: 'PLANNED' | 'DONE' | 'CALLED_OFF'; cases: number; cleared: number; note: string | null; photos: string[]; cost: TplMoney | null; late: boolean; list: TplDriveCase[]; can: { report: boolean; callOff: boolean } }
+
+/** The part of one plot a road needs. */
+export interface TplTaking {
+  takingNo: string; workNo: string; upin: string; owner: string | null; mobile: string | null; address: string | null; plotSqm: number; areaSqm: number; givenSqm: number | null; buildingHit: boolean; geometry: ShapeGeometry; approximate: boolean; state: string; stateText: string; stateTextTe: string;
+  choice: 'TDR' | 'MONEY' | null; choiceText: string | null; choiceTextTe: string | null; amount: TplMoney | null; deedNo: string | null; deedOn: string | null; tdrNo: string | null; note: string | null; noticeNo?: string | null; actions: TplAction[];
+  road?: string; plannedWidthM?: number; workState?: string; objectionsUntil?: string | null; strip?: ShapeGeometry; canObject?: boolean;
+}
+export interface TplRoadWork {
+  workNo: string; name: string; roadKey: string | null; wardNumber: number | null; widthM: number | null; plannedWidthM: number; approximate: boolean; reason: string | null; state: 'DRAFT' | 'NOTIFIED' | 'TAKING' | 'DONE' | 'DROPPED'; stateText: string; stateTextTe: string; resolutionNo: string | null; approvedOn: string | null; objectionsUntil: string | null; closedOn: string | null;
+  plots: number; given: number; areaSqm: number; buildings: number; line: ShapeGeometry; strip: ShapeGeometry; today: ShapeGeometry | null; steps: TplCase['steps']; takings: TplTaking[]; objections: TplObjectionRow[]; objectionCount: { all: number; open: number }; papers: TplPaperRef[]; actions: TplAction[]; history: { text: string; textTe: string; at: string; actor?: string }[];
+}
+/** Development rights: extra building area earned by giving land, which may be used, sold or paid with. */
+export interface TplTdr {
+  tdrNo: string; holder: string; mobile: string | null; why: string; whyText: string; whyTextTe: string; fromNo: string | null; wardNumber: number | null; landSqm: number; rightsSqm: number; leftSqm: number; landValue: TplMoney | null; worth: TplMoney | null; state: 'PROPOSED' | 'ACTIVE' | 'USED' | 'STOPPED' | 'REFUSED'; stateText: string; stateTextTe: string; code: string | null; issuedOn: string | null; note: string | null; createdAt: string;
+  ledger?: { kind: string; kindText: string; kindTextTe: string; sqm: number; left: number; otherNo: string | null; text: string; at: string }[]; waiting?: { appNo: string; rest: TplMoney; total: TplMoney }[]; can?: Record<'decide' | 'transfer' | 'use' | 'stop' | 'resume' | 'print', boolean>;
+}
 export interface TplPaperRef { ref: string; title: string }
 export interface TplVisitRow {
   visitNo: string; refNo: string; purpose: string; purposeText: string; purposeTextTe: string; title: string; wardNumber: number | null; latitude: number | null; longitude: number | null; plannedOn: string; assignedTo: string | null; state: 'PLANNED' | 'DONE' | 'CALLED_OFF';
@@ -118,6 +144,9 @@ export interface TplCase extends TplCaseRow {
   works?: TplWork[];
   notice?: { on: string; until: string; text: string; open: boolean };
   objections?: TplObjectionRow[];
+  notices?: TplNoticeRow[];
+  noticesAhead?: TplNoticeAhead[];
+  goods?: TplGoods[];
   actions: TplAction[];
   history: { text: string; textTe: string; at: string; actor?: string }[];
   [more: string]: any;

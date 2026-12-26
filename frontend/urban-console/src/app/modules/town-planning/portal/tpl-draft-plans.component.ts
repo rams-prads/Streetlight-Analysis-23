@@ -8,7 +8,21 @@ import { PJ_UI } from '../../../shared/ui';
 import { UchPapersComponent } from '../../user-charges/parts/uch-parts';
 import { TplMapComponent } from '../parts/tpl-map.component';
 
-type Open = TplPlan & { refType: 'PLAN' | 'CASE'; mine: { objectionNo: string; text: string; state: string; answer: string | null; createdAt: string }[] };
+type Open = TplPlan & { refType: 'PLAN' | 'CASE' | 'ROAD'; mine: { objectionNo: string; text: string; state: string; answer: string | null; createdAt: string }[] };
+
+const OBJECT_AT = { PLAN: 'plans', CASE: 'cases', ROAD: 'road-works' };
+/** An objection to a plan, a public notice or a road to be widened. */
+export function objectAsk(p: { refType: 'PLAN' | 'CASE' | 'ROAD'; planNo: string; name: string; nameTe: string | null }, te = false): Ask {
+  const L = (en: string, t: string) => (te ? t : en);
+  return {
+    heading: L('Send an objection', 'అభ్యంతరం పంపండి'), intro: L(`About ${p.name}. The planning office answers each one.`, `${p.nameTe || p.name} గురించి. ప్రతి అభ్యంతరానికి కార్యాలయం జవాబిస్తుంది.`), path: `/${OBJECT_AT[p.refType]}/${encodeURIComponent(p.planNo)}/object`, saveText: L('Send it', 'పంపండి'), te,
+    fields: [
+      { key: 'person', label: L('Your name', 'మీ పేరు'), kind: 'text', min: 3 }, { key: 'mobile', label: L('Mobile number', 'మొబైల్ నంబరు'), kind: 'mobile', hint: L('The answer is sent here', 'జవాబు ఇక్కడికి వస్తుంది') },
+      { key: 'text', label: L('What you object to, and why', 'మీ అభ్యంతరం, కారణం'), kind: 'long', min: 10 }, { key: 'at', label: L('The place it is about', 'దేని గురించిన స్థలం'), kind: 'shape', shape: 'point', optional: true },
+    ],
+    body: ({ at, ...v }) => ({ ...v, longitude: at?.coordinates?.[0] ?? null, latitude: at?.coordinates?.[1] ?? null }),
+  };
+}
 
 /** Plans open for objections, each on a map with what it changes; an objection is sent from here and its answer comes back here. */
 @Component({
@@ -30,7 +44,7 @@ type Open = TplPlan & { refType: 'PLAN' | 'CASE'; mine: { objectionNo: string; t
               <ul class="uch-dots">@for (f of p.features.slice(0, 8); track f.id) { <li><b>{{ f.name || f.key }}</b>: {{ L(f.change, f.changeTe) }}</li> }</ul>
               @if (p.features.length > 8) { <p class="ptx-muted">{{ L('and ' + (p.features.length - 8) + ' more on the map', 'మ్యాప్‌పై మరో ' + (p.features.length - 8)) }}</p> }
               @if (p.papers.length) { <h3>{{ L('Papers', 'పత్రాలు') }}</h3><app-uch-papers [papers]="p.papers" /> }
-              @if (canObject()) { <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main" (click)="asking.set(object(p))">{{ L('Send an objection', 'అభ్యంతరం పంపండి') }}</button></div> }
+              @if (canObject()) { <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main" (click)="asking.set(object(p, te()))">{{ L('Send an objection', 'అభ్యంతరం పంపండి') }}</button></div> }
               @if (p.mine.length) { <h3>{{ L('What you sent', 'మీరు పంపినవి') }}</h3><ul class="uch-lines">@for (m of p.mine; track m.objectionNo) { <li><div><b>{{ m.text }}</b><small>{{ m.objectionNo }}, {{ date(m.createdAt, lang()) }}. {{ m.answer || L('Not answered yet', 'ఇంకా జవాబు రాలేదు') }}</small></div></li> }</ul> }
             </div>
           </div>
@@ -52,6 +66,7 @@ export class TplDraftPlansComponent implements OnInit {
   readonly done = signal('');
   readonly asking = signal<Ask | null>(null);
   readonly date = dateText;
+  readonly object = objectAsk;
 
   ngOnInit(): void {
     this.load();
@@ -64,17 +79,6 @@ export class TplDraftPlansComponent implements OnInit {
 
   L(en: string, te: string): string {
     return this.te() ? te : en;
-  }
-
-  object(p: Open): Ask {
-    return {
-      heading: this.L('Send an objection', 'అభ్యంతరం పంపండి'), intro: this.L(`About ${p.name}. The planning office answers each one.`, `${p.nameTe || p.name} గురించి. ప్రతి అభ్యంతరానికి కార్యాలయం జవాబిస్తుంది.`), path: `/${p.refType === 'CASE' ? 'cases' : 'plans'}/${encodeURIComponent(p.planNo)}/object`, saveText: this.L('Send it', 'పంపండి'), te: this.te(),
-      fields: [
-        { key: 'person', label: this.L('Your name', 'మీ పేరు'), kind: 'text', min: 3 }, { key: 'mobile', label: this.L('Mobile number', 'మొబైల్ నంబరు'), kind: 'mobile', hint: this.L('The answer is sent here', 'జవాబు ఇక్కడికి వస్తుంది') },
-        { key: 'text', label: this.L('What you object to, and why', 'మీ అభ్యంతరం, కారణం'), kind: 'long', min: 10 }, { key: 'at', label: this.L('The place it is about', 'దేని గురించిన స్థలం'), kind: 'shape', shape: 'point', optional: true },
-      ],
-      body: ({ at, ...v }) => ({ ...v, longitude: at?.coordinates?.[0] ?? null, latitude: at?.coordinates?.[1] ?? null }),
-    };
   }
 
   sent(r: { text: string } | null): void {

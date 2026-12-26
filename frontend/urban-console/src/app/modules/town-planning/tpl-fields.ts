@@ -18,11 +18,14 @@ export function fieldsOf(fields: TplField[], te = false): AskField[] {
   }));
 }
 
-/** One step of an application as a form. */
-export function stepAsk(caseNo: string, a: TplAction, te = false): Ask {
+/** One step on a record as a form; `at` is the record's address. */
+export function actAsk(at: string, a: TplAction, te = false): Ask {
   const label = (te && a.labelTe) || a.label;
-  return { heading: label, intro: a.intro || undefined, path: `/cases/${encodeURIComponent(caseNo)}/act/${a.code}`, saveText: label, danger: a.tone === 'danger', te, fields: fieldsOf(a.fields, te), body: (v) => ({ values: v }) };
+  return { heading: label, intro: a.intro || undefined, path: `${at}/act/${a.code}`, saveText: label, danger: a.tone === 'danger', te, fields: fieldsOf(a.fields, te), body: (v) => ({ values: v }) };
 }
+
+/** One step of an application as a form. */
+export const stepAsk = (caseNo: string, a: TplAction, te = false): Ask => actAsk(`/cases/${encodeURIComponent(caseNo)}`, a, te);
 
 /** What the answers come to, in the person's language, with what they draw. */
 export function previewOf(p: TplPreview, te = false): AskPreview {

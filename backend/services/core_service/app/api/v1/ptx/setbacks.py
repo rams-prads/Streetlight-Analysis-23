@@ -2,6 +2,7 @@
 Setbacks and road widening (SRS PTX-FR-014). A shortfall is referred to Town Planning, because paying the penalty never makes a building
 regular; the answer ends the penalty or keeps it. Land given up for a road reduces the site area and records what the owner got for it.
 """
+import logging
 from decimal import Decimal
 from typing import Dict, Optional
 
@@ -22,6 +23,7 @@ from .revise import day, reassess_now
 from .showcause import end_setback_penalty
 
 router = APIRouter(route_class=PtxAPIRoute)
+logger = logging.getLogger(__name__)
 
 ANSWER = {"REGULARISED": "Regularised", "TO_BE_REMOVED": "Deviation must be removed", "NO_DEVIATION": "No deviation"}
 COMPENSATION = {"TDR": "Transfer of development rights (TDR)", "CASH": "Cash compensation", "SETBACK_RELAXATION": "Setback relaxed", "NONE": "None"}
@@ -51,7 +53,20 @@ async def refer_to_planning(upin: str, payload: ReferralIn, ctx: PtxContext = De
     audit(db, ctx, "PLANNING_REFERRAL", "property", prop.id, None, {"referralNo": r.referral_no, "upin": prop.upin})
     await db.commit()
     wards, _ = await ward_maps(db, ctx.tenant_id)
-    return referral_dict(r, prop.upin, prop.address, wards.get(prop.ward_id))
+    said = referral_dict(r, prop.upin, prop.address, wards.get(prop.ward_id))
+    return {**said, "planningNo": await _open_there(db, r, prop)}
+
+
+async def _open_there(db: AsyncSession, r: PtxPlanningReferral, prop: PtxProperty) -> Optional[str]:
+    """Opens the case in Town Planning, which answers by itself (I-28). The referral stands if that fails: its answer can still be typed in."""
+    no = r.referral_no
+    try:
+        from app.api.v1.tpl.brs import receive_setback
+        return await receive_setback(db, r.tenant_id, r, prop)
+    except Exception:
+        logger.exception("Town Planning could not open a case for %s", no)
+        await db.rollback()
+        return None
 
 
 @router.get("/planning-referrals")

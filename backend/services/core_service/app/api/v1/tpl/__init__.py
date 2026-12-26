@@ -6,8 +6,8 @@ from fastapi import APIRouter
 
 # the order the kinds of application are offered in is the order they are brought in here
 from . import activity, cases, check, handoff, money, objections, oversight, plans, protected, recheck, rules, uploads, visits  # noqa: F401
-from . import certificates, landuse, layouts, plots, lrs, adverts, towers, streets  # noqa: F401, E402, I001
+from . import certificates, landuse, layouts, plots, lrs, brs, adverts, towers, streets, enforce, drives, roads, tdr, link_bpm  # noqa: F401, E402, I001
 
 router = APIRouter(prefix="/tpl", tags=["Town Planning (Module 13)"])
-for part in (plans, objections, rules, protected, recheck, check, cases, visits, money, uploads, oversight, activity, handoff, landuse, layouts, lrs, adverts, streets):
+for part in (plans, objections, rules, protected, recheck, check, cases, visits, money, uploads, oversight, activity, handoff, landuse, layouts, lrs, adverts, streets, enforce, drives, roads, tdr):
     router.include_router(part.router)

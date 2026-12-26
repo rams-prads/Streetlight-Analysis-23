@@ -166,7 +166,8 @@ async def open_plans(ctx: TplContext = Depends(tpl_context), db: AsyncSession = 
         mine = (await db.execute(select(O).where(O.tenant_id == ctx.tenant_id, O.ref_type == "PLAN", O.ref_no == p.plan_no, O.username == ctx.username).order_by(O.created_at.desc()))).scalars().all() if ctx.is_citizen else []
         out.append({**await plan_page(db, ctx, p), "refType": "PLAN", "createdBy": None, "approvedBy": None, "mine": [objection_dict(o) for o in mine]})
     from .landuse import open_notices
-    return out + await open_notices(db, ctx)
+    from .roads import open_roads
+    return out + await open_notices(db, ctx) + await open_roads(db, ctx)
 
 
 @router.get("/plans/{plan_no}")
@@ -596,3 +597,25 @@ async def change_use(db: AsyncSession, ctx: TplContext, *, case_no: str, title: 
     await _put(db, ctx, plan, "LANDUSE", f"case {case_no}", geometry, name=title[:150], kind=land_use, approximate=approximate)
     await bring_into_force(db, ctx, plan)
     return plan.plan_no
+
+
+async def change_road(db: AsyncSession, ctx: TplContext, work: Any, *, title: str, resolution_no: Optional[str], resolution_on: Optional[datetime.date], width: Optional[float] = None, planned: Optional[float] = None) -> None:
+    """
+    A road's planned width, or its new width once it is widened, straight into the plan in force (TPL-FR-005). `planned` 0 takes the plan to widen it away.
+    A widening of only a stretch, or of a road not on the plan, is a road of its own there.
+    """
+    key = work.road_key or f"work {work.work_no}"
+    now = await db.scalar(select(F).where(F.tenant_id == ctx.tenant_id, F.layer == "ROAD", F.feature_key == key, *on_day(F, today())).limit(1))
+    if now is not None and work.road_key and now.geometry != work.geometry:  # only a stretch: the road itself stays as it is
+        key = f"work {work.work_no}"
+        now = await db.scalar(select(F).where(F.tenant_id == ctx.tenant_id, F.layer == "ROAD", F.feature_key == key, *on_day(F, today())).limit(1))
+    if now is None and planned == 0:
+        return
+    wide = width if width is not None else now.width_m if now is not None else work.width_m
+    ahead = planned or None if planned is not None else None
+    plan = TplPlan(tenant_id=ctx.tenant_id, plan_no=await new_doc_no(db, ctx.tenant_id, "TPN", "plan"), name=title[:200], kind="CHANGE", state="APPROVED", case_no=work.work_no, resolution_no=resolution_no, resolution_on=resolution_on, approved_by=ctx.username, approved_at=utcnow(),
+                   effective_from=today(), created_by=ctx.username)
+    db.add(plan)
+    await db.flush()
+    await _put(db, ctx, plan, "ROAD", key, work.geometry, name=(now.name if now is not None else work.name)[:150], kind=now.kind if now is not None else None, width=wide, planned=ahead, approximate=work.is_approximate, notified=now.notified if now is not None else False)
+    await bring_into_force(db, ctx, plan)
