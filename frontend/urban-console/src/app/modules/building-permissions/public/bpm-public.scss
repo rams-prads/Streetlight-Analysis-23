@@ -1,0 +1,9 @@
+// Building permits open for objections: the open page's frame. Everything inside it is the module's own (fnc.scss, bpm.scss).
+.bpm-public {
+  display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; background: var(--pj-canvas); color: var(--pj-navy); font-family: var(--pj-font);
+  > .ptx { flex: 1 1 auto; min-height: 0; }
+  a.pj-side-item { text-decoration: none; }
+  .bpm-public-name { font-size: var(--pj-text-lead); white-space: nowrap; }
+  .bpm-public-head { h1 { margin: 0; font-size: var(--pj-text-title); line-height: 1.25; } p { max-width: 90ch; margin: var(--pj-space-1) 0 0; color: var(--pj-slate); } }
+  @media (min-width: 1024px) { .bpm-public-menu { display: none; } }
+}

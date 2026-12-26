@@ -6,7 +6,9 @@ import contextlib
 import datetime
 import json
 import os
+import re
 from contextvars import ContextVar
+from decimal import Decimal
 from typing import Any, Dict, Iterator, List, Optional
 
 from fastapi import HTTPException, status
@@ -27,6 +29,18 @@ _AGO: ContextVar[datetime.timedelta] = ContextVar("days_ago", default=datetime.t
 def utcnow() -> datetime.datetime:
     """Naive UTC timestamp (columns are TIMESTAMP WITHOUT TIME ZONE, like the core models)."""
     return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - _AGO.get()
+
+
+def commas(value: Any) -> str:
+    """Whole rupees with commas as people read them here: 60,00,00,000."""
+    whole = f"{abs(Decimal(str(value))):.0f}"
+    head, tail = whole[:-3], whole[-3:]
+    return ("-" if value < 0 else "") + (re.sub(r"(?<=\d)(?=(\d\d)+$)", ",", head) + "," + tail if head else tail)
+
+
+def clock_text(utc_naive: datetime.datetime) -> str:
+    """A stored UTC time as people here read it on the clock, for sentences that are kept as text."""
+    return f"{utc_naive + BUSINESS_UTC_OFFSET:%d %b %Y, %I:%M %p}"
 
 
 @contextlib.contextmanager

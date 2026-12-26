@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.fnc import DEFAULT_SETTINGS, checklist_for, fee_for, grade, utcnow
 from app.core.config import settings
+from app.core.module_kit import clock_text, commas
 from app.core.security import hash_password
 from app.db.fnc_models import FncApplication, FncCounter, FncSetting
 from app.db.models import ComponentModel, User
@@ -20,7 +21,7 @@ logger = logging.getLogger("urban-fnc")
 TENANT = "GWMC"
 OFFICER = ("fire.officer@gwmc.gov.in", "B. Narsimha (District Fire Officer)", "fire_officer")
 DEMO_PASSWORD = "Fire@123"
-SHARED = ["commissioner@gwmc.gov.in", "citizen@gmail.com"]
+SHARED = ["commissioner@gwmc.gov.in", "citizen@gmail.com", "cashier@gwmc.gov.in"]
 
 # SRS v0.35 Module 18: the 17 Fire NOC processes (code, name, kind, screen), for the module catalogue and component permissions
 FNC_COMPONENTS = [
@@ -98,6 +99,17 @@ def _ev(at: datetime.datetime, by: str, action: str, remark: str) -> dict:
 
 
 async def seed_fnc_data(db: AsyncSession) -> None:
+    """The first part of the module, then what was added to it since."""
+    from app.db.fnc_work_seed import seed_fnc_work
+    await _seed_first(db)
+    if settings.ENVIRONMENT != "development":
+        return
+    from app.db.fin_seed import seed_module_posting
+    await seed_module_posting(db, "FNC")
+    await seed_fnc_work(db, TENANT)
+
+
+async def _seed_first(db: AsyncSession) -> None:
     upgrade_fees = False
     for key, value in DEFAULT_SETTINGS.items():
         row = await db.get(FncSetting, (TENANT, key))
@@ -155,17 +167,17 @@ async def seed_fnc_data(db: AsyncSession) -> None:
             status="FEE_DUE", checklist_json="{}", created_at=created, updated_at=created)
         if kind == "EVENT":
             a.event_from, a.event_to = now + datetime.timedelta(days=5), now + datetime.timedelta(days=7)
-        ev = [_ev(created, a.applicant_name, "RECEIVED", f"Graded {g.lower()} risk ({score} points); fee Rs {a.fee:,.0f}")]
+        ev = [_ev(created, a.applicant_name, "RECEIVED", f"Graded {g.lower()} risk ({score} points); fee Rs {commas(a.fee)}")]
         if stage.startswith("fee_due"):
             pass
         else:
             paid = created + datetime.timedelta(hours=5)
             a.fee_paid_at, a.fee_ref, a.status = paid, "SIM-PG-" + secrets.token_hex(4).upper(), "SCRUTINY"
-            ev.append(_ev(paid, a.applicant_name, "FEE_PAID", f"Fee of Rs {a.fee:,.0f} paid ({a.fee_ref})"))
+            ev.append(_ev(paid, a.applicant_name, "FEE_PAID", f"Fee of Rs {commas(a.fee)} paid ({a.fee_ref})"))
         if stage in ("inspection_set", "inspected_ok", "inspection_failed", "issued", "issued_soon"):
-            when = created + datetime.timedelta(days=4) if stage != "inspection_set" else now + datetime.timedelta(days=2, hours=i)
+            when = created + datetime.timedelta(days=4) if stage != "inspection_set" else (now + datetime.timedelta(days=2)).replace(hour=5, minute=30, second=0, microsecond=0) + datetime.timedelta(hours=i % 5)
             a.inspection_at, a.inspector_username, a.inspector_name, a.status = when, username, officer, "INSPECTION"
-            ev.append(_ev(created + datetime.timedelta(days=1), officer, "INSPECTION_SET", f"Joint inspection on {when:%d %b %Y, %I:%M %p}"))
+            ev.append(_ev(created + datetime.timedelta(days=1), officer, "INSPECTION_SET", f"Joint inspection on {clock_text(when)}"))
         if stage in ("inspected_ok", "inspection_failed", "issued", "issued_soon"):
             items = checklist_for(s, g, h)
             checks = {c["code"]: True for c in items}

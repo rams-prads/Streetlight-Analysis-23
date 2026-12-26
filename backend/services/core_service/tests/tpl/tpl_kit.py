@@ -12,7 +12,7 @@ from decimal import Decimal
 _TMP = tempfile.mkdtemp(prefix="tpl-e2e-")
 # TEST_DATABASE_URL runs the same test on PostgreSQL (an empty database you can throw away); SQLite otherwise
 os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{_TMP}/tpl.db"
-for _name in ("TPL", "UCH", "WATER", "PTX", "GRV"):
+for _name in ("TPL", "UCH", "WATER", "PTX", "GRV", "BPM"):
     os.environ[f"{_name}_STORAGE_DIR"] = os.path.join(_TMP, _name.lower())
 os.environ["ENVIRONMENT"] = "development"
 os.environ["UCH_AUTO_JOBS"] = os.environ["TPL_AUTO_JOBS"] = "0"

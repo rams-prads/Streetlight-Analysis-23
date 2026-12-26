@@ -13,10 +13,12 @@ import { BpmApplyComponent } from './sections/bpm-apply.component';
 import { BpmPermitComponent } from './sections/bpm-permit.component';
 import { BpmMineComponent } from './sections/bpm-mine.component';
 import { BpmRulesComponent } from './sections/bpm-rules.component';
+import { BpmListsComponent } from './sections/bpm-lists.component';
+import { FEE_PAGES, FeeDeskComponent } from '../../shared/fee-desk';
 
 const PIN_KEY = 'urban_nav_pinned';
 
-interface NavItem { section: string; view?: string; en: string; icon: string; hint: string; staff?: boolean; citizen?: boolean }
+interface NavItem { section: string; view?: string; en: string; icon: string; hint: string; staff?: boolean; citizen?: boolean; cashier?: boolean }
 interface NavGroup { key: string; en: string; items: NavItem[] }
 
 const NAV: NavGroup[] = [
@@ -28,14 +30,27 @@ const NAV: NavGroup[] = [
     { section: 'applications', en: 'All applications', icon: 'ri-file-list-3-line', hint: 'Every building permission application, from fee to occupancy certificate', staff: true },
     { section: 'applications', view: 'scrutiny', en: 'To scrutinise', icon: 'ri-file-search-line', hint: 'Fee paid, waiting for the site inspection to be booked', staff: true },
     { section: 'applications', view: 'inspection', en: 'Site inspections', icon: 'ri-map-pin-user-line', hint: 'Site visits booked or to record, and NOCs awaited', staff: true },
+    { section: 'nocs', en: 'NOCs from departments', icon: 'ri-file-copy-2-line', hint: 'What other departments were asked, when their answer is due, and who is late', staff: true },
     { section: 'applications', view: 'due', en: 'Decide this week', icon: 'ri-alarm-warning-line', hint: 'Single-window applications in their last 7 days before TS-bPASS approves them by law', staff: true },
     { section: 'applications', view: 'deemed', en: 'Approved by law', icon: 'ri-scales-3-line', hint: 'Permits granted automatically after 21 days; the Commissioner may revoke within 21 days', staff: true },
     { section: 'applications', view: 'postcheck', en: 'Instant permits to verify', icon: 'ri-search-eye-line', hint: 'Self-certified instant permits still to be checked on site', staff: true },
     { section: 'applications', view: 'construction', en: 'Under construction', icon: 'ri-hammer-line', hint: 'Permits issued: commencement, stage inspections, deviations and occupancy', staff: true },
+    { section: 'applications', view: 'mortgage', en: 'Mortgage deeds', icon: 'ri-bank-line', hint: 'Deeds to check before work can start', staff: true },
+    { section: 'finished', en: 'Finished buildings', icon: 'ri-home-smile-line', hint: 'Completion notices to inspect, and certificates given for whole buildings and for parts', staff: true },
+    { section: 'objections', en: 'Objections', icon: 'ri-discuss-line', hint: 'What people say against permits given on the owner’s word', staff: true },
+    { section: 'applications', view: 'appeals', en: 'Appeals', icon: 'ri-scales-3-line', hint: 'Appeals against rejected applications and revoked permits', staff: true },
     { section: 'apply', en: 'New application', icon: 'ri-add-circle-line', hint: 'Describe the plot and the building; the route, plan check, NOCs and fees show as you type', staff: true, citizen: true },
   ] },
-  { key: 'rules', en: 'Rules', items: [
-    { section: 'rules', en: 'Building rules', icon: 'ri-scales-3-line', hint: 'The routes, building rules, NOCs and fees in force, and where each comes from', staff: true, citizen: true },
+  { key: 'money', en: 'Fees', items: [
+    { section: 'collect', en: 'Collect', icon: 'ri-hand-coin-line', hint: 'Take what is owed at the counter and give a receipt', cashier: true },
+    { section: 'receipts', en: 'Receipts', icon: 'ri-receipt-line', hint: 'Receipts given at the counter and online', staff: true, cashier: true },
+    { section: 'days', en: 'Day closing', icon: 'ri-safe-2-line', hint: 'The cashier closes the day and the office receives the cash', staff: true, cashier: true },
+    { section: 'refunds', en: 'Refunds', icon: 'ri-refund-2-line', hint: 'Fees to give back when an application is not approved', staff: true },
+    { section: 'cess', en: 'Labour cess', icon: 'ri-group-line', hint: 'The construction workers’ cess collected with permit fees, sent to the welfare board', staff: true },
+  ] },
+  { key: 'rules', en: 'Open to everyone', items: [
+    { section: 'public', en: 'Object to a permit', icon: 'ri-megaphone-line', hint: 'The page anyone can open without signing in', staff: true, citizen: true },
+    { section: 'rules', en: 'Building rules', icon: 'ri-scales-3-line', hint: 'The routes, building rules, NOCs and fees in force, and where each comes from', staff: true, citizen: true, cashier: true },
   ] },
 ];
 
@@ -48,7 +63,7 @@ const NAV: NavGroup[] = [
   selector: 'app-bpm-shell',
   standalone: true,
   encapsulation: ViewEncapsulation.None,
-  imports: [IconComponent, PageHeaderComponent, BpmDashboardComponent, BpmApplicationsComponent, BpmApplyComponent, BpmPermitComponent, BpmMineComponent, BpmRulesComponent],
+  imports: [IconComponent, PageHeaderComponent, BpmDashboardComponent, BpmApplicationsComponent, BpmApplyComponent, BpmPermitComponent, BpmMineComponent, BpmRulesComponent, BpmListsComponent, FeeDeskComponent],
   styleUrls: ['../property-tax/ptx.scss', '../water/water.scss', '../fire-noc/fnc.scss', './bpm.scss'],
   template: `
     <div class="ptx wtr fnc bpm" [attr.aria-busy]="busy()">
@@ -96,9 +111,15 @@ const NAV: NavGroup[] = [
                   @case ('overview') { <app-bpm-dashboard (navigate)="go($event)" /> }
                   @case ('mine') { <app-bpm-mine (navigate)="go($event)" /> }
                   @case ('applications') { <app-bpm-applications [view]="view()" (permit)="go('permit/' + $event)" /> }
+                  @case ('application') { <app-bpm-applications [openNo]="view()" (permit)="go('permit/' + $event)" /> }
+                  @case ('nocs') { <app-bpm-lists page="nocs" (navigate)="go($event)" /> }
+                  @case ('finished') { <app-bpm-lists page="finished" (navigate)="go($event)" /> }
+                  @case ('objections') { <app-bpm-lists page="objections" (navigate)="go($event)" /> }
+                  @case ('cess') { <app-bpm-lists page="cess" (navigate)="go($event)" /> }
                   @case ('apply') { <app-bpm-apply (navigate)="go($event)" /> }
                   @case ('rules') { <app-bpm-rules /> }
                   @case ('permit') { <app-bpm-permit [appNo]="view()" (back)="go(setup()!.staff ? 'applications' : 'mine')" /> }
+                  @default { @if (feePages.includes($any(section()))) { <pj-fee-desk [api]="bpm" [page]="section()" module="Building Permissions" /> } }
                 }
               }
             </main>
@@ -113,7 +134,8 @@ export class BpmShellComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private auth = inject(KeycloakAuthService);
-  private bpm = inject(BpmService);
+  readonly bpm = inject(BpmService);
+  readonly feePages = FEE_PAGES;
   readonly appVersion = APP_VERSION;
   readonly busy = computed(() => this.bpm.pending() > 0);
   readonly setup = signal<BpmSetup | null>(null);
@@ -126,11 +148,11 @@ export class BpmShellComponent implements OnInit, OnDestroy {
   private drawerHandler = () => this.drawerOpen.update((v) => !v);
 
   readonly groups = computed<NavGroup[]>(() => {
-    const staff = !!this.setup()?.staff;
-    return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (staff ? i.staff : i.citizen)) })).filter((g) => g.items.length);
+    const s = this.setup(), staff = !!s?.staff, cashier = !!s?.cashier;
+    return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (staff && i.staff) || (cashier && i.cashier) || (!staff && !cashier && i.citizen)) })).filter((g) => g.items.length);
   });
   private items = computed(() => this.groups().flatMap((g) => g.items));
-  readonly current = computed(() => this.items().find((i) => i.section === this.section() && (i.view || '') === this.view()) || null);
+  readonly current = computed(() => this.items().find((i) => (this.section() === 'application' ? i.section === 'applications' && !i.view : i.section === this.section() && (i.view || '') === this.view())) || null);
 
   @HostListener('document:keydown.escape')
   closeDrawer(): void {
@@ -172,7 +194,7 @@ export class BpmShellComponent implements OnInit, OnDestroy {
   }
 
   private settle(): void {
-    if (this.section() === 'permit' && this.view()) return;
+    if (this.view() && (this.section() === 'permit' || (this.section() === 'application' && this.setup()?.staff))) return;
     if (this.items().some((i) => i.section === this.section() && (i.view || '') === this.view())) return;
     const first = this.items()[0];
     if (first) this.router.navigate(['/modules/bpm', first.section, ...(first.view ? [first.view] : [])], { replaceUrl: true });
@@ -184,6 +206,10 @@ export class BpmShellComponent implements OnInit, OnDestroy {
   }
 
   open(i: NavItem): void {
+    if (i.section === 'public') {
+      this.router.navigate(['/public/building-permits'], { queryParams: { tenant: this.auth.getSubTenantId() || this.auth.getTenantId() } });
+      return;
+    }
     this.router.navigate(['/modules/bpm', i.section, ...(i.view ? [i.view] : [])]);
   }
 

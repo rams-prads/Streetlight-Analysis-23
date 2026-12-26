@@ -17,6 +17,7 @@ from sqlalchemy.orm import aliased
 
 from app.core.module_kit import bad_request, conflict, forbidden, not_found, page, paginate, today, utcnow
 from app.core.ptx_calc import money
+from app.db.bpm_work_models import BpmCessItem, BpmCessRemit
 from app.db.fin_models import (
     FinAccountHead, FinAdvance, FinAdvanceRecovery, FinBankAccount, FinBill, FinBillDeduction, FinBillLine, FinDeductionRule, FinFund,
     FinPayment, FinPaymentItem, FinSourceLink, FinVendor, FinVoucher, FinVoucherLine,
@@ -36,7 +37,7 @@ LIVE = ("PENDING", "PAID")
 MODES = {"E_PAYMENT": "e-payment", "CHEQUE": "cheque", "TREASURY": "treasury"}
 KIND_NAMES = {"BILL": "Bill", "ADVANCE": "Advance", "DEDUCTION": "Deduction", "REFUND": "Refund", "SALARY": "Salary",
               "PAYDED": "Salary deduction", "LOANPRIN": "Loan repayment", "LOANINT": "Loan interest", "GSTTAX": "GST payable",
-              "BONDPRIN": "Bond redemption", "BONDINT": "Bond interest", "STAFFDUE": "Pension and leave"}
+              "BONDPRIN": "Bond redemption", "BONDINT": "Bond interest", "STAFFDUE": "Pension and leave", "LABCESS": "Labour cess from permits"}
 # why an item of another register can no longer be paid: kind -> async (db, ctx, item) -> reason or None
 STILL_PAYABLE: Dict = {}
 
@@ -139,8 +140,32 @@ async def _refunds_waiting(db, ctx, search, ids, skip, limit):
     return found[skip:skip + limit], len(found)
 
 
+async def _labour_cess_waiting(db, ctx, search, ids, skip, limit):
+    """Cess collected with building permits, handed over by the town planning office for the welfare board, once it is in the books (SRS BPM-FR-009)."""
+    from app.api.v1.bpm.rules import settings_of
+    module, setup = MODULES["BPM"], await module_setup(db, ctx.tenant_id, "BPM")
+    code = (await module.account_codes(db, ctx.tenant_id))["LABOUR_CESS"]
+    head = (await head_map(db, ctx.tenant_id, "BPM")).get(code)
+    fund = await db.scalar(select(FinFund).where(FinFund.id == (setup.get("fundId") or "")))
+    if head is None or fund is None:
+        return [], 0
+    L, R = module.ledger, BpmCessRemit
+    unposted = select(BpmCessItem.remit_id).join(L, L.ref_no == BpmCessItem.app_no).where(BpmCessItem.tenant_id == ctx.tenant_id, L.tenant_id == ctx.tenant_id, L.component == "LABOUR_CESS",
+                                                                                         module._unposted(ctx.tenant_id))
+    stmt = select(R).where(R.tenant_id == ctx.tenant_id, R.id.notin_(_taken(ctx, "LABCESS")), R.id.notin_(unposted))
+    if ids is not None:
+        stmt = stmt.where(R.id.in_(ids))
+    if _like(search):
+        stmt = stmt.where(R.remit_no.ilike(_like(search)))
+    rows, total = await paginate(db, stmt.order_by(R.created_at), skip, limit)
+    payee = (await settings_of(db, ctx.tenant_id))["cess"]["payee"]
+    return [{"kind": "LABCESS", "refId": r.id, "reference": r.remit_no, "payee": payee, "detail": f"Labour cess collected with {r.permits} building permit{'' if r.permits == 1 else 's'} up to {r.upto:%d %b %Y}",
+             "amount": float(r.amount), "date": r.created_at.date(), "fund": fund, "headId": head.id, "functionId": setup.get("functionId"), "vendor": None, "named": True, "challan": True} for r, in rows], total
+
+
 # the other registers (payroll, loans, GST) add their own lists of what is waiting
-WAITING = {"BILL": _bills_waiting, "ADVANCE": _advances_waiting, "DEDUCTION": _deductions_waiting, "REFUND": _refunds_waiting}
+WAITING = {"BILL": _bills_waiting, "ADVANCE": _advances_waiting, "DEDUCTION": _deductions_waiting, "REFUND": _refunds_waiting,
+           "LABCESS": _labour_cess_waiting}
 
 
 def _payable_view(x: Dict) -> Dict:

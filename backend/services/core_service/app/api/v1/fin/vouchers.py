@@ -28,7 +28,7 @@ router = APIRouter()
 
 EDITABLE = ("DRAFT", "REJECTED")
 # vouchers written by the module postings: a mistake is corrected in the module, which posts the correction
-MODULE_SOURCES = ("PTX", "WTR", "TRL", "UCH", "TPL")
+MODULE_SOURCES = ("PTX", "WTR", "TRL", "UCH", "TPL", "BPM", "FNC")
 # called with (db, ctx, voucher) after a voucher is posted by approval, so other parts of Finance can act on it
 POSTED_HOOKS: list = []
 # called with (db, ctx, voucher) before a reversal is prepared; each returns why it may not be reversed, or None

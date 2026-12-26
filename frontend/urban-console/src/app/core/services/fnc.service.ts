@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable, defer } from 'rxjs';
+import { Observable, defer, throwError } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { KeycloakAuthService } from './keycloak.service';
 import { environment } from '../../../environments/environment';
@@ -23,14 +23,14 @@ export class FncService {
     });
   }
 
-  private headers(): HttpHeaders {
+  private headers(json = true): HttpHeaders {
     const city = this.authService.getSubTenantId() || sessionStorage.getItem('urban_sub_tenant') || '';
     return new HttpHeaders({
       Authorization: `Bearer ${this.authService.getToken()}`,
       'X-Tenant-ID': city || this.authService.getTenantId(),
       'X-Sub-Tenant-ID': city,
       'X-Silent-Request': 'true',
-      'Content-Type': 'application/json',
+      ...(json ? { 'Content-Type': 'application/json' } : {}),
     });
   }
 
@@ -45,5 +45,14 @@ export class FncService {
 
   post<T = any>(path: string, body: any = {}): Observable<T> {
     return this.track(this.http.post<T>(`${this.baseUrl}${path}`, body, { headers: this.headers() }));
+  }
+
+  put<T = any>(path: string, body: any): Observable<T> {
+    return this.track(this.http.put<T>(`${this.baseUrl}${path}`, body, { headers: this.headers() }));
+  }
+
+  /** Nothing is attached to a Fire NOC here yet. */
+  upload(): Observable<{ ref: string }> {
+    return throwError(() => new Error('Files cannot be attached here.'));
   }
 }

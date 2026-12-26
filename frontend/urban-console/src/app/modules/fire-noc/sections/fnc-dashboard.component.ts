@@ -1,12 +1,13 @@
 import { AfterViewInit, Component, ElementRef, OnDestroy, ViewChild, computed, inject, output, signal } from '@angular/core';
 import * as L from 'leaflet';
 import { FncService } from '../../../core/services/fnc.service';
+import { FrameContextService } from '../../../shared/frame/frame-context.service';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { FncApplication, GRADES, GRADE_VAR, dateTimeText, dayText, errorText, gradeText, rupees, rupeesShort, statusText, tokenColour } from '../fnc-utils';
 
 interface Dash {
-  figures: { total: number; pending: number; inspections: number; live: number; expiring: number; rejected: number; feesCollected: number; avgDaysToIssue: number | null; highRiskLive: number };
+  figures: { total: number; pending: number; inspections: number; live: number; expiring: number; rejected: number; feesCollected: number; late: number; fromPermits: number; deficient: number; deficientOverdue: number; avgDaysToIssue: number | null; highRiskLive: number };
   pipeline: { status: string; count: number }[];
   grades: { grade: string; count: number }[];
   occupancies: { code: string; en: string; count: number }[];
@@ -33,7 +34,7 @@ interface Dash {
       <div class="fnc-top">
       <section class="fnc-hero" aria-label="Fire NOCs at a glance">
         <div class="fnc-hero-text">
-          <span class="fnc-hero-kicker"><app-icon name="ri-fire-line" [size]="18"></app-icon> Fire safety, Greater Warangal</span>
+          <span class="fnc-hero-kicker"><app-icon name="ri-fire-line" [size]="18"></app-icon> Fire safety, {{ frame.cityName() }}</span>
           <h1>{{ heroLine() }}</h1>
           <p>{{ heroSub() }}</p>
           <div class="pj-btn-row">
@@ -216,6 +217,7 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
   private mini?: L.Map;
   readonly navigate = output<string>();
   private fnc = inject(FncService);
+  readonly frame = inject(FrameContextService);
   readonly d = signal<Dash | null>(null);
   readonly failed = signal(false);
   readonly grades = GRADES;
@@ -241,7 +243,8 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
   readonly figures = computed(() => {
     const f = this.d()?.figures;
     return [
-      { label: 'Waiting for a decision', value: f?.pending ?? '–', icon: 'ri-time-line', go: 'applications', alert: false },
+      { label: f?.late ? `Waiting for a decision, ${f.late} late` : 'Waiting for a decision', value: f?.pending ?? '–', icon: 'ri-time-line', go: 'applications', alert: !!f?.late },
+      { label: 'Asked for by Building Permissions', value: f?.fromPermits ?? '–', icon: 'ri-home-gear-line', go: 'applications/permits', alert: false },
       { label: 'At inspection', value: f?.inspections ?? '–', icon: 'ri-shield-check-line', go: 'applications/inspection', alert: false },
       { label: 'Expiring soon', value: f?.expiring ?? '–', icon: 'ri-alarm-warning-line', go: 'applications/expiring', alert: !!f?.expiring },
       { label: 'Fees collected', value: rupeesShort(f?.feesCollected), icon: 'ri-money-rupee-circle-line', go: 'applications', alert: false },

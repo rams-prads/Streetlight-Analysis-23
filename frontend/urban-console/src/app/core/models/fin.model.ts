@@ -731,7 +731,7 @@ export interface FinAdvance {
   can?: { approve: boolean; reject: boolean; receive: boolean };
 }
 
-export type FinPayKind = 'BILL' | 'ADVANCE' | 'DEDUCTION' | 'REFUND' | 'SALARY' | 'PAYDED' | 'LOANPRIN' | 'LOANINT' | 'GSTTAX' | 'BONDPRIN' | 'BONDINT';
+export type FinPayKind = 'BILL' | 'ADVANCE' | 'DEDUCTION' | 'REFUND' | 'SALARY' | 'PAYDED' | 'LOANPRIN' | 'LOANINT' | 'GSTTAX' | 'BONDPRIN' | 'BONDINT' | 'LABCESS';
 
 export interface FinPayable {
   kind: FinPayKind;

@@ -1,10 +1,10 @@
 # Module gap map
 
-What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 26 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 10, 16, 17 and 19 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 003, 005 to 014, 017, 019, 021 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037; FIN-FR-001, 015, 024 and 027; and all of UCH and TPL) have been built since and are counted here.
+What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 26 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 10, 12, 16, 17 and 19 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 003, 005 to 014, 017, 019, 021 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037; FIN-FR-001, 015, 024 and 027; BPM-FR-006, 009, 010, 011, 015 and 016; FNC-FR-003, 004 and 013; and all of UCH and TPL) have been built since and are counted here.
 
 ## 1. Summary
 
-Of the 401 requirements checked, 157 are built, 71 are partly built and 173 are missing. Document Management (31 requirements) is left out, as agreed.
+Of the 401 requirements checked, 164 are built, 65 are partly built and 172 are missing. Document Management (31 requirements) is left out, as agreed.
 
 How to read the marks:
 
@@ -25,9 +25,9 @@ The marks come from reading the code, tables, screens and tests.
 | DMS Document Management | 1 | 2026-11-30 to 2027-04-19 | 330 | 31 | left out |  |  |
 | TRL Trade Licences | 2 | 2027-03-04 to 2027-08-17 | 314 | 26 | 16 | 10 | 0 |
 | UCH User Charges | 2 | 2027-03-04 to 2027-08-17 | 274 | 22 | 15 | 7 | 0 |
-| BPM Building Permissions | 2 | 2027-03-04 to 2027-08-17 | 335 | 25 | 1 | 15 | 9 |
+| BPM Building Permissions | 2 | 2027-03-04 to 2027-08-17 | 335 | 25 | 5 | 12 | 8 |
 | TPL Town Planning | 2 | 2027-03-04 to 2027-08-17 | 288 | 24 | 16 | 8 | 0 |
-| FNC Fire NOC | 2 | 2027-03-04 to 2027-08-17 | 212 | 18 | 3 | 10 | 5 |
+| FNC Fire NOC | 2 | 2027-03-04 to 2027-08-17 | 212 | 18 | 6 | 7 | 5 |
 | SWM Solid Waste | 3 | 2027-07-06 to 2027-12-17 | 203 | 19 | 0 | 0 | 19 |
 | ENG Engineering Projects | 3 | 2027-07-06 to 2027-12-17 | 213 | 21 | 0 | 0 | 21 |
 | SLM Street Lights | 3 | 2027-07-06 to 2027-12-17 | 137 | 13 | 0 | 0 | 13 |
@@ -37,7 +37,7 @@ The marks come from reading the code, tables, screens and tests.
 | MPM Municipal Property | 4 | 2027-11-05 to 2028-04-19 | 171 | 15 | 0 | 0 | 15 |
 | LGL Legal Cases | 4 | 2027-11-05 to 2028-04-19 | 161 | 17 | 0 | 0 | 17 |
 | GSC Government Schemes | 4 | 2027-11-05 to 2028-04-19 | 166 | 14 | 0 | 0 | 14 |
-| **Total** | | | | **432** | **157** | **71** | **173** |
+| **Total** | | | | **432** | **164** | **65** | **172** |
 
 ## 2. What to know before choosing the order
 
@@ -95,7 +95,7 @@ These can be built only as far as a stand-in until someone provides access: What
 
 No existing table will be changed without your agreement.
 
-- **RTI fees and Building Permission fees and penalties are stored as floating-point numbers** (`grv_rti_applications`, `bpm_applications`). Correcting that means changing the column type. New work will use exact decimals, but these columns stay as they are until you decide.
+- **RTI fees and Building Permission fees and penalties are stored as floating-point numbers** (`grv_rti_applications`, `bpm_applications`). Correcting that means changing the column type. New work uses exact decimals, and the money books of Building Permissions now do too, but these columns stay as they are until you decide.
 - Everything in Stage A below looks possible with new tables only.
 
 ## 3. Module by module
@@ -324,11 +324,11 @@ No code. The road register (ENG-FR-016) is used by nine other modules.
 
 Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
 
-1 built, 15 partly built, 9 missing.
+5 built, 12 partly built, 8 missing.
 
-Tests: two files: a permit from start to finish, and what the city's plan says about its plot. The main path works and it asks Town Planning about every plot placed on the map. It does not talk to Fire NOC or Finance. Property Tax gets its occupancy certificates.
+Tests: six files: a permit from start to finish, what the city's plan says about its plot, NOCs, money, replies and appeals, and completion. The path works from application to occupancy certificate, and Town Planning, Fire NOC, Finance and Property Tax are connected. What is left is mainly work beside that path: reading drawings, stage photos, RERA, revisions, trees and rainwater. Fees and some rules are samples.
 
-**Built:** 003 Route by size, height and use.
+**Built:** 003 Route by size, height and use; 006 NOCs from other departments (all are asked at the same time, late ones are pushed up, and silence counts as a yes where the law says so. Fire NOC answers by itself; for the others an officer enters the answer until their portals are connected); 009 Fees, cess and mortgage (counter and online, receipts, day close, refunds, posting to Finance, and labour cess paid to the welfare board. The mortgage deed is kept here until Document Management is built); 015 Occupancy certificate (completion notice, papers, final Fire NOC and inspection. Small deviations are charged and the rest go to Town Planning, the mortgage is freed, and the units go to Property Tax); 016 Partial occupancy certificate.
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
@@ -336,19 +336,15 @@ Tests: two files: a permit from start to finish, and what the city's plan says a
 | BPM-FR-002 | Check before applying | Partly | Must | Small | A click on the map brings the zone, road width, limits and the rules from Town Planning, with the route and fees. No search by land number (ULPIN), and rights (TDR) are not shown. | needs TPL, PTX |
 | BPM-FR-004 | Owner, documents and professional | Partly | Must | Medium | Checked by hand on a list. No link to Property Tax, layout status or professional register. | needs DMS*, PTX |
 | BPM-FR-005 | Automatic plan scrutiny | Partly | Must | Large | Rule-by-rule check of typed dimensions, with the zone and road width taken from the city's plan where they are surveyed. Does not read DWG or DXF drawings. | needs TPL |
-| BPM-FR-006 | NOCs from other departments | Partly | Must | Medium | Works out which are needed and records the number. Does not request them, chase delays or read the Fire NOC module. | feeds FNC |
 | BPM-FR-007 | RERA | Missing | Should | Small | Nothing yet. | nothing else |
 | BPM-FR-008 | Site inspection | Partly | Must | Small | Checklist and officer. No position or distance check. | needs DMS* |
-| BPM-FR-009 | Fees, cess and mortgage | Partly | Must | Medium | Fees and cess are worked out, and development rights (TDR) can be used from Town Planning's ledger. Nothing posts to Finance; no mortgage. | needs TPL, DMS*; feeds FIN |
-| BPM-FR-010 | Permit and deemed approval | Partly | Must | Medium | Permit, QR, deemed approval, later check and cancellation work. No public objections, and a cancelled permit is not sent to Town Planning by itself. | needs DMS* |
-| BPM-FR-011 | Shortfall, rejection, appeal | Partly | Must | Medium | Rejection with a reason. No shortfall query with a paused clock, no appeal. | feeds LGL* |
+| BPM-FR-010 | Permit and deemed approval | Partly | Must | Small | Permit, QR, deemed approval, public objections, later check, and cancellation sent to Town Planning all work. Only the blockchain step is absent. | needs DMS* |
+| BPM-FR-011 | Shortfall, rejection, appeal | Partly | Must | Small | One request for everything missing, with the clock stopped until the reply, and an appeal decided by someone else. Appeals are followed here until Legal Cases is built. | feeds LGL* |
 | BPM-FR-012 | Commencement and stages | Partly | Must | Small | Plinth and roof checks. No photos with position. | needs DMS* |
-| BPM-FR-013 | Deviation during construction | Partly | Must | Medium | Worked out from the measured area. No imagery, and not sent to Town Planning by itself. | feeds TPL |
+| BPM-FR-013 | Deviation during construction | Partly | Must | Medium | Worked out from the measured area. The final inspection sends what is beyond the limit to Town Planning; the stage checks do not yet, and there is no imagery. | feeds TPL |
 | BPM-FR-014 | Revision, revalidation, transfer | Missing | Should | Medium | Nothing yet. | needs DMS* |
-| BPM-FR-015 | Occupancy certificate | Partly | Must | Medium | Issued after stages, penalty and NOCs, and handed to Property Tax. No as-built drawings or final Fire NOC check. | feeds PTX, FNC, FIN, TPL |
-| BPM-FR-016 | Partial occupancy certificate | Missing | Should | Small | Nothing yet. | feeds PTX |
 | BPM-FR-017 | Green building incentives | Missing | Should | Small | Nothing yet. | nothing else |
-| BPM-FR-018 | Public map and objections | Partly | Must | Medium | Anyone can check a permit's QR. No public map or objections. | needs TPL |
+| BPM-FR-018 | Public map and objections | Partly | Must | Medium | Anyone can check a permit's QR and object to a self-certified permit online. No public map. | needs TPL |
 | BPM-FR-019 | Dashboards | Partly | Must | Small | There, except delay by agency and collections. | feeds GRV |
 | BPM-FR-020 | Rainwater harvesting certificate | Missing | Must | Medium | Nothing yet. | needs DMS*; feeds PTX, WTR |
 | BPM-FR-021 | Buffer and restricted zones | Partly | Must | Small | Every plot placed on the map is checked against all of Town Planning's areas, and a surveyed prohibited area stops the application. NOCs are named but not requested, and encroachments are not sent on by themselves. | needs TPL |
@@ -517,17 +513,15 @@ No code. Five field modules draw material from it, so it should be first in Phas
 
 Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
 
-3 built, 10 partly built, 5 missing.
+6 built, 7 partly built, 5 missing.
 
-Tests: one end-to-end file. The NOC path works. Audits, enforcement and incidents are not started.
+Tests: one end-to-end file, and the Building Permissions NOC tests also walk it. Provisional and final NOCs, fees and refunds work, and Building Permissions and Finance are connected. Audits, enforcement and incidents are not started.
 
-**Built:** 002 When a NOC is needed, and who issues it; 012 Event NOCs (a road permit records the NOC number, but does not check it here); 014 NOC register with QR.
+**Built:** 002 When a NOC is needed, and who issues it; 003 Provisional NOC (from a building permit or direct, with every block checked against the city's fire rules. The rules are samples based on NBC Part 4); 004 Final NOC; 012 Event NOCs (a road permit records the NOC number, but does not check it here); 013 Fees and refunds; 014 NOC register with QR.
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
 | FNC-FR-001 | State portal or full workflow | Partly | Must | Large | Full workflow only. | outside access (2.5) |
-| FNC-FR-003 | Provisional NOC | Partly | Must | Large | Works with a checklist. No automatic check against NBC Part 4, one NOC for several blocks, or request from Building Permissions. | needs BPM, PTX, TPL |
-| FNC-FR-004 | Final NOC | Partly | Must | Medium | Works with fire tower and command room checks. The decision does not go back to Building Permissions. | needs BPM, PTX |
 | FNC-FR-005 | Renewal | Partly | Must | Small | Renewal and an expiring list. No reminders sent, no periodic inspections. | nothing else |
 | FNC-FR-006 | NOC for establishments | Partly | Must | Medium | Trades can look up a property's NOC. No application of this kind and no link used by Trade Licences. | needs TRL |
 | FNC-FR-007 | Inspection | Partly | Must | Small | Checklist works. No photos, measurements or position. | needs DMS* |
@@ -535,7 +529,6 @@ Tests: one end-to-end file. The NOC path works. Audits, enforcement and incident
 | FNC-FR-009 | Third-party audits | Missing | Should | Medium | Nothing yet. | needs DMS* |
 | FNC-FR-010 | Fire systems monitoring (optional) | Missing | Could | Large | Nothing yet. | nothing else |
 | FNC-FR-011 | Action on unsafe buildings | Missing | Must | Medium | Nothing yet. | needs LGL* |
-| FNC-FR-013 | Fees and refunds | Partly | Must | Small | Fees are exact. Nothing posts to Finance; no refunds. | feeds FIN |
 | FNC-FR-015 | Fire-risk map | Partly | Must | Small | Buildings and hydrants. No water pressure, fire stations or response areas. | needs WTR, ENG*, TPL |
 | FNC-FR-016 | Fire incidents | Missing | Should | Medium | Nothing yet. | needs PTX |
 | FNC-FR-017 | Dashboards | Partly | Must | Small | There, except audits and non-compliant buildings, which come with 009 and 011. | feeds GRV |
@@ -593,7 +586,7 @@ The order follows the plan's phases, and finishes partly built modules before st
 
 | Batch | Work | Requirements | Why here |
 |---|---|---|---|
-| 12 | Building Permissions: tests and links | BPM-FR-006, 009, 010, 011, 015, 016; FNC-FR-003, 004, 013 | The first tests came with Town Planning. What is left is the links to Fire NOC and Finance |
+| 12 (built) | Building Permissions: tests and links | BPM-FR-006, 009, 010, 011, 015, 016; FNC-FR-003, 004, 013 | Fire NOC and Finance are connected. The rest of 010 is only the blockchain step, and of 011 waits for Legal Cases |
 | 13 | Building Permissions: the rest that stands alone | BPM-FR-004, 007, 008, 012, 014, 017, 018, 019, 020, 022, 024 | No Town Planning needed |
 | 14 | Fire NOC: inspections, audits and enforcement | FNC-FR-005, 006, 007, 008, 009, 011, 015, 016, 017 | Needs hydrants from batch 6 |
 | 15 | Trade Licences: links and small gaps | TRL-FR-002, 007, 009, 011, 016, 018, 019, 020, 021, 023 | Needs segments from batch 9 |
@@ -604,7 +597,7 @@ The order follows the plan's phases, and finishes partly built modules before st
 |---|---|---|
 | 16 (built) | User Charges (UCH), all 22 requirements | What is left of 005, 010, 011, 012, 013, 019 and 020 is built with the module it waits for |
 | 17 (built) | Town Planning (TPL): zoning rules, layers, zone check and buffer zones (001, 002, 003, 023) | Building Permissions uses these now |
-| 18 (started) | Building Permissions parts that need Town Planning: BPM-FR-002, 005, 013, 021 | The plot check is connected. Left: search by land number, sending deviations and cancelled permits on, and reading drawings |
+| 18 (started) | Building Permissions parts that need Town Planning: BPM-FR-002, 005, 013, 021 | The plot check is connected. Left: search by land number, sending deviations found at the stage checks on, and reading drawings |
 | 19 (built) | Rest of Town Planning | What is left of TPL-FR-005, 009, 013, 014 is built with the module it waits for. TPL-FR-015 lacks only the blockchain step |
 | 20 | Outside connections: BPM-FR-001, 023, 025; FNC-FR-001, 010, 018; TPL-FR-006, 018, 024 | Waits for access. BPM-FR-025 waits for Government Schemes |
 
@@ -620,4 +613,4 @@ PTX-FR-033, WTR-FR-032 and the last part of GRV-FR-022 wait for the Document Man
 
 ### Next pick
 
-Batches 1 to 10, 16, 17 and 19 are built, so Phase 1 is finished except for Document Management, its outside connections (batch 11) and the parts that wait for later modules. Next is Building Permissions (batches 12, 13 and 18), which has the most left to do in Phase 2 and now has Town Planning to rely on. Then Fire NOC inspections and enforcement (batch 14), and the small gaps in Trade Licences (batch 15).
+Batches 1 to 10, 12, 16, 17 and 19 are built, so Phase 1 is finished except for Document Management, its outside connections (batch 11) and the parts that wait for later modules. Next is the rest of Building Permissions (batches 13 and 18), which has the most left to do in Phase 2. Then Fire NOC inspections and enforcement (batch 14), and the small gaps in Trade Licences (batch 15).

@@ -53,7 +53,8 @@ interface Preview {
               <pj-field label="Plot area (sq m)" [hint]="sqYd(m.plotSqm)"><input class="pj-input short" type="number" name="plot" min="1" step="any" [(ngModel)]="m.plotSqm" (ngModelChange)="changed()" required /></pj-field>
               <pj-field label="Width of the road in front (m)" [hint]="sure().road ? 'Taken from the city plan' : ''"><input class="pj-input short" [disabled]="sure().road" type="number" name="road" min="1" step="any" [(ngModel)]="m.roadWidthM" (ngModelChange)="changed()" required /></pj-field>
             </div>
-            <label class="pj-choice"><input type="checkbox" name="water" [(ngModel)]="m.nearWaterBody" (ngModelChange)="changed()" /><span>The plot is near a lake, tank or nala</span></label>
+            <div class="pj-choices"><label class="pj-choice"><input type="checkbox" name="water" [(ngModel)]="m.nearWaterBody" (ngModelChange)="changed()" /><span>The plot is near a lake, tank or nala</span></label>
+            <label class="pj-choice"><input type="checkbox" name="layout" [(ngModel)]="m.approvedLayout" (ngModelChange)="changed()" /><span>The plot is in an approved layout<small class="pj-choice-help">Tick this if it is. Otherwise a charge for open space is added</small></span></label></div>
           </section>
 
           <section class="ptx-home-panel">
@@ -172,7 +173,7 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
 
   private blank(): any {
     return { lat: null, lng: null, projectName: '', address: '', surveyNo: '', wardNo: null, zone: 'R', buildingUse: 'HOUSE', plotSqm: 200, roadWidthM: 9,
-      nearWaterBody: false, heightM: 9, floors: 3, cellars: 0, groundCoverSqm: 120, builtUpSqm: 330, setbackFrontM: 3, setbackRearM: 1.5,
+      nearWaterBody: false, approvedLayout: false, heightM: 9, floors: 3, cellars: 0, groundCoverSqm: 120, builtUpSqm: 330, setbackFrontM: 3, setbackRearM: 1.5,
       setbackSideM: 1.5, parkingSlots: 1, applicantName: '', applicantMobile: '', architectName: '', architectLicence: '', selfCertified: false };
   }
 
@@ -216,7 +217,7 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
     return {
       projectName: preview ? m.projectName || 'Preview' : m.projectName, address: preview ? m.address || 'Preview' : m.address,
       lat: m.lat, lng: m.lng, surveyNo: m.surveyNo || null, wardNo: m.wardNo || null, zone: m.zone, buildingUse: m.buildingUse,
-      plotSqm: n(m.plotSqm, 1) || 1, roadWidthM: n(m.roadWidthM, 1) || 1, nearWaterBody: !!m.nearWaterBody,
+      plotSqm: n(m.plotSqm, 1) || 1, roadWidthM: n(m.roadWidthM, 1) || 1, nearWaterBody: !!m.nearWaterBody, approvedLayout: !!m.approvedLayout,
       heightM: n(m.heightM, 1) || 1, floors: n(m.floors, 1) || 1, cellars: n(m.cellars), groundCoverSqm: n(m.groundCoverSqm, 1) || 1,
       builtUpSqm: n(m.builtUpSqm, 1) || 1, setbackFrontM: n(m.setbackFrontM), setbackRearM: n(m.setbackRearM), setbackSideM: n(m.setbackSideM),
       parkingSlots: n(m.parkingSlots), applicantName: preview ? m.applicantName || 'Preview' : m.applicantName,

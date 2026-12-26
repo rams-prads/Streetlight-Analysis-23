@@ -6,7 +6,7 @@ import { BpmApplication, ROUTE_VAR, dayText, errorText, routeText, rupees, rupee
 
 interface Dash {
   figures: { total: number; inProgress: number; inspections: number; construction: number; ocIssued: number; due: number; deemed: number; postChecks: number; feesCollected: number;
-    penaltiesDue: number; avgDaysSingleWindow: number | null; singleWindowDays: number };
+    penaltiesDue: number; nocsAsked: number; nocsLate: number; withApplicant: number; certificates: number; certificatesLate: number; appeals: number; objections: number; mortgages: number; avgDaysSingleWindow: number | null; singleWindowDays: number };
   pipeline: { status: string; count: number }[];
   routes: { route: string; count: number }[];
   nocs: { code: string; en: string; count: number }[];
@@ -15,6 +15,7 @@ interface Dash {
   deemedList: BpmApplication[];
   upcoming: BpmApplication[];
   deviations: BpmApplication[];
+  certificates: { appNo: string; projectName: string; partName: string | null; state: string; dueAt: string; daysLeft: number | null }[];
 }
 
 const STEP_ICON: { [s: string]: string } = {
@@ -137,7 +138,7 @@ const STEP_ICON: { [s: string]: string } = {
                   <span class="fnc-exp-count"><strong>{{ a.daysLeft }}</strong><small>{{ a.daysLeft === 1 ? 'day' : 'days' }}</small></span>
                   <span class="fnc-feed-main">
                     <strong>{{ a.projectName }}</strong>
-                    <span class="fnc-feed-sub">{{ a.useEn }} · {{ a.floors }} floors</span>
+                    <span class="fnc-feed-sub">{{ a.useEn }} · {{ a.floors }} {{ a.floors === 1 ? 'floor' : 'floors' }}</span>
                     <span class="fnc-feed-meta">
                       <span class="fnc-tag urgent"><app-icon name="ri-error-warning-fill" [size]="14"></app-icon>Decide by {{ dayText(a.decisionDue) }}</span>
                       <span>{{ statusText(a.status) }}@if (a.nocsPending) { · {{ a.nocsPending }} NOC awaited }</span>
@@ -180,6 +181,31 @@ const STEP_ICON: { [s: string]: string } = {
             } @empty {
               <li class="fnc-feed-empty"><span aria-hidden="true"><app-icon name="ri-calendar-line" [size]="28"></app-icon></span><strong>Nothing booked</strong><small>No site inspection is booked.</small></li>
             }
+          </ul>
+        </section>
+      </div>
+
+      <div class="fnc-grid">
+        <section class="ptx-home-panel fnc-panel fnc-feed" aria-labelledby="bpm-certs">
+          <header class="fnc-feed-head">
+            <span class="fnc-feed-icon info" aria-hidden="true"><app-icon name="ri-home-smile-line" [size]="22"></app-icon></span>
+            <div class="fnc-feed-title"><h2 id="bpm-certs">Certificates due <span class="fnc-feed-count">{{ d()?.figures?.certificates ?? 0 }}</span></h2><p>Finished buildings and parts, due 15 days after the notice</p></div>
+            <button type="button" class="fnc-feed-all" (click)="navigate.emit('finished')">See all <app-icon name="ri-arrow-right-line" [size]="16"></app-icon></button>
+          </header>
+          <ul class="fnc-feed-list">
+            @for (c of d()?.certificates || []; track c.appNo + c.partName) {
+              <li><button type="button" class="fnc-exp" [class.urgent]="(c.daysLeft ?? 9) <= 3" (click)="navigate.emit('application/' + c.appNo)">
+                <span class="fnc-exp-count"><strong>{{ days(c.daysLeft) }}</strong><small>{{ (c.daysLeft ?? 0) < 0 ? 'late' : days(c.daysLeft) === 1 ? 'day' : 'days' }}</small></span>
+                <span class="fnc-feed-main"><strong>{{ c.projectName }}</strong><span class="fnc-feed-sub">{{ c.partName || 'The whole building' }}</span>
+                  <span class="fnc-feed-meta"><span class="fnc-tag" [class.urgent]="(c.daysLeft ?? 9) <= 3">Due {{ dayText(c.dueAt) }}</span><span>{{ c.state === 'NOTICE' ? 'To inspect' : c.state === 'FIX' ? 'Owner to put things right' : 'Inspected' }}</span></span></span>
+                <app-icon class="fnc-feed-chev" name="ri-arrow-right-s-line" [size]="20"></app-icon></button></li>
+            } @empty { <li class="fnc-feed-empty"><span aria-hidden="true"><app-icon name="ri-home-smile-line" [size]="28"></app-icon></span><strong>None waiting</strong><small>No owner has said a building is finished.</small></li> }
+          </ul>
+        </section>
+        <section class="ptx-home-panel fnc-panel" aria-labelledby="bpm-also">
+          <div class="ptx-section-head"><h2 id="bpm-also">Also waiting</h2></div>
+          <ul class="bpm-also">
+            @for (w of waiting(); track w.text) { <li><button type="button" [class.alert]="w.alert" (click)="navigate.emit(w.go)"><app-icon [name]="w.icon" [size]="20"></app-icon><span>{{ w.text }}<small>{{ w.note }}</small></span><b>{{ w.n }}</b></button></li> }
           </ul>
         </section>
       </div>
@@ -234,7 +260,7 @@ const STEP_ICON: { [s: string]: string } = {
                   <strong>{{ a.projectName }}</strong>
                   <span class="fnc-feed-sub">{{ worstStage(a) }}</span>
                   <span class="fnc-feed-meta">
-                    <span class="fnc-tag" [class.urgent]="!a.penaltyPaidAt"><app-icon [name]="a.penaltyPaidAt ? 'ri-check-line' : 'ri-scales-3-line'" [size]="14"></app-icon>{{ a.penaltyPaidAt ? 'Penalty paid' : 'Penalty due' }}</span>
+                    <span class="fnc-tag" [class.urgent]="a.penaltyDue > 0"><app-icon [name]="a.penaltyDue > 0 ? 'ri-scales-3-line' : 'ri-check-line'" [size]="14"></app-icon>{{ a.penaltyDue > 0 ? 'To pay' : 'Paid' }}</span>
                     <span>{{ rupees(a.penalty) }}</span>
                   </span>
                 </span>
@@ -281,6 +307,17 @@ export class BpmDashboardComponent implements AfterViewInit {
       { label: 'Fees collected', value: rupeesShort(f?.feesCollected), icon: 'ri-money-rupee-circle-line', go: 'applications', alert: false, money: true },
     ];
   });
+  readonly waiting = computed(() => {
+    const f = this.d()?.figures;
+    return [
+      { text: 'NOCs from other departments', note: f?.nocsLate ? `${f.nocsLate} late` : 'None is late', n: f?.nocsAsked ?? 0, icon: 'ri-file-copy-2-line', go: 'nocs', alert: !!f?.nocsLate },
+      { text: 'Mortgage deeds to check', note: 'Work cannot start before', n: f?.mortgages ?? 0, icon: 'ri-bank-line', go: 'applications/mortgage', alert: false },
+      { text: 'Objections to answer', note: 'Against permits given on the owner’s word', n: f?.objections ?? 0, icon: 'ri-discuss-line', go: 'objections', alert: !!f?.objections },
+      { text: 'Appeals to decide', note: 'By the Commissioner, within 30 days', n: f?.appeals ?? 0, icon: 'ri-scales-3-line', go: 'applications/appeals', alert: false },
+      { text: 'With the applicant', note: 'Asked for something missing, so the 21 days stand still', n: f?.withApplicant ?? 0, icon: 'ri-pause-circle-line', go: 'applications', alert: false },
+    ];
+  });
+  readonly days = (n: number | null) => Math.abs(n ?? 0);
   readonly nocMax = computed(() => Math.max(1, ...(this.d()?.nocs ?? []).map((n) => n.count)));
   readonly monthMax = computed(() => Math.max(1, ...(this.d()?.months ?? []).map((m) => Math.max(m.received, m.approved))));
   readonly routeSummary = computed(() => (this.d()?.routes ?? []).map((r) => `${r.count} ${routeText(r.route).toLowerCase()}`).join(', '));

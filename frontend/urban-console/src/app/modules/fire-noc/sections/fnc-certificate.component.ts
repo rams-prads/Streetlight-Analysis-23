@@ -1,6 +1,7 @@
 import { Component, Input, OnInit, inject, output, signal } from '@angular/core';
 import * as QRCode from 'qrcode';
 import { FncService } from '../../../core/services/fnc.service';
+import { FrameContextService } from '../../../shared/frame/frame-context.service';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { FncApplication, dayText, errorText, gradeText, kindText } from '../fnc-utils';
@@ -25,18 +26,19 @@ import { FncApplication, dayText, errorText, gradeText, kindText } from '../fnc-
         <header class="fnc-cert-head">
           <span class="fnc-cert-seal"><app-icon name="ri-fire-line" [size]="30"></app-icon></span>
           <div>
-            <p class="fnc-cert-org">Greater Warangal Municipal Corporation · Fire Safety Cell</p>
+            <p class="fnc-cert-org">{{ frame.cityName() }}, Fire Safety Cell</p>
             <h1>Fire No Objection Certificate</h1>
             <p class="fnc-cert-kind">{{ kindText(a.kind) }}</p>
           </div>
         </header>
         <div class="fnc-cert-body">
           <div>
-            <p class="fnc-cert-lead">This certifies that the fire safety measures at the premises below were inspected and found in order.</p>
+            <p class="fnc-cert-lead">{{ a.inspectedAt ? 'This certifies that the fire safety measures at the premises below were inspected and found in order.' : 'The fire plan of the building below meets the building code, and there is no objection to building it. A final NOC is needed before anyone moves in.' }}</p>
             <dl class="fnc-cert-facts">
               <div><dt>Certificate number</dt><dd class="pj-mono">{{ a.certificateNo }}</dd></div>
               <div><dt>Premises</dt><dd>{{ a.buildingName }}<br />{{ a.address }}</dd></div>
-              <div><dt>Use</dt><dd>{{ a.occupancyEn }} · {{ a.heightM }} m, {{ a.floors }} floors · up to {{ a.occupants }} people</dd></div>
+              <div><dt>Use</dt><dd>{{ a.occupancyEn }} · {{ a.heightM }} m, {{ a.floors }} {{ a.floors === 1 ? 'floor' : 'floors' }} · up to {{ a.occupants }} people</dd></div>
+              @if ((a.plan?.blocks?.length || 0) > 1) { <div><dt>Blocks</dt><dd>{{ blockNames(a) }}</dd></div> }
               <div><dt>Risk grade</dt><dd>{{ gradeText(a.riskGrade) }} ({{ a.riskScore }} points)</dd></div>
               <div><dt>Issued to</dt><dd>{{ a.applicantName }}</dd></div>
               <div><dt>Issued on</dt><dd>{{ dayText(a.issuedAt) }}</dd></div>
@@ -49,8 +51,13 @@ import { FncApplication, dayText, errorText, gradeText, kindText } from '../fnc-
           </figure>
         </div>
         <section class="fnc-cert-checks">
-          <h2>Measures checked at the joint inspection on {{ dayText(a.inspectedAt) }}</h2>
-          <ul>@for (c of a.checklist; track c.code) { <li>✓ {{ c.en }}</li> }</ul>
+          @if (a.inspectedAt) {
+            <h2>Measures checked at the joint inspection on {{ dayText(a.inspectedAt) }}</h2>
+            <ul>@for (c of a.checklist; track c.code) { <li>✓ {{ c.en }}</li> }@for (t of a.tests || []; track t.code) { <li>✓ {{ t.en }}{{ t.reading != null ? ', ' + t.reading + ' ' + (t.unit || '') : '' }}</li> }</ul>
+          } @else {
+            <h2>Measures to be in place when the building is finished</h2>
+            <ul>@for (c of a.checklist; track c.code) { <li>{{ c.en }}</li> }</ul>
+          }
         </section>
         <footer class="fnc-cert-foot">
           <div><span class="fnc-cert-sign">{{ a.issuedByName }}</span><span>Issuing officer</span></div>
@@ -66,6 +73,7 @@ export class FncCertificateComponent implements OnInit {
   @Input() appNo = '';
   readonly back = output<void>();
   private fnc = inject(FncService);
+  readonly frame = inject(FrameContextService);
   readonly a = signal<FncApplication | null>(null);
   readonly qr = signal('');
   readonly error = signal('');
@@ -90,6 +98,10 @@ export class FncCertificateComponent implements OnInit {
       },
       error: (e) => this.error.set(errorText(e)),
     });
+  }
+
+  blockNames(a: FncApplication): string {
+    return (a.plan?.blocks || []).map((b) => b.name).join(', ');
   }
 
   print(): void {

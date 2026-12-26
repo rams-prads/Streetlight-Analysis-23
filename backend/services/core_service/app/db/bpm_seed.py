@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.bpm import DEFAULT_SETTINGS, fees_for, grant_deemed, nocs_for, plan_check, route_for, utcnow
 from app.core.config import settings
+from app.core.module_kit import commas
 from app.db.bpm_models import BpmApplication, BpmCounter, BpmSetting
 from app.db.models import User
 
@@ -22,7 +23,7 @@ logger = logging.getLogger("urban-bpm")
 TENANT = "GWMC"
 OFFICER = "Ananya Sharma (Town Planning Officer)"
 AUTO = "TS-bPASS (automatic)"
-SHARED = ["commissioner@gwmc.gov.in", "citizen@gmail.com", "planner@gwmc.gov.in"]
+SHARED = ["commissioner@gwmc.gov.in", "citizen@gmail.com", "planner@gwmc.gov.in", "cashier@gwmc.gov.in"]
 
 # name, address, ward, lat, lng, zone, use, plot, road, near water, height, floors, built-up, footprint, front, rear, side, parking,
 # applicant, days ago, stage
@@ -34,7 +35,7 @@ DEMO = [
     ("Small house, Rangampet", "Rangampet, Warangal", 56, 17.9610, 79.6050, "R", "HOUSE", 60, 6, False, 6.5, 2, 88, 44, 1.5, 1, 1, 0, "B. Mallaiah", 110, "commenced"),
     ("Prasad Clinic", "Subedari, Hanamkonda", 48, 18.0025, 79.5545, "C", "INSTITUTIONAL", 450, 12, False, 10, 3, 800, 280, 3, 1.5, 1.5, 12, "Dr. V. Prasad", 95, "approved"),
     ("Anjaneyulu house, Station road", "Station road, Warangal", 35, 17.9685, 79.5950, "R", "HOUSE", 350, 9, False, 10, 3, 600, 200, 3, 1.5, 1.5, 0, "M. Anjaneyulu", 90, "revoked"),
-    ("Mulugu Road Workshop", "Industrial estate, Mulugu road", 56, 17.9950, 79.6100, "I", "INDUSTRIAL", 1500, 12, True, 9, 1, 700, 700, 4, 3, 3, 5, "Telangana Engineering Works", 70, "rejected"),
+    ("Mulugu Road Workshop", "Industrial estate, Mulugu road", 56, 17.9950, 79.6100, "I", "INDUSTRIAL", 1500, 12, True, 9, 1, 700, 700, 4, 3, 3, 5, "Telangana Engineering Works", 40, "rejected"),
     ("Lake View Towers", "Bhadrakali lake road, Warangal", 35, 17.9930, 79.5880, "R", "APARTMENT", 5000, 30, True, 36, 12, 24000, 2200, 9, 9, 9, 250, "Lake View Developers", 55, "inspected"),
     ("Hanamkonda Function Palace", "Hunter road, Hanamkonda", 14, 18.0060, 79.5720, "C", "ASSEMBLY", 4000, 24, False, 12, 2, 5200, 2000, 6, 4, 4, 160, "Palace Events Pvt Ltd", 22, "scrutiny_late"),
     ("Little Angels School", "Kazipet bypass", 22, 17.9760, 79.5000, "P", "INSTITUTIONAL", 3200, 18, False, 14, 4, 6000, 1500, 5, 3, 3, 95, "Little Angels Educational Society", 20, "inspection_set"),
@@ -50,6 +51,20 @@ def _ev(at: datetime.datetime, by: str, action: str, remark: str) -> dict:
 
 
 async def seed_bpm_data(db: AsyncSession) -> None:
+    """The first part of the module, then what was added to it since."""
+    from app.db.bpm_work_seed import seed_bpm_work
+    await _seed_first(db)
+    if settings.ENVIRONMENT != "development":
+        return
+    from app.db.fin_seed import seed_module_posting
+    await seed_module_posting(db, "BPM")
+    await seed_bpm_work(db, TENANT, OFFICER)
+    deemed = await grant_deemed(db, TENANT)
+    if deemed:
+        logger.info("Building Permissions demo: %s deemed approvals.", deemed)
+
+
+async def _seed_first(db: AsyncSession) -> None:
     for key, value in DEFAULT_SETTINGS.items():
         if await db.get(BpmSetting, (TENANT, key)) is None:
             db.add(BpmSetting(tenant_id=TENANT, key=key, value_json=json.dumps(value)))
@@ -94,12 +109,12 @@ async def seed_bpm_data(db: AsyncSession) -> None:
             fee_lines_json=json.dumps(lines), status="FEE_DUE", checklist_json="{}", stages_json="[]", created_at=created, updated_at=created)
         word = {"EXEMPT": "registration only", "INSTANT": "instant approval", "SINGLE_WINDOW": "single window"}[route]
         events = [_ev(created, "K. Venkateshwarlu" if citizen else applicant, "RECEIVED",
-                      f"Plan check passed all {len(checks)} rules; {word}; fee Rs {fee:,.0f}" + (" (self-certified by the owner)" if route == "INSTANT" else ""))]
+                      f"Plan check passed all {len(checks)} rules; {word}; fee Rs {commas(fee)}" + (" (self-certified by the owner)" if route == "INSTANT" else ""))]
         t = created
         if stage not in ("fee_due", "fee_due_citizen"):
             t = created + datetime.timedelta(days=1)
             a.fee_paid_at, a.fee_ref, a.status = t, "SIM-PG-" + secrets.token_hex(4).upper(), "SCRUTINY"
-            events.append(_ev(t, applicant, "FEE_PAID", f"Fee of Rs {fee:,.0f} paid ({a.fee_ref})"))
+            events.append(_ev(t, applicant, "FEE_PAID", f"Fee of Rs {commas(fee)} paid ({a.fee_ref})"))
         if stage == "scrutiny_late":
             a.fee_paid_at = now - datetime.timedelta(days=17)
             events[-1]["at"] = a.fee_paid_at.isoformat() + "Z"
@@ -161,7 +176,7 @@ async def seed_bpm_data(db: AsyncSession) -> None:
                            "remark": None if ok else "An extra floor slab over part of the terrace, not in the approved plan.", "penalty": pen})
             a.penalty = pen
             events.append(_ev(t, OFFICER, "STAGE_CHECKED", f"Roof level: within the plan ({dev:+g}%)" if ok else
-                              f"Roof level: {dev:+g}% over the plan, beyond the {s['deviation']['tolerancePct']}% allowed; compounding penalty Rs {pen:,.0f}"))
+                              f"Roof level: {dev:+g}% over the plan, beyond the {s['deviation']['tolerancePct']}% allowed; compounding penalty Rs {commas(pen)}"))
         a.stages_json = json.dumps(stages)
         if stage == "oc":
             t = t + datetime.timedelta(days=20)
@@ -185,6 +200,3 @@ async def seed_bpm_data(db: AsyncSession) -> None:
         db.add(BpmCounter(tenant_id=TENANT, name=name, value=value))
     await db.commit()
     logger.info("Building Permissions demo: %s applications.", counters["application"])
-    deemed = await grant_deemed(db, TENANT)
-    if deemed:
-        logger.info("Building Permissions demo: %s deemed approvals.", deemed)

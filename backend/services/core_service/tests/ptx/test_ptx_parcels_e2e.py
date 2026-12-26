@@ -232,9 +232,13 @@ async def scenario():
 
             # ---- an occupancy certificate opens the first assessment (PTX-FR-002) ----
             async def permit_with_certificate():
-                rows = (await client.get("/api/v1/bpm/applications", headers=api.h(ADMIN), params={"status": "CONSTRUCTION", "limit": 50})).json()
-                no = next(r["appNo"] for r in rows["items"] if not r["ocNo"])
-                while True:
+                ward = next(r["wardNo"] for r in (await client.get("/api/v1/bpm/applications", headers=api.h(ADMIN), params={"limit": 50})).json()["items"] if r["wardNo"])
+                house = {"wardNo": ward, "projectName": "Test house", "address": "Postal Colony, Hanamkonda", "zone": "R", "buildingUse": "HOUSE", "plotSqm": 200, "roadWidthM": 9, "heightM": 9, "floors": 3, "groundCoverSqm": 120,
+                         "builtUpSqm": 330, "setbackFrontM": 3, "setbackRearM": 1.5, "setbackSideM": 1.5, "parkingSlots": 1, "applicantName": "K. Venkateshwarlu", "applicantMobile": "9000000101", "selfCertified": True}
+                r = await client.post("/api/v1/bpm/applications", headers=api.h(ADMIN), json=house)
+                assert r.status_code == 200, r.text
+                no = r.json()["appNo"]
+                for _ in range(12):
                     a = (await client.get(f"/api/v1/bpm/applications/{no}", headers=api.h(ADMIN))).json()
                     if a["can"]["oc"]:
                         break
@@ -242,11 +246,26 @@ async def scenario():
                         r = await client.post(f"/api/v1/bpm/applications/{no}/pay", headers=api.h(ADMIN), json={})
                         assert r.status_code == 200, r.text
                         continue
-                    if a["can"]["stage"]:
+                    if a["can"]["commence"]:
+                        body = {"action": "COMMENCE"}
+                    elif a["can"]["stage"]:
                         body = {"action": "STAGE", "measuredSqm": a["groundCoverSqm"] if a["nextStage"]["measures"] == "groundCover" else a["builtUpSqm"]}
+                    elif a["can"]["complete"]:
+                        form = (await client.get(f"/api/v1/bpm/applications/{no}/completion", headers=api.h(ADMIN))).json()
+                        photo = await client.post(f"/api/v1/bpm/applications/{no}/files", headers=api.h(ADMIN), files={"file": ("d.png", b"\x89PNG", "image/png")})
+                        papers = [{"code": p["code"], "by": "Er. M. Praveen", "ref": "C-1", "file": photo.json()["ref"] if p.get("file") else None} for p in form["papers"] if p["needed"]]
+                        r = await client.post(f"/api/v1/bpm/applications/{no}/completion", headers=api.h(ADMIN), json={"kind": "FULL", "heightM": a["heightM"], "papers": papers,
+                                              "units": [{"floorNo": n, "name": f"Floor {n}", "use": a["use"], "areaSqm": round(a["builtUpSqm"] / a["floors"], 2)} for n in range(a["floors"])]})
+                        assert r.status_code == 201, r.text
+                        continue
+                    elif a["can"]["inspectFinished"]:
+                        checks = {c["code"]: True for c in (await client.get("/api/v1/bpm/setup", headers=api.h(ADMIN))).json()["completion"]["checks"]}
+                        r = await client.post(f"/api/v1/bpm/applications/{no}/completion/inspect", headers=api.h(ADMIN), json={"builtUpSqm": a["builtUpSqm"], "heightM": a["heightM"], "frontM": a["setbackFrontM"],
+                                              "rearM": a["setbackRearM"], "sideM": a["setbackSideM"], "checks": checks})
+                        assert r.status_code == 200, r.text
+                        continue
                     else:
-                        noc = next(n for n in a["nocs"] if not n.get("ref"))
-                        body = {"action": "NOC", "nocCode": noc["code"], "nocRef": "NOC-1"}
+                        raise AssertionError(f"nothing to do next: {a['status']}, {a['waits']}")
                     r = await client.post(f"/api/v1/bpm/applications/{no}/actions", headers=api.h(ADMIN), json=body)
                     assert r.status_code == 200, r.text
                 r = await client.post(f"/api/v1/bpm/applications/{no}/actions", headers=api.h(ADMIN), json={"action": "OC"})
@@ -257,7 +276,7 @@ async def scenario():
             row = (await api.get("/occupancy-certificates", OFFICER, search=permit["ocNo"]))["items"][0]
             assert row["status"] == "WAITING" and row["builtupSqft"] > 0, row                                        # the link is off: it waits for an officer
             await api.post(f"/occupancy-certificates/{row['id']}/open", {}, CASHIER, expect=403)
-            opened = await api.post(f"/occupancy-certificates/{row['id']}/open", {} if row["wardId"] else {"wardId": (await api.get("/me", OFFICER))["wards"][0]["id"]}, OFFICER)
+            opened = await api.post(f"/occupancy-certificates/{row['id']}/open", {}, OFFICER)
             assert opened["status"] == "OPENED", opened
             first = await api.get(f"/cases/{opened['applicationNo']}", OFFICER)
             assert first["appType"] in ("NEW_ASSESSMENT", "REASSESSMENT") and permit["ocNo"] in str(first["details"])

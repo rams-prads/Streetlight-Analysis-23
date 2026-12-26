@@ -3,8 +3,8 @@
  */
 export const APP_VERSION = {
   name: 'PUROJAS',
-  version: '1.82.0',
-  versionCode: 208,
+  version: '1.83.0',
+  versionCode: 209,
   releaseDate: 'December 2026',
   developer: 'Sagar',
   location: 'Tripura',

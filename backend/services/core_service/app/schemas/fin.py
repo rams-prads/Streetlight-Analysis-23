@@ -92,7 +92,7 @@ class OpeningIn(CamelModel):
 
 class PostingSetupIn(CamelModel):
     begin_date: Optional[datetime.date] = None
-    module: Optional[Literal["PTX", "WTR", "TRL", "UCH", "TPL"]] = None
+    module: Optional[Literal["PTX", "WTR", "TRL", "UCH", "TPL", "BPM", "FNC"]] = None
     fund_id: Optional[str] = None
     function_id: Optional[str] = None
     remittance_bank_id: Optional[str] = None
@@ -104,7 +104,7 @@ class LinkSwitch(CamelModel):
 
 
 class MapIn(CamelModel):
-    module: Literal["PTX", "WTR", "TRL", "UCH", "TPL"]
+    module: Literal["PTX", "WTR", "TRL", "UCH", "TPL", "BPM", "FNC"]
     source_code: str = Field(..., max_length=60)
     account_head_id: str
 
@@ -120,7 +120,7 @@ class BankAccountIn(CamelModel):
 
 
 class BankDepositIn(CamelModel):
-    module: Literal["PTX", "WTR", "TRL", "UCH", "TPL"]
+    module: Literal["PTX", "WTR", "TRL", "UCH", "TPL", "BPM", "FNC"]
     close_ids: List[str] = Field(..., min_length=1, max_length=100)
     bank_account_id: str
     deposit_date: datetime.date
@@ -137,7 +137,7 @@ class DepositConfirmIn(CamelModel):
 
 
 class SettlementIn(CamelModel):
-    module: Literal["PTX", "WTR", "TRL", "UCH", "TPL"]
+    module: Literal["PTX", "WTR", "TRL", "UCH", "TPL", "BPM", "FNC"]
     upto: datetime.date
     bank_account_id: str
     settlement_date: datetime.date
@@ -326,7 +326,7 @@ class AdvanceReturnIn(CamelModel):
 
 class PaymentItemIn(CamelModel):
     kind: Literal["BILL", "ADVANCE", "DEDUCTION", "REFUND", "SALARY", "PAYDED", "LOANPRIN", "LOANINT", "GSTTAX", "BONDPRIN", "BONDINT",
-                  "STAFFDUE"]
+                  "STAFFDUE", "LABCESS"]
     ref_id: str
     payee_name: Optional[str] = Field(None, max_length=150)
     account_number: Optional[str] = Field(None, max_length=30, pattern=r"^([0-9]{6,30})?$")

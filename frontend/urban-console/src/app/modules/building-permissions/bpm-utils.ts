@@ -2,9 +2,33 @@ import { PjTone } from '../../shared/ui';
 
 export { rupees, rupeesShort, dayText, dateTimeText, errorText, tokenColour } from '../fire-noc/fnc-utils';
 import { dayText, dateTimeText, rupees } from '../fire-noc/fnc-utils';
+import { FeeMoney } from '../../shared/fee-desk/fee-utils';
 
 export interface BpmRule { code: string; en: string; required: string; proposed: string; ok: boolean }
-export interface BpmNoc { code: string; en: string; why: string; ref: string | null; at: string | null }
+/** A question to one department: when it was asked, by when it should answer, and what it said. */
+export interface BpmNocAsk {
+  id: string; authority: string; askedAt: string; dueAt: string; late: boolean; daysLeft: number | null; reminders: number; answeredAt: string | null; remark: string | null;
+  linkNo: string | null; state: string; ref: string | null;
+}
+export interface BpmNoc extends Partial<Omit<BpmNocAsk, 'ref'>> { code: string; en: string; why: string; ref: string | null; at: string | null }
+/** One line of the list of questions to departments. */
+export interface BpmNocRow extends BpmNocAsk { appNo: string; name: string; code: string; phase: string; projectName: string; wardNo: number | null }
+export interface BpmShortfall { items: { text: string; answer?: string; files?: string[] }[]; raisedBy: string; raisedAt: string; replyBy: string; repliedAt: string | null; state: string; late: boolean }
+export interface BpmAppeal { appealNo: string; against: string; grounds: string; papers: string[]; filedAt: string; dueAt: string; state: string; decision: string | null; decidedBy: string | null; decidedAt: string | null }
+export interface BpmMortgage {
+  state: string; pct: number; neededSqm: number; areaSqm?: number; where?: string; deedNo?: string; deedDate?: string; office?: string; paper?: string | null; givenBy?: string; checkedBy?: string | null;
+  remark?: string | null; releasedAt?: string | null; releaseNo?: string | null;
+}
+export interface BpmUnit { floorNo: number; name: string; use: string; useEn?: string; areaSqm: number }
+export interface BpmDeviation { code: string; en: string; approved: number; measured: number; pct: number; state: string; charge: number }
+/** A finished building, or a finished part of it, on its way to an occupancy certificate. */
+export interface BpmCompletion {
+  id: string; kind: string; partName: string | null; units: BpmUnit[]; papers: { code: string; en: string; by: string; ref: string; file: string | null }[]; declaredSqm: number; heightM: number; noticeAt: string; dueAt: string;
+  daysLeft: number | null; state: string; inspectedAt: string | null; inspectedBy: string | null; measured: any; checks: BpmCheck[]; photos: string[]; deviations: BpmDeviation[]; charge: number; remark: string | null;
+  conditions: string | null; planningCase: string | null; certificateNo: string | null; verifyCode: string | null; issuedAt: string | null; issuedBy: string | null; fire: BpmNocAsk | null;
+}
+export interface BpmCompletionRow extends BpmCompletion { appNo: string; projectName: string; address: string; wardNo: number | null; applicantName: string; waits: string[] }
+export interface BpmObjection { objectionNo: string; appNo: string; projectName: string; permitNo: string; permitStatus: string; name: string; mobile: string; text: string; filedAt: string; state: string; answer: string | null; answeredBy: string | null; answeredAt: string | null }
 export interface BpmFeeLine { en: string; amount: number; basis: string }
 export interface BpmCheck { code: string; en: string; ok?: boolean | null }
 export interface BpmStage { stage: string; en: string; at: string; by: string; approvedSqm: number; measuredSqm: number; deviationPct: number; ok: boolean; remark: string | null; penalty: number }
@@ -24,15 +48,21 @@ export interface BpmApplication {
   permitNo: string | null; verifyCode: string | null; approvedAt: string | null; approvedByName: string | null; validUntil: string | null;
   commencedAt: string | null; stages: BpmStage[]; nextStage: { code: string; en: string; measures: string } | null;
   penalty: number; penaltyPaidAt: string | null; ocNo: string | null; ocIssuedAt: string | null; events: BpmEvent[]; createdAt: string;
+  penaltyDue: number; seal: string | null; nocsLate: number; paused: boolean; daysPaused: number; waits: string[];
+  objectionsUntil: string | null; objections: number; objectionsOpen: number;
+  shortfall: BpmShortfall | null; appeal: BpmAppeal | null; appealBy?: string | null; mortgage: BpmMortgage | null; completions: BpmCompletion[]; money?: FeeMoney;
   daysOpen: number | null; deemed: boolean; deemedRevokeBy: string | null; decisionDue: string | null; daysLeft: number | null;
   postCheckedAt: string | null; postCheckBy: string | null; postCheckDue: boolean;
-  can?: { pay: boolean; schedule: boolean; inspect: boolean; noc: boolean; approve: boolean; reject: boolean; commence: boolean; stage: boolean; oc: boolean; revoke: boolean; postcheck: boolean };
+  can?: { pay: boolean; schedule: boolean; inspect: boolean; noc: boolean; approve: boolean; reject: boolean; commence: boolean; stage: boolean; oc: boolean; revoke: boolean; postcheck: boolean;
+    ask: boolean; reply: boolean; mortgage: boolean; checkMortgage: boolean; complete: string[]; inspectFinished: boolean; appeal: boolean; accept: boolean; decideAppeal: boolean };
 }
 /** One rule the module applies, and whether it is official, only reported in the press, or a sample the city must replace. */
 export interface BpmSource { code: string; en: string; value: string; status: 'official' | 'reported' | 'sample'; source: string; url: string }
 export interface BpmSetup {
   zones: { code: string; en: string; uses: string[] }[]; uses: { code: string; en: string; parkingPer100Sqm: number }[];
-  routes: any; rules: any; nocs: any[]; fees: any; deviation: any; checklist: BpmCheck[]; stages: any[]; validityYears: number; staff: boolean;
+  routes: any; rules: any; nocs: any[]; fees: any; deviation: any; checklist: BpmCheck[]; stages: any[]; validityYears: number; staff: boolean; cashier: boolean; chief: boolean;
+  shortfall: { askWithinDays: number; replyDays: number }; objections: { days: number }; appeal: { withinDays: number; decideDays: number; to: string };
+  completion: { days: number; papers: { code: string; en: string; file?: boolean; fromHeightM?: number }[]; checks: { code: string; en: string }[] };
   sources: BpmSource[];
 }
 
@@ -45,8 +75,8 @@ export const STATUSES = Object.keys(STATUS);
 export function statusText(s: string): string {
   return STATUS[s]?.[0] || s;
 }
-export function statusTone(a: Pick<BpmApplication, 'status' | 'penalty' | 'penaltyPaidAt'>): PjTone {
-  if (a.status === 'CONSTRUCTION' && a.penalty > 0 && !a.penaltyPaidAt) return 'problem';
+export function statusTone(a: Pick<BpmApplication, 'status' | 'penaltyDue'>): PjTone {
+  if (a.status === 'CONSTRUCTION' && a.penaltyDue > 0) return 'problem';
   return STATUS[a.status]?.[1] || 'neutral';
 }
 
@@ -74,6 +104,11 @@ const ACTIONS: { [a: string]: string } = {
   STAGE_CHECKED: 'Stage inspected', PENALTY_PAID: 'Penalty paid', OC_ISSUED: 'Occupancy certificate issued', REVOKED: 'Permit revoked',
   PLAN_CHANGED: 'The city\'s plan changed', TO_CONFIRM: 'To confirm on site',
   DEEMED_APPROVED: 'Approved by law (21 days)', POST_CHECKED: 'Self-certification verified',
+  NOCS_ASKED: 'Departments asked', NOC_REFUSED: 'NOC refused', NOC_DEEMED: 'NOC taken as given', NOC_REMINDED: 'Department reminded',
+  SHORTFALL: 'Missing things asked for', SHORTFALL_REPLIED: 'Applicant replied', APPEALED: 'Appeal filed', APPEAL_ALLOWED: 'Appeal allowed', APPEAL_DISMISSED: 'Appeal dismissed',
+  DECISION_ACCEPTED: 'Decision accepted', SENT_TO_PLANNING: 'Sent to Town Planning', REFUND_ASKED: 'Refund asked for', OBJECTION: 'Objection from the public', OBJECTION_ANSWERED: 'Objection answered',
+  MORTGAGE: 'Mortgage deed given', MORTGAGE_CHECKED: 'Mortgage deed checked', MORTGAGE_RELEASED: 'Mortgage released', COMPLETION_NOTICE: 'Building finished', FINISHED_CHECKED: 'Finished building inspected',
+  PART_OC_ISSUED: 'Part certificate issued',
 };
 export function actionText(a: string): string {
   return ACTIONS[a] || a;
@@ -118,48 +153,100 @@ export function bpmTrack(a: BpmApplication): BpmStep[] {
   return steps.map((s, i) => ({ label: s.label, icon: s.icon, state: i < at ? 'done' : i === at ? 'now' : 'todo' }));
 }
 
+/** The finished building, or part of it, that waits for its certificate. */
+export function openNotice(a: BpmApplication): BpmCompletion | null {
+  return a.completions.find((c) => c.state !== 'ISSUED') || null;
+}
+
+const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+function shortfallNext(a: BpmApplication, f: BpmShortfall, citizen: boolean): BpmNext {
+  const by = dayText(f.replyBy), n = plural(f.items.length, 'thing');
+  return citizen
+    ? { tone: 'problem', icon: 'ri-mail-unread-line', title: `${n} missing: reply by ${by}`, text: 'Answer everything in one go. Your 21 days stand still until you do.' }
+    : { tone: f.late ? 'problem' : 'pending', icon: 'ri-pause-circle-line', title: f.late ? `No reply since ${by}` : `Waiting for the applicant until ${by}`,
+        text: `${n} asked for. The 21 days stand still: ${plural(Math.max(0, a.daysLeft ?? 0), 'day')} will be left.` };
+}
+
+function mortgageNext(m: BpmMortgage, citizen: boolean): BpmNext | null {
+  const area = `${m.neededSqm} sq m`;
+  if (m.state === 'DUE') return { tone: 'pending', icon: 'ri-bank-line', title: citizen ? `Mortgage ${area} to the city before you build` : `Waiting for the mortgage deed`,
+    text: `${m.pct}% of the built-up area (${area}) is mortgaged to the city by a registered deed. It is freed with the occupancy certificate.` };
+  if (m.state === 'GIVEN') return citizen ? { tone: 'info', icon: 'ri-bank-line', title: 'Your mortgage deed is being checked', text: 'Work can start once the deed is found in order.' }
+    : { tone: 'pending', icon: 'ri-bank-line', title: 'Check the mortgage deed', text: `Deed ${m.deedNo} for ${m.areaSqm} sq m, ${m.where}. Work cannot start before it is in order.` };
+  if (m.state === 'SENT_BACK') return { tone: 'problem', icon: 'ri-bank-line', title: citizen ? 'Correct the mortgage deed' : 'The mortgage deed was sent back', text: m.remark || '' };
+  return null;
+}
+
+function finishedNext(a: BpmApplication, c: BpmCompletion, citizen: boolean): BpmNext {
+  const what = c.kind === 'PART' ? c.partName || 'The finished part' : 'The building';
+  if (c.state === 'NOTICE') return { tone: 'info', icon: 'ri-ruler-2-line', title: citizen ? 'We will inspect what you finished' : `Inspect ${c.kind === 'PART' ? c.partName : 'the finished building'}`,
+    text: `${what}: ${sqm(c.declaredSqm)}. The certificate is due by ${dayText(c.dueAt)}.` };
+  if (c.state === 'FIX') return { tone: 'problem', icon: 'ri-tools-line', title: citizen ? 'Put right what the inspection found' : 'The owner has things to put right',
+    text: citizen ? 'We inspect again once it is done. The points are listed below.' : `Inspect again once it is done${c.planningCase ? '. Town Planning has the case' : ''}.` };
+  if (a.waits.length) return { tone: 'pending', icon: 'ri-file-copy-2-line', title: 'Inspected and in order', text: `Still to come: ${a.waits.join('. ')}.` };
+  return { tone: 'done', icon: 'ri-home-smile-line', title: citizen ? 'Everything is in order' : c.kind === 'PART' ? `Ready: certificate for ${c.partName}` : 'Ready for the occupancy certificate',
+    text: citizen ? 'Your certificate will be issued shortly.' : 'Built as permitted, papers in and nothing owed.' };
+}
+
 /** What happens next, in a sentence: worded for the town planning section, or for the owner when citizen is true. */
 export function bpmNext(a: BpmApplication, citizen = false): BpmNext {
-  const missing = a.checklist.filter((c) => c.ok === false).length;
-  const penaltyDue = a.penalty > 0 && !a.penaltyPaidAt;
+  const missing = a.checklist.filter((c) => c.ok === false).length, refused = a.nocs.filter((n) => n.state === 'REFUSED').length;
   switch (a.status) {
     case 'FEE_DUE':
       return { tone: 'pending', icon: 'ri-wallet-3-line', title: `${rupees(a.fee)} to pay`,
         text: a.route === 'SINGLE_WINDOW' ? 'Once the fee is paid, the plan goes to scrutiny and a site visit.'
           : 'Pay the fee and the permit is issued straight away, on the owner\'s self-certification.' };
     case 'SCRUTINY':
+      if (a.shortfall?.state === 'OPEN') return shortfallNext(a, a.shortfall, citizen);
       return citizen
-        ? { tone: 'info', icon: 'ri-file-search-line', title: 'Your plan is being checked', text: `The town planning section will visit the site. A decision is due within 21 days of payment.` }
+        ? { tone: 'info', icon: 'ri-file-search-line', title: 'Your plan is being checked', text: `The town planning section will visit the site. A decision is due by ${dayText(a.decisionDue)}.` }
         : { tone: a.daysLeft != null && a.daysLeft <= 7 ? 'problem' : 'info', icon: 'ri-calendar-event-line', title: 'Book the site inspection',
           text: `${leftText(a)} Visit the site and check the documents.` };
     case 'INSPECTION':
+      if (a.shortfall?.state === 'OPEN') return shortfallNext(a, a.shortfall, citizen);
       if (!a.inspectedAt) return { tone: 'info', icon: 'ri-map-pin-user-line', title: `Site visit on ${dayText(a.inspectionAt)}`,
         text: citizen ? 'Keep the plot open and the original documents ready.' : `Check the site and ${a.checklist.length} documents and record what was found. ${leftText(a)}` };
       if (missing) return { tone: 'problem', icon: 'ri-error-warning-line', title: `${missing} ${missing === 1 ? 'check' : 'checks'} failed at the site`,
         text: citizen ? 'The town planning section will tell you what to fix.' : 'Reject with the reason, or inspect again once the owner fixes it.' };
-      if (a.nocsPending) return { tone: 'pending', icon: 'ri-file-copy-2-line', title: `Waiting for ${a.nocsPending} ${a.nocsPending === 1 ? 'NOC' : 'NOCs'}`,
-        text: citizen ? 'Other departments must clear the building before the permit is issued.' : `Record each NOC as it comes in. The permit can be issued once all are in. ${leftText(a)}` };
+      if (refused) return { tone: 'problem', icon: 'ri-file-damage-line', title: `${plural(refused, 'department')} refused the NOC`,
+        text: citizen ? 'The town planning section will tell you what to change.' : 'Ask again once the reason is dealt with, or reject the application.' };
+      if (a.nocsPending) return { tone: a.nocsLate ? 'problem' : 'pending', icon: 'ri-file-copy-2-line', title: `Waiting for ${a.nocsPending} ${a.nocsPending === 1 ? 'NOC' : 'NOCs'}${a.nocsLate ? `, ${a.nocsLate} late` : ''}`,
+        text: citizen ? 'Other departments must clear the building before the permit is issued.' : `Late departments are reminded by themselves. The permit can be issued once all are in. ${leftText(a)}` };
+      if (a.waits.length) return { tone: 'pending', icon: 'ri-error-warning-line', title: 'Not ready to approve yet', text: `${a.waits.join('. ')}.` };
       return { tone: 'done', icon: 'ri-shield-check-line', title: citizen ? 'Site visit passed' : 'Ready to approve', text: citizen ? 'Your permit will be issued shortly.' : 'Site, documents and every NOC are in order.' };
-    case 'APPROVED':
+    case 'APPROVED': {
       if (!citizen && a.deemed) return { tone: 'pending', icon: 'ri-scales-3-line', title: 'Approved by law after 21 days',
         text: `No decision was made in time, so the permit was granted automatically. Revoke it by ${dayText(a.deemedRevokeBy)} if it was got by misrepresentation.` };
+      if (!citizen && a.objectionsOpen) return { tone: 'problem', icon: 'ri-discuss-line', title: `${plural(a.objectionsOpen, 'objection')} to answer`,
+        text: 'Someone says what the owner declared is not true. Check it on site before the plan is marked as verified.' };
       if (!citizen && a.postCheckDue) return { tone: 'pending', icon: 'ri-search-eye-line', title: `Verify the self-certified plan by ${dayText(a.postCheckBy)}`,
         text: 'Instant permits are checked after issue. Visit the site; revoke the permit if the self-certification was false.' };
+      const m = a.mortgage && mortgageNext(a.mortgage, citizen);
+      if (m) return m;
       return { tone: 'done', icon: 'ri-file-shield-2-line', title: 'Permit issued',
         text: citizen ? `Tell the town planning section before work starts. Valid until ${dayText(a.validUntil)}.` : `Valid until ${dayText(a.validUntil)}. Waiting for the owner's commencement notice.` };
-    case 'CONSTRUCTION':
-      if (penaltyDue) return { tone: 'problem', icon: 'ri-scales-3-line', title: `Deviation: ${rupees(a.penalty)} penalty`,
-        text: 'The building is bigger than the plan allows. The compounding penalty must be paid before the occupancy certificate.' };
+    }
+    case 'CONSTRUCTION': {
+      if (a.penaltyDue > 0) return { tone: 'problem', icon: 'ri-scales-3-line', title: `${rupees(a.penaltyDue)} to pay for building more than the plan`,
+        text: 'The charge has to be paid before the occupancy certificate.' };
+      if (!citizen && a.objectionsOpen) return { tone: 'problem', icon: 'ri-discuss-line', title: `${plural(a.objectionsOpen, 'objection')} to answer`, text: 'Someone says what the owner declared is not true. Check it on site.' };
+      const c = openNotice(a);
+      if (c) return finishedNext(a, c, citizen);
       if (a.nextStage) return { tone: 'info', icon: 'ri-ruler-2-line', title: `${a.nextStage.en} inspection next`,
-        text: citizen ? 'The town planning section checks the building at each stage.' : `Measure the ${a.nextStage.measures === 'groundCover' ? 'footprint' : 'built-up area'} on site and compare it with the plan.` };
-      return { tone: 'done', icon: 'ri-home-smile-line', title: citizen ? 'Construction checked' : 'Ready for the occupancy certificate',
-        text: a.nocsPending ? `${a.nocsPending} NOC still to come in first.` : 'Every stage matched the plan.' };
+        text: citizen ? `The town planning section checks the building at each stage.${a.can?.complete.length ? ' If a part is finished, you can ask for its certificate.' : ''}` : `Measure the ${a.nextStage.measures === 'groundCover' ? 'footprint' : 'built-up area'} on site and compare it with the plan.` };
+      return { tone: 'pending', icon: 'ri-home-smile-line', title: citizen ? 'Tell us when the building is finished' : 'Waiting for the completion notice',
+        text: 'The as-built drawings and safety certificates go with it. The occupancy certificate follows an inspection.' };
+    }
     case 'OC_ISSUED':
       return { tone: 'done', icon: 'ri-home-smile-line', title: 'Occupancy certificate issued', text: `${a.ocNo} on ${dayText(a.ocIssuedAt)}. The building may be lived in.` };
     case 'REJECTED':
-      return { tone: 'neutral', icon: 'ri-close-circle-line', title: 'Not approved', text: a.decisionRemark || '' };
-    case 'REVOKED':
-      return { tone: 'problem', icon: 'ri-forbid-line', title: 'Permit revoked', text: a.decisionRemark || '' };
+    case 'REVOKED': {
+      const revoked = a.status === 'REVOKED', why = a.decisionRemark || '';
+      if (a.appeal?.state === 'FILED') return { tone: 'pending', icon: 'ri-scales-3-line', title: citizen ? 'Your appeal is being decided' : 'An appeal is waiting', text: `${a.appeal.appealNo}, to be decided by ${dayText(a.appeal.dueAt)}. ${why}` };
+      return { tone: revoked ? 'problem' : 'neutral', icon: revoked ? 'ri-forbid-line' : 'ri-close-circle-line', title: revoked ? 'Permit revoked' : 'Not approved',
+        text: a.appealBy ? `${why}${/[.!?]$/.test(why) ? '' : '.'} ${citizen ? 'You' : 'The applicant'} can appeal until ${dayText(a.appealBy)}.` : why };
+    }
     default:
       return { tone: 'neutral', icon: 'ri-information-line', title: statusText(a.status), text: dateTimeText(a.createdAt) };
   }

@@ -2,20 +2,24 @@ import { Component, Input, OnInit, inject, output, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms';
 import { Page } from '../../../core/models/ptx.model';
 import { BpmService } from '../../../core/services/bpm.service';
+import { Ask, AskDialogComponent } from '../../../shared/register';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PtxOutcome, PtxOutcomeComponent, PtxRegister } from '../../property-tax/shared/ptx-register';
 import {
-  BpmApplication, ROUTES, ROUTE_VAR, STATUSES, actionText, bpmNext, bpmTrack, dateTimeText, dayText, errorText, routeIcon, routeText, rupees, sqm,
+  BpmApplication, BpmSetup, ROUTES, ROUTE_VAR, STATUSES, actionText, bpmNext, bpmTrack, dateTimeText, dayText, errorText, routeIcon, routeText, rupees, sqm,
   statusText, statusTone,
 } from '../bpm-utils';
+import { BpmCompletionComponent } from '../dialogs/bpm-completion.component';
+import { BpmCaseComponent } from '../parts/bpm-case.component';
+import { revokeAsk, stepButtons } from '../bpm-steps';
 
 const VIEW_TEXT: { [v: string]: string } = {
-  due: 'Decide this week', deemed: 'Approved by law', postcheck: 'Instant permits to verify', construction: 'Under construction',
+  due: 'Decide this week', deemed: 'Approved by law', postcheck: 'Instant permits to verify', construction: 'Under construction', appeals: 'Appeals to decide', mortgage: 'Mortgage deeds to check',
 };
 const VIEWS: { [v: string]: { [k: string]: string } } = {
   '': {}, scrutiny: { status: 'SCRUTINY' }, inspection: { status: 'INSPECTION' }, due: { view: 'due' }, deemed: { view: 'deemed' },
-  postcheck: { view: 'postcheck' }, construction: { view: 'construction' },
+  postcheck: { view: 'postcheck' }, construction: { view: 'construction' }, appeals: { view: 'appeals' }, mortgage: { view: 'mortgage' },
 };
 
 /**
@@ -26,7 +30,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
 @Component({
   selector: 'app-bpm-applications',
   standalone: true,
-  imports: [FormsModule, ...PJ_UI, PtxOutcomeComponent, IconComponent],
+  imports: [FormsModule, ...PJ_UI, PtxOutcomeComponent, IconComponent, AskDialogComponent, BpmCompletionComponent, BpmCaseComponent],
   template: `
     @let r = list;
     <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
@@ -70,13 +74,15 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                     <td><button type="button" class="pj-row-link" (click)="openRow(a)">{{ a.projectName }}</button>
                       <span class="pj-cell-sub pj-mono">{{ a.appNo }}</span></td>
                     <td><span class="fnc-grade"><i [style.background]="'var(' + routeVar(a.route) + ')'"></i>{{ routeText(a.route) }}</span></td>
-                    <td class="pj-col-md">{{ a.useEn }}<span class="ptx-cell-note">{{ a.heightM }} m · {{ a.floors }} floors · {{ sqm(a.builtUpSqm) }}</span></td>
+                    <td class="pj-col-md">{{ a.useEn }}<span class="ptx-cell-note">{{ a.heightM }} m · {{ a.floors }} {{ a.floors === 1 ? 'floor' : 'floors' }} · {{ sqm(a.builtUpSqm) }}</span></td>
                     <td class="pj-col-md pj-num">{{ rupees(a.fee) }}</td>
                     <td><pj-tag [tone]="statusTone(a)">{{ statusText(a.status) }}</pj-tag>
                       @if (a.daysLeft != null) { <span class="ptx-cell-note" [class.bpm-late]="a.daysLeft <= 7">{{ a.daysLeft <= 0 ? 'approved by law next' : a.daysLeft + ' days left' }}</span> }
                       @if (a.deemed && a.status === 'APPROVED') { <span class="ptx-cell-note bpm-late">approved by law</span> }
                       @if (a.postCheckDue) { <span class="ptx-cell-note bpm-late">verify by {{ dayText(a.postCheckBy) }}</span> }
-                      @if (a.penalty && !a.penaltyPaidAt) { <span class="ptx-cell-note bpm-late">penalty {{ rupees(a.penalty) }}</span> }</td>
+                      @if (a.penaltyDue > 0) { <span class="ptx-cell-note bpm-late">{{ rupees(a.penaltyDue) }} to pay</span> }
+                      @if (a.shortfall?.state === 'OPEN') { <span class="ptx-cell-note">with the applicant</span> }
+                      @if (a.objectionsOpen) { <span class="ptx-cell-note bpm-late">objection to answer</span> }</td>
                   </tr>
                 }
               </tbody>
@@ -125,16 +131,6 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                 <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('INSPECT')">Save the inspection</button>
                   <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
               }
-              @case ('noc') {
-                <pj-field label="Which NOC came in">
-                  <select class="pj-input" [(ngModel)]="nocCode">
-                    @for (n of pendingNocs(a); track n.code) { <option [value]="n.code">{{ n.en }}</option> }
-                  </select>
-                </pj-field>
-                <pj-field label="Its reference number"><input class="pj-input" [(ngModel)]="nocRef" placeholder="For example FNOC/2026/1234" /></pj-field>
-                <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main fnc-big" [disabled]="!nocRef.trim() || !nocCode" (click)="act('NOC')">Record the NOC</button>
-                  <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
-              }
               @case ('stage') {
                 <pj-field [label]="(a.nextStage?.measures === 'groundCover' ? 'Footprint' : 'Built-up area') + ' measured on site (sq m)'"
                   [hint]="'The plan allows ' + sqm(a.nextStage?.measures === 'groundCover' ? a.groundCoverSqm : a.builtUpSqm) + '; up to 5% more is tolerated'">
@@ -149,25 +145,20 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                 <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-danger fnc-big" [disabled]="!remark.trim()" (click)="act('REJECT')">Reject the application</button>
                   <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
               }
-              @case ('revoke') {
-                <pj-field label="Why the permit is revoked (the owner reads this)"><textarea class="pj-input" rows="2" [(ngModel)]="remark"></textarea></pj-field>
-                <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-danger fnc-big" [disabled]="!remark.trim()" (click)="act('REVOKE')">Revoke the permit</button>
-                  <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
-              }
               @default {
                 <div class="pj-btn-row">
-                  @if (can.pay) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="pay()"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ rupees(a.status === 'FEE_DUE' ? a.fee : a.penalty) }}</button> }
+                  @if (can.pay) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="pay()"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ rupees(a.status === 'FEE_DUE' ? a.fee : a.penaltyDue) }}</button> }
+                  @if (can.oc) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('OC')"><app-icon name="ri-home-smile-line" [size]="20"></app-icon> {{ certificateText(a) }}</button> }
+                  @for (b of steps(a); track b.text) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="b.main" [class.pj-btn-secondary]="!b.main" (click)="b.complete ? finishing.set(a) : asking.set(b.ask!())"><app-icon [name]="b.icon" [size]="20"></app-icon> {{ b.text }}</button> }
                   @if (can.approve) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('APPROVE')"><app-icon name="ri-file-shield-2-line" [size]="20"></app-icon> Issue the building permit</button> }
                   @if (can.schedule) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="mode.set('schedule')"><app-icon name="ri-calendar-event-line" [size]="20"></app-icon> Book the site visit</button> }
                   @if (can.inspect) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!a.inspectedAt" [class.pj-btn-secondary]="!!a.inspectedAt" (click)="startInspect(a)"><app-icon name="ri-clipboard-line" [size]="20"></app-icon> {{ a.inspectedAt ? 'Inspect again' : 'Record the site visit' }}</button> }
-                  @if (can.noc) { <button type="button" class="pj-btn pj-btn-secondary fnc-big" (click)="startNoc(a)"><app-icon name="ri-file-copy-2-line" [size]="20"></app-icon> Record an NOC</button> }
                   @if (can.commence) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('COMMENCE')"><app-icon name="ri-hammer-line" [size]="20"></app-icon> Record work started</button> }
-                  @if (can.stage) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="startStage()"><app-icon name="ri-ruler-2-line" [size]="20"></app-icon> Inspect the {{ a.nextStage?.en?.toLowerCase() }}</button> }
-                  @if (can.oc) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('OC')"><app-icon name="ri-home-smile-line" [size]="20"></app-icon> Issue the occupancy certificate</button> }
-                  @if (a.permitNo) { <button type="button" class="pj-btn pj-btn-secondary fnc-big" (click)="permit.emit(a.appNo)"><app-icon name="ri-file-text-line" [size]="20"></app-icon> {{ a.ocNo ? 'View the certificates' : 'View the permit' }}</button> }
+                  @if (can.stage) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!can.inspectFinished" [class.pj-btn-secondary]="can.inspectFinished" (click)="startStage()"><app-icon name="ri-ruler-2-line" [size]="20"></app-icon> Inspect the {{ a.nextStage?.en?.toLowerCase() }}</button> }
+                  @if (a.permitNo) { <button type="button" class="pj-btn pj-btn-secondary fnc-big" (click)="permit.emit(a.appNo)"><app-icon name="ri-file-text-line" [size]="20"></app-icon> {{ hasCertificate(a) ? 'View the certificates' : 'View the permit' }}</button> }
                   @if (can.reject) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('reject')">Reject</button> }
-                  @if (can.postcheck) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('POSTCHECK')"><app-icon name="ri-search-eye-line" [size]="20"></app-icon> Plan verified on site</button> }
-                  @if (can.revoke) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('revoke')">Revoke the permit</button> }
+                  @if (can.postcheck) { <button type="button" class="pj-btn pj-btn-secondary fnc-big" (click)="act('POSTCHECK')"><app-icon name="ri-search-eye-line" [size]="20"></app-icon> Plan verified on site</button> }
+                  @if (can.revoke) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="asking.set(revokeAsk(a))">Revoke the permit</button> }
                 </div>
                 @if (can.pay) { <p class="fnc-next-note">Test system: payments go through a stand-in gateway and no money moves.</p> }
               }
@@ -193,7 +184,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
           </div>
           <div class="fnc-tile">
             <span class="fnc-tile-label"><app-icon name="ri-building-line" [size]="16"></app-icon> Building</span>
-            <strong>{{ a.heightM }} m · {{ a.floors }} floors</strong>
+            <strong>{{ a.heightM }} m · {{ a.floors }} {{ a.floors === 1 ? 'floor' : 'floors' }}</strong>
             <span class="fnc-tile-note">{{ sqm(a.builtUpSqm) }} built up</span>
           </div>
         </div>
@@ -222,23 +213,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
           </ul>
         </section>
 
-        @if (a.nocs.length) {
-          <section class="fnc-block" aria-labelledby="bpm-nocs">
-            <div class="fnc-block-head">
-              <h3 id="bpm-nocs" class="fnc-block-title">NOCs from other departments</h3>
-              <span class="fnc-count" [class.ok]="!a.nocsPending">{{ a.nocs.length - a.nocsPending }} of {{ a.nocs.length }} in</span>
-            </div>
-            <ul class="bpm-nocs">
-              @for (n of a.nocs; track n.code) {
-                <li [class.ok]="!!n.ref">
-                  <app-icon [name]="n.ref ? 'ri-checkbox-circle-fill' : 'ri-time-line'" [size]="20"></app-icon>
-                  <span><strong>{{ n.en }}</strong><small>{{ n.why }}</small></span>
-                  <span class="bpm-noc-state">{{ n.ref ? n.ref : 'Awaited' }}@if (n.at) { <small>{{ dayText(n.at) }}</small> }</span>
-                </li>
-              }
-            </ul>
-          </section>
-        }
+        <app-bpm-case [a]="a" (ask)="asking.set($event)" />
 
         @if (a.route === 'SINGLE_WINDOW') {
           <section class="fnc-block" aria-labelledby="bpm-site">
@@ -278,11 +253,11 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                 <li><app-icon name="ri-checkbox-blank-circle-line" [size]="20"></app-icon><span><strong>{{ a.nextStage.en }}</strong><small>Not inspected yet</small></span></li>
               }
               <li [class.done]="!!a.ocNo"><app-icon [name]="a.ocNo ? 'ri-checkbox-circle-fill' : 'ri-checkbox-blank-circle-line'" [size]="20"></app-icon>
-                <span><strong>Occupancy certificate</strong><small>{{ a.ocNo ? a.ocNo + ' · ' + dayText(a.ocIssuedAt) : 'After every stage matches the plan' }}</small></span></li>
+                <span><strong>Occupancy certificate</strong><small>{{ a.ocNo ? a.ocNo + ' · ' + dayText(a.ocIssuedAt) : 'After the finished building is inspected' }}</small></span></li>
             </ol>
             @if (a.penalty) {
-              <p class="bpm-penalty" [class.paid]="!!a.penaltyPaidAt"><app-icon name="ri-scales-3-line" [size]="18"></app-icon>
-                Compounding penalty {{ rupees(a.penalty) }} · {{ a.penaltyPaidAt ? 'paid ' + dayText(a.penaltyPaidAt) : 'not paid yet' }}</p>
+              <p class="bpm-penalty" [class.paid]="!(a.penaltyDue > 0)"><app-icon name="ri-scales-3-line" [size]="18"></app-icon>
+                {{ rupees(a.penalty) }} charged for building more than the plan, {{ a.penaltyDue > 0 ? rupees(a.penaltyDue) + ' not paid yet' : 'paid ' + dayText(a.penaltyPaidAt) }}</p>
             }
           </section>
         }
@@ -316,24 +291,31 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
           </ol>
         </section>
       }
+      <!-- inside the panel: an open panel makes everything outside it unreachable -->
+      @if (asking(); as q) { <pj-ask [ask]="q" [api]="bpm.at(open()?.appNo || '')" (closed)="answered($event)" /> }
+      @if (finishing(); as f) { <app-bpm-completion [a]="f" (closed)="answered($event)" /> }
     </pj-side-panel>
   `,
 })
 export class BpmApplicationsComponent implements OnInit {
   @Input() view = '';
+  /** One application to open straight away, when another page sent the person here. */
+  @Input() openNo = '';
   readonly permit = output<string>();
-  private bpm = inject(BpmService);
+  readonly bpm = inject(BpmService);
+  readonly setup = signal<BpmSetup | null>(null);
+  readonly asking = signal<Ask | null>(null);
+  readonly finishing = signal<BpmApplication | null>(null);
+  readonly revokeAsk = revokeAsk;
   readonly notice = signal<PtxOutcome | null>(null);
   readonly open = signal<BpmApplication | null>(null);
-  readonly mode = signal<'' | 'schedule' | 'inspect' | 'noc' | 'stage' | 'reject' | 'revoke'>('');
+  readonly mode = signal<'' | 'schedule' | 'inspect' | 'stage' | 'reject'>('');
   list!: PtxRegister<BpmApplication>;
   readonly stages = STATUSES;
   readonly routes = ROUTES;
   ticks: { [code: string]: boolean } = {};
   when = '';
   remark = '';
-  nocCode = '';
-  nocRef = '';
   measured: number | null = null;
   readonly statusText = statusText;
   readonly statusTone = statusTone;
@@ -351,7 +333,41 @@ export class BpmApplicationsComponent implements OnInit {
       { status: (v: string) => statusText(v), route: (v: string) => routeText(v),
         view: (v: string) => VIEW_TEXT[v] || v } as any);
     this.list.limit.set(10);
+    this.bpm.get<BpmSetup>('/setup').subscribe({ next: (s) => this.setup.set(s), error: () => undefined });
+    if (this.openNo) {
+      this.list.search.set(this.openNo);
+      this.bpm.get<BpmApplication>(`/applications/${encodeURIComponent(this.openNo)}`).subscribe({ next: (a) => this.openRow(a), error: (e) => this.notice.set({ tone: 'error', text: errorText(e) }) });
+    }
     this.list.load();
+  }
+
+  steps(a: BpmApplication) {
+    const s = this.setup();
+    return s ? stepButtons(a, s) : [];
+  }
+
+  hasCertificate(a: BpmApplication): boolean {
+    return !!a.ocNo || a.completions.some((c) => c.state === 'ISSUED');
+  }
+
+  certificateText(a: BpmApplication): string {
+    const c = a.completions.find((x) => x.state === 'READY');
+    return c?.kind === 'PART' ? `Issue the certificate for ${c.partName}` : 'Issue the occupancy certificate';
+  }
+
+  /** After a form: the application as it now stands, or as fetched again when the answer was about something else. */
+  answered(done: { text: string; answer: any } | null): void {
+    this.asking.set(null);
+    this.finishing.set(null);
+    if (!done) return;
+    this.done(done.answer?.appNo && done.answer?.events ? done.answer : this.open()!, done.text);
+    this.refresh();
+  }
+
+  /** Receipts and refunds come only with one application, so it is read again after every step. */
+  private refresh(): void {
+    const no = this.open()?.appNo;
+    if (no) this.bpm.get<BpmApplication>(`/applications/${encodeURIComponent(no)}`).subscribe({ next: (x) => { if (this.open()?.appNo === no) this.open.set(x); }, error: () => undefined });
   }
 
   routeVar(r: string): string {
@@ -374,10 +390,6 @@ export class BpmApplicationsComponent implements OnInit {
     return a.checklist.filter((c) => c.ok === true).length;
   }
 
-  pendingNocs(a: BpmApplication) {
-    return a.nocs.filter((n) => !n.ref);
-  }
-
   openRow(a: BpmApplication): void {
     this.mode.set('');
     this.list.open(a);
@@ -386,15 +398,9 @@ export class BpmApplicationsComponent implements OnInit {
   }
 
   startInspect(a: BpmApplication): void {
-    this.ticks = Object.fromEntries(a.checklist.map((c) => [c.code, c.ok !== false]));
+    this.ticks = Object.fromEntries(a.checklist.map((c) => [c.code, c.ok === true]));
     this.remark = '';
     this.mode.set('inspect');
-  }
-
-  startNoc(a: BpmApplication): void {
-    this.nocCode = this.pendingNocs(a)[0]?.code || '';
-    this.nocRef = '';
-    this.mode.set('noc');
   }
 
   startStage(): void {
@@ -406,10 +412,12 @@ export class BpmApplicationsComponent implements OnInit {
   pay(): void {
     const a = this.open();
     if (!a) return;
-    const penalty = a.status !== 'FEE_DUE';
+    const penalty = a.status !== 'FEE_DUE' && a.penaltyDue;
     this.bpm.post<BpmApplication>(`/applications/${a.appNo}/pay`).subscribe({
-      next: (x) => this.done(x, penalty ? `Penalty of ${rupees(x.penalty)} paid.`
-        : x.permitNo ? `Paid ${rupees(x.fee)}. Permit ${x.permitNo} issued straight away.` : `Paid ${rupees(x.fee)}. The plan goes to scrutiny next.`),
+      next: (x) => {
+        this.done(x, penalty ? `${rupees(penalty)} paid.` : x.permitNo ? `Paid ${rupees(x.fee)}. Permit ${x.permitNo} issued straight away.` : `Paid ${rupees(x.fee)}. The plan goes to scrutiny next.`);
+        this.refresh();
+      },
       error: (e) => this.notice.set({ tone: 'error', text: errorText(e) }),
     });
   }
@@ -420,24 +428,23 @@ export class BpmApplicationsComponent implements OnInit {
     const body: any = { action, remark: this.remark };
     if (action === 'SCHEDULE') body.inspectionAt = new Date(this.when).toISOString();
     if (action === 'INSPECT') body.checklist = this.ticks;
-    if (action === 'NOC') Object.assign(body, { nocCode: this.nocCode, nocRef: this.nocRef });
     if (action === 'STAGE') body.measuredSqm = Number(this.measured);
     this.bpm.post<BpmApplication>(`/applications/${a.appNo}/actions`, body).subscribe({
       next: (x) => {
-        const last = x.stages[x.stages.length - 1];
+        const last = x.stages[x.stages.length - 1], had = new Set(a.completions.filter((c) => c.state === 'ISSUED').map((c) => c.id));
+        const issued = x.completions.find((c) => c.state === 'ISSUED' && !had.has(c.id));
         const text: { [k: string]: string } = {
           SCHEDULE: `Site inspection booked for ${dateTimeText(x.inspectionAt)}.`,
           INSPECT: x.checklist.every((c) => c.ok) ? 'Site visit saved: everything is in order.' : 'Site visit saved. Some checks failed.',
-          NOC: 'NOC recorded.',
           APPROVE: `Building permit ${x.permitNo} issued, valid until ${dayText(x.validUntil)}.`,
           REJECT: 'Application rejected. The owner is told why.',
           COMMENCE: 'Work start recorded. Stage inspections follow.',
           STAGE: last?.ok ? `${last.en} matches the plan (${last.deviationPct}%).` : `${last?.en}: ${last?.deviationPct}% over the plan. Penalty ${rupees(last?.penalty)}.`,
-          OC: `Occupancy certificate ${x.ocNo} issued.`,
-          REVOKE: 'Permit revoked. The owner is told why.',
+          OC: x.ocNo ? `Occupancy certificate ${x.ocNo} issued.` : `Certificate ${issued?.certificateNo} issued for ${issued?.partName}.`,
           POSTCHECK: 'Self-certified plan verified on site.',
         };
         this.done(x, text[action]);
+        this.refresh();
       },
       error: (e) => this.notice.set({ tone: 'error', text: errorText(e) }),
     });
@@ -448,7 +455,7 @@ export class BpmApplicationsComponent implements OnInit {
     this.mode.set('');
     this.remark = '';
     this.when = '';
-    this.notice.set({ tone: x.status === 'CONSTRUCTION' && x.penalty && !x.penaltyPaidAt ? 'error' : 'ok', text });
+    this.notice.set({ tone: x.status === 'CONSTRUCTION' && x.penaltyDue > 0 ? 'error' : 'ok', text });
     this.list.load();
   }
 }

@@ -14,31 +14,32 @@ decided within 21 days). Environmental clearance from 20,000 sq m built up follo
 Fire NOC above 15 m matches the Fire NOC module. Setbacks, height by road width, coverage, parking, fees and the deviation
 penalty are simplified sample rules, flagged `isSample`, until the city enters its own tables (G.O.Ms.No.168 of 2012 and
 later amendments).
+
+This file holds the city's rules and what is worked out from them. The pages are in desk.py, nocs.py (other departments), replies.py (the shortfall,
+appeals and objections) and works.py (mortgage, completion, certificates, labour cess); the money is in money.py.
 """
 import datetime
 import json
 import math
 import secrets
-from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from pydantic import Field
-from sqlalchemy import func, or_, select
+from fastapi import Depends, Header, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.ptx.occupancy import open_by_link, receive_certificate
-from app.api.v1.tpl.link import plan_at, remember, remembered
 from app.api.v1.tpl.rules import bpm_settings, set_on
 from app.core.auth import get_current_tenant, get_current_user
+from app.core.module_kit import commas, utcnow
+from app.core.tpl_calc import document_code
 from app.db.bpm_models import BpmApplication, BpmCounter, BpmSetting
-from app.db.session import get_read_db, get_write_db
-from app.schemas.auth import CamelModel
 
-router = APIRouter(prefix="/bpm", tags=["Building Permissions"])
+from .more import NOTHING, More, loads, more_of, paused, penalty_due, running
 
-STAFF_ROLES = {"town_planner", "super_admin", "system_admin", "commissioner"}
+CHIEF_ROLES = {"super_admin", "system_admin", "commissioner"}
+STAFF_ROLES = CHIEF_ROLES | {"town_planner"}
 OPEN = ("FEE_DUE", "SCRUTINY", "INSPECTION")
 DEEMED_BY = "Deemed approval (TS-bPASS, 21 days)"
 
@@ -97,10 +98,51 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "developmentPerSqm": 30,
         "bettermentPerSqmPlot": 50,
         "scrutinyFlat": 1000,
+        # city level impact fee: buildings that bring people and traffic, from a size upwards
+        "impactPerSqm": {"COMMERCIAL": 50, "MIXED": 25, "ASSEMBLY": 50}, "impactFromSqm": 2000,
+        # a plot outside an approved layout never gave land for parks, so it pays this share of the land's value instead
+        "openSpacePct": 14, "landValuePerSqm": 5000,
         # labour welfare cess: 1% of the cost of construction (official rate); the cost per sq m used to estimate it is a sample
         "labourCessPct": 1, "constructionCostPerSqm": 20000,
     },
-    "deviation": {"isSample": True, "tolerancePct": 5, "compoundingPerSqm": 1000},
+    # up to tolerancePct over the plan is let pass, up to compoundMaxPct is charged, beyond it goes to Town Planning (HMDA practice: 10%)
+    "deviation": {"isSample": True, "tolerancePct": 5, "compoundingPerSqm": 1000, "compoundMaxPct": 10, "heightPerM": 20000, "setbackPerSide": 10000},
+    # how long each department has, and whether silence counts as a yes; `default` covers a department not named
+    "nocRules": {
+        "isSample": True, "source": "Sample days until the city enters each department's own", "remindEveryDays": 7,
+        "default": {"days": 15, "deemed": False, "authority": "The department"},
+        "FIRE": {"days": 14, "deemed": False, "authority": "Fire Services", "module": "FNC"},
+        "ENV": {"days": 60, "deemed": False, "authority": "State environment authority (SEIAA)"},
+        "AAI": {"days": 30, "deemed": False, "authority": "Airports Authority of India"},
+        "IRRIGATION": {"days": 15, "deemed": True, "authority": "Irrigation department"},
+        "HIGHWAY": {"days": 30, "deemed": False, "authority": "Highway authority"},
+        "RAILWAY": {"days": 30, "deemed": False, "authority": "Railway division"},
+    },
+    "shortfall": {"askWithinDays": 10, "replyDays": 15},
+    # permits given on the owner's own word stay on the public list this long
+    "objections": {"days": 21},
+    "appeal": {"isSample": True, "withinDays": 30, "decideDays": 30, "to": "Commissioner"},
+    # Telangana practice: 10% of the built-up area is mortgaged to the city until the occupancy certificate
+    "mortgage": {"pct": 10, "routes": ["SINGLE_WINDOW"], "source": "State practice; the share is the city's to set"},
+    "completion": {
+        "days": 15,
+        "papers": [
+            {"code": "DRAWINGS", "en": "As-built drawings", "file": True},
+            {"code": "STRUCTURE", "en": "Structural stability certificate"},
+            {"code": "LIFT", "en": "Lift safety certificate", "fromHeightM": 15},
+            {"code": "POWER", "en": "Power backup certificate", "fromHeightM": 15},
+        ],
+        "checks": [
+            {"code": "PARKING", "en": "Parking built and marked as on the plan"},
+            {"code": "RAINWATER", "en": "Rainwater pit built and working"},
+            {"code": "WATER", "en": "Water and sewer lines connected safely"},
+            {"code": "ACCESS", "en": "Ramps, stairs and lifts safe to use"},
+            {"code": "CLEAR", "en": "Building material cleared from the road and drains"},
+        ],
+    },
+    # given back when an application is refused: component -> percent. The permit and scrutiny fees pay for the work done
+    "refund": {"isSample": True, "onReject": {"DEVELOPMENT": 100, "BETTERMENT": 100, "IMPACT": 100, "OPEN_SPACE": 100, "LABOUR_CESS": 100}},
+    "cess": {"sendWithinDays": 30, "payee": "Construction workers welfare board", "source": "Building and Other Construction Workers' Welfare Cess Act, 1996"},
     "validityYears": 3,
     "checklist": [
         {"code": "OWNERSHIP", "en": "Sale deed or title matches the applicant"},
@@ -152,27 +194,24 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         {"code": "REGISTRATION", "en": "Registration fee", "value": "Re 1", "status": "official", "source": "TS-bPASS Act, 2020", "url": "https://enforcement.tsbpass.telangana.gov.in/faq/en/index.html"},
         {"code": "CESS", "en": "Labour welfare cess", "value": "1% of the cost of construction (the cost per sq m used here is a sample)",
          "status": "official", "source": "Building and Other Construction Workers' Welfare Cess Act, 1996, section 3", "url": "https://www.indiacode.nic.in"},
-        {"code": "DEVIATION", "en": "Deviation tolerance and penalty", "value": "5% tolerance, Rs 1,000 per extra sq m",
-         "status": "sample", "source": "Placeholder; compounding rates come from the state's orders", "url": ""},
+        {"code": "DEVIATION", "en": "Deviation tolerance and penalty", "value": "5% tolerance, Rs 1,000 per extra sq m; more than 10% goes to Town Planning",
+         "status": "sample", "source": "The 10% limit is HMDA practice; compounding rates come from the state's orders", "url": ""},
+        {"code": "OBJECTIONS", "en": "Objections to self-certified permits", "value": "On the public list for 21 days",
+         "status": "official", "source": "TS-bPASS Act, 2020", "url": "https://enforcement.tsbpass.telangana.gov.in/faq/en/index.html"},
+        {"code": "MORTGAGE", "en": "Mortgage until the occupancy certificate", "value": "10% of the built-up area, single window permits",
+         "status": "reported", "source": "Telangana practice", "url": ""},
+        {"code": "NOC_DAYS", "en": "Time for each department", "value": "15 to 60 days; for the irrigation NOC, no reply counts as a yes",
+         "status": "sample", "source": "Placeholder until the city enters each department's own days", "url": ""},
+        {"code": "COMPLETION", "en": "Occupancy certificate", "value": "Within 15 days of a completion notice with as-built drawings and safety certificates",
+         "status": "reported", "source": "HMDA occupancy procedure", "url": ""},
         {"code": "STAGES", "en": "Stage inspections", "value": "Plinth and roof level", "status": "sample", "source": "Simplified; not confirmed from the rules", "url": ""},
         {"code": "VALIDITY", "en": "Permit validity", "value": "3 years", "status": "sample", "source": "Not confirmed from the rules", "url": ""},
     ],
 }
 
 
-def utcnow() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
-
-
 def iso(d: Optional[datetime.datetime]) -> Optional[str]:
     return d.isoformat() + "Z" if d else None
-
-
-def loads(s: Optional[str], default):
-    try:
-        return json.loads(s) if s else default
-    except ValueError:
-        return default
 
 
 # ------------------------------------------------------------------------------------------------
@@ -188,7 +227,10 @@ class Ctx:
         self.sub_tenant_id = sub
         self.username = user.get("preferred_username") or user.get("email") or "unknown"
         self.name = user.get("name") or self.username
+        self.roles = roles
         self.staff = bool(roles & STAFF_ROLES)
+        self.chief = bool(roles & CHIEF_ROLES)
+        self.cashier = "cashier" in roles
 
 
 async def bpm_ctx(tenant_id: str = Depends(get_current_tenant), user: Dict = Depends(get_current_user),
@@ -210,6 +252,14 @@ async def settings_of(db: AsyncSession, tenant_id: str) -> Dict[str, Any]:
     if planning is not None:
         out.update(bpm_settings(loads(planning.rules_json, {})))
     return out
+
+
+async def save_setting(db: AsyncSession, tenant_id: str, key: str, value: Any) -> None:
+    row = await db.get(BpmSetting, (tenant_id, key))
+    if row is None:
+        db.add(BpmSetting(tenant_id=tenant_id, key=key, value_json=json.dumps(value)))
+    else:
+        row.value_json = json.dumps(value)
 
 
 async def next_number(db: AsyncSession, tenant_id: str, name: str) -> int:
@@ -374,26 +424,46 @@ def nocs_for(s: Dict[str, Any], b: Any, plan: Optional[Dict[str, Any]] = None) -
     return out
 
 
-def fees_for(s: Dict[str, Any], route: str, b: Any) -> Tuple[float, List[Dict[str, Any]]]:
-    f = s["fees"]
+def rupees(value: Any) -> Decimal:
+    """Fees are charged in whole rupees, half a rupee up."""
+    return Decimal(str(value or 0)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+
+def _d(value: Any) -> Decimal:
+    return Decimal(str(value or 0))
+
+
+#: the kind of money each fee line is, for lines written before they carried their own code
+FEE_CODES = {"Registration": "REGISTRATION", "Building permit fee": "PERMIT", "Development charge": "DEVELOPMENT", "Betterment charge": "BETTERMENT", "Scrutiny fee": "SCRUTINY", "Labour welfare cess": "LABOUR_CESS"}
+
+
+def fees_for(s: Dict[str, Any], route: str, b: Any) -> Tuple[int, List[Dict[str, Any]]]:
+    """Every fee with how it was worked out. Whole rupees, so they stay exact wherever they are kept."""
+    f, built, lines = s["fees"], _d(b.built_up_sqm), []
+
+    def line(code: str, en: str, amount: Any, basis: str) -> None:
+        if rupees(amount) > 0:
+            lines.append({"code": code, "en": en, "amount": int(rupees(amount)), "basis": basis})
+
     if route == "EXEMPT":
-        lines = [{"en": "Registration", "amount": float(f["exemptRegistration"]), "basis": "Flat, TS-bPASS Act"}]
-    else:
-        rate = float(f["permitPerSqm"].get(b.building_use, 0))
-        lines = [
-            {"en": "Building permit fee", "amount": round(rate * b.built_up_sqm), "basis": f"Rs {rate:g} per sq m on {b.built_up_sqm:,.0f} sq m built up"},
-            {"en": "Development charge", "amount": round(float(f["developmentPerSqm"]) * b.built_up_sqm),
-             "basis": f"Rs {float(f['developmentPerSqm']):g} per sq m built up"},
-            {"en": "Betterment charge", "amount": round(float(f["bettermentPerSqmPlot"]) * b.plot_sqm),
-             "basis": f"Rs {float(f['bettermentPerSqmPlot']):g} per sq m of plot"},
-        ]
-        if route == "SINGLE_WINDOW":
-            lines.append({"en": "Scrutiny fee", "amount": float(f["scrutinyFlat"]), "basis": "Flat, single window"})
-        if f.get("labourCessPct"):
-            cost = float(f["constructionCostPerSqm"]) * b.built_up_sqm
-            lines.append({"en": "Labour welfare cess", "amount": round(cost * float(f["labourCessPct"]) / 100),
-                          "basis": f"{float(f['labourCessPct']):g}% of an estimated Rs {cost:,.0f} construction cost"})
-    return float(sum(l["amount"] for l in lines)), lines
+        line("REGISTRATION", "Registration", f["exemptRegistration"], "Flat, TS-bPASS Act")
+        return sum(x["amount"] for x in lines), lines
+    rate = _d(f["permitPerSqm"].get(b.building_use, 0))
+    line("PERMIT", "Building permit fee", rate * built, f"Rs {rate:g} per sq m on {built:,.0f} sq m built up")
+    line("DEVELOPMENT", "Development charge", _d(f["developmentPerSqm"]) * built, f"Rs {_d(f['developmentPerSqm']):g} per sq m built up")
+    line("BETTERMENT", "Betterment charge", _d(f["bettermentPerSqmPlot"]) * _d(b.plot_sqm), f"Rs {_d(f['bettermentPerSqmPlot']):g} per sq m of plot")
+    impact = _d((f.get("impactPerSqm") or {}).get(b.building_use, 0))
+    if impact and built >= _d(f.get("impactFromSqm")):
+        line("IMPACT", "City level impact fee", impact * built, f"Rs {impact:g} per sq m, for a building of {_d(f.get('impactFromSqm')):,.0f} sq m or more")
+    if f.get("openSpacePct") and not getattr(b, "approved_layout", True):
+        value = _d(f.get("landValuePerSqm")) * _d(b.plot_sqm)
+        line("OPEN_SPACE", "Open space charge", value * _d(f["openSpacePct"]) / 100, f"{_d(f['openSpacePct']):g}% of the land's value of Rs {commas(value)}, because the plot is not in an approved layout")
+    if route == "SINGLE_WINDOW":
+        line("SCRUTINY", "Scrutiny fee", f["scrutinyFlat"], "Flat, single window")
+    if f.get("labourCessPct"):
+        cost = _d(f["constructionCostPerSqm"]) * built
+        line("LABOUR_CESS", "Labour welfare cess", cost * _d(f["labourCessPct"]) / 100, f"{_d(f['labourCessPct']):g}% of an estimated Rs {commas(cost)} construction cost")
+    return sum(x["amount"] for x in lines), lines
 
 
 def checklist_for(s: Dict[str, Any], a: BpmApplication) -> List[Dict[str, Any]]:
@@ -401,11 +471,19 @@ def checklist_for(s: Dict[str, Any], a: BpmApplication) -> List[Dict[str, Any]]:
     return [{"code": c["code"], "en": c["en"], "ok": checks.get(c["code"])} for c in s["checklist"]]
 
 
-def add_event(a: BpmApplication, by: str, action: str, remark: str) -> None:
+def add_event(a: BpmApplication, by: str, action: str, remark: str, user: Optional[str] = None) -> None:
+    """`user`: the sign-in of whoever decided, kept where someone else has to decide next."""
     ev = loads(a.events_json, [])
-    ev.append({"at": iso(utcnow()), "by": by, "action": action, "remark": remark})
+    ev.append({"at": iso(utcnow()), "by": by, "action": action, "remark": remark, **({"user": user} if user else {})})
     a.events_json = json.dumps(ev)
     a.updated_at = utcnow()
+
+
+def seal_of(a: BpmApplication) -> Optional[str]:
+    """The permit's signature: worked out from what the permit says, so a changed paper or a changed record no longer matches it."""
+    if not a.permit_no:
+        return None
+    return document_code("BUILDING_PERMIT", a.permit_no, f"{a.built_up_sqm:g}|{a.height_m:g}|{a.floors}|{a.approved_at:%Y-%m-%d}")
 
 
 def _issue_permit(a: BpmApplication, s: Dict[str, Any], n: int, by: str, tenant: str) -> None:
@@ -416,16 +494,119 @@ def _issue_permit(a: BpmApplication, s: Dict[str, Any], n: int, by: str, tenant:
     a.valid_until = now + datetime.timedelta(days=365 * int(s["validityYears"]))
 
 
-def describe(a: BpmApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None) -> Dict[str, Any]:
+# ------------------------------------------------------------------------------------------------
+# An application as JSON, with what each person may do next
+# ------------------------------------------------------------------------------------------------
+
+def noc_views(a: BpmApplication, x: More) -> List[Dict[str, Any]]:
+    """Every NOC the application needs, with how the question to that department stands (BPM-FR-006)."""
+    now, out = utcnow(), []
+    for n in loads(a.nocs_json, []):
+        r = x.request(n["code"])
+        out.append({**n, "state": "RECEIVED" if n.get("ref") and (r is None or r.state != "DEEMED") else r.state if r else "NOT_ASKED", **(request_view(r, now) if r else {})})
+    return out
+
+
+def request_view(r: Any, now: datetime.datetime) -> Dict[str, Any]:
+    return {"id": r.id, "authority": r.authority, "askedAt": iso(r.asked_at), "dueAt": iso(r.due_at), "late": r.state == "ASKED" and r.due_at < now, "daysLeft": (r.due_at - now).days if r.state == "ASKED" else None,
+            "reminders": r.reminders, "answeredAt": iso(r.answered_at), "remark": r.remark, "linkNo": r.link_no, "state": r.state, "ref": r.ref}
+
+
+def needs_fire(a: BpmApplication) -> bool:
+    return any(n["code"] == "FIRE" for n in loads(a.nocs_json, []))
+
+
+def mortgage_view(a: BpmApplication, s: Dict[str, Any], x: More) -> Optional[Dict[str, Any]]:
+    """The part of the building to be mortgaged, from the day the permit is given. None where the city asks for none."""
+    rule, m = s["mortgage"], x.mortgage
+    if m is None and (a.route not in rule.get("routes", []) or not rule.get("pct") or a.approved_at is None or a.commenced_at is not None):
+        return None
+    needed = round(a.built_up_sqm * float(rule["pct"]) / 100, 1)
+    if m is None:
+        return {"state": "DUE", "pct": rule["pct"], "neededSqm": needed}
+    return {"state": m.state, "pct": rule["pct"], "neededSqm": m.needed_sqm, "areaSqm": m.area_sqm, "where": m.where_text, "deedNo": m.deed_no, "deedDate": m.deed_date, "office": m.office, "paper": m.paper,
+            "givenBy": m.given_by, "checkedBy": m.checked_by, "checkedAt": iso(m.checked_at), "remark": m.remark, "releasedAt": iso(m.released_at), "releaseNo": m.release_no}
+
+
+def completion_view(c: Any, a: BpmApplication, s: Dict[str, Any], x: More) -> Dict[str, Any]:
+    now, uses = utcnow(), {u["code"]: u["en"] for u in s["uses"]}
+    names, checks, fire = {p["code"]: p["en"] for p in s["completion"]["papers"]}, loads(c.checks_json, {}), x.final_fire(c.id)
+    return {"id": c.id, "kind": c.kind, "partName": c.part_name, "units": [{**u, "useEn": uses.get(u["use"], u["use"])} for u in loads(c.units_json, [])],
+            "papers": [{**p, "en": names.get(p["code"], p["code"])} for p in loads(c.papers_json, [])], "declaredSqm": c.declared_sqm, "heightM": c.height_m, "noticeAt": iso(c.notice_at), "dueAt": iso(c.due_at),
+            "daysLeft": (c.due_at - now).days if c.state != "ISSUED" else None, "state": c.state, "inspectedAt": iso(c.inspected_at), "inspectedBy": c.inspected_by, "measured": loads(c.measured_json, None),
+            "checks": [{"code": k["code"], "en": k["en"], "ok": checks.get(k["code"])} for k in s["completion"]["checks"]], "photos": loads(c.photos_json, []), "deviations": loads(c.deviations_json, []),
+            "charge": c.charge, "remark": c.remark, "conditions": c.conditions, "planningCase": c.planning_case, "certificateNo": c.certificate_no, "verifyCode": c.verify_code, "issuedAt": iso(c.issued_at), "issuedBy": c.issued_by,
+            "fire": request_view(fire, now) if fire else None}
+
+
+def shortfall_view(f: Any) -> Dict[str, Any]:
+    return {"items": loads(f.items_json, []), "raisedBy": f.raised_by, "raisedAt": iso(f.raised_at), "replyBy": iso(f.reply_by), "repliedAt": iso(f.replied_at), "state": f.state, "late": f.state == "OPEN" and f.reply_by < utcnow()}
+
+
+def appeal_view(p: Any) -> Dict[str, Any]:
+    return {"appealNo": p.appeal_no, "against": p.against, "grounds": p.grounds, "papers": loads(p.papers_json, []), "filedAt": iso(p.filed_at), "dueAt": iso(p.due_at), "state": p.state, "decision": p.decision,
+            "decidedBy": p.decided_by, "decidedAt": iso(p.decided_at)}
+
+
+def appeal_until(a: BpmApplication, s: Dict[str, Any], x: More) -> Optional[datetime.datetime]:
+    """The last day a refusal or a cancelled permit can still be appealed. None when it cannot be, or no longer."""
+    if a.status not in ("REJECTED", "REVOKED") or x.appeals or any(f.state == "APPROVED" for f in x.refunds):
+        return None
+    ended = next((e for e in reversed(loads(a.events_json, [])) if e["action"] in (a.status, "DECISION_ACCEPTED")), None)
+    if ended is None or ended["action"] == "DECISION_ACCEPTED":
+        return None
+    until = datetime.datetime.fromisoformat(ended["at"].rstrip("Z")) + datetime.timedelta(days=int(s["appeal"]["withinDays"]))
+    return until if utcnow() <= until else None
+
+
+def approval_waits(a: BpmApplication, s: Dict[str, Any], x: More) -> List[str]:
+    """What still stands between a single window application and its permit, in words."""
+    if a.route != "SINGLE_WINDOW" or a.status not in ("SCRUTINY", "INSPECTION"):
+        return []
+    items = checklist_for(s, a)
+    out = _stopped(a)
+    if x.asked:
+        out.append("The applicant has to reply to the shortfall")
+    if a.inspected_at is None:
+        out.append("The site inspection has to be done" if a.inspection_at else "A site inspection has to be set")
+    else:
+        out += [f"Not in order: {i['en']}" for i in items if not i["ok"]]
+    return out + [f"{n['en']} is not in" if n["state"] != "REFUSED" else f"{n['en']} was refused" for n in noc_views(a, x) if not n.get("ref")]
+
+
+def certificate_waits(a: BpmApplication, s: Dict[str, Any], x: More) -> List[str]:
+    """What still stands between a finished building and its occupancy certificate."""
+    c = x.notice
+    if c is None or a.status != "CONSTRUCTION":
+        return []
+    out = []
+    if c.state == "NOTICE":
+        out.append("The finished building has to be inspected")
+    elif c.state == "FIX":
+        out.append("What the inspection found has to be put right and inspected again")
+    if penalty_due(a, x) > 0:
+        out.append("The charge for building more than the plan has to be paid")
+    if needs_fire(a):
+        fire = x.final_fire(c.id)
+        if fire is None or fire.state != "RECEIVED":
+            out.append("The final Fire NOC was refused" if fire is not None and fire.state == "REFUSED" else "The final Fire NOC is not in")
+    return out + [f"{n['en']} is not in" for n in noc_views(a, x) if not n.get("ref")]
+
+
+def describe(a: BpmApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None, x: More = NOTHING) -> Dict[str, Any]:
     zone = next((z for z in s["zones"] if z["code"] == a.zone), {"en": a.zone})
     use = next((u for u in s["uses"] if u["code"] == a.building_use), {"en": a.building_use})
-    scrutiny = loads(a.scrutiny_json, [])
-    nocs = loads(a.nocs_json, [])
-    stages = loads(a.stages_json, [])
-    items = checklist_for(s, a)
-    done_stages = {x["stage"] for x in stages}
+    scrutiny, stages, events = loads(a.scrutiny_json, []), loads(a.stages_json, []), loads(a.events_json, [])
+    nocs, items, r, now = noc_views(a, x), checklist_for(s, a), s["routes"], utcnow()
+    done_stages = {y["stage"] for y in stages}
     next_stage = next((st for st in s["stages"] if st["code"] not in done_stages), None)
-    penalty_due = a.penalty > 0 and not a.penalty_paid_at
+    owed = penalty_due(a, x)
+    single, open_ = a.route == "SINGLE_WINDOW", a.status in ("SCRUTINY", "INSPECTION")
+    ticking = single and open_ and a.fee_paid_at is not None
+    deemed = a.approved_by_name == DEEMED_BY
+    checked = next((e for e in events if e["action"] == "POST_CHECKED"), None)
+    window = a.approved_at + datetime.timedelta(days=int(s["objections"]["days"])) if a.route == "INSTANT" and a.approved_at else None
+    to_answer = sum(1 for o in x.objections if o.state == "OPEN")
     out = {
         "id": a.id, "appNo": a.app_no, "route": a.route, "projectName": a.project_name, "address": a.address, "wardNo": a.ward_no,
         "surveyNo": a.survey_no, "lat": a.lat, "lng": a.lng, "zone": a.zone, "zoneEn": zone["en"], "use": a.building_use, "useEn": use["en"],
@@ -434,59 +615,75 @@ def describe(a: BpmApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None) ->
         "setbackFrontM": a.setback_front_m, "setbackRearM": a.setback_rear_m, "setbackSideM": a.setback_side_m, "parkingSlots": a.parking_slots,
         "applicantName": a.applicant_name, "applicantMobile": a.applicant_mobile, "architectName": a.architect_name,
         "architectLicence": a.architect_licence, "channel": a.channel,
-        "scrutiny": scrutiny, "scrutinyOk": all(r["ok"] for r in scrutiny), "nocs": nocs, "nocsPending": sum(1 for n in nocs if not n.get("ref")),
+        "scrutiny": scrutiny, "scrutinyOk": all(y["ok"] for y in scrutiny), "nocs": nocs, "nocsPending": sum(1 for n in nocs if not n.get("ref")), "nocsLate": sum(1 for n in nocs if n.get("late")),
         "fee": a.fee, "feeLines": loads(a.fee_lines_json, []), "feePaidAt": iso(a.fee_paid_at), "feeRef": a.fee_ref, "status": a.status,
         "inspectionAt": iso(a.inspection_at), "inspectorName": a.inspector_name, "inspectedAt": iso(a.inspected_at),
         "inspectionRemark": a.inspection_remark, "checklist": items, "decisionRemark": a.decision_remark,
-        "permitNo": a.permit_no, "verifyCode": a.verify_code, "approvedAt": iso(a.approved_at), "approvedByName": a.approved_by_name,
+        "permitNo": a.permit_no, "verifyCode": a.verify_code, "seal": seal_of(a), "approvedAt": iso(a.approved_at), "approvedByName": a.approved_by_name,
         "validUntil": iso(a.valid_until), "commencedAt": iso(a.commenced_at), "stages": stages,
-        "nextStage": next_stage, "penalty": a.penalty, "penaltyPaidAt": iso(a.penalty_paid_at),
-        "ocNo": a.oc_no, "ocIssuedAt": iso(a.oc_issued_at), "events": loads(a.events_json, []), "createdAt": iso(a.created_at),
-        "daysOpen": (utcnow() - (a.fee_paid_at or a.created_at)).days if a.status in OPEN else None,
+        "nextStage": next_stage, "penalty": a.penalty, "penaltyDue": owed, "penaltyPaidAt": iso(a.penalty_paid_at),
+        "ocNo": a.oc_no, "ocIssuedAt": iso(a.oc_issued_at), "events": [{k: v for k, v in e.items() if k != "user"} for e in events], "createdAt": iso(a.created_at),
+        "daysOpen": (now - (a.fee_paid_at or a.created_at)).days if a.status in OPEN else None,
+        "deemed": deemed, "deemedRevokeBy": iso(a.approved_at + datetime.timedelta(days=int(r.get("deemedRevokeDays", 21)))) if deemed else None,
+        "decisionDue": iso(a.fee_paid_at + datetime.timedelta(days=int(r["singleWindowDays"])) + paused(x, now)) if ticking else None,
+        "daysLeft": int(r["singleWindowDays"]) - running(a, x, now).days if ticking else None, "paused": bool(ticking and x.asked), "daysPaused": paused(x, now).days,
+        "postCheckedAt": checked["at"] if checked else None,
+        "postCheckBy": iso(a.approved_at + datetime.timedelta(days=int(r.get("postCheckDays", 14)))) if a.route == "INSTANT" and a.approved_at and not checked else None,
+        "objectionsUntil": iso(window), "objections": len(x.objections), "objectionsOpen": to_answer,
+        "shortfall": shortfall_view(x.shortfalls[-1]) if x.shortfalls else None, "appeal": appeal_view(x.appeals[-1]) if x.appeals else None,
+        "mortgage": mortgage_view(a, s, x), "completions": [completion_view(c, a, s, x) for c in x.completions],
+        "waits": approval_waits(a, s, x) or certificate_waits(a, s, x),
     }
-    r = s["routes"]
-    events = out["events"]
-    out["deemed"] = a.approved_by_name == DEEMED_BY
-    out["deemedRevokeBy"] = iso(a.approved_at + datetime.timedelta(days=int(r.get("deemedRevokeDays", 21)))) if out["deemed"] else None
-    out["decisionDue"] = (iso(a.fee_paid_at + datetime.timedelta(days=int(r["singleWindowDays"])))
-                          if a.route == "SINGLE_WINDOW" and a.status in ("SCRUTINY", "INSPECTION") and a.fee_paid_at else None)
-    out["daysLeft"] = (int(r["singleWindowDays"]) - (utcnow() - a.fee_paid_at).days) if out["decisionDue"] else None
-    checked = next((e for e in events if e["action"] == "POST_CHECKED"), None)
-    out["postCheckedAt"] = checked["at"] if checked else None
-    out["postCheckBy"] = (iso(a.approved_at + datetime.timedelta(days=int(r.get("postCheckDays", 14))))
-                          if a.route == "INSTANT" and a.approved_at and not checked else None)
     out["postCheckDue"] = bool(out["postCheckBy"]) and a.status in ("APPROVED", "CONSTRUCTION")
     if ctx is not None:
-        allok = bool(items) and all(i["ok"] for i in items)
-        sw = a.route == "SINGLE_WINDOW"
+        mortgage, notice, appealed = out["mortgage"], x.notice, x.appeals[-1] if x.appeals else None
+        appeal_by = appeal_until(a, s, x)
+        rule = s["shortfall"]
         out["can"] = {
-            "pay": a.status == "FEE_DUE" or penalty_due,
-            "schedule": ctx.staff and sw and a.status in ("SCRUTINY", "INSPECTION") and not a.inspected_at,
-            "inspect": ctx.staff and sw and a.status == "INSPECTION",
+            "pay": a.status == "FEE_DUE" or owed > 0,
+            "schedule": ctx.staff and single and open_ and not a.inspected_at,
+            "inspect": ctx.staff and single and a.status == "INSPECTION",
             "noc": ctx.staff and a.status in ("SCRUTINY", "INSPECTION", "APPROVED", "CONSTRUCTION") and out["nocsPending"] > 0,
-            "approve": ctx.staff and sw and a.status == "INSPECTION" and a.inspected_at is not None and allok and out["nocsPending"] == 0 and not _stopped(a),
-            "reject": ctx.staff and a.status in ("SCRUTINY", "INSPECTION"),
-            "commence": a.status == "APPROVED",
-            "stage": ctx.staff and a.status == "CONSTRUCTION" and next_stage is not None,
-            "oc": ctx.staff and a.status == "CONSTRUCTION" and next_stage is None and not penalty_due and out["nocsPending"] == 0,
+            "approve": ctx.staff and single and a.status == "INSPECTION" and not approval_waits(a, s, x),
+            "reject": ctx.staff and open_,
+            "commence": a.status == "APPROVED" and (mortgage is None or mortgage["state"] == "REGISTERED"),
+            "stage": ctx.staff and a.status == "CONSTRUCTION" and next_stage is not None and owed == 0,
+            "oc": ctx.staff and a.status == "CONSTRUCTION" and notice is not None and notice.state == "READY" and not certificate_waits(a, s, x),
             "revoke": ctx.staff and a.status in ("APPROVED", "CONSTRUCTION"),
-            "postcheck": ctx.staff and out["postCheckDue"],
+            "postcheck": ctx.staff and out["postCheckDue"] and to_answer == 0,
+            "ask": ctx.staff and ticking and not x.shortfalls and running(a, x, now).days <= int(rule["askWithinDays"]),
+            "reply": x.asked is not None,
+            "mortgage": mortgage is not None and mortgage["state"] in ("DUE", "SENT_BACK"),
+            "checkMortgage": ctx.staff and mortgage is not None and mortgage["state"] == "GIVEN",
+            "complete": [] if a.status != "CONSTRUCTION" or notice is not None or not stages else ["FULL", "PART"] if next_stage is None else ["PART"],
+            "inspectFinished": ctx.staff and a.status == "CONSTRUCTION" and notice is not None,
+            "appeal": appeal_by is not None,
+            "accept": appeal_by is not None and any(f.state == "ASKED" for f in x.refunds),
+            "decideAppeal": ctx.chief and appealed is not None and appealed.state == "FILED" and appealed.against_by != ctx.username,
         }
+        out["appealBy"] = iso(appeal_by)
     return out
 
 
+async def tell_all(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], ctx: Optional[Ctx]) -> Dict[str, Any]:
+    """`describe` with everything around the application read afresh."""
+    return describe(a, s, ctx, (await more_of(db, a.tenant_id, [a.app_no]))[a.app_no])
+
+
 async def grant_deemed(db: AsyncSession, tenant_id: str) -> int:
-    """TS-bPASS deemed approval: a single-window application not decided within 21 days of payment is approved by law. Run by the
-    background job (and at start-up); the Commissioner may still revoke it within 21 days if it was got by misrepresentation."""
+    """TS-bPASS deemed approval: a single-window application not decided within 21 days of payment is approved by law. Days the applicant had the file
+    do not count. Run by the background job (and at start-up); the Commissioner may still revoke it within 21 days if it was got by misrepresentation."""
     s = await settings_of(db, tenant_id)
     r = s["routes"]
     if not r.get("deemedApproval"):
         return 0
-    cutoff = utcnow() - datetime.timedelta(days=int(r["singleWindowDays"]))
+    now, limit = utcnow(), datetime.timedelta(days=int(r["singleWindowDays"]))
     rows = (await db.execute(select(BpmApplication).where(
         BpmApplication.tenant_id == tenant_id, BpmApplication.route == "SINGLE_WINDOW",
-        BpmApplication.status.in_(("SCRUTINY", "INSPECTION")), BpmApplication.fee_paid_at <= cutoff))).scalars().all()
-    rows = [a for a in rows if not _stopped(a)]  # no permit by lapse of time where the plan allows no building; it stays on the late list
+        BpmApplication.status.in_(("SCRUTINY", "INSPECTION")), BpmApplication.fee_paid_at <= now - limit))).scalars().all()
+    more = await more_of(db, tenant_id, [a.app_no for a in rows])
+    # no permit by lapse of time where the plan allows no building; it stays on the late list
+    rows = [a for a in rows if not _stopped(a) and more[a.app_no].asked is None and running(a, more[a.app_no], now) >= limit]
     for a in rows:
         _issue_permit(a, s, await next_number(db, tenant_id, "permit"), DEEMED_BY, tenant_id)
         pending = sum(1 for n in loads(a.nocs_json, []) if not n.get("ref"))
@@ -504,6 +701,7 @@ async def planning_changed(db: AsyncSession, tenant_id: str, app_no: str, why: s
     Town Planning's answer about this place is different now (I-29). The application gets the new NOCs and limits and a line in its history; nothing is
     refused here. Returns the project's name, or None once it is decided.
     """
+    from .nocs import ask_departments
     a = await db.scalar(select(BpmApplication).where(BpmApplication.tenant_id == tenant_id, BpmApplication.app_no == app_no).with_for_update())
     if a is None or a.status not in OPEN:
         return None
@@ -515,353 +713,14 @@ async def planning_changed(db: AsyncSession, tenant_id: str, app_no: str, why: s
     a.nocs_json = json.dumps([had.get(n["code"], n) for n in need] + [n for code, n in had.items() if n.get("ref") and all(code != x["code"] for x in need)])
     a.route, _ = _seen_by_officer(a.route, "", doubts or [r["en"] for r in rows])
     add_event(a, "Town Planning", "PLAN_CHANGED", f"Checked again because {why[0].lower() + why[1:]}: " + ". ".join(changes))
+    if a.fee_paid_at is not None:
+        await ask_departments(db, a, s)
     return a.project_name
 
 
-async def get_app(db: AsyncSession, ctx: Ctx, no: str) -> BpmApplication:
-    a = await db.scalar(select(BpmApplication).where(BpmApplication.tenant_id == ctx.tenant_id, BpmApplication.app_no == no))
+async def get_app(db: AsyncSession, ctx: Ctx, no: str, lock: bool = False) -> BpmApplication:
+    stmt = select(BpmApplication).where(BpmApplication.tenant_id == ctx.tenant_id, BpmApplication.app_no == no)
+    a = await db.scalar(stmt.with_for_update() if lock else stmt)
     if a is None or (not ctx.staff and a.applicant_username != ctx.username):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such application.")
     return a
-
-
-# ------------------------------------------------------------------------------------------------
-# Endpoints
-# ------------------------------------------------------------------------------------------------
-
-@router.get("/setup")
-async def setup(ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
-    s = await settings_of(db, ctx.tenant_id)
-    return {"zones": s["zones"], "uses": s["uses"], "routes": s["routes"], "rules": s["rules"], "nocs": s["nocs"], "fees": s["fees"],
-            "deviation": s["deviation"], "checklist": s["checklist"], "stages": s["stages"], "validityYears": s["validityYears"], "sources": s.get("sources", []), "staff": ctx.staff}
-
-
-class ApplyIn(CamelModel):
-    project_name: str = Field(min_length=3, max_length=200)
-    address: str = Field(min_length=5, max_length=300)
-    ward_no: Optional[int] = None
-    survey_no: Optional[str] = Field(None, max_length=60)
-    lat: Optional[float] = None
-    lng: Optional[float] = None
-    zone: str
-    building_use: str
-    plot_sqm: float = Field(gt=0, le=1_000_000)
-    road_width_m: float = Field(gt=0, le=200)
-    near_water_body: bool = False
-    height_m: float = Field(gt=0, le=300)
-    floors: int = Field(ge=1, le=120)
-    cellars: int = Field(0, ge=0, le=10)
-    built_up_sqm: float = Field(gt=0, le=5_000_000)
-    ground_cover_sqm: float = Field(gt=0, le=1_000_000)
-    setback_front_m: float = Field(ge=0, le=200)
-    setback_rear_m: float = Field(ge=0, le=200)
-    setback_side_m: float = Field(ge=0, le=200)
-    parking_slots: int = Field(0, ge=0, le=100_000)
-    applicant_name: str = Field(min_length=2, max_length=150)
-    applicant_mobile: Optional[str] = Field(None, pattern=r"^[6-9]\d{9}$")
-    architect_name: Optional[str] = Field(None, max_length=150)
-    architect_licence: Optional[str] = Field(None, max_length=60)
-    self_certified: bool = False
-
-
-def _sane(b: ApplyIn) -> None:
-    if b.ground_cover_sqm > b.plot_sqm:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The footprint cannot be bigger than the plot.")
-    if b.built_up_sqm < b.ground_cover_sqm:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The built-up area cannot be smaller than the footprint.")
-
-
-@router.post("/preview")
-async def preview(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
-    """The route, plan check, NOCs, fees and documents the application would get, before it is sent."""
-    _sane(body)
-    s = await settings_of(db, ctx.tenant_id)
-    plan = await plan_at(db, ctx.tenant_id, body.lat, body.lng, use=body.building_use, height_m=body.height_m)
-    site, rows, doubts = on_plan(s, body, plan)
-    route, why = _seen_by_officer(*route_for(s, body.plot_sqm, body.height_m, body.building_use), doubts)
-    checks = plan_check(s, site) + rows
-    fee, lines = fees_for(s, route, body)
-    return {"route": route, "routeWhy": why, "scrutiny": checks, "scrutinyOk": all(c["ok"] for c in checks), "nocs": nocs_for(s, site, plan), "planning": _plan_view(plan, doubts),
-            "fee": fee, "feeLines": lines, "feesAreSample": bool(s["fees"].get("isSample")) and route != "EXEMPT",
-            "rulesAreSample": bool(s["rules"].get("isSample")), "checklist": s["checklist"] if route == "SINGLE_WINDOW" else []}
-
-
-@router.post("/applications")
-async def apply(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_write_db)):
-    _sane(body)
-    s = await settings_of(db, ctx.tenant_id)
-    plan = await plan_at(db, ctx.tenant_id, body.lat, body.lng, use=body.building_use, height_m=body.height_m)
-    site, rows, doubts = on_plan(s, body, plan)
-    route, _ = _seen_by_officer(*route_for(s, body.plot_sqm, body.height_m, body.building_use), doubts)
-    checks = plan_check(s, site) + rows
-    failed = [c["en"] for c in checks if not c["ok"]]
-    if failed:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The plan breaks these building rules: " + "; ".join(failed) + ". Fix the plan and send it again.")
-    if route == "INSTANT" and not body.self_certified:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Instant approval needs the owner's self-certification.")
-    fee, lines = fees_for(s, route, body)
-    n = await next_number(db, ctx.tenant_id, "application")
-    now = utcnow()
-    a = BpmApplication(
-        tenant_id=ctx.tenant_id, sub_tenant_id=ctx.sub_tenant_id, app_no=f"{ctx.tenant_id}-BPM-{n:07d}", route=route,
-        project_name=body.project_name.strip(), address=body.address.strip(), ward_no=body.ward_no, survey_no=(body.survey_no or "").strip() or None,
-        lat=body.lat, lng=body.lng, zone=site.zone, building_use=body.building_use, plot_sqm=body.plot_sqm, road_width_m=site.road_width_m,
-        near_water_body=1 if site.near_water_body else 0, height_m=body.height_m, floors=body.floors, cellars=body.cellars,
-        built_up_sqm=body.built_up_sqm, ground_cover_sqm=body.ground_cover_sqm, setback_front_m=body.setback_front_m,
-        setback_rear_m=body.setback_rear_m, setback_side_m=body.setback_side_m, parking_slots=body.parking_slots,
-        applicant_name=body.applicant_name.strip(), applicant_mobile=body.applicant_mobile,
-        applicant_username=None if ctx.staff else ctx.username, architect_name=(body.architect_name or "").strip() or None,
-        architect_licence=(body.architect_licence or "").strip() or None, channel="COUNTER" if ctx.staff else "PORTAL",
-        scrutiny_json=json.dumps(checks), nocs_json=json.dumps(nocs_for(s, site, plan)), fee=fee, fee_lines_json=json.dumps(lines),
-        status="FEE_DUE", checklist_json="{}", stages_json="[]", events_json="[]", created_at=now, updated_at=now)
-    word = {"EXEMPT": "registration only", "INSTANT": "instant approval", "SINGLE_WINDOW": "single window"}[route]
-    add_event(a, ctx.name, "RECEIVED", f"Plan check passed all {len(checks)} rules; {word}; fee Rs {fee:,.0f}"
-              + (" (self-certified by the owner)" if route == "INSTANT" else ""))
-    if doubts:
-        add_event(a, "Town Planning", "TO_CONFIRM", "To confirm on site: " + " ".join(doubts))
-    db.add(a)
-    if plan is not None:
-        await remember(db, ctx.tenant_id, "BPM", a.app_no, plan)
-    await db.commit()
-    return {**describe(a, s, ctx), "planning": _plan_view(plan, doubts)}
-
-
-@router.get("/place")
-async def place(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180), use: Optional[str] = Query(None), ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
-    """What Town Planning's map says of a place, with the shapes to draw. `known` is false in a city that has not set it up."""
-    plan = await plan_at(db, ctx.tenant_id, lat, lng, use=use, shapes=True)
-    return {"known": plan is not None, "plan": plan}
-
-
-@router.post("/applications/{no}/pay")
-async def pay(no: str, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_write_db)):
-    a = await get_app(db, ctx, no)
-    s = await settings_of(db, ctx.tenant_id)
-    ref = "SIM-PG-" + secrets.token_hex(4).upper()  # stand-in gateway: no money moves
-    if a.status == "FEE_DUE" and _stopped(a):
-        raise HTTPException(status.HTTP_409_CONFLICT, "The city's plan changed after this was sent and no longer allows building here. Ask the town planning office before paying.")
-    if a.status == "FEE_DUE":
-        a.fee_paid_at, a.fee_ref = utcnow(), ref
-        add_event(a, ctx.name, "FEE_PAID", f"Fee of Rs {a.fee:,.0f} paid ({ref})")
-        if a.route in ("EXEMPT", "INSTANT"):
-            _issue_permit(a, s, await next_number(db, ctx.tenant_id, "permit"), "TS-bPASS (automatic)", ctx.tenant_id)
-            word = "Registered" if a.route == "EXEMPT" else "Approved instantly on self-certification"
-            add_event(a, "TS-bPASS (automatic)", "APPROVED", f"{word}; permit {a.permit_no}, valid until {a.valid_until:%d %b %Y}")
-        else:
-            a.status = "SCRUTINY"
-    elif a.penalty > 0 and not a.penalty_paid_at:
-        a.penalty_paid_at = utcnow()
-        add_event(a, ctx.name, "PENALTY_PAID", f"Compounding penalty of Rs {a.penalty:,.0f} paid ({ref})")
-    else:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Nothing to pay on this application.")
-    await db.commit()
-    return describe(a, s, ctx)
-
-
-@router.get("/applications")
-async def list_applications(
-    search: Optional[str] = Query(None), status_: Optional[str] = Query(None, alias="status"), route: Optional[str] = Query(None),
-    view: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
-    ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db),
-):
-    q = select(BpmApplication).where(BpmApplication.tenant_id == ctx.tenant_id)
-    if not ctx.staff:
-        q = q.where(BpmApplication.applicant_username == ctx.username)
-    if search:
-        like = f"%{search.strip()}%"
-        q = q.where(or_(BpmApplication.app_no.ilike(like), BpmApplication.project_name.ilike(like), BpmApplication.address.ilike(like),
-                        BpmApplication.applicant_name.ilike(like), BpmApplication.permit_no.ilike(like), BpmApplication.survey_no.ilike(like)))
-    if status_:
-        q = q.where(BpmApplication.status == status_)
-    if route:
-        q = q.where(BpmApplication.route == route)
-    s = await settings_of(db, ctx.tenant_id)
-    if view == "due":
-        # single-window applications in their last week before deemed approval
-        limit_days = s["routes"]["singleWindowDays"]
-        q = q.where(BpmApplication.route == "SINGLE_WINDOW", BpmApplication.status.in_(("SCRUTINY", "INSPECTION")),
-                    BpmApplication.fee_paid_at <= utcnow() - datetime.timedelta(days=limit_days - 7))
-    elif view == "deemed":
-        q = q.where(BpmApplication.approved_by_name == DEEMED_BY)
-    elif view == "postcheck":
-        q = q.where(BpmApplication.route == "INSTANT", BpmApplication.status.in_(("APPROVED", "CONSTRUCTION")),
-                    ~BpmApplication.events_json.contains('"POST_CHECKED"'))
-    elif view == "construction":
-        q = q.where(BpmApplication.status.in_(("APPROVED", "CONSTRUCTION")))
-    total = await db.scalar(select(func.count()).select_from(q.subquery()))
-    rows = (await db.execute(q.order_by(BpmApplication.created_at.desc()).offset(skip).limit(limit))).scalars().all()
-    return {"items": [describe(a, s, ctx) for a in rows], "total": total, "skip": skip, "limit": limit}
-
-
-@router.get("/applications/{no}")
-async def get_application(no: str, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
-    a, s = await get_app(db, ctx, no), await settings_of(db, ctx.tenant_id)
-    plan = await remembered(db, ctx.tenant_id, "BPM", a.app_no)
-    return {**describe(a, s, ctx), "planning": _plan_view(plan, on_plan(s, a, plan)[2])}
-
-
-class ActionIn(CamelModel):
-    action: str  # SCHEDULE, INSPECT, NOC, APPROVE, REJECT, COMMENCE, STAGE, OC, POSTCHECK, REVOKE
-    inspection_at: Optional[datetime.datetime] = None
-    checklist: Optional[Dict[str, bool]] = None
-    noc_code: Optional[str] = None
-    noc_ref: Optional[str] = Field(None, max_length=80)
-    measured_sqm: Optional[float] = Field(None, gt=0)
-    remark: Optional[str] = Field(None, max_length=2000)
-
-
-@router.post("/applications/{no}/actions")
-async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_write_db)):
-    a = await get_app(db, ctx, no)
-    s = await settings_of(db, ctx.tenant_id)
-    can = describe(a, s, ctx)["can"]
-    if body.action != "COMMENCE":
-        need_staff(ctx)
-    remark, for_tax = (body.remark or "").strip(), None
-    now = utcnow()
-    if body.action == "SCHEDULE":
-        if not can["schedule"] or not body.inspection_at:
-            raise HTTPException(status.HTTP_409_CONFLICT, "A site inspection cannot be set now.")
-        a.inspection_at = body.inspection_at.replace(tzinfo=None)
-        a.inspector_username, a.inspector_name, a.status = ctx.username, ctx.name, "INSPECTION"
-        add_event(a, ctx.name, "INSPECTION_SET", f"Site inspection on {a.inspection_at:%d %b %Y}" + (f". {remark}" if remark else ""))
-    elif body.action == "INSPECT":
-        if not can["inspect"] or body.checklist is None:
-            raise HTTPException(status.HTTP_409_CONFLICT, "The inspection cannot be recorded now.")
-        codes = {c["code"] for c in s["checklist"]}
-        a.checklist_json = json.dumps({k: bool(v) for k, v in body.checklist.items() if k in codes})
-        missing = [c["en"] for c in s["checklist"] if not body.checklist.get(c["code"])]
-        a.inspected_at, a.inspection_remark = now, remark or None
-        add_event(a, ctx.name, "INSPECTED", "Site and documents in order" if not missing else f"{len(missing)} not in order: " + "; ".join(missing))
-    elif body.action == "NOC":
-        nocs = loads(a.nocs_json, [])
-        hit = next((n for n in nocs if n["code"] == body.noc_code and not n.get("ref")), None)
-        ref = (body.noc_ref or "").strip()
-        if not can["noc"] or hit is None or not ref:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Give the reference number of the NOC.")
-        hit["ref"], hit["at"] = ref, iso(now)
-        a.nocs_json = json.dumps(nocs)
-        add_event(a, ctx.name, "NOC_RECEIVED", f"{hit['en']} received ({ref})")
-    elif body.action == "APPROVE":
-        if _stopped(a):
-            raise HTTPException(status.HTTP_409_CONFLICT, "Town Planning allows no building here. " + "; ".join(_stopped(a)) + ". Reject it, or have the map corrected first.")
-        if not can["approve"]:
-            raise HTTPException(status.HTTP_409_CONFLICT, "The site, documents and every NOC must be in order before approval.")
-        _issue_permit(a, s, await next_number(db, ctx.tenant_id, "permit"), ctx.name, ctx.tenant_id)
-        a.decision_remark = remark or None
-        add_event(a, ctx.name, "APPROVED", f"Building permit {a.permit_no} issued, valid until {a.valid_until:%d %b %Y}")
-    elif body.action == "REJECT":
-        if not can["reject"] or not remark:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Give the reason for rejecting.")
-        a.status, a.decision_remark = "REJECTED", remark
-        add_event(a, ctx.name, "REJECTED", remark)
-    elif body.action == "COMMENCE":
-        if not can["commence"]:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Work can be started only on an approved permit.")
-        a.commenced_at, a.status = now, "CONSTRUCTION"
-        add_event(a, ctx.name, "COMMENCED", "Work commencement notice given" + (f". {remark}" if remark else ""))
-    elif body.action == "STAGE":
-        stage = describe(a, s, ctx)["nextStage"]
-        if not can["stage"] or stage is None or not body.measured_sqm:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Give the area measured on site.")
-        approved = a.ground_cover_sqm if stage["measures"] == "groundCover" else a.built_up_sqm
-        dev_pct = round((body.measured_sqm - approved) / approved * 100, 1)
-        tol = float(s["deviation"]["tolerancePct"])
-        ok = dev_pct <= tol
-        stages = loads(a.stages_json, [])
-        entry = {"stage": stage["code"], "en": stage["en"], "at": iso(now), "by": ctx.name, "approvedSqm": approved,
-                 "measuredSqm": body.measured_sqm, "deviationPct": dev_pct, "ok": ok, "remark": remark or None, "penalty": 0}
-        if not ok:
-            extra = body.measured_sqm - approved * (1 + tol / 100)
-            entry["penalty"] = round(max(0.0, extra) * float(s["deviation"]["compoundingPerSqm"]))
-            a.penalty = (a.penalty or 0) + entry["penalty"]
-            a.penalty_paid_at = None
-        stages.append(entry)
-        a.stages_json = json.dumps(stages)
-        add_event(a, ctx.name, "STAGE_CHECKED", f"{stage['en']}: " + (f"within the plan ({dev_pct:+g}%)" if ok else
-                  f"{dev_pct:+g}% over the plan, beyond the {tol:g}% allowed; compounding penalty Rs {entry['penalty']:,.0f}"))
-    elif body.action == "OC":
-        from app.api.v1.tpl.tdr import rights_waiting
-        if not can["oc"]:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Every stage must be checked, the penalty paid and every NOC in before the occupancy certificate.")
-        rights = await rights_waiting(db, ctx.tenant_id, a.app_no)
-        if rights:
-            raise HTTPException(status.HTTP_409_CONFLICT, rights)
-        n = await next_number(db, ctx.tenant_id, "oc")
-        a.oc_no, a.oc_issued_at, a.status = f"{ctx.tenant_id}/OC/{now:%Y}/{n:05d}", now, "OC_ISSUED"
-        add_event(a, ctx.name, "OC_ISSUED", f"Occupancy certificate {a.oc_no} issued")
-        for_tax = (await receive_certificate(db, a)).id  # Property Tax starts the first assessment from it (SRS PTX-FR-002)
-    elif body.action == "POSTCHECK":
-        if not can["postcheck"]:
-            raise HTTPException(status.HTTP_409_CONFLICT, "This permit has no self-certification to verify.")
-        add_event(a, ctx.name, "POST_CHECKED", "Self-certified plan verified on site: it matches" + (f". {remark}" if remark else ""))
-    elif body.action == "REVOKE":
-        if not can["revoke"] or not remark:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Give the reason for revoking the permit.")
-        a.status, a.decision_remark = "REVOKED", remark
-        add_event(a, ctx.name, "REVOKED", remark)
-    else:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown action.")
-    await db.commit()
-    result = describe(a, s, ctx)
-    if for_tax:
-        await open_by_link(db, ctx.tenant_id, ctx.sub_tenant_id, for_tax)
-    return result
-
-
-@router.get("/dashboard")
-async def dashboard(ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
-    need_staff(ctx)
-    s = await settings_of(db, ctx.tenant_id)
-    rows = (await db.execute(select(BpmApplication).where(BpmApplication.tenant_id == ctx.tenant_id))).scalars().all()
-    now = utcnow()
-    by_status = Counter(a.status for a in rows)
-    limit_days = s["routes"]["singleWindowDays"]
-    due = sorted([a for a in rows if a.route == "SINGLE_WINDOW" and a.status in ("SCRUTINY", "INSPECTION") and a.fee_paid_at
-                  and (now - a.fee_paid_at).days >= limit_days - 7], key=lambda a: a.fee_paid_at)
-    deemed = [a for a in rows if a.approved_by_name == DEEMED_BY]
-    post_checks = [a for a in rows if a.route == "INSTANT" and a.status in ("APPROVED", "CONSTRUCTION") and '"POST_CHECKED"' not in (a.events_json or "")]
-    approved = [a for a in rows if a.approved_at]
-    sw_days = [(a.approved_at - a.fee_paid_at).total_seconds() / 86400 for a in approved if a.route == "SINGLE_WINDOW" and a.fee_paid_at]
-    months = []
-    for i in range(5, -1, -1):
-        y, m = now.year, now.month - i
-        while m <= 0:
-            m, y = m + 12, y - 1
-        months.append({"month": f"{y}-{m:02d}", "received": sum(1 for a in rows if a.created_at.year == y and a.created_at.month == m),
-                       "approved": sum(1 for a in approved if a.approved_at.year == y and a.approved_at.month == m)})
-    noc_names = {n["code"]: n["en"] for n in s["nocs"]}
-    pending_nocs = Counter(n["code"] for a in rows if a.status not in ("REJECTED", "REVOKED") for n in loads(a.nocs_json, []) if not n.get("ref"))
-    deviations = [a for a in rows if any(not x["ok"] for x in loads(a.stages_json, []))]
-    return {
-        "figures": {
-            "total": len(rows), "inProgress": sum(by_status[k] for k in OPEN), "inspections": by_status["INSPECTION"],
-            "construction": by_status["APPROVED"] + by_status["CONSTRUCTION"], "ocIssued": by_status["OC_ISSUED"], "due": len(due),
-            "deemed": len(deemed), "postChecks": len(post_checks),
-            "feesCollected": sum(a.fee for a in rows if a.fee_paid_at) + sum(a.penalty for a in rows if a.penalty_paid_at),
-            "penaltiesDue": sum(a.penalty for a in rows if a.penalty and not a.penalty_paid_at),
-            "avgDaysSingleWindow": round(sum(sw_days) / len(sw_days), 1) if sw_days else None, "singleWindowDays": limit_days,
-        },
-        "pipeline": [{"status": k, "count": by_status[k]} for k in ("FEE_DUE", "SCRUTINY", "INSPECTION", "APPROVED", "CONSTRUCTION", "OC_ISSUED")],
-        "routes": [{"route": r, "count": sum(1 for a in rows if a.route == r)} for r in ("EXEMPT", "INSTANT", "SINGLE_WINDOW")],
-        "nocs": [{"code": k, "en": noc_names.get(k, k), "count": v} for k, v in pending_nocs.most_common()],
-        "months": months,
-        "due": [describe(a, s) for a in due[:5]],
-        "deemedList": [describe(a, s) for a in sorted(deemed, key=lambda a: a.approved_at, reverse=True)[:5]],
-        "upcoming": [describe(a, s) for a in sorted([a for a in rows if a.status == "INSPECTION" and not a.inspected_at and a.inspection_at],
-                                                     key=lambda a: a.inspection_at)[:5]],
-        "deviations": [describe(a, s) for a in deviations[:5]],
-        "map": [{"appNo": a.app_no, "name": a.project_name, "lat": a.lat, "lng": a.lng, "route": a.route, "status": a.status}
-                for a in rows if a.lat and a.lng],
-    }
-
-
-@router.get("/verify/{code}")
-async def verify(code: str, db: AsyncSession = Depends(get_read_db)):
-    """What the QR on a permit opens: anyone can check a building permit is genuine. No sign-in."""
-    a = await db.scalar(select(BpmApplication).where(BpmApplication.verify_code == code.strip().upper()))
-    if a is None or not a.permit_no:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No building permit has this code.")
-    return {"permitNo": a.permit_no, "projectName": a.project_name, "address": a.address, "floors": a.floors, "heightM": a.height_m,
-            "builtUpSqm": a.built_up_sqm, "status": a.status, "approvedAt": iso(a.approved_at), "validUntil": iso(a.valid_until),
-            "ocNo": a.oc_no, "valid": a.status in ("APPROVED", "CONSTRUCTION", "OC_ISSUED")}

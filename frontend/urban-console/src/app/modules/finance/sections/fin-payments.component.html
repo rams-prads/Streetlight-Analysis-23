@@ -29,7 +29,7 @@
                     </div>
                   </td>
                   <td class="pj-col-md fin-nowrap">{{ x.date | pjDate }}</td>
-                  <td class="pj-col-lg">@if (x.accountNumber) { <span class="pj-mono">{{ x.accountNumber }} · {{ x.ifsc }}</span> } @else { <span class="fin-note">{{ x.needsPayee ? 'Given on the order' : 'None' }}</span> }</td>
+                  <td class="pj-col-lg">@if (x.accountNumber) { <span class="pj-mono">{{ x.accountNumber }} · {{ x.ifsc }}</span> } @else { <span class="fin-note">{{ x.needsPayee || x.kind === 'DEDUCTION' ? 'Given on the order' : 'Paid by challan' }}</span> }</td>
                   <td class="pj-num">{{ x.amount | pjMoney: 'exact' }}</td>
                 </tr>
               }

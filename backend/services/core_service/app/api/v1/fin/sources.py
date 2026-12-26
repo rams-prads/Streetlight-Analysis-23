@@ -11,6 +11,8 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.bpm.money import book as bpm_book
+from app.api.v1.fnc.money import book as fnc_book
 from app.api.v1.ptx import common as ptx_common
 from app.api.v1.tpl import common as tpl_common
 from app.api.v1.trl import common as trl_common
@@ -18,7 +20,9 @@ from app.api.v1.uch import common as uch_common
 from app.api.v1.water import common as water_common
 from app.core.module_kit import not_found, today
 from app.core.ptx_calc import money
+from app.db.bpm_models import BpmApplication
 from app.db.fin_models import FinSourceLink
+from app.db.fnc_models import FncApplication
 from app.db.ptx_models import PtxDayClose, PtxLedger, PtxProperty, PtxReceipt, PtxRemittance, PtxSetting
 from app.db.tpl_models import TplCase, TplSetting
 from app.db.tpl_money_models import TplDayClose, TplLedger, TplReceipt, TplRemittance
@@ -52,6 +56,9 @@ class Module:
         defaults = json.loads(json.dumps(self.common.DEFAULT_SETTINGS["integrationLinks"]))
         links = {**defaults, **await self.common.get_setting(db, tenant_id, "integrationLinks")}
         links["I-09"] = {**links.get("I-09", {}), "enabled": enabled}
+        if self.setting is None:  # Building Permissions and Fire NOC keep plain settings, without a history of their own
+            await self.common.save_setting(db, tenant_id, "integrationLinks", links)
+            return
         db.add(self.setting(tenant_id=tenant_id, key="integrationLinks", value_json=json.dumps(links), effective_from=today(),
                             reason=f"Link to Finance switched {'on' if enabled else 'off'} from Finance", created_by=actor))
 
@@ -130,6 +137,8 @@ MODULES: Dict[str, Module] = {
                   UchLedger.user_id, UchUser.user_no, "URM"),
     "TPL": Module("TPL", "Town Planning", tpl_common, TplLedger, TplReceipt, TplDayClose, TplRemittance, TplSetting, TplCase,
                   TplLedger.ref_no, TplCase.case_no, "TRE", owner_key=TplCase.case_no),
+    **{b.code: Module(b.code, b.name, b, b.ledger, b.receipt, b.day_close, b.remittance, None, app, b.ledger.ref_no, app.app_no, f"{b.code}D", owner_key=app.app_no)
+       for b, app in ((bpm_book, BpmApplication), (fnc_book, FncApplication))},
 }
 
 

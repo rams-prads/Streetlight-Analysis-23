@@ -3,7 +3,10 @@ import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Page } from '../../../core/models/ptx.model';
 import { FncService } from '../../../core/services/fnc.service';
+import { FeeLinesComponent } from '../../../shared/fee-desk';
 import { PJ_UI } from '../../../shared/ui';
+import { FncPlanComponent } from '../dialogs/fnc-plan.component';
+import { FncPlanChecksComponent } from '../parts/fnc-plan-checks.component';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PtxOutcome, PtxOutcomeComponent, PtxRegister } from '../../property-tax/shared/ptx-register';
 import {
@@ -12,7 +15,7 @@ import {
 } from '../fnc-utils';
 
 const VIEWS: { [v: string]: { [k: string]: string } } = {
-  '': {}, inspection: { status: 'INSPECTION' }, expiring: { view: 'expiring' }, issued: { status: 'ISSUED' }, fee_due: { status: 'FEE_DUE' },
+  '': {}, permits: { view: 'permits' }, inspection: { status: 'INSPECTION' }, expiring: { view: 'expiring' }, issued: { status: 'ISSUED' }, fee_due: { status: 'FEE_DUE' },
 };
 
 /**
@@ -22,7 +25,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
 @Component({
   selector: 'app-fnc-applications',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, ...PJ_UI, PtxOutcomeComponent, IconComponent],
+  imports: [FormsModule, DecimalPipe, ...PJ_UI, PtxOutcomeComponent, IconComponent, FeeLinesComponent, FncPlanComponent, FncPlanChecksComponent],
   template: `
     @let r = list;
     <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
@@ -70,7 +73,8 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                       </td>
                     <td class="pj-col-md pj-num">{{ rupees(a.fee) }}</td>
                     <td><pj-tag [tone]="statusTone(a)">{{ statusText(a.status) }}</pj-tag>
-                      @if (a.status === 'ISSUED' && a.validUntil) { <span class="ptx-cell-note">until {{ dayText(a.validUntil) }}</span> }</td>
+                      @if (a.status === 'ISSUED' && a.validUntil) { <span class="ptx-cell-note">until {{ dayText(a.validUntil) }}</span> }
+                      @if (a.daysLeft != null) { <span class="ptx-cell-note" [class.fnc-late]="a.daysLeft <= 2">{{ a.daysLeft < 0 ? 'decision late by ' + -a.daysLeft + (a.daysLeft === -1 ? ' day' : ' days') : 'decide in ' + a.daysLeft + (a.daysLeft === 1 ? ' day' : ' days') }}</span> }</td>
                   </tr>
                 }
               </tbody>
@@ -86,7 +90,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
     <pj-side-panel [open]="r.panelOpen()" [heading]="open()?.buildingName || ''" (closed)="r.closePanel()">
       @if (open(); as a) { <pj-tag pjPanelTag [tone]="statusTone(a)">{{ statusText(a.status) }}</pj-tag> }
       @if (open(); as a) {
-        <p class="fnc-p-ref"><span class="pj-mono">{{ a.appNo }}</span> · {{ kindText(a.kind) }} · received {{ dayText(a.createdAt) }}</p>
+        <p class="fnc-p-ref"><span class="pj-mono">{{ a.appNo }}</span> · {{ kindText(a.kind) }} · received {{ dayText(a.createdAt) }}@if (a.permitAppNo) { · for building permit {{ a.permitAppNo }} }</p>
 
         <ol class="fnc-track" aria-label="Progress">
           @for (s of track(a); track s.label) {
@@ -119,7 +123,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                   <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
               }
               @case ('inspect') {
-                <p class="fnc-next-note">Tick each measure the inspector found in place, in the checklist below.</p>
+                <p class="fnc-next-note">Tick each measure found in place in the checklist below{{ a.tests?.length ? ', and how each system did when it was tried' : '' }}.</p>
                 <pj-field label="What the inspector saw (optional)"><textarea class="pj-input" rows="2" [(ngModel)]="remark"></textarea></pj-field>
                 <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('INSPECT')">Save the inspection</button>
                   <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
@@ -130,12 +134,13 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                   <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
               }
               @default {
-                @if (can.pay || can.issue || can.schedule || can.inspect || can.reinspect || can.reject || a.status === 'ISSUED') {
+                @if (can.pay || can.plan || can.issue || can.schedule || can.inspect || can.reinspect || can.reject || a.status === 'ISSUED') {
                   <div class="pj-btn-row">
-                    @if (can.pay) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="pay()"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ rupees(a.fee) }}</button> }
+                    @if (can.pay) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!can.plan || a.planOk" [class.pj-btn-secondary]="can.plan && !a.planOk" (click)="pay()"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ rupees(a.fee) }}</button> }
                     @if (can.issue) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('ISSUE')"><app-icon name="ri-award-line" [size]="20"></app-icon> Issue the Fire NOC</button> }
+                    @if (can.plan) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!a.planOk" [class.pj-btn-secondary]="a.planOk" (click)="planning.set(a)"><app-icon name="ri-draft-line" [size]="20"></app-icon> {{ a.planAt ? 'Correct the fire plan' : 'Enter the fire plan' }}</button> }
                     @if (can.reinspect) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="mode.set('reinspect')"><app-icon name="ri-calendar-event-line" [size]="20"></app-icon> Book a re-inspection</button> }
-                    @if (can.schedule) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="mode.set('schedule')"><app-icon name="ri-calendar-event-line" [size]="20"></app-icon> Book the inspection</button> }
+                    @if (can.schedule) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!a.planNeeded && !a.inspectionAt" [class.pj-btn-secondary]="a.planNeeded || !!a.inspectionAt" (click)="mode.set('schedule')"><app-icon name="ri-calendar-event-line" [size]="20"></app-icon> {{ a.inspectionAt ? 'Change the date' : 'Book the inspection' }}</button> }
                     @if (can.inspect) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!a.inspectedAt" [class.pj-btn-secondary]="!!a.inspectedAt" (click)="startInspect(a)"><app-icon name="ri-clipboard-line" [size]="20"></app-icon> {{ a.inspectedAt ? 'Inspect again' : 'Record the inspection' }}</button> }
                     @if (a.status === 'ISSUED') { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="certificate.emit(a.appNo)"><app-icon name="ri-file-shield-2-line" [size]="20"></app-icon> View the certificate</button> }
                     @if (can.reject) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('reject')">Reject</button> }
@@ -183,7 +188,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
           <h3 id="fnc-about" class="fnc-block-title">The premises</h3>
           <ul class="fnc-about">
             <li><app-icon name="ri-map-pin-line" [size]="20"></app-icon><div><span>Address</span><strong>{{ a.address }}@if (a.wardNo) { · ward {{ a.wardNo }} }</strong></div></li>
-            <li><app-icon name="ri-building-2-line" [size]="20"></app-icon><div><span>{{ a.occupancyEn }}</span><strong>{{ a.heightM }} m · {{ a.floors }} floors · {{ a.builtUpSqm | number: '1.0-0' }} sq m · {{ a.occupants }} people</strong></div></li>
+            <li><app-icon name="ri-building-2-line" [size]="20"></app-icon><div><span>{{ a.occupancyEn }}</span><strong>{{ a.heightM }} m · {{ a.floors }} {{ a.floors === 1 ? 'floor' : 'floors' }} · {{ a.builtUpSqm | number: '1.0-0' }} sq m · {{ a.occupants }} people</strong></div></li>
             @if (a.hazardousStorage) { <li class="warn"><app-icon name="ri-alert-line" [size]="20"></app-icon><div><span>Hazardous storage</span><strong>{{ a.hazardousStorage }}</strong></div></li> }
             @if (a.propertyUpin) { <li><app-icon name="ri-home-5-line" [size]="20"></app-icon><div><span>Property (UPIN)</span><strong>{{ a.propertyUpin }}</strong></div></li> }
             @if (a.issuingAuthority) { <li><app-icon name="ri-shield-user-line" [size]="20"></app-icon><div><span>Issued by</span><strong>{{ a.issuingAuthority }}</strong>@if (a.applicabilityReason) { <small>{{ a.applicabilityReason }}</small> }</div></li> }
@@ -208,8 +213,32 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
               </li>
             }
           </ul>
+          @if (a.tests?.length) {
+            <h4 class="fnc-tests-title">Systems tried on site</h4>
+            <ul class="fnc-tests">
+              @for (t of a.tests!; track t.code) {
+                <li [class.ok]="t.ok === true" [class.no]="t.ok === false">
+                  <span>{{ t.en }}@if (t.least != null) { <small>at least {{ t.least }} {{ t.unit }}</small> }</span>
+                  @if (mode() === 'inspect' && tried[t.code]) {
+                    @if (t.least != null) { <input class="pj-input" type="number" inputmode="decimal" step="any" min="0" [attr.aria-label]="t.en + ', reading in ' + t.unit" [(ngModel)]="tried[t.code].reading" /> }
+                    @else { <label class="pj-choice"><input type="checkbox" [attr.aria-label]="t.en + ', works'" [(ngModel)]="tried[t.code].ok" /><span>Works</span></label> }
+                  } @else { <b>{{ t.ok == null ? 'Not tried yet' : t.reading != null ? t.reading + ' ' + (t.unit || '') + (t.ok ? '' : ', too low') : t.ok ? 'Works' : 'Failed' }}</b> }
+                </li>
+              }
+            </ul>
+          }
           @if (a.inspectionRemark && mode() !== 'inspect') { <p class="fnc-remark"><app-icon name="ri-chat-quote-line" [size]="18"></app-icon> {{ a.inspectionRemark }}</p> }
         </section>
+
+        @if (a.planNeeded || a.planAt) {
+          <section class="fnc-block" aria-labelledby="fnc-plan"><h3 id="fnc-plan" class="fnc-block-title">Fire plan</h3>
+            @if (a.planAt) { <app-fnc-plan-checks [checks]="a.planChecks || []" /> } @else { <p class="fnc-remark">Not given yet. The owner fills it in, or you can enter it from the drawings.</p> }
+          </section>
+        }
+
+        @if (a.money; as m) {
+          @if (m.receipts.length || m.refunds.length) { <section class="fnc-block" aria-labelledby="fnc-money"><h3 id="fnc-money" class="fnc-block-title">Receipts and refunds</h3><pj-fee-lines [money]="m" [api]="fnc" module="Fire NOC" /></section> }
+        }
 
         <section class="fnc-block" aria-labelledby="fnc-hist">
           <h3 id="fnc-hist" class="fnc-block-title">What happened</h3>
@@ -220,13 +249,19 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
           </ol>
         </section>
       }
+      <!-- inside the panel: an open panel makes everything outside it unreachable -->
+      @if (planning(); as f) { <app-fnc-plan [a]="f" (closed)="planned($event)" /> }
     </pj-side-panel>
   `,
 })
 export class FncApplicationsComponent implements OnInit {
   @Input() view = '';
+  /** One application to open straight away, when another page sent the person here. */
+  @Input() openNo = '';
   readonly certificate = output<string>();
-  private fnc = inject(FncService);
+  readonly fnc = inject(FncService);
+  readonly planning = signal<FncApplication | null>(null);
+  tried: { [code: string]: { ok: boolean; reading: number | null } } = {};
   readonly notice = signal<PtxOutcome | null>(null);
   readonly open = signal<FncApplication | null>(null);
   readonly mode = signal<'' | 'schedule' | 'reinspect' | 'inspect' | 'reject'>('');
@@ -249,9 +284,18 @@ export class FncApplicationsComponent implements OnInit {
   ngOnInit(): void {
     const base = VIEWS[this.view] ?? {};
     this.list = new PtxRegister<FncApplication>((q) => this.fnc.get<Page<FncApplication>>('/applications', q), { status: '', grade: '', ...base },
-      { status: (v: string) => statusText(v), grade: (v: string) => gradeText(v) + ' risk', view: () => 'Expiring in 60 days' } as any);
+      { status: (v: string) => statusText(v), grade: (v: string) => gradeText(v) + ' risk', view: (v: string) => (v === 'permits' ? 'Asked for by Building Permissions' : 'Expiring in 60 days') } as any);
     this.list.limit.set(10);
+    if (this.openNo) {
+      this.list.search.set(this.openNo);
+      this.fnc.get<FncApplication>(`/applications/${encodeURIComponent(this.openNo)}`).subscribe({ next: (a) => this.openRow(a), error: (e) => this.notice.set({ tone: 'error', text: errorText(e) }) });
+    }
     this.list.load();
+  }
+
+  planned(done: { text: string; answer: FncApplication } | null): void {
+    this.planning.set(null);
+    if (done) this.done(done.answer, done.text);
   }
 
   gradeVar(g: string): string {
@@ -281,8 +325,10 @@ export class FncApplicationsComponent implements OnInit {
     this.fnc.get<FncApplication>(`/applications/${a.appNo}`).subscribe({ next: (full) => this.open.set(full) });
   }
 
+  /** Nothing is ticked beforehand: a measure counts only once the inspector has seen it. */
   startInspect(a: FncApplication): void {
-    this.ticks = Object.fromEntries(a.checklist.map((c) => [c.code, c.ok !== false]));
+    this.ticks = Object.fromEntries(a.checklist.map((c) => [c.code, c.ok === true]));
+    this.tried = Object.fromEntries((a.tests || []).map((t) => [t.code, { ok: t.ok === true, reading: t.reading }]));
     this.remark = '';
     this.mode.set('inspect');
   }
@@ -291,7 +337,7 @@ export class FncApplicationsComponent implements OnInit {
     const a = this.open();
     if (!a) return;
     this.fnc.post<FncApplication>(`/applications/${a.appNo}/pay`).subscribe({
-      next: (x) => this.done(x, `Paid ${rupees(x.fee)} (${x.feeRef}). The fire cell checks the documents next.`),
+      next: (x) => this.done(x, `Paid ${rupees(x.fee)}. ${x.planNeeded ? 'The fire cell checks the fire plan next.' : 'The fire cell checks the documents next.'}`),
       error: (e) => this.notice.set({ tone: 'error', text: errorText(e) }),
     });
   }
@@ -301,15 +347,15 @@ export class FncApplicationsComponent implements OnInit {
     if (!a) return;
     const body: any = { action, remark: this.remark };
     if (action === 'SCHEDULE' || action === 'REINSPECT') body.inspectionAt = new Date(this.when).toISOString();
-    if (action === 'INSPECT') body.checklist = this.ticks;
+    if (action === 'INSPECT') Object.assign(body, { checklist: this.ticks, ...(a.tests?.length ? { tests: this.tried } : {}) });
     this.fnc.post<FncApplication>(`/applications/${a.appNo}/actions`, body).subscribe({
       next: (x) => {
         const text: { [k: string]: string } = {
           SCHEDULE: `Joint inspection booked for ${dateTimeText(x.inspectionAt)}.`,
           REINSPECT: `Re-inspection booked for ${dateTimeText(x.inspectionAt)}.`,
-          INSPECT: x.checklist.every((c) => c.ok)
+          INSPECT: x.checklist.every((c) => c.ok) && (x.tests || []).every((t) => t.ok !== false)
             ? 'Inspection saved: every safety measure is in place.'
-            : `Inspection saved. Some measures are missing; the owner has to fix them${x.deficiencyDueAt ? ' by ' + dayText(x.deficiencyDueAt) : ''}.`,
+            : `Inspection saved. Not everything is in order; the owner has to fix it${x.deficiencyDueAt ? ' by ' + dayText(x.deficiencyDueAt) : ''}.`,
           ISSUE: `Fire NOC ${x.certificateNo} issued, valid until ${dayText(x.validUntil)}.`,
           REJECT: 'Application rejected. The applicant is told why.',
         };
@@ -326,5 +372,6 @@ export class FncApplicationsComponent implements OnInit {
     this.when = '';
     this.notice.set({ tone: 'ok', text });
     this.list.load();
+    this.fnc.get<FncApplication>(`/applications/${encodeURIComponent(x.appNo)}`).subscribe({ next: (full) => { if (this.open()?.appNo === x.appNo) this.open.set(full); }, error: () => undefined }); // with its receipts
   }
 }

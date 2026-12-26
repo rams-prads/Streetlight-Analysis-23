@@ -62,6 +62,17 @@
       "AH-TPL-1201": "1405011", "AH-TPL-1202": "1405012", "AH-TPL-1203": "1405013", "AH-TPL-1301": "1404001",
       "AH-TPL-3301": "3503005", "AH-TPL-3401": "3504104", "AH-TPL-3402": "3504101", "AH-TPL-3403": "3508001",
       "AH-TPL-2101": "2701005", "AH-TPL-2102": "2701006", "AH-TPL-2103": "2702001", "AH-TPL-2104": "2703001"
+    }},
+    "BPM": {"fund": "GEN", "function": "REV", "bankHead": "4502101", "heads": {
+      "BUCKET:CURRENT": "4319001", "BUCKET:ARREAR": "4319001", "BUCKET:FEE": "4319001", "BUCKET:PENALTY": "4319002", "BUCKET:ADVANCE": "3504101",
+      "MODE:CASH": "4501001", "MODE:CHEQUE": "4501002", "MODE:ONLINE": "4501003", "OPENING": "3101001", "REFUNDS_PAYABLE": "3508001", "SUSPENSE": "3509001",
+      "AH-BPM-1101": "1406001", "AH-BPM-1102": "1405004", "AH-BPM-1103": "1405006", "AH-BPM-1104": "1405005", "AH-BPM-1105": "1405007", "AH-BPM-1106": "1406002",
+      "AH-BPM-1107": "1406002", "AH-BPM-1201": "1406003", "AH-BPM-3501": "3502003", "AH-BPM-3403": "3508001"
+    }},
+    "FNC": {"fund": "GEN", "function": "REV", "bankHead": "4502101", "heads": {
+      "BUCKET:CURRENT": "4320001", "BUCKET:ARREAR": "4320001", "BUCKET:FEE": "4320001", "BUCKET:PENALTY": "4320001", "BUCKET:ADVANCE": "3504101",
+      "MODE:CASH": "4501001", "MODE:CHEQUE": "4501002", "MODE:ONLINE": "4501003", "OPENING": "3101001", "REFUNDS_PAYABLE": "3508001", "SUSPENSE": "3509001",
+      "AH-FNC-1101": "1407001", "AH-FNC-1102": "1407002", "AH-FNC-1103": "1407003", "AH-FNC-3403": "3508001"
     }}
   },
   "deductionNote": "SAMPLE rates and thresholds. Confirm every deduction with the tax adviser and current government orders before use.",
@@ -182,6 +193,12 @@
     ["1405011", "Penalties for unauthorised construction", "INCOME", "1400000", "", ""],
     ["1405012", "Cost of removal recovered", "INCOME", "1400000", "", ""],
     ["1405013", "Charges for goods kept", "INCOME", "1400000", "", ""],
+    ["1406001", "Building permit fees", "INCOME", "1400000", "", ""],
+    ["1406002", "Building scrutiny and registration fees", "INCOME", "1400000", "", ""],
+    ["1406003", "Charges for building more than the plan", "INCOME", "1400000", "", ""],
+    ["1407001", "Fire precaution fees", "INCOME", "1400000", "", ""],
+    ["1407002", "Fire inspection fees", "INCOME", "1400000", "", ""],
+    ["1407003", "Fire NOC fees for events", "INCOME", "1400000", "", ""],
     ["1404002", "Illegal connection regularisation penalty", "INCOME", "1400000", "", ""],
     ["1404003", "Other fees", "INCOME", "1400000", "", ""],
     ["1600000", "Revenue grants", "INCOME", "", "group", ""],
@@ -296,6 +313,9 @@
     ["4317004", "User charges late fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4318001", "Town planning charges receivable", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4318002", "Town planning penalties receivable", "ASSET", "4310000", "", "RECEIVABLE"],
+    ["4319001", "Building permission fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
+    ["4319002", "Building permission charges receivable", "ASSET", "4310000", "", "RECEIVABLE"],
+    ["4320001", "Fire NOC fees receivable", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4315001", "Rent and fees owed on tax invoices", "ASSET", "4310000", "", "RECEIVABLE"],
     ["4500000", "Cash and bank balances", "ASSET", "", "group", ""],
     ["4501001", "Cash in hand", "ASSET", "4500000", "", "CASH"],

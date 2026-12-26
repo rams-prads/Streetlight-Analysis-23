@@ -126,6 +126,8 @@ export const routes: Routes = [
   // the QR code at a parking place (User Charges)
   { path: 'park/:code', loadComponent: () => import('./modules/user-charges/bay-link').then((m) => m.UchBayLinkComponent) },
   { path: 'public/charge/:no', loadComponent: () => import('./modules/user-charges/public/uch-public-check.component').then((m) => m.UchPublicCheckComponent) },
+  // building permits given on the owner's word, open to anyone to look at and object to (Building Permissions)
+  { path: 'public/building-permits', loadComponent: () => import('./modules/building-permissions/public/bpm-public.component').then((m) => m.BpmPublicComponent) },
   // check a plot, the city's plans, approved layouts, an application's status and a paper, open to anyone (Town Planning)
   { matcher: tplPublicPage, loadComponent: () => import('./modules/town-planning/public/tpl-public.component').then((m) => m.TplPublicComponent) },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, ptxHome] },

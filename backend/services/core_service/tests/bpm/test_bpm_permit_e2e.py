@@ -2,7 +2,7 @@
 import datetime
 
 from bpm_kit import *  # noqa: F401,F403
-from bpm_kit import B, BLOCK, CITIZEN, COMMISSIONER, HOUSE, PLANNER, change
+from bpm_kit import B, BLOCK, CITIZEN, COMMISSIONER, HOUSE, PLANNER, change, measured, mortgaged, notice
 from app.db.bpm_models import BpmApplication
 
 
@@ -56,12 +56,18 @@ def test_apartments_to_the_occupancy_certificate(run):
         await act(no, "APPROVE", expect=409)                                   # the NOC is not in
         await act(no, "NOC", nocCode="IRRIGATION", nocRef="IRR/77/2026")
         assert (await act(no, "APPROVE"))["status"] == "APPROVED"
+        await act(no, "COMMENCE", CITIZEN, 409)                                # nothing is mortgaged to the city yet
+        assert (await mortgaged(api, no, 450))["mortgage"]["state"] == "REGISTERED"
         await act(no, "COMMENCE", CITIZEN)
         await act(no, "STAGE", measuredSqm=910)
         await act(no, "OC", expect=409)
-        over = await act(no, "STAGE", measuredSqm=5000)                        # 11% over, 5% is let pass: 275 sq m
-        assert over["penalty"] == 275000
+        over = await act(no, "STAGE", measuredSqm=4900)                        # 9% over, 5% is let pass: 175 sq m
+        assert over["penalty"] == 175000
         await act(no, "OC", expect=409)
+        await notice(api, no, [(f, f"{f}0{i}", "APARTMENT", 490) for f in range(5) for i in (1, 2)])
+        ready = await measured(api, no, BLOCK, 4900)                           # the extra area was charged at roof level, not a second time
+        assert ready["penalty"] == 175000 and ready["completions"][-1]["state"] == "READY", ready["completions"]
+        await act(no, "OC", expect=409)                                        # the charge is not paid
         await api.post(f"/applications/{no}/pay", CITIZEN, {}, base=B)
         done = await act(no, "OC")
         assert done["status"] == "OC_ISSUED" and done["ocNo"]

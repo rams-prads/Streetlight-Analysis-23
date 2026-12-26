@@ -281,7 +281,7 @@ dialog.pj-panel {
   overflow-wrap: anywhere;
   &:focus { outline: none; }
 }
-.pj-panel .pj-panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--pj-space-4) var(--pj-space-5); }
+.pj-panel .pj-panel-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--pj-space-4) var(--pj-space-5); }
 .pj-panel .pj-panel-foot {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-3); padding: var(--pj-space-4) var(--pj-space-5);
   border-top: 1px solid var(--pj-line);

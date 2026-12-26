@@ -291,7 +291,13 @@ export class AskDialogComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  @HostListener('document:keydown.escape')
+  /** Closes this form only: without preventDefault the browser would also close a side panel it was opened from. */
+  @HostListener('document:keydown.escape', ['$event'])
+  escape(event: Event): void {
+    event.preventDefault();
+    this.cancel();
+  }
+
   cancel(): void {
     if (!this.busy()) this.closed.emit(null);
   }

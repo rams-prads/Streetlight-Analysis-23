@@ -13,10 +13,11 @@ import { FncApplyComponent } from './sections/fnc-apply.component';
 import { FncCertificateComponent } from './sections/fnc-certificate.component';
 import { FncMineComponent } from './sections/fnc-mine.component';
 import { FncMapComponent } from './sections/fnc-map.component';
+import { FEE_PAGES, FeeDeskComponent } from '../../shared/fee-desk';
 
 const PIN_KEY = 'urban_nav_pinned';
 
-interface NavItem { section: string; view?: string; en: string; icon: string; hint: string; staff?: boolean; citizen?: boolean }
+interface NavItem { section: string; view?: string; en: string; icon: string; hint: string; staff?: boolean; citizen?: boolean; cashier?: boolean }
 interface NavGroup { key: string; en: string; items: NavItem[] }
 
 const NAV: NavGroup[] = [
@@ -27,9 +28,16 @@ const NAV: NavGroup[] = [
   ] },
   { key: 'work', en: 'Applications', items: [
     { section: 'applications', en: 'All applications', icon: 'ri-file-list-3-line', hint: 'Every Fire NOC application, from fee to certificate', staff: true },
+    { section: 'applications', view: 'permits', en: 'From building permits', icon: 'ri-home-gear-line', hint: 'Fire NOCs that Building Permissions asked for; the decision goes back by itself', staff: true },
     { section: 'applications', view: 'inspection', en: 'Inspections', icon: 'ri-shield-check-line', hint: 'Joint inspections booked or to record', staff: true },
     { section: 'applications', view: 'expiring', en: 'Expiring soon', icon: 'ri-alarm-warning-line', hint: 'NOCs that expire within 60 days', staff: true },
     { section: 'apply', en: 'New application', icon: 'ri-add-circle-line', hint: 'Provisional, final, renewal or event NOC, with the grade and fee as you type', staff: true, citizen: true },
+  ] },
+  { key: 'money', en: 'Fees', items: [
+    { section: 'collect', en: 'Collect', icon: 'ri-hand-coin-line', hint: 'Take what is owed at the counter and give a receipt', cashier: true },
+    { section: 'receipts', en: 'Receipts', icon: 'ri-receipt-line', hint: 'Receipts given at the counter and online', staff: true, cashier: true },
+    { section: 'days', en: 'Day closing', icon: 'ri-safe-2-line', hint: 'The cashier closes the day and the office receives the cash', staff: true, cashier: true },
+    { section: 'refunds', en: 'Refunds', icon: 'ri-refund-2-line', hint: 'Fees to give back when an application is not approved', staff: true },
   ] },
 ];
 
@@ -41,7 +49,7 @@ const NAV: NavGroup[] = [
   selector: 'app-fnc-shell',
   standalone: true,
   encapsulation: ViewEncapsulation.None,
-  imports: [IconComponent, PageHeaderComponent, FncDashboardComponent, FncApplicationsComponent, FncApplyComponent, FncCertificateComponent, FncMineComponent, FncMapComponent],
+  imports: [IconComponent, PageHeaderComponent, FncDashboardComponent, FncApplicationsComponent, FncApplyComponent, FncCertificateComponent, FncMineComponent, FncMapComponent, FeeDeskComponent],
   styleUrls: ['../property-tax/ptx.scss', '../water/water.scss', './fnc.scss', './fnc-risk.scss'],
   template: `
     <div class="ptx wtr fnc" [attr.aria-busy]="busy()">
@@ -90,8 +98,10 @@ const NAV: NavGroup[] = [
                   @case ('mine') { <app-fnc-mine (navigate)="go($event)" /> }
                   @case ('map') { <app-fnc-map /> }
                   @case ('applications') { <app-fnc-applications [view]="view()" (certificate)="go('certificate/' + $event)" /> }
+                  @case ('application') { <app-fnc-applications [openNo]="view()" (certificate)="go('certificate/' + $event)" /> }
                   @case ('apply') { <app-fnc-apply (navigate)="go($event)" /> }
                   @case ('certificate') { <app-fnc-certificate [appNo]="view()" (back)="go(setup()!.staff ? 'applications' : 'mine')" /> }
+                  @default { @if (feePages.includes($any(section()))) { <pj-fee-desk [api]="fnc" [page]="section()" module="Fire NOC" /> } }
                 }
               }
             </main>
@@ -106,7 +116,8 @@ export class FncShellComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private auth = inject(KeycloakAuthService);
-  private fnc = inject(FncService);
+  readonly fnc = inject(FncService);
+  readonly feePages = FEE_PAGES;
   readonly appVersion = APP_VERSION;
   readonly busy = computed(() => this.fnc.pending() > 0);
   readonly setup = signal<FncSetup | null>(null);
@@ -119,11 +130,11 @@ export class FncShellComponent implements OnInit, OnDestroy {
   private drawerHandler = () => this.drawerOpen.update((v) => !v);
 
   readonly groups = computed<NavGroup[]>(() => {
-    const staff = !!this.setup()?.staff;
-    return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (staff ? i.staff : i.citizen)) })).filter((g) => g.items.length);
+    const s = this.setup(), staff = !!s?.staff, cashier = !!s?.cashier;
+    return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (staff && i.staff) || (cashier && i.cashier) || (!staff && !cashier && i.citizen)) })).filter((g) => g.items.length);
   });
   private items = computed(() => this.groups().flatMap((g) => g.items));
-  readonly current = computed(() => this.items().find((i) => i.section === this.section() && (i.view || '') === this.view()) || null);
+  readonly current = computed(() => this.items().find((i) => (this.section() === 'application' ? i.section === 'applications' && !i.view : i.section === this.section() && (i.view || '') === this.view())) || null);
 
   @HostListener('document:keydown.escape')
   closeDrawer(): void {
@@ -165,7 +176,7 @@ export class FncShellComponent implements OnInit, OnDestroy {
   }
 
   private settle(): void {
-    if (this.section() === 'certificate' && this.view()) return;
+    if (this.view() && (this.section() === 'certificate' || (this.section() === 'application' && this.setup()?.staff))) return;
     if (this.items().some((i) => i.section === this.section() && (i.view || '') === this.view())) return;
     const first = this.items()[0];
     if (first) this.router.navigate(['/modules/fnc', first.section, ...(first.view ? [first.view] : [])], { replaceUrl: true });

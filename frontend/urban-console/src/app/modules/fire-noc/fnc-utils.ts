@@ -1,3 +1,4 @@
+import { FeeMoney } from '../../shared/fee-desk/fee-utils';
 import { PjTone } from '../../shared/ui';
 
 export interface FncCheck { code: string; en: string; ok?: boolean | null; from?: string }
@@ -19,10 +20,25 @@ export interface FncApplication {
   deficiencyDueAt?: string | null;
   /** True when this officer recorded the inspection: another officer issues the NOC (a second check). */
   issueNeedsAnotherOfficer?: boolean;
-  can?: { pay: boolean; schedule: boolean; inspect: boolean; issue: boolean; reject: boolean; reinspect?: boolean };
+  can?: { pay: boolean; schedule: boolean; inspect: boolean; issue: boolean; reject: boolean; reinspect?: boolean; plan?: boolean };
+  /** By when the fire cell must decide, and the days left; set once the fee is paid. */
+  decisionDue?: string | null; daysLeft?: number | null;
+  /** The building permit application that asked for this NOC. */
+  permitAppNo?: string | null;
+  /** A new building's fire plan, block by block, and how it measures up to the building code. */
+  plan?: { site: Record<string, number | null>; blocks: FncBlock[] } | null; planChecks?: FncPlanCheck[]; planOk?: boolean; planAt?: string | null; planNeeded?: boolean;
+  /** The systems tried on site before a building is occupied. */
+  tests?: FncTest[];
+  money?: FeeMoney;
 }
+export interface FncPlanCheck { block: string | null; code: string; en: string; required: string; proposed: string; state: string }
+export interface FncBlock {
+  name: string; heightM: number; floors: number; builtUpSqm: number; floorSqm: number; exits: number | null; staircases: number | null; stairWidthM: number | null; travelM: number | null; refugeAreas: number | null; fireLifts: number | null;
+  hydrants: boolean | null; sprinklers: boolean | null; alarms: boolean | null;
+}
+export interface FncTest { code: string; en: string; unit?: string; least?: number; ok: boolean | null; reading: number | null }
 export interface FncOccupancy { code: string; en: string; te?: string; points: number }
-export interface FncSetup { occupancies: FncOccupancy[]; checklist: FncCheck[]; fees: any; riskBands: number[]; validityYears: any; staff: boolean }
+export interface FncSetup { occupancies: FncOccupancy[]; checklist: FncCheck[]; fees: any; riskBands: number[]; validityYears: any; staff: boolean; cashier?: boolean; chief?: boolean }
 
 export const GRADES = ['LOW', 'MODERATE', 'HIGH', 'SEVERE'];
 const GRADE_TEXT: { [g: string]: string } = { LOW: 'Low', MODERATE: 'Moderate', HIGH: 'High', SEVERE: 'Severe' };
@@ -40,7 +56,7 @@ export function gradeTone(g: string): PjTone {
 }
 
 const STATUS: { [s: string]: [string, PjTone] } = {
-  FEE_DUE: ['Fee to pay', 'pending'], SCRUTINY: ['Document check', 'info'], INSPECTION: ['Inspection', 'info'],
+  FEE_DUE: ['Fee to pay', 'pending'], SCRUTINY: ['Being checked', 'info'], INSPECTION: ['Inspection', 'info'],
   ISSUED: ['NOC issued', 'done'], REJECTED: ['Rejected', 'neutral'],
 };
 
@@ -62,6 +78,7 @@ export function kindText(k: string): string {
 const ACTIONS: { [a: string]: string } = {
   RECEIVED: 'Application received', FEE_PAID: 'Fee paid', INSPECTION_SET: 'Inspection set', INSPECTED: 'Inspection done',
   DEFICIENCY_NOTICE: 'Told what to fix', REINSPECTION_SET: 'Re-inspection set', ISSUED: 'Fire NOC issued', REJECTED: 'Rejected',
+  PLAN_CHECKED: 'Fire plan checked', PROPERTY_FOUND: 'Property found', REFUND_ASKED: 'Refund asked for',
 };
 export function actionText(a: string): string {
   return ACTIONS[a] || a;
@@ -107,6 +124,14 @@ export interface FncNext { tone: string; icon: string; title: string; text: stri
 
 /** The five stages of an application, each done, current, still to come or where it stopped. */
 export function fncTrack(a: FncApplication): FncStep[] {
+  if (a.planNeeded && !a.inspectionAt && !a.inspectedAt) { // a building not started yet has no site to visit: its plan is checked instead
+    const over = ['ISSUED', 'EXPIRED', 'REJECTED'].includes(a.status), plan = a.planOk ? 'done' : over ? 'todo' : a.planAt ? 'stop' : 'now';
+    return [
+      { label: 'Fire plan', icon: 'ri-draft-line', state: plan },
+      { label: 'Fee', icon: 'ri-money-rupee-circle-line', state: a.feePaidAt ? 'done' : a.planOk ? 'now' : 'todo' },
+      { label: 'NOC', icon: 'ri-award-line', state: a.status === 'REJECTED' ? 'stop' : over ? 'done' : a.feePaidAt && a.planOk ? 'now' : 'todo' },
+    ];
+  }
   const steps = [
     { label: 'Fee', icon: 'ri-money-rupee-circle-line' }, { label: 'Documents', icon: 'ri-file-search-line' },
     { label: 'Inspection', icon: 'ri-calendar-check-line' }, { label: 'Checked', icon: 'ri-clipboard-line' }, { label: 'NOC', icon: 'ri-award-line' },
@@ -122,22 +147,33 @@ export function fncTrack(a: FncApplication): FncStep[] {
 
 /** What happens next, in a sentence: worded for the fire cell, or for the applicant when citizen is true. */
 export function fncNext(a: FncApplication, citizen = false): FncNext {
-  const missing = a.checklist.filter((c) => c.ok === false).length;
+  const missing = a.checklist.filter((c) => c.ok === false).length + (a.tests || []).filter((t) => t.ok === false).length;
+  const short = (a.planChecks || []).filter((c) => c.state !== 'OK').length;
+  const due = a.decisionDue ? (a.daysLeft != null && a.daysLeft < 0 ? `The decision was due on ${dayText(a.decisionDue)}.` : `Decide by ${dayText(a.decisionDue)}.`) : '';
+  if (a.planNeeded && ['FEE_DUE', 'SCRUTINY'].includes(a.status) && !a.planOk) {
+    if (!a.planAt) return { tone: 'pending', icon: 'ri-draft-line', title: citizen ? 'Give the fire plan' : 'Waiting for the fire plan',
+      text: `${citizen ? 'Tell us the exits, stairs and fire systems of each block. ' : ''}It is checked against the building code straight away.${citizen ? '' : ' ' + due}` };
+    return { tone: 'problem', icon: 'ri-draft-line', title: `${short} ${short === 1 ? 'point' : 'points'} short of the building code`,
+      text: citizen ? 'Correct the fire plan and send it again. The NOC can be given once every point is met.' : `The NOC cannot be given before the plan is corrected. ${due}` };
+  }
   switch (a.status) {
     case 'FEE_DUE':
       return { tone: 'pending', icon: 'ri-wallet-3-line', title: `${rupees(a.fee)} to pay`,
         text: citizen ? 'Pay the fee and your application goes to the fire cell.' : 'The application goes to the fire cell once the fee is paid.' };
     case 'SCRUTINY':
+      if (a.planNeeded) return citizen
+        ? { tone: 'done', icon: 'ri-shield-check-line', title: 'Your fire plan meets the building code', text: a.decisionDue ? `The fire cell decides by ${dayText(a.decisionDue)}.` : 'The fire cell decides next.' }
+        : { tone: a.daysLeft != null && a.daysLeft <= 2 ? 'problem' : 'done', icon: 'ri-shield-check-line', title: 'Fire plan in order: ready to issue', text: `Every block meets the building code. A site visit is not needed before building starts. ${due}` };
       return citizen
         ? { tone: 'info', icon: 'ri-file-search-line', title: 'The fire cell is checking your documents', text: 'They will fix a date for the joint inspection and tell you.' }
-        : { tone: 'info', icon: 'ri-calendar-event-line', title: 'Book the joint inspection', text: 'Fee paid and documents in. Fix a date with the fire service.' };
+        : { tone: 'info', icon: 'ri-calendar-event-line', title: 'Book the joint inspection', text: `Fee paid and documents in. Fix a date with the fire service. ${due}`.trim() };
     case 'INSPECTION':
       if (!a.inspectedAt) return { tone: 'info', icon: 'ri-calendar-check-line', title: `Inspection on ${dateTimeText(a.inspectionAt)}`,
         text: citizen ? `Keep the premises open. The team will check ${a.checklist.length} safety measures.` : `Check the ${a.checklist.length} safety measures on site and record what was found.` };
       if (missing) {
         const by = a.deficiencyDueAt ? ` by ${dayText(a.deficiencyDueAt)}` : '';
-        return { tone: 'problem', icon: 'ri-error-warning-line', title: `${missing} safety ${missing === 1 ? 'measure' : 'measures'} missing`,
-          text: citizen ? `Put them in place${by} and the fire cell will inspect again.` : `The owner has to put them in place${by}. Book a re-inspection once they are fixed.` };
+        return { tone: 'problem', icon: 'ri-error-warning-line', title: `${missing} safety ${missing === 1 ? 'measure' : 'measures'} not in order`,
+          text: citizen ? `Fix this${by} and the fire cell will inspect again.` : `The owner has to fix this${by}. Book a re-inspection once it is done.` };
       }
       if (!citizen && a.issueNeedsAnotherOfficer) return { tone: 'info', icon: 'ri-user-shared-line', title: 'Ready for a second officer',
         text: 'You recorded this inspection, so another fire officer or the Commissioner issues the NOC.' };

@@ -611,7 +611,8 @@ async def _facts(db: AsyncSession, ctx: TplContext, case: TplCase) -> List[Dict[
     order = {"SEAL": "Sealing", "DEMOLISH": "Demolition"}.get(d.get("order") or "")
     # who reported it is never shown to the owner
     return [section("What was reported", [row("What", what, "ఏమిటి"), row("In words", None if ctx.is_citizen else d.get("says"), "వివరాలు"), row("Building permission", d.get("permitNo"), "భవన అనుమతి"), row("Address", case.address, "చిరునామా"),
-                                          row("Complaint", None if ctx.is_citizen or case.source != "GRV" else case.source_no, "ఫిర్యాదు")], "నమోదైనది"),
+                                          row("Complaint", None if ctx.is_citizen or case.source != "GRV" else case.source_no, "ఫిర్యాదు"),
+                                          row("Sent by", f"Building Permissions, {case.source_no}" if case.source == "BPM" else None, "పంపినవారు")], "నమోదైనది"),
             section("What was found", [row("Seen on", day("seenOn"), "చూసిన తేదీ"), row("Area", sqm(d["areaSqm"]) if d.get("areaSqm") else None, "విస్తీర్ణం"), row("Built up to", stage, "నిర్మాణ దశ"),
                                        row("Work", {"GOING": "Going on", "STOPPED": "Stopped"}.get(d.get("going") or ""), "పని"), row("Vendor", d.get("vendorNo"), "వ్యాపారి")], "కనుగొన్నది"),
             section("The order", [row("Order", order, "ఉత్తర్వు"), row("For", day("orderFor"), "తేదీ"), row("Police", None if ctx.is_citizen else d.get("police"), "పోలీసు"), row("Engineering", None if ctx.is_citizen else d.get("engineer"), "ఇంజినీరింగ్"),
@@ -706,6 +707,21 @@ async def receive(db: AsyncSession, tenant_id: str, *, ticket_no: str, work_code
         note(db, ctx, "CASE", case.case_no, f"{ticket_no} came in about the same place: {text}", public=False)
         return case
     return await open_case(db, ctx, work_code, spot, {"says": text, "address": address or spot.address, "photos": [photo_ref] if photo_ref else None}, source="GRV", source_no=ticket_no, said=f"Complaint {ticket_no}")
+
+
+async def from_permit(db: AsyncSession, tenant_id: str, *, app_no: str, permit_no: Optional[str], text: str, lat: Optional[float], lng: Optional[float], address: Optional[str],
+                      person: Optional[str], mobile: Optional[str]) -> Optional[str]:
+    """Building Permissions hands over a building that breaks its permit, or whose permit was got by a false statement (SRS I-21). None when it has no place."""
+    if lat is None or lng is None:
+        return None
+    ctx = system_context(tenant_id, "building permissions")
+    spot = Spot({"type": "Point", "coordinates": [lng, lat]}, True, ward_id=await ward_here(db, tenant_id, lat, lng), address=address)
+    case = await near_case(db, tenant_id, "ILLEGAL", spot)
+    if case is not None:
+        note(db, ctx, "CASE", case.case_no, f"{app_no}: {text}", public=False)
+        return case.case_no
+    case = await open_case(db, ctx, "ILLEGAL", spot, {"says": text, "permitNo": permit_no, "address": address, "person": person, "mobile": mobile}, source="BPM", source_no=app_no, said=f"Building permission {app_no}")
+    return case.case_no
 
 
 async def _of_desk(db: AsyncSession, tenant_id: str, no: str) -> Optional[TplCase]:

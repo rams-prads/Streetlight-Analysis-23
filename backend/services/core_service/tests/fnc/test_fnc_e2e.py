@@ -1,5 +1,5 @@
 """
-End-to-end test of the Fire NOC module (app/api/v1/fnc.py) against a fresh database.
+End-to-end test of the Fire NOC module (app/api/v1/fnc/) against a fresh database.
 
 Run from backend/services/core_service:
     python -m pytest tests/fnc -q
@@ -125,6 +125,13 @@ async def scenario():
             assert passed["deficiencyDueAt"] is None
 
             # ---- the officer who inspected does not issue; a second officer does --------------------------------------------
+            await act({"action": "ISSUE"}, COMMISSIONER, expect=409)  # a provisional NOC is judged on the fire plan, which is not given yet
+            tower = {"heightM": 30, "floors": 10, "floorSqm": 250, "exits": 2, "staircases": 2, "stairWidthM": 1.25, "travelM": 24, "refugeAreas": 1, "fireLifts": 1, "hydrants": True, "alarms": True}
+            plan = {"site": {"roadWidthM": 12, "gateWidthM": 6, "drivewayM": 6, "turningRadiusM": 9}, "blocks": [{**tower, "name": "A", "builtUpSqm": 2500}, {**tower, "name": "B", "builtUpSqm": 2500}]}
+            passed = await api.post(f"/applications/{no}/plan", plan, CITIZEN)
+            assert passed["planOk"] and {r["code"] for r in passed["planChecks"]} >= {"EXITS", "TRAVEL", "STAIRS", "REFUGE", "FIRE_LIFT", "HYDRANT", "ALARM", "TURNING"}
+            assert "SPRINKLERS" not in {r["code"] for r in passed["planChecks"]}  # homes need them from 45 m
+            passed = await api.get(f"/applications/{no}", OFFICER)
             assert passed["issueNeedsAnotherOfficer"] is True and passed["can"]["issue"] is False
             await act({"action": "ISSUE"}, OFFICER, expect=409)
             issued = await act({"action": "ISSUE", "remark": "Approved"}, COMMISSIONER)
