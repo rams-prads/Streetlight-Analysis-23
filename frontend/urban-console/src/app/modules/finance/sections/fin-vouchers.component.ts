@@ -52,12 +52,12 @@ export class FinVouchersComponent implements OnInit {
   ];
   readonly typeOptions = Object.entries(VOUCHER_TYPE).map(([value, label]) => ({ value, label }));
   readonly sourceOptions = [
-    { value: 'MANUAL', label: 'Typed in' }, { value: 'PTX', label: 'From Property Tax' }, { value: 'WTR', label: 'From Water' }, { value: 'TRL', label: 'From Trade Licences' }, { value: 'UCH', label: 'From User Charges' },
+    { value: 'MANUAL', label: 'Typed in' }, { value: 'PTX', label: 'From Property Tax' }, { value: 'WTR', label: 'From Water' }, { value: 'TRL', label: 'From Trade Licences' }, { value: 'UCH', label: 'From User Charges' }, { value: 'TPL', label: 'From Town Planning' },
     { value: 'BANK', label: 'Bank settlements and statement lines' }, { value: 'DEPOSIT', label: 'Refundable deposits' },
     { value: 'BILL', label: 'Passed bills' }, { value: 'PAYMENT', label: 'Payment orders' }, { value: 'ADVANCE', label: 'Advance money returned' },
     { value: 'ACCRUAL', label: 'Accruals and provisions' }, { value: 'CLOSING', label: 'Year-end close' },
     { value: 'GRANT', label: 'Grants' }, { value: 'PAYROLL', label: 'Payroll' }, { value: 'ASSET', label: 'Fixed assets' },
-    { value: 'TREASURY', label: 'Loans and investments' }, { value: 'STOCK', label: 'Stores' }, { value: 'GST', label: 'GST' }, { value: 'BOND', label: 'Municipal bonds' },
+    { value: 'TREASURY', label: 'Loans and investments' }, { value: 'STOCK', label: 'Stores' }, { value: 'GST', label: 'GST' }, { value: 'BOND', label: 'Municipal bonds' }, { value: 'STAFF', label: 'Pension and leave' },
   ];
 
   readonly list = new PjRegister<FinVoucherRow, { status: string; type: string; fundId: string; source: string; from: string; to: string }>(

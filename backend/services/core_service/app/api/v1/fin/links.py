@@ -18,9 +18,9 @@ from .vouchers import new_voucher, submit_voucher
 ZERO = Decimal("0.00")
 
 
-def entry(head_id: str, function_id: str, debit=ZERO, credit=ZERO, note: Optional[str] = None) -> Dict:
+def entry(head_id: str, function_id: str, debit=ZERO, credit=ZERO, note: Optional[str] = None, **codes) -> Dict:
     return {"account_head_id": head_id, "function_id": function_id, "ward_id": None, "debit": money(debit), "credit": money(credit),
-            "narration": note}
+            "narration": note, **codes}
 
 
 def both_sides(entries: Sequence[Dict]) -> List[Dict]:

@@ -4,6 +4,7 @@ import { PjSummaryRow, PjTone, SummaryListComponent, TagComponent } from '../../
 import { PtxOutcomeComponent } from '../../property-tax/shared/ptx-register';
 import { FinRecord } from '../dialogs/record-panel/fin-record-panel.component';
 import { signed } from '../fin-utils';
+import { FinNationalComponent } from './fin-national.component';
 import { FinPanelsComponent } from './fin-register-panels.component';
 import { FinRegisterScreen } from './fin-register-screen';
 import { FinColumn, FinTableComponent } from './fin-table.component';
@@ -26,7 +27,7 @@ const thisYear = () => (new Date().getMonth() >= 3 ? new Date().getFullYear() : 
 @Component({
   selector: 'app-fin-publication',
   standalone: true,
-  imports: [IconComponent, SummaryListComponent, TagComponent, PtxOutcomeComponent, FinTableComponent, FinPanelsComponent, FinTabsComponent],
+  imports: [IconComponent, SummaryListComponent, TagComponent, PtxOutcomeComponent, FinTableComponent, FinPanelsComponent, FinTabsComponent, FinNationalComponent],
   template: `
     <app-ptx-outcome [outcome]="outcome()" (dismiss)="outcome.set(null)" />
     <div class="fin-switches">
@@ -38,7 +39,7 @@ const thisYear = () => (new Date().getMonth() >= 3 ? new Date().getFullYear() : 
             <button type="button" class="pj-btn pj-btn-secondary" (click)="elsewhere()">Record an earlier year</button>
             <button type="button" class="pj-btn pj-btn-main" (click)="prepare()"><app-icon name="ri-add-line" [size]="18"></app-icon> Prepare accounts</button>
           }
-        } @else {
+        } @else if (tab() === 'conditions') {
           <label class="fin-month">Grant year
             <select class="pj-input" (change)="pickYear($any($event.target).value)">@for (y of grantYears; track y) { <option [value]="y" [selected]="y === grantYear()">{{ y }}</option> }</select>
           </label>
@@ -49,6 +50,8 @@ const thisYear = () => (new Date().getMonth() >= 3 ? new Date().getFullYear() : 
     @if (tab() === 'accounts') {
       <app-fin-table [register]="list" [columns]="columns" label="Published accounts" placeholder="Year, auditor or acknowledgement" one="entry" many="entries" icon="ri-global-line"
         emptyHeading="No accounts recorded" emptyText="Record where earlier years are published, then prepare accounts from these books." (chosen)="openRecord('/publications/' + $event.id)" />
+    } @else if (tab() === 'national') {
+      <app-fin-national [access]="access()" [start]="nationalId()" />
     } @else {
       @if (checklist(); as c) {
         <section class="ptx-home-panel fin-pad" aria-label="Finance Commission conditions">
@@ -70,8 +73,9 @@ const thisYear = () => (new Date().getMonth() >= 3 ? new Date().getFullYear() : 
   `,
 })
 export class FinPublicationComponent extends FinRegisterScreen implements OnInit {
-  readonly tabs = [{ id: 'accounts', label: 'Accounts' }, { id: 'conditions', label: 'Finance Commission' }];
+  readonly tabs = [{ id: 'accounts', label: 'Accounts' }, { id: 'national', label: 'National platform' }, { id: 'conditions', label: 'Finance Commission' }];
   readonly tab = signal('accounts');
+  readonly nationalId = signal('');
   readonly met = MET;
   readonly grantYears = [1, 0, -1, -2].map((n) => yearCode(thisYear() + n));
   readonly grantYear = signal(yearCode(thisYear()));
@@ -95,7 +99,10 @@ export class FinPublicationComponent extends FinRegisterScreen implements OnInit
     super();
     effect(() => {
       const tab = this.tab();
-      untracked(() => (tab === 'accounts' ? this.list.load() : this.loadChecklist()));
+      untracked(() => {
+        if (tab === 'accounts') this.list.load();
+        if (tab === 'conditions') this.loadChecklist();
+      });
     });
   }
 
@@ -105,7 +112,7 @@ export class FinPublicationComponent extends FinRegisterScreen implements OnInit
 
   refresh(): void {
     if (this.tab() === 'accounts') this.list.load();
-    else this.loadChecklist();
+    if (this.tab() === 'conditions') this.loadChecklist();
   }
 
   private loadChecklist(): void {
@@ -187,12 +194,11 @@ export class FinPublicationComponent extends FinRegisterScreen implements OnInit
     note: p.status === 'PREPARED' ? 'Publishing opens these figures to anyone, without signing in.' : '',
     actions: [
       ...(p.can.publish ? [{ label: 'Publish', main: true, run: () => this.post(`/publications/${p.id}/publish`) }] : []),
-      ...(p.can.national ? [{ label: 'Record national submission', open: () => this.openForm({
-        heading: 'Submission to the national platform', submit: 'Record', note: 'The platform is not connected: download the file, submit it there and enter the acknowledgement.',
-        fields: [{ key: 'reference', label: 'Acknowledgement' }, { key: 'submittedOn', label: 'Submitted on', type: 'date', max: this.today }],
-        values: { submittedOn: this.today },
-        send: (v) => this.post(`/publications/${p.id}/national`, v), done: () => 'The acknowledgement is recorded.',
-      }) }] : []),
+      ...(p.status === 'PUBLISHED' ? [{ label: 'National platform', open: () => {
+        this.recordOpen.set(false);
+        this.nationalId.set(p.id);
+        this.tab.set('national');
+      } }] : []),
       ...(!p.elsewhere ? [{ label: 'Download', download: { path: `/publications/${p.id}/export`, name: `${p.kind.toLowerCase()}-accounts-${p.yearCode}.csv` } }] : []),
       ...(p.can.withdraw ? [{ label: 'Withdraw', ask: 'Why they are withdrawn', run: (reason: string) => this.post(`/publications/${p.id}/withdraw`, { reason }) }] : []),
     ],

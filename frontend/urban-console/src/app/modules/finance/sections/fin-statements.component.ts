@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FinAccess, FinCodeName, FinReport, FinYear } from '../../../core/models/fin.model';
 import { FinService } from '../../../core/services/fin.service';
+import { FinOffice } from '../offices/fin-offices';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PjDatePipe } from '../../../shared/format/pj-format.pipes';
 import { ErrorStateComponent, FieldComponent, PjPage, SkeletonComponent, TagComponent } from '../../../shared/ui';
@@ -31,6 +32,8 @@ export class FinStatementsComponent implements OnInit {
   readonly funds = signal<FinCodeName[]>([]);
   readonly yearId = signal('');
   readonly fundId = signal('');
+  readonly officeId = signal('');
+  readonly offices = signal<FinOffice[]>([]);
   readonly accounts = signal(true);
   readonly report = signal<FinReport | null>(null);
   readonly problem = signal('');
@@ -47,6 +50,7 @@ export class FinStatementsComponent implements OnInit {
       this.kind();
       this.yearId();
       this.fundId();
+      this.officeId();
       untracked(() => this.load());
     });
   }
@@ -55,6 +59,7 @@ export class FinStatementsComponent implements OnInit {
     const today = new Date().toISOString().slice(0, 10);
     this.fin.get<PjPage<FinYear>>('/years', { limit: 100 }).subscribe({ next: (p) => this.years.set(p.items.filter((y) => y.startDate <= today)) });
     this.fin.funds().subscribe({ next: (f) => this.funds.set(f) });
+    this.fin.officesInUse().subscribe({ next: (o) => this.offices.set(o), error: () => this.offices.set([]) });
   }
 
   can(p: string): boolean {
@@ -62,7 +67,7 @@ export class FinStatementsComponent implements OnInit {
   }
 
   private query(): { [key: string]: string } {
-    return { yearId: this.yearId(), fundId: this.fundId() };
+    return { yearId: this.yearId(), fundId: this.fundId(), officeId: this.officeId() };
   }
 
   load(): void {

@@ -3,6 +3,7 @@ Double-entry vouchers with maker and checker (FIN-F06 books core): draft, send f
 A posted voucher is never changed. The person who prepared a voucher can never approve it, whatever their role.
 """
 import datetime
+import uuid
 from decimal import Decimal
 from typing import Dict, List, Optional, Sequence
 
@@ -16,9 +17,11 @@ from app.core.ptx_calc import money
 from app.db.fin_models import (
     FinAccountHead, FinAuditLog, FinFunction, FinFund, FinPeriod, FinSourceLink, FinVoucher, FinVoucherLine, FinYear,
 )
+from app.db.fin_office_models import FinFunctionary, FinLineCode
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
 from app.schemas.fin import OpeningIn, OptionalRemark, ReasonBody, ReversalIn, VoucherIn
+from .codes import check_rules, line_code, offices, settle_codes
 from .common import FinContext, audit, fin_context, get_setting, next_number, read_csv
 
 router = APIRouter()
@@ -56,8 +59,8 @@ async def _fund(db: AsyncSession, tenant_id: str, fund_id: str) -> FinFund:
     return fund
 
 
-async def prepare_lines(db: AsyncSession, tenant_id: str, voucher_type: str, lines: Sequence[Dict]):
-    """Looks up every account, function and ward on the lines and applies the voucher rules. Returns (lines, total)."""
+async def prepare_lines(db: AsyncSession, tenant_id: str, voucher_type: str, lines: Sequence[Dict], when: datetime.date):
+    """Looks up every account and code on the lines and applies the voucher rules. Returns (lines, total)."""
     head_ids = {line["account_head_id"] for line in lines}
     heads = {h.id: h for h in (await db.execute(select(FinAccountHead).where(
         FinAccountHead.tenant_id == tenant_id, FinAccountHead.id.in_(head_ids)))).scalars().all()}
@@ -80,20 +83,31 @@ async def prepare_lines(db: AsyncSession, tenant_id: str, voucher_type: str, lin
         total = check_lines(voucher_type, prepared)
     except VoucherError as exc:
         raise bad_request(str(exc))
-    return prepared, total
+    return await settle_codes(db, tenant_id, prepared, when), total
 
 
-def _add_lines(db: AsyncSession, voucher: FinVoucher, lines: Sequence[Dict]) -> None:
+async def _add_lines(db: AsyncSession, voucher: FinVoucher, lines: Sequence[Dict]) -> None:
+    codes = []
     for number, line in enumerate(lines, start=1):
-        db.add(FinVoucherLine(tenant_id=voucher.tenant_id, voucher_id=voucher.id, line_no=number, account_head_id=line["account_head_id"],
-                              function_id=line["function_id"], ward_id=line.get("ward_id") or None, debit=money(line["debit"] or 0),
-                              credit=money(line["credit"] or 0), narration=line.get("narration") or None))
+        row = FinVoucherLine(id=str(uuid.uuid4()), tenant_id=voucher.tenant_id, voucher_id=voucher.id, line_no=number,
+                             account_head_id=line["account_head_id"], function_id=line["function_id"], ward_id=line.get("ward_id") or None,
+                             debit=money(line["debit"] or 0), credit=money(line["credit"] or 0), narration=line.get("narration") or None)
+        db.add(row)
+        code = line_code(voucher.tenant_id, voucher.id, row.id, line)
+        if code is not None:
+            codes.append(code)
+    if codes:
+        await db.flush()
+        db.add_all(codes)
 
 
 async def _lines_of(db: AsyncSession, voucher_id: str) -> List[Dict]:
-    rows = (await db.execute(select(FinVoucherLine).where(FinVoucherLine.voucher_id == voucher_id).order_by(FinVoucherLine.line_no))).scalars().all()
+    rows = (await db.execute(select(FinVoucherLine, FinLineCode).outerjoin(FinLineCode, FinLineCode.voucher_line_id == FinVoucherLine.id)
+                             .where(FinVoucherLine.voucher_id == voucher_id).order_by(FinVoucherLine.line_no))).all()
+    # "coded": the office was settled when the line was written, and a copy (a reversal) keeps it
     return [{"account_head_id": r.account_head_id, "function_id": r.function_id, "ward_id": r.ward_id, "debit": r.debit, "credit": r.credit,
-             "narration": r.narration} for r in rows]
+             "narration": r.narration, "functionary_id": c.functionary_id if c else None, "office_id": c.office_id if c else None, "coded": True}
+            for r, c in rows]
 
 
 async def new_voucher(db: AsyncSession, ctx: FinContext, *, voucher_type: str, fund_id: str, voucher_date: datetime.date, narration: str,
@@ -102,14 +116,14 @@ async def new_voucher(db: AsyncSession, ctx: FinContext, *, voucher_type: str, f
     """Saves a draft after checking it. The caller commits."""
     await period_for(db, ctx.tenant_id, voucher_date)
     await _fund(db, ctx.tenant_id, fund_id)
-    prepared, total = await prepare_lines(db, ctx.tenant_id, voucher_type, lines)
+    prepared, total = await prepare_lines(db, ctx.tenant_id, voucher_type, lines, voucher_date)
     voucher = FinVoucher(tenant_id=ctx.tenant_id, draft_no=f"D-{await next_number(db, ctx.tenant_id, 'draft'):06d}", voucher_type=voucher_type,
                          fund_id=fund_id, voucher_date=voucher_date, narration=narration, reference=reference or None, total=total,
                          status="DRAFT", reversal_of_id=reversal_of_id, source_module=source_module, source_key=source_key,
                          prepared_by=ctx.username)
     db.add(voucher)
     await db.flush()
-    _add_lines(db, voucher, prepared)
+    await _add_lines(db, voucher, prepared)
     audit(db, ctx, "VOUCHER_PREPARED", "voucher", voucher.id, None, {"draftNo": voucher.draft_no, "total": float(total)})
     await db.flush()
     return voucher
@@ -119,7 +133,7 @@ async def submit_voucher(db: AsyncSession, ctx: FinContext, voucher: FinVoucher)
     if voucher.status not in EDITABLE:
         raise conflict("Only a draft or a rejected voucher can be sent for approval.")
     await period_for(db, ctx.tenant_id, voucher.voucher_date)
-    await prepare_lines(db, ctx.tenant_id, voucher.voucher_type, await _lines_of(db, voucher.id))
+    await prepare_lines(db, ctx.tenant_id, voucher.voucher_type, await _lines_of(db, voucher.id), voucher.voucher_date)
     voucher.status, voucher.submitted_at = "SUBMITTED", utcnow()
     voucher.decided_by = voucher.decided_at = voucher.decision_remark = None
     audit(db, ctx, "VOUCHER_SENT", "voucher", voucher.id)
@@ -157,7 +171,7 @@ async def post_voucher(db: AsyncSession, ctx: FinContext, voucher: FinVoucher, r
 async def write_to_books(db: AsyncSession, ctx: FinContext, voucher: FinVoucher, decided_by: str, remark: Optional[str] = None) -> None:
     """Numbers and posts a voucher that has been approved: either just now, or earlier on the thing it records (a payment)."""
     period = await period_for(db, ctx.tenant_id, voucher.voucher_date)
-    await prepare_lines(db, ctx.tenant_id, voucher.voucher_type, await _lines_of(db, voucher.id))
+    await prepare_lines(db, ctx.tenant_id, voucher.voucher_type, await _lines_of(db, voucher.id), voucher.voucher_date)
     fund = await _fund(db, ctx.tenant_id, voucher.fund_id)
     year = await db.scalar(select(FinYear).where(FinYear.id == period.year_id))
     sequence = await next_number(db, ctx.tenant_id, f"v:{voucher.voucher_type}:{fund.code}:{year.code}")
@@ -247,15 +261,25 @@ async def list_vouchers(search: Optional[str] = Query(None), status: Optional[st
 async def voucher_detail(db: AsyncSession, ctx: FinContext, voucher: FinVoucher) -> Dict:
     fund = await db.scalar(select(FinFund).where(FinFund.id == voucher.fund_id))
     rows = (await db.execute(
-        select(FinVoucherLine, FinAccountHead, FinFunction, Ward.ward_number, Ward.ward_name)
+        select(FinVoucherLine, FinAccountHead, FinFunction, Ward.ward_number, Ward.ward_name, FinLineCode.office_id, FinFunctionary)
         .join(FinAccountHead, FinAccountHead.id == FinVoucherLine.account_head_id)
         .join(FinFunction, FinFunction.id == FinVoucherLine.function_id)
         .outerjoin(Ward, Ward.id == FinVoucherLine.ward_id)
+        .outerjoin(FinLineCode, FinLineCode.voucher_line_id == FinVoucherLine.id)
+        .outerjoin(FinFunctionary, FinFunctionary.id == FinLineCode.functionary_id)
         .where(FinVoucherLine.voucher_id == voucher.id).order_by(FinVoucherLine.line_no))).all()
+    known = await offices(db, ctx.tenant_id)
+    main = known.head if known.used_on(voucher.voucher_date) else None
+
+    def office(office_id):
+        found = known.by_id.get(office_id) if office_id else main
+        return {"officeId": found.id if found else None, "officeName": found.name if found else None}
+
     lines = [{"lineNo": line.line_no, "accountHeadId": head.id, "accountCode": head.code, "accountName": head.name, "accountKind": head.kind,
               "functionId": function.id, "functionName": function.name, "wardId": line.ward_id,
               "wardLabel": f"Ward {number} - {name}" if number is not None else None, "debit": float(line.debit), "credit": float(line.credit),
-              "narration": line.narration} for line, head, function, number, name in rows]
+              "narration": line.narration, "functionaryId": person.id if person else None, "functionaryName": person.name if person else None,
+              **office(office_id)} for line, head, function, number, name, office_id, person in rows]
     history = (await db.execute(select(FinAuditLog).where(FinAuditLog.tenant_id == ctx.tenant_id, FinAuditLog.entity_type == "voucher",
                                                           FinAuditLog.entity_id == voucher.id).order_by(FinAuditLog.created_at))).scalars().all()
     related = {}
@@ -291,6 +315,7 @@ async def get_voucher(voucher_id: str, ctx: FinContext = Depends(fin_context), d
 @router.post("/vouchers", status_code=201)
 async def create_voucher(payload: VoucherIn, ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_write_db)):
     ctx.require("voucher.prepare")
+    await check_rules(db, ctx.tenant_id, [line.model_dump() for line in payload.lines])
     voucher = await new_voucher(db, ctx, voucher_type=payload.voucher_type, fund_id=payload.fund_id, voucher_date=payload.voucher_date,
                                 narration=payload.narration, reference=payload.reference,
                                 lines=[line.model_dump() for line in payload.lines])
@@ -310,11 +335,14 @@ async def edit_voucher(voucher_id: str, payload: VoucherIn, ctx: FinContext = De
         raise conflict("A reversal, an opening balance or a voucher made from another screen cannot be edited. Discard it and make it again.")
     await period_for(db, ctx.tenant_id, payload.voucher_date)
     await _fund(db, ctx.tenant_id, payload.fund_id)
-    prepared, total = await prepare_lines(db, ctx.tenant_id, payload.voucher_type, [line.model_dump() for line in payload.lines])
+    lines = [line.model_dump() for line in payload.lines]
+    await check_rules(db, ctx.tenant_id, lines)
+    prepared, total = await prepare_lines(db, ctx.tenant_id, payload.voucher_type, lines, payload.voucher_date)
+    await db.execute(delete(FinLineCode).where(FinLineCode.voucher_id == voucher.id))
     await db.execute(delete(FinVoucherLine).where(FinVoucherLine.voucher_id == voucher.id))
     voucher.voucher_type, voucher.fund_id, voucher.voucher_date = payload.voucher_type, payload.fund_id, payload.voucher_date
     voucher.narration, voucher.reference, voucher.total, voucher.status = payload.narration, payload.reference or None, total, "DRAFT"
-    _add_lines(db, voucher, prepared)
+    await _add_lines(db, voucher, prepared)
     audit(db, ctx, "VOUCHER_CHANGED", "voucher", voucher.id, None, {"total": float(total)})
     await db.flush()
     if payload.submit:
@@ -432,6 +460,7 @@ async def load_opening(payload: OpeningIn, ctx: FinContext = Depends(fin_context
         raise bad_request(str(exc))
     heads = {h.code: h.id for h in (await db.execute(select(FinAccountHead).where(FinAccountHead.tenant_id == ctx.tenant_id))).scalars().all()}
     functions = {f.code: f.id for f in (await db.execute(select(FinFunction).where(FinFunction.tenant_id == ctx.tenant_id))).scalars().all()}
+    own = {o.code: o.id for o in (await offices(db, ctx.tenant_id)).by_id.values()}
     lines, errors = [], []
     for number, r in enumerate(rows, start=2):
         try:
@@ -447,9 +476,11 @@ async def load_opening(payload: OpeningIn, ctx: FinContext = Depends(fin_context
             errors.append(f"Row {number}: account {r.get('code') or '(blank)'} is not in the chart.")
         elif function_id is None:
             errors.append(f"Row {number}: function {r.get('function')} was not found.")
+        elif r.get("office") and r["office"].upper() not in own:
+            errors.append(f"Row {number}: office {r['office']} was not found.")
         else:
             lines.append({"account_head_id": head_id, "function_id": function_id, "ward_id": None, "debit": debit, "credit": credit,
-                          "narration": None})
+                          "narration": None, "office_id": own.get(r.get("office", "").upper())})
     if errors:
         more = f" (and {len(errors) - 10} more)" if len(errors) > 10 else ""
         raise bad_request("Nothing was loaded. " + " ".join(errors[:10]) + more)

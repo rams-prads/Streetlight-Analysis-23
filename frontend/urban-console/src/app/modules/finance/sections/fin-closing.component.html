@@ -106,6 +106,21 @@
       </table>
     </div>
 
+    @if (v.offices?.length) {
+      <div class="pj-table-wrap">
+        <table class="pj-table">
+          <caption class="fin-caption">Result of the year by office. What they owe each other cancels out in the city’s accounts.</caption>
+          <thead><tr><th scope="col">Office</th><th scope="col" class="pj-num pj-col-md">Income</th><th scope="col" class="pj-num pj-col-md">Expenditure</th><th scope="col" class="pj-num">Surplus or deficit (−)</th><th scope="col" class="pj-num">With the other offices</th></tr></thead>
+          <tbody>
+            @for (o of v.offices; track o.id) {
+              <tr><td><b>{{ o.name }}</b></td><td class="pj-num pj-col-md">{{ o.income | pjMoney: 'exact' }}</td><td class="pj-num pj-col-md">{{ o.expense | pjMoney: 'exact' }}</td><td class="pj-num">{{ o.income - o.expense | pjMoney: 'exact' }}</td><td class="pj-num">{{ withOthers(o.withOthers) }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (can('statements.view')) { <p><button type="button" class="pj-link" (click)="navigate.emit('consolidation')">See the offices side by side</button></p> }
+    }
+
     @if (ended() && !v.closed) {
       @let r = provisions;
       <section class="ptx-register" aria-label="Bills that need a provision">

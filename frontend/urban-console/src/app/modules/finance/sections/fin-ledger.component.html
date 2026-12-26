@@ -30,6 +30,14 @@
             @for (f of funds(); track f.id) { <option [value]="f.id" [selected]="r.filters().fundId === f.id">{{ f.name }}</option> }
           </select>
         </pj-field>
+        @if (offices().length) {
+      <pj-field label="Office">
+        <select class="pj-input" (change)="r.setFilter('officeId', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().officeId">The whole city</option>
+          @for (o of offices(); track o.id) { <option [value]="o.id" [selected]="r.filters().officeId === o.id">{{ o.name }}</option> }
+        </select>
+      </pj-field>
+        }
         <div class="ptx-filter-panel-actions">
           @if (r.chips().length) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="r.clear()">Clear filters</button> }
           <button type="button" class="pj-btn pj-btn-secondary" (click)="r.filtersOpen.set(false)">Close filters</button>

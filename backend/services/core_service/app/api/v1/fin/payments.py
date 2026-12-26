@@ -36,7 +36,7 @@ LIVE = ("PENDING", "PAID")
 MODES = {"E_PAYMENT": "e-payment", "CHEQUE": "cheque", "TREASURY": "treasury"}
 KIND_NAMES = {"BILL": "Bill", "ADVANCE": "Advance", "DEDUCTION": "Deduction", "REFUND": "Refund", "SALARY": "Salary",
               "PAYDED": "Salary deduction", "LOANPRIN": "Loan repayment", "LOANINT": "Loan interest", "GSTTAX": "GST payable",
-              "BONDPRIN": "Bond redemption", "BONDINT": "Bond interest"}
+              "BONDPRIN": "Bond redemption", "BONDINT": "Bond interest", "STAFFDUE": "Pension and leave"}
 # why an item of another register can no longer be paid: kind -> async (db, ctx, item) -> reason or None
 STILL_PAYABLE: Dict = {}
 

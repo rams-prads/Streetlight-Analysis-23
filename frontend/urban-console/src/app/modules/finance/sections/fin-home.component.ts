@@ -87,6 +87,7 @@ export class FinHomeComponent implements OnInit {
     if (c?.yearClosesToApprove) out.push({ id: 'yearok', label: 'Year-end close waiting for your approval', count: c.yearClosesToApprove, go: 'closing?tab=year' });
     if (c?.reconciliationsToApprove) out.push({ id: 'recok', label: 'Bank reconciliations waiting for your approval', count: c.reconciliationsToApprove, go: 'reconciliation' });
     if (c?.payrollToPass) out.push({ id: 'payroll', label: 'Payroll runs waiting to be passed', count: c.payrollToPass, go: 'payroll' });
+    if (c?.staffClaimsToApprove) out.push({ id: 'staffdue', label: 'Pension and leave claims waiting for your approval', count: c.staffClaimsToApprove, go: 'staff-liabilities' });
     if (c?.certificatesToApprove) out.push({ id: 'uc', label: 'Utilisation certificates waiting for your approval', count: c.certificatesToApprove, go: 'grants' });
     if (c?.auditToAnswer) out.push({ id: 'auditq', label: 'Audit queries waiting for a reply', count: c.auditToAnswer, go: 'audit' });
     if (c?.auditRepliesToReview) out.push({ id: 'auditr', label: 'Audit replies to review', count: c.auditRepliesToReview, go: 'audit' });

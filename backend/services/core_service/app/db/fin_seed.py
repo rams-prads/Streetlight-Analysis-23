@@ -22,6 +22,7 @@ from app.core.module_kit import today
 from app.db.fin_models import (
     FinAccountHead, FinBankAccount, FinCounter, FinDeductionRule, FinFunction, FinFund, FinHeadMap, FinPeriod, FinSetting, FinSourceLink, FinYear,
 )
+from app.db.fin_office_models import FinFunctionary, FinOffice, FinStaffScheme
 from app.db.models import ComponentModel, ModuleModel, User
 
 logger = logging.getLogger("urban-fin")
@@ -97,8 +98,9 @@ async def _seed_reference(db: AsyncSession) -> bool:
     """Sample chart, funds, functions and the current year. Returns False when the city already has a chart."""
     if await db.scalar(select(FinAccountHead.id).where(FinAccountHead.tenant_id == TENANT).limit(1)):
         return False
-    from app.api.v1.fin.common import set_setting
+    from app.api.v1.fin.common import FinContext, set_setting
     from app.api.v1.fin.masters import create_year_rows
+    from app.api.v1.fin.offices import offices_from_zones
 
     pack = json.loads(SAMPLE_CHART.read_text(encoding="utf-8"))
     for code, name in pack["funds"]:
@@ -110,6 +112,14 @@ async def _seed_reference(db: AsyncSession) -> bool:
                               is_posting=group != "group", kind=kind))
     await create_year_rows(db, TENANT, financial_year_start(today()).year)
     set_setting(db, TENANT, "chart.source", "SAMPLE", SEED_ACTOR, pack["note"])
+    # who answers for money, and one office for each zone of the city, from the first day of the demo books
+    for code, name in pack["functionaries"]:
+        db.add(FinFunctionary(tenant_id=TENANT, code=code, name=name))
+    set_setting(db, TENANT, "national.setup", pack["nationalPlatform"], SEED_ACTOR, pack["note"])
+    await db.flush()
+    await offices_from_zones(db, FinContext(tenant_id=TENANT, user={}, username=SEED_ACTOR, roles={"accounts_officer"}, ip="127.0.0.1"))
+    set_setting(db, TENANT, "codes.rules", {"functionary": "OPTIONAL", "ward": "OPTIONAL",
+                                            "officesFrom": financial_year_start(today()).isoformat()}, SEED_ACTOR, "Demo: offices keep their own accounts")
     await db.commit()
     return True
 
@@ -163,7 +173,8 @@ async def _seed_vouchers(db: AsyncSession) -> None:
 
     await make(officer, "OPENING", "GEN", start, "Opening balances of the general fund (demo figures)",
                lines("ACC", ("4501001", 25000, 0), ("4502101", 18450000, 0), ("4502102", 4230000, 0), ("4201001", 5000000, 0),
-                     ("4102001", 62000000, 0), ("3501001", 0, 1275000), ("3401002", 0, 840000), ("3101001", 0, 87590000)),
+                     ("4102001", 62000000, 0), ("3501001", 0, 1275000), ("3401002", 0, 840000), ("3601001", 0, 4600000),
+                     ("3601002", 0, 1200000), ("3101001", 0, 81790000)),
                approver=commissioner, reference="Audited accounts (demo)")
     for back in (6, 5, 4, 3, 2, 1):
         await make(accountant, "PAYMENT", "GEN", day(back, 3), "Salaries and wages for the month",
@@ -714,9 +725,13 @@ async def _seed_statutory(db: AsyncSession) -> None:
     await db.commit()
 
     # ---- payroll --------------------------------------------------------------------------------------------------------
+    zone = await db.scalar(select(FinOffice.code).where(FinOffice.tenant_id == TENANT, FinOffice.is_head.is_(False)).order_by(FinOffice.code).limit(1))
+    coded = await db.scalar(select(FinFunctionary.id).where(FinFunctionary.tenant_id == TENANT, FinFunctionary.code == "ZCO"))
+    at_zone = f",,,,,ZCO,{zone}" if zone and coded else ",,,,"  # a city seeded before offices has neither
+
     def payroll_file(extra=""):
-        rows = ["type,function,account,amount,employeeNo,name,bankAccount,ifsc",
-                "EARNING,GAD,2101001,186000,,,,", "EARNING,GAD,2102001,24000,,,,", "EMPLOYER,GAD,2102001,18600,,,,",
+        rows = ["type,function,account,amount,employeeNo,name,bankAccount,ifsc,functionary,office",
+                "EARNING,GAD,2101001,124000,,,,", f"EARNING,GAD,2101001,62000{at_zone}", "EARNING,GAD,2102001,24000,,,,", "EMPLOYER,GAD,2102001,18600,,,,",
                 "DEDUCTION,GAD,PF,37200,,,,", "DEDUCTION,GAD,PT,600,,,,", "DEDUCTION,GAD,TDS-SAL,9000,,,,", "DEDUCTION,GAD,SOCIETY,3000,,,,",
                 "NET,GAD,,78000,E-1001,K. Lakshmi (demo),300000200001,SAMP0000009",
                 "NET,GAD,,61800,E-1002,M. Yadagiri (demo),300000200002,SAMP0000009",
@@ -795,11 +810,13 @@ async def _seed_oversight(db: AsyncSession) -> None:
     )
     from app.api.v1.fin.common import FinContext, get_setting, set_setting
     from app.api.v1.fin.insights import take_snapshot
+    from app.api.v1.fin.national import answer_national, send_national
     from app.api.v1.fin.publication import code_back, current_code, publish, record_elsewhere
     from app.api.v1.fin.rating import add_query, answer_query, open_rating, send_pack
     from app.api.v1.fin.vouchers import new_voucher, post_voucher, submit_voucher
     from app.db.fin_models import FinAssetClass, FinAuditSampleItem, FinBond, FinFcCheck, FinVoucher, FinVoucherLine
     from app.schemas.fin import (
+        NationalAnswerIn, NationalIn,
         AssetIn, BondApprovalIn, BondIn, BondIssueIn, BondUseIn, CovenantIn, ExternalPublicationIn, IncentiveIn, ParaCloseIn, ParaIn,
         RatingIn, RatingQueryIn, SampleCheckIn, SampleIn,
     )
@@ -851,8 +868,10 @@ async def _seed_oversight(db: AsyncSession) -> None:
         row = await record_elsewhere(db, officer, ExternalPublicationIn(
             year_code=code, kind=kind, published_on=min(when, now), external_url=f"https://example.org/accounts/{code}-demo", **extra))
         await publish(db, commissioner, row)
-        if kind == "PROVISIONAL":
-            row.national_ref, row.national_on = "CF/2026/0415 (demo)", min(when + datetime.timedelta(days=5), now)
+        sent = min(when + datetime.timedelta(days=5), now)
+        await send_national(db, officer, row, NationalIn(reference=f"NP/{code}/0415 (demo)", submitted_on=sent))
+        if kind == "AUDITED":
+            await answer_national(db, officer, row, NationalAnswerIn(accepted=True, answered_on=min(sent + datetime.timedelta(days=20), now)))
     db.add(FinFcCheck(tenant_id=TENANT, year_code=current_code(), code="PT_FLOOR", met=True,
                       evidence="Floor rates notified by G.O. 47 (demo)", checked_by=officer.username))
     set_setting(db, TENANT, "oversight.gsdpGrowth", {previous: 11.2}, SEED_ACTOR, "Demo GSDP growth")
@@ -966,6 +985,47 @@ async def _seed_ahead(db: AsyncSession) -> None:
         await db.commit()
 
 
+async def _seed_staff_dues(db: AsyncSession) -> None:
+    """Demo: pension and leave each with a liability valued at the end of last month, one claim ready to pay and one to approve."""
+    from app.api.v1.fin.common import FinContext, get_setting
+    from app.api.v1.fin.liabilities import approve_claim, make_claim, save_scheme, value_scheme
+    from app.api.v1.fin.vouchers import post_voucher
+    from app.db.fin_models import FinVoucher
+    from app.schemas.fin import StaffClaimIn, StaffSchemeIn, StaffValuationIn
+
+    if await db.scalar(select(FinStaffScheme.id).where(FinStaffScheme.tenant_id == TENANT).limit(1)):
+        return
+    if await get_setting(db, TENANT, "chart.source") != "SAMPLE" or not await db.scalar(
+            select(FinFunctionary.id).where(FinFunctionary.tenant_id == TENANT).limit(1)):
+        return
+    pack = json.loads(SAMPLE_CHART.read_text(encoding="utf-8"))
+    heads = {h.code: h.id for h in (await db.execute(select(FinAccountHead).where(FinAccountHead.tenant_id == TENANT))).scalars().all()}
+    fund = await db.scalar(select(FinFund.id).where(FinFund.tenant_id == TENANT, FinFund.code == "GEN"))
+    function = await db.scalar(select(FinFunction.id).where(FinFunction.tenant_id == TENANT, FinFunction.code == "GAD"))
+
+    def person(username, role):
+        return FinContext(tenant_id=TENANT, user={}, username=username, roles={role}, ip="127.0.0.1")
+
+    accountant, officer = person("accountant@gwmc.gov.in", "accountant"), person("accounts.officer@gwmc.gov.in", "accounts_officer")
+    commissioner = person("commissioner@gwmc.gov.in", "commissioner")
+    schemes = {code: await save_scheme(db, officer, StaffSchemeIn(code=code, name=name, liability_head_id=heads[liability], expense_head_id=heads[expense]))
+               for code, name, liability, expense in pack["staffSchemes"]}
+    as_on = max(today().replace(day=1) - datetime.timedelta(days=1), financial_year_start(today()))
+    for code, amount, basis, reference in (("PENSION", "4850000", "ACTUARY", "Valuation report 7 (demo)"), ("LEAVE", "1260000", "PAYROLL", "Leave register (demo)")):
+        row = await value_scheme(db, accountant, StaffValuationIn(scheme_id=schemes[code].id, fund_id=fund, function_id=function, as_on=as_on,
+                                                                  amount=Decimal(amount), basis=basis, reference=reference))
+        await post_voucher(db, commissioner, await db.scalar(select(FinVoucher).where(FinVoucher.id == row.voucher_id)))
+    for number, (code, employee, name, reason, amount) in enumerate((
+            ("LEAVE", "E-0412", "B. Narsaiah (demo)", "Retired from service, 240 days of leave encashed", "386400"),
+            ("PENSION", "E-0377", "T. Sarojini (demo)", "Gratuity on retirement", "742000")), start=1):
+        claim = await make_claim(db, accountant, StaffClaimIn(
+            scheme_id=schemes[code].id, fund_id=fund, function_id=function, employee_no=employee, name=name, reason=reason,
+            order_ref=f"HR order {number}/{today().year} (demo)", amount=Decimal(amount), account_number=f"30000020010{number}", ifsc="SAMP0000009"))
+        if number == 1:
+            await approve_claim(db, commissioner, claim)
+    await db.commit()
+
+
 async def seed_fin_data(db: AsyncSession) -> None:
     await _sync_components(db)
     if settings.ENVIRONMENT != "development":
@@ -983,6 +1043,7 @@ async def seed_fin_data(db: AsyncSession) -> None:
     await _seed_statutory(db)
     await _seed_oversight(db)
     await _seed_ahead(db)
+    await _seed_staff_dues(db)
 
 
 async def seed_module_posting(db: AsyncSession, code: str) -> bool:

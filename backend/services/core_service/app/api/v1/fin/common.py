@@ -133,6 +133,11 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "posting.beginDate": None,
     # per module: {"fundId", "functionId", "remittanceBankId", "onlineBankId"}
     "posting.modules": {},
+    # codes on a voucher line beyond account and function: functionary OFF, OPTIONAL or REQUIRED; ward OPTIONAL or REQUIRED;
+    # and the date from which offices keep their own accounts (null: one set of accounts for the city)
+    "codes.rules": {"functionary": "OPTIONAL", "ward": "OPTIONAL", "officesFrom": None},
+    # the city's code on the national platform, and account codes (or their first digits) that go under another national heading
+    "national.setup": {"cityCode": "", "map": {}},
     # what happens when a bill or order needs more than the budget has left: BLOCK, ESCALATE (the commissioner may allow) or OFF
     "budget.overspend": "BLOCK",
     # the account that holds what is owed on passed bills

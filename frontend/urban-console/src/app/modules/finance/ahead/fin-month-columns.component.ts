@@ -2,6 +2,21 @@ import { Component, computed, inject, input, output } from '@angular/core';
 import { moneyShort } from '../../../shared/format/pj-format';
 import { AheadPlan, DAY, dayShort, isoOf } from './ahead-plan';
 
+/** The least a column needs to be read, in pixels. */
+const LEAST = 128;
+
+/**
+ * Each column as wide as the days it covers, so it sits under its part of the graph. The last days of a month would be too narrow
+ * to read, so a short column gets the least width and the widest one gives up the difference; the others stay where they are.
+ */
+export function columnWidths(days: number[]): string {
+  const total = days.reduce((s, n) => s + n, 0) || 1;
+  const share = days.map((n) => `${((n / total) * 100).toFixed(3)}%`);
+  const widest = days.indexOf(Math.max(...days));
+  const given = share.filter((_, i) => i !== widest).map((p) => ` - max(0px, ${LEAST}px - ${p})`).join('');
+  return share.map((p, i) => (i === widest ? `calc(${p}${given})` : `max(${LEAST}px, ${p})`)).join(' ');
+}
+
 /**
  * The columns under the graph: the credits and debits so far, then for each month (or week) ahead its credits, its debits,
  * what it ends with, and its two largest items. On a wide page each column sits under its part of the graph.
@@ -52,12 +67,7 @@ export class FinMonthColumnsComponent {
   readonly plan = inject(AheadPlan);
   readonly columns = this.plan.columns;
 
-  /** Each column as wide as the time it covers, so it sits under its part of the graph. */
-  readonly template = computed(() => {
-    const cols = this.columns();
-    const total = cols.reduce((s, c) => s + c.period.to - c.period.from + DAY, 0) || 1;
-    return cols.map((c) => `minmax(0, ${((c.period.to - c.period.from + DAY) / total).toFixed(4)}fr)`).join(' ');
-  });
+  readonly template = computed(() => columnWidths(this.columns().map((c) => (c.period.to - c.period.from + DAY) / DAY)));
 
   short(n: number): string {
     return moneyShort(Math.abs(n));

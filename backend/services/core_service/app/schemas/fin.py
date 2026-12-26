@@ -60,6 +60,8 @@ class VoucherLineIn(CamelModel):
     account_head_id: str
     function_id: str
     ward_id: Optional[str] = None
+    functionary_id: Optional[str] = None
+    office_id: Optional[str] = Field(None, description="Left out: the office of the account or ward, else head office")
     debit: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=2)
     credit: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=2)
     narration: Optional[str] = Field(None, max_length=300)
@@ -323,7 +325,8 @@ class AdvanceReturnIn(CamelModel):
 
 
 class PaymentItemIn(CamelModel):
-    kind: Literal["BILL", "ADVANCE", "DEDUCTION", "REFUND", "SALARY", "PAYDED", "LOANPRIN", "LOANINT", "GSTTAX", "BONDPRIN", "BONDINT"]
+    kind: Literal["BILL", "ADVANCE", "DEDUCTION", "REFUND", "SALARY", "PAYDED", "LOANPRIN", "LOANINT", "GSTTAX", "BONDPRIN", "BONDINT",
+                  "STAFFDUE"]
     ref_id: str
     payee_name: Optional[str] = Field(None, max_length=150)
     account_number: Optional[str] = Field(None, max_length=30, pattern=r"^([0-9]{6,30})?$")
@@ -842,3 +845,63 @@ class IndicatorIn(CamelModel):
 
 class IndicatorsIn(CamelModel):
     indicators: List[IndicatorIn] = Field(..., min_length=1, max_length=20)
+
+
+# ------------------------------------------------------------------------------------------------
+# Offices that keep their own accounts, codes on a line, pension and leave, and the national platform
+# ------------------------------------------------------------------------------------------------
+
+class CodeRulesIn(CamelModel):
+    functionary: Literal["OFF", "OPTIONAL", "REQUIRED"]
+    ward: Literal["OPTIONAL", "REQUIRED"]
+    offices_from: Optional[datetime.date] = None
+
+
+class OfficeIn(CamelModel):
+    code: str = Field(..., min_length=1, max_length=20, pattern=r"^[0-9A-Za-z\-]+$")
+    name: str = Field(..., min_length=3, max_length=120)
+    is_active: bool = True
+    ward_ids: List[str] = Field(default_factory=list, max_length=500)
+    account_head_ids: List[str] = Field(default_factory=list, max_length=50)
+
+
+class StaffSchemeIn(CamelModel):
+    code: str = Field(..., min_length=1, max_length=20, pattern=r"^[0-9A-Za-z\-]+$")
+    name: str = Field(..., min_length=3, max_length=120)
+    liability_head_id: str
+    expense_head_id: str
+    is_active: bool = True
+
+
+class StaffValuationIn(CamelModel):
+    scheme_id: str
+    fund_id: str
+    function_id: str
+    as_on: datetime.date
+    amount: Decimal = Field(..., ge=0, max_digits=16, decimal_places=2)
+    basis: Literal["ACTUARY", "PAYROLL", "ESTIMATE"]
+    reference: str = Field(..., min_length=3, max_length=120)
+
+
+class StaffClaimIn(CamelModel):
+    scheme_id: str
+    fund_id: str
+    function_id: str
+    employee_no: str = Field(..., min_length=1, max_length=30)
+    name: str = Field(..., min_length=3, max_length=150)
+    reason: str = Field(..., min_length=5, max_length=300)
+    order_ref: str = Field(..., min_length=3, max_length=80)
+    amount: Decimal = Field(..., gt=0, max_digits=16, decimal_places=2)
+    account_number: str = Field(..., pattern=r"^[0-9]{6,30}$")
+    ifsc: str = Field(..., min_length=11, max_length=11)
+
+
+class NationalSetupIn(CamelModel):
+    city_code: str = Field(..., min_length=2, max_length=30, pattern=r"^[0-9A-Za-z\-/]+$")
+    map: Dict[str, str] = Field(default_factory=dict, max_length=300)
+
+
+class NationalAnswerIn(CamelModel):
+    accepted: bool
+    answered_on: datetime.date
+    reason: Optional[str] = Field(None, max_length=500)

@@ -52,6 +52,18 @@
             @for (f of functions(); track f.id) { <option [value]="f.id" [selected]="f.id === easy().functionId">{{ f.name }}</option> }
           </select>
         </pj-field>
+        @if (rules()?.functionary === 'REQUIRED') { <pj-field label="Who answers for it" [optional]="rules()?.functionary !== 'REQUIRED'" [error]="err('fe-functionary')">
+          <select id="fe-functionary" class="pj-input" (change)="setEasy({ functionaryId: $any($event.target).value })">
+            <option value="" [selected]="!easy().functionaryId">Choose</option>
+            @for (p of people(); track p.id) { <option [value]="p.id" [selected]="p.id === easy().functionaryId">{{ p.name }}</option> }
+          </select>
+        </pj-field> }
+        @if (rules()?.ward === 'REQUIRED') { <pj-field label="Ward" [optional]="rules()?.ward !== 'REQUIRED'" [error]="err('fe-ward')">
+          <select id="fe-ward" class="pj-input" (change)="setEasy({ wardId: $any($event.target).value })">
+            <option value="" [selected]="!easy().wardId">{{ rules()?.ward === 'REQUIRED' ? 'Choose' : 'Whole city' }}</option>
+            @for (w of wards(); track w.id) { <option [value]="w.id" [selected]="w.id === easy().wardId">{{ w.number }} · {{ w.name }}</option> }
+          </select>
+        </pj-field> }
         <pj-field class="fin-wide" label="What it is for" [error]="err('fv-narration')">
           <input id="fv-narration" class="pj-input" name="narration" maxlength="1000" [(ngModel)]="form.narration" autocomplete="off" />
         </pj-field>
@@ -63,7 +75,7 @@
         }
       </section>
       <details class="fe-more">
-        <summary>Fund, date and reference</summary>
+        <summary>{{ rules()?.ward === 'REQUIRED' ? 'Fund, date and reference' : 'Fund, date, ward and reference' }}</summary>
         <section class="ptx-home-panel fin-pad fin-fields">
           <pj-field label="Fund" [error]="err('fv-fund')">
             <select id="fv-fund" class="pj-input" name="fundIdEasy" [(ngModel)]="form.fundId">
@@ -76,6 +88,18 @@
           <pj-field label="File, bill or challan number" [optional]="true">
             <input id="fv-reference" class="pj-input" name="referenceEasy" maxlength="80" [(ngModel)]="form.reference" autocomplete="off" />
           </pj-field>
+          @if (rules()?.functionary === 'OPTIONAL') { <pj-field label="Who answers for it" [optional]="rules()?.functionary !== 'REQUIRED'" [error]="err('fe-functionary')">
+          <select id="fe-functionary" class="pj-input" (change)="setEasy({ functionaryId: $any($event.target).value })">
+            <option value="" [selected]="!easy().functionaryId">Choose</option>
+            @for (p of people(); track p.id) { <option [value]="p.id" [selected]="p.id === easy().functionaryId">{{ p.name }}</option> }
+          </select>
+        </pj-field> }
+          @if (rules()?.ward !== 'REQUIRED') { <pj-field label="Ward" [optional]="rules()?.ward !== 'REQUIRED'" [error]="err('fe-ward')">
+          <select id="fe-ward" class="pj-input" (change)="setEasy({ wardId: $any($event.target).value })">
+            <option value="" [selected]="!easy().wardId">{{ rules()?.ward === 'REQUIRED' ? 'Choose' : 'Whole city' }}</option>
+            @for (w of wards(); track w.id) { <option [value]="w.id" [selected]="w.id === easy().wardId">{{ w.number }} · {{ w.name }}</option> }
+          </select>
+        </pj-field> }
         </section>
       </details>
     } @else {
@@ -114,8 +138,8 @@
               @for (f of functions(); track f.id) { <option [value]="f.id" [selected]="f.id === l.functionId">{{ f.name }}</option> }
             </select>
           </pj-field>
-          <pj-field label="Ward" [optional]="true">
-            <select class="pj-input" (change)="change(l.key, { wardId: $any($event.target).value })">
+          <pj-field label="Ward" [optional]="rules()?.ward !== 'REQUIRED'" [error]="err('fv-ward-' + l.key)">
+            <select class="pj-input" [id]="'fv-ward-' + l.key" (change)="change(l.key, { wardId: $any($event.target).value })">
               <option value="" [selected]="!l.wardId">Whole city</option>
               @for (w of wards(); track w.id) { <option [value]="w.id" [selected]="w.id === l.wardId">{{ w.number }} · {{ w.name }}</option> }
             </select>
@@ -130,6 +154,26 @@
           </pj-field>
           <button type="button" class="pj-btn pj-btn-tertiary pj-btn-icon fin-line-remove" (click)="removeLine(l.key)" [disabled]="lines().length <= 2"
             [attr.aria-label]="'Remove line ' + (i + 1)" title="Remove this line"><app-icon name="ri-delete-bin-line" [size]="20"></app-icon></button>
+          @if (withPeople() || withOffices()) {
+            <div class="fo-line-codes">
+              @if (withPeople()) {
+                <pj-field label="Who answers for it" [optional]="rules()?.functionary !== 'REQUIRED'" [error]="err('fv-functionary-' + l.key)">
+                  <select class="pj-input" [id]="'fv-functionary-' + l.key" (change)="change(l.key, { functionaryId: $any($event.target).value })">
+                    <option value="" [selected]="!l.functionaryId">Choose</option>
+                    @for (p of people(); track p.id) { <option [value]="p.id" [selected]="p.id === l.functionaryId">{{ p.name }}</option> }
+                  </select>
+                </pj-field>
+              }
+              @if (withOffices()) {
+                <pj-field label="In the accounts of" [optional]="true">
+                  <select class="pj-input" [id]="'fv-office-' + l.key" (change)="change(l.key, { officeId: $any($event.target).value })">
+                    <option value="" [selected]="!l.officeId">{{ itsOffice(l) }} (worked out)</option>
+                    @for (o of offices(); track o.id) { @if (o.isActive || o.id === l.officeId) { <option [value]="o.id" [selected]="o.id === l.officeId">{{ o.name }}</option> } }
+                  </select>
+                </pj-field>
+              }
+            </div>
+          }
         </fieldset>
       }
       <div class="fin-totals" aria-live="polite">

@@ -5,6 +5,7 @@ import { of } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { FinAccess, FinCodeName, FinHead, FinLedgerRow, FinLedgerSummary } from '../../../core/models/fin.model';
 import { FinService } from '../../../core/services/fin.service';
+import { FinOffice } from '../offices/fin-offices';
 import { DialogService } from '../../../core/services/dialog.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PjDatePipe } from '../../../shared/format/pj-format.pipes';
@@ -45,19 +46,20 @@ export class FinLedgerComponent implements OnInit {
   readonly head = signal<FinHead | null>(null);
   readonly headId = signal('');
   readonly funds = signal<FinCodeName[]>([]);
+  readonly offices = signal<FinOffice[]>([]);
   readonly summary = signal<FinLedgerSummary | null>(null);
   readonly voucherId = signal('');
   readonly voucherOpen = signal(false);
   readonly today = todayIso();
 
-  readonly list = new PjRegister<FinLedgerRow, { fundId: string; from: string; to: string }>(
+  readonly list = new PjRegister<FinLedgerRow, { fundId: string; officeId: string; from: string; to: string }>(
     (q) => {
       if (!this.headId()) return of({ items: [], total: 0, skip: 0, limit: 20 });
       this.loadLine(q);
       return this.fin.get<LedgerPage>('/books/ledger', { ...q, headId: this.headId() }).pipe(tap((p) => this.summary.set(p.summary)));
     },
-    { fundId: '', from: '', to: '' },
-    { fundId: (v) => this.funds().find((f) => f.id === v)?.name || 'One fund', from: (v) => `From ${v}`, to: (v) => `To ${v}` },
+    { fundId: '', officeId: '', from: '', to: '' },
+    { fundId: (v) => this.funds().find((f) => f.id === v)?.name || 'One fund', officeId: (v) => this.offices().find((o) => o.id === v)?.name || 'One office', from: (v) => `From ${v}`, to: (v) => `To ${v}` },
   );
 
   paise = paise;
@@ -89,7 +91,7 @@ export class FinLedgerComponent implements OnInit {
   }
 
   private loadLine(q: { [key: string]: any }): void {
-    const params = { headId: this.headId(), from: q['from'] || '', to: q['to'] || '', fundId: q['fundId'] || '' };
+    const params = { headId: this.headId(), from: q['from'] || '', to: q['to'] || '', fundId: q['fundId'] || '', officeId: q['officeId'] || '' };
     const key = JSON.stringify(params);
     if (key === this.lineKey) return;
     this.lineKey = key;
@@ -103,6 +105,7 @@ export class FinLedgerComponent implements OnInit {
   ngOnInit(): void {
     this.list.limit.set(20);
     this.fin.funds().subscribe({ next: (f) => this.funds.set(f), error: () => this.funds.set([]) });
+    this.fin.officesInUse().subscribe({ next: (o) => this.offices.set(o), error: () => this.offices.set([]) });
     const fixed = this.fixed();
     if (fixed) {
       this.show(fixed.id);
@@ -111,6 +114,8 @@ export class FinLedgerComponent implements OnInit {
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((p) => {
       const id = p.get('headId');
       if (id && id !== this.headId()) {
+        // opened from a list of one fund or office: the ledger keeps to it, so the two figures match
+        this.list.filters.update((f) => ({ ...f, fundId: p.get('fundId') || '', officeId: p.get('officeId') || '' }));
         this.show(id);
       }
     });

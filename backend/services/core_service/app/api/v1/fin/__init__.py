@@ -9,16 +9,20 @@ and closing): bank statements and reconciliation, month-end checks and accruals,
 statements. Phase 5 (statutory and assets): grants, payroll posting, the asset register and depreciation, borrowings and
 investments, stock valuation and GST. Phase 6 (oversight): audit queries and sampling, publication of accounts and Finance
 Commission conditions, the credit rating pack, municipal bonds with their escrow, and the finance dashboard and health index.
+Added since: offices that keep their own accounts and their consolidation, functionaries, pension and leave liabilities, and the
+file for the national platform.
 """
 from fastapi import APIRouter
 
 from . import (
-    ahead, advances, money_map, recon_suggest, assets, audit, banking, bills, bonds, books, budget, closing, deposits, grants, gst, insights, masters, payments, payroll,
+    ahead, advances, money_map, recon_suggest, assets, audit, banking, bills, bonds, books, budget, closing, deposits, grants, gst, insights, liabilities,
+    masters, national, offices, payments, payroll,
     posting, publication, rating, reconciliation, statements, stock, treasury, vendors, vouchers,
 )
 
 router = APIRouter(prefix="/fin")
 router.include_router(masters.router, tags=["Finance - Chart, funds and years"])
+router.include_router(offices.router, tags=["Finance - Offices and codes"])
 router.include_router(vouchers.router, tags=["Finance - Vouchers"])
 router.include_router(books.router, tags=["Finance - Books"])
 router.include_router(posting.router, tags=["Finance - Module postings"])
@@ -34,11 +38,13 @@ router.include_router(closing.router, tags=["Finance - Month and year close"])
 router.include_router(statements.router, tags=["Finance - Statements"])
 router.include_router(grants.router, tags=["Finance - Grants"])
 router.include_router(payroll.router, tags=["Finance - Payroll"])
+router.include_router(liabilities.router, tags=["Finance - Pension and leave"])
 router.include_router(assets.router, tags=["Finance - Fixed assets"])
 router.include_router(treasury.router, tags=["Finance - Loans and investments"])
 router.include_router(stock.router, tags=["Finance - Stock"])
 router.include_router(gst.router, tags=["Finance - GST"])
 router.include_router(audit.router, tags=["Finance - Audit"])
+router.include_router(national.router, tags=["Finance - National platform"])
 router.include_router(publication.router, tags=["Finance - Publication"])
 router.include_router(publication.public, tags=["Finance - Published accounts (no sign-in)"])
 router.include_router(rating.router, tags=["Finance - Credit rating"])

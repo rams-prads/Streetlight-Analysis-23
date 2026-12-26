@@ -15,6 +15,14 @@
           @for (f of funds(); track f.id) { <option [value]="f.id" [selected]="r.filters().fundId === f.id">{{ f.name }}</option> }
         </select>
       </pj-field>
+      @if (offices().length) {
+      <pj-field label="Office">
+        <select class="pj-input" (change)="r.setFilter('officeId', $any($event.target).value)">
+          <option value="" [selected]="!r.filters().officeId">The whole city</option>
+          @for (o of offices(); track o.id) { <option [value]="o.id" [selected]="r.filters().officeId === o.id">{{ o.name }}</option> }
+        </select>
+      </pj-field>
+      }
       <pj-field label="Kind of account">
         <select class="pj-input" (change)="r.setFilter('headType', $any($event.target).value)">
           <option value="" [selected]="!r.filters().headType">All</option>
@@ -41,6 +49,7 @@
       <p>Debit balances <b>{{ exact(s.closingDebit) }}</b> {{ s.balanced ? '=' : '≠' }} credit balances <b>{{ exact(s.closingCredit) }}</b></p>
       <small>{{ s.from | pjDate }} to {{ s.asOf | pjDate }}</small>
     </section>
+    @if (s.withOffices; as w) { <p class="fo-lead">{{ withOthers(w) }} That is counted above so its two sides agree. For the whole city it cancels out.</p> }
     <div class="fb-kinds" role="group" aria-label="Kind of account">
       @for (k of kinds(); track k.value) {
         <button type="button" [attr.aria-pressed]="r.filters().headType === k.value" (click)="kind(k.value)">

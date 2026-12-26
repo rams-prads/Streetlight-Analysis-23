@@ -42,7 +42,7 @@
         <tbody>
           @for (l of v.lines; track l.lineNo) {
             <tr>
-              <td><b>{{ l.accountName }}</b><span class="fin-note">{{ l.accountCode }} · {{ l.functionName }}@if (l.wardLabel) { · {{ l.wardLabel }} }@if (l.narration) { · {{ l.narration }} }</span></td>
+              <td><b>{{ l.accountName }}</b><span class="fin-note">{{ l.accountCode }} · {{ l.functionName }}@if (l.wardLabel) { · {{ l.wardLabel }} }@if (l.functionaryName) { · {{ l.functionaryName }} }@if (l.officeName) { · in the accounts of {{ l.officeName }} }@if (l.narration) { · {{ l.narration }} }</span></td>
               <td class="fv-r">{{ l.debit ? paise(l.debit) : '' }}</td>
               <td class="fv-r">{{ l.credit ? paise(l.credit) : '' }}</td>
             </tr>

@@ -17,7 +17,9 @@ from app.db.fin_models import (
     FinPayment, FinPaymentItem, FinPayrollRun, FinPeriod, FinPublication, FinReappropriation, FinReconciliation, FinSourceLink,
     FinStatementLine, FinVendor, FinVoucher, FinVoucherLine, FinYear, FinYearClose,
 )
+from app.db.fin_office_models import FinOffice, FinStaffClaim
 from app.db.session import get_read_db
+from .codes import in_office, office_of
 from .common import FinContext, csv_response, fin_context, get_setting
 from .posting import begin_date
 from .sources import MODULES
@@ -25,12 +27,12 @@ from .sources import MODULES
 router = APIRouter()
 
 
-def _posted(ctx: FinContext, fund_id: Optional[str]):
+def _posted(ctx: FinContext, fund_id: Optional[str], office: Optional[FinOffice] = None):
     """The conditions every figure in the books shares."""
     conditions = [FinVoucherLine.tenant_id == ctx.tenant_id, FinVoucher.status == "POSTED"]
     if fund_id:
         conditions.append(FinVoucher.fund_id == fund_id)
-    return conditions
+    return conditions + in_office(office)
 
 
 async def _net(db: AsyncSession, *conditions):
@@ -58,13 +60,14 @@ def _period(date_from: Optional[datetime.date], date_to: Optional[datetime.date]
     return date_from, date_to
 
 
-async def _ledger(db: AsyncSession, ctx: FinContext, head_id: str, date_from, date_to, fund_id: Optional[str], search: Optional[str]):
+async def _ledger(db: AsyncSession, ctx: FinContext, head_id: str, date_from, date_to, fund_id: Optional[str], search: Optional[str],
+                  office_id: Optional[str] = None):
     head = await db.scalar(select(FinAccountHead).where(FinAccountHead.tenant_id == ctx.tenant_id, FinAccountHead.id == head_id))
     if head is None:
         raise not_found("This account was not found.")
     ctx.require("cashbook.view" if head.kind in CASH_KINDS else "books.view")
     date_from, date_to = _period(date_from, date_to)
-    base = _posted(ctx, fund_id) + [FinVoucherLine.account_head_id == head.id]
+    base = _posted(ctx, fund_id, await office_of(db, ctx.tenant_id, office_id)) + [FinVoucherLine.account_head_id == head.id]
     opening = await _net(db, *base, _opens(date_from))
     in_period = base + [~_opens(date_from), FinVoucher.voucher_date <= date_to]
     totals = (await db.execute(select(func.coalesce(func.sum(FinVoucherLine.debit), 0), func.coalesce(func.sum(FinVoucherLine.credit), 0))
@@ -101,17 +104,17 @@ async def _ledger(db: AsyncSession, ctx: FinContext, head_id: str, date_from, da
 
 @router.get("/books/ledger")
 async def ledger(head_id: str = Query(..., alias="headId"), date_from: Optional[datetime.date] = Query(None, alias="from"),
-                 date_to: Optional[datetime.date] = Query(None, alias="to"), fund_id: Optional[str] = Query(None, alias="fundId"),
+                 date_to: Optional[datetime.date] = Query(None, alias="to"), fund_id: Optional[str] = Query(None, alias="fundId"), office_id: Optional[str] = Query(None, alias="officeId"),
                  search: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
                  ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
-    stmt, summary, row = await _ledger(db, ctx, head_id, date_from, date_to, fund_id, search)
+    stmt, summary, row = await _ledger(db, ctx, head_id, date_from, date_to, fund_id, search, office_id)
     rows, total = await paginate(db, stmt, skip, limit)
     return {**page([row(r) for r in rows], total, skip, limit), "summary": summary}
 
 
 @router.get("/books/ledger/line")
 async def ledger_line(head_id: str = Query(..., alias="headId"), date_from: Optional[datetime.date] = Query(None, alias="from"),
-                      date_to: Optional[datetime.date] = Query(None, alias="to"), fund_id: Optional[str] = Query(None, alias="fundId"),
+                      date_to: Optional[datetime.date] = Query(None, alias="to"), fund_id: Optional[str] = Query(None, alias="fundId"), office_id: Optional[str] = Query(None, alias="officeId"),
                       ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
     """The account's balance at the end of each day of the period (debit minus credit), for the line above its ledger."""
     head = await db.scalar(select(FinAccountHead).where(FinAccountHead.tenant_id == ctx.tenant_id, FinAccountHead.id == head_id))
@@ -121,7 +124,7 @@ async def ledger_line(head_id: str = Query(..., alias="headId"), date_from: Opti
     date_from, date_to = _period(date_from, date_to)
     if (date_to - date_from).days > 800:
         raise bad_request("Choose a period of two years or less.")
-    base = _posted(ctx, fund_id) + [FinVoucherLine.account_head_id == head.id]
+    base = _posted(ctx, fund_id, await office_of(db, ctx.tenant_id, office_id)) + [FinVoucherLine.account_head_id == head.id]
     balance = await _net(db, *base, _opens(date_from))
     moves = dict((await db.execute(select(FinVoucher.voucher_date, func.sum(FinVoucherLine.debit - FinVoucherLine.credit))
                                    .join(FinVoucher, FinVoucher.id == FinVoucherLine.voucher_id)
@@ -137,13 +140,13 @@ async def ledger_line(head_id: str = Query(..., alias="headId"), date_from: Opti
 
 @router.get("/books/ledger/export")
 async def export_ledger(head_id: str = Query(..., alias="headId"), date_from: Optional[datetime.date] = Query(None, alias="from"),
-                        date_to: Optional[datetime.date] = Query(None, alias="to"), fund_id: Optional[str] = Query(None, alias="fundId"),
+                        date_to: Optional[datetime.date] = Query(None, alias="to"), fund_id: Optional[str] = Query(None, alias="fundId"), office_id: Optional[str] = Query(None, alias="officeId"),
                         ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
-    stmt, summary, row = await _ledger(db, ctx, head_id, date_from, date_to, fund_id, None)
+    stmt, summary, row = await _ledger(db, ctx, head_id, date_from, date_to, fund_id, None, office_id)
     rows = [row(r) for r in (await db.execute(stmt)).all()]
-    head = summary["head"]
+    head, office = summary["head"], await office_of(db, ctx.tenant_id, office_id)
     notes = await _sample_note(db, ctx) + [
-        f"Ledger of {head['code']} {head['name']}, {summary['from']} to {summary['to']}",
+        f"Ledger of {head['code']} {head['name']}, {summary['from']} to {summary['to']}" + (f", {office.name} only" if office else ""),
         f"Opening balance {summary['opening']['amount']:.2f} {summary['opening']['side']}; "
         f"closing balance {summary['closing']['amount']:.2f} {summary['closing']['side']}"]
     return csv_response(f"ledger-{head['code']}.csv", ["date", "voucher", "fund", "function", "details", "reference", "debit", "credit", "balance", "drCr"],
@@ -181,7 +184,7 @@ async def _net_cash(db: AsyncSession, ctx: FinContext, as_of: datetime.date):
     return money(value or 0)
 
 
-def _trial(ctx: FinContext, as_of: datetime.date, fund_id: Optional[str], include_closing: bool = True):
+def _trial(ctx: FinContext, as_of: datetime.date, fund_id: Optional[str], include_closing: bool = True, office: Optional[FinOffice] = None):
     start = financial_year_start(as_of)
     before = _opens(start)
     # without the year's own closing entry, income and expenditure show as they stood before the year-end close
@@ -192,14 +195,15 @@ def _trial(ctx: FinContext, as_of: datetime.date, fund_id: Optional[str], includ
                    func.sum(case((before, 0), else_=FinVoucherLine.credit)).label("credit"),
                    func.sum(FinVoucherLine.debit - FinVoucherLine.credit).label("closing"))
             .join(FinVoucher, FinVoucher.id == FinVoucherLine.voucher_id)
-            .where(*_posted(ctx, fund_id), FinVoucher.voucher_date <= as_of, *closing)
+            .where(*_posted(ctx, fund_id, office), FinVoucher.voucher_date <= as_of, *closing)
             .group_by(FinVoucherLine.account_head_id)).subquery(), start
 
 
-async def _trial_rows(db: AsyncSession, ctx: FinContext, as_of, fund_id, search, head_type, include_closing=True):
+async def _trial_rows(db: AsyncSession, ctx: FinContext, as_of, fund_id, search, head_type, include_closing=True, office_id=None):
     ctx.require("books.view")
     as_of = as_of or today()
-    sums, start = _trial(ctx, as_of, fund_id, include_closing)
+    office = await office_of(db, ctx.tenant_id, office_id)
+    sums, start = _trial(ctx, as_of, fund_id, include_closing, office)
     stmt = select(FinAccountHead, sums.c.opening, sums.c.debit, sums.c.credit, sums.c.closing).join(sums, sums.c.head_id == FinAccountHead.id)
     if search and search.strip():
         like = f"%{search.strip()}%"
@@ -215,9 +219,18 @@ async def _trial_rows(db: AsyncSession, ctx: FinContext, as_of, fund_id, search,
     # each kind of account, with its accounts and their net balance (debit minus credit), for the tabs above the table
     kinds = (await db.execute(select(FinAccountHead.head_type, func.count(FinAccountHead.id), func.coalesce(func.sum(closing), 0))
                               .join(sums, sums.c.head_id == FinAccountHead.id).group_by(FinAccountHead.head_type))).all()
-    summary = {"asOf": as_of, "from": start, "debit": float(money(totals[0])), "credit": float(money(totals[1])),
-               "closingDebit": float(money(totals[2])), "closingCredit": float(money(totals[3])),
-               "balanced": money(totals[2]) == money(totals[3]),
+    debit, credit, closing_debit, closing_credit = (money(t) for t in totals)
+    between = None
+    if office is not None:
+        # an office's own lines differ by what it owes, or is owed by, the other offices: its account with them closes the gap
+        moved, stands = credit - debit, closing_credit - closing_debit
+        between = {"officeName": office.name, "debit": float(max(moved, 0)), "credit": float(max(-moved, 0)),
+                   "opening": balance_side(stands - moved), "closing": balance_side(stands)}
+        debit, credit = debit + max(moved, 0), credit + max(-moved, 0)
+        closing_debit, closing_credit = closing_debit + max(stands, 0), closing_credit + max(-stands, 0)
+    summary = {"asOf": as_of, "from": start, "debit": float(debit), "credit": float(credit),
+               "closingDebit": float(closing_debit), "closingCredit": float(closing_credit),
+               "balanced": closing_debit == closing_credit, "withOffices": between,
                "byType": [{"headType": k, "accounts": n, "net": float(money(v))} for k, n, v in kinds]}
 
     def row(r):
@@ -230,24 +243,29 @@ async def _trial_rows(db: AsyncSession, ctx: FinContext, as_of, fund_id, search,
 
 
 @router.get("/books/trial-balance")
-async def trial_balance(as_of: Optional[datetime.date] = Query(None, alias="asOf"), fund_id: Optional[str] = Query(None, alias="fundId"),
+async def trial_balance(as_of: Optional[datetime.date] = Query(None, alias="asOf"), fund_id: Optional[str] = Query(None, alias="fundId"), office_id: Optional[str] = Query(None, alias="officeId"),
                         search: Optional[str] = Query(None), head_type: Optional[str] = Query(None, alias="headType"),
                         include_closing: bool = Query(True, alias="includeClosing"), skip: int = Query(0, ge=0),
                         limit: int = Query(50, ge=1, le=100), ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
-    stmt, summary, row = await _trial_rows(db, ctx, as_of, fund_id, search, head_type, include_closing)
+    stmt, summary, row = await _trial_rows(db, ctx, as_of, fund_id, search, head_type, include_closing, office_id)
     rows, total = await paginate(db, stmt, skip, limit)
     return {**page([row(r) for r in rows], total, skip, limit), "summary": summary}
 
 
 @router.get("/books/trial-balance/export")
-async def export_trial_balance(as_of: Optional[datetime.date] = Query(None, alias="asOf"), fund_id: Optional[str] = Query(None, alias="fundId"),
+async def export_trial_balance(as_of: Optional[datetime.date] = Query(None, alias="asOf"), fund_id: Optional[str] = Query(None, alias="fundId"), office_id: Optional[str] = Query(None, alias="officeId"),
                                include_closing: bool = Query(True, alias="includeClosing"),
                                ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
-    stmt, summary, row = await _trial_rows(db, ctx, as_of, fund_id, None, None, include_closing)
+    stmt, summary, row = await _trial_rows(db, ctx, as_of, fund_id, None, None, include_closing, office_id)
     rows = [row(r) for r in (await db.execute(stmt)).all()]
     notes = await _sample_note(db, ctx) + [f"Trial balance from {summary['from']} to {summary['asOf']}"]
     body = [[r["code"], r["name"], r["headType"], f"{r['opening']['amount']:.2f}", r["opening"]["side"], f"{r['debit']:.2f}", f"{r['credit']:.2f}",
              f"{r['closing']['amount']:.2f}", r["closing"]["side"]] for r in rows]
+    between = summary["withOffices"]
+    if between:
+        notes.append(f"Accounts of {between['officeName']} only")
+        body.append(["", "Account with the other offices", "", f"{between['opening']['amount']:.2f}", between["opening"]["side"], f"{between['debit']:.2f}",
+                     f"{between['credit']:.2f}", f"{between['closing']['amount']:.2f}", between["closing"]["side"]])
     body.append(["", "TOTAL", "", "", "", f"{summary['debit']:.2f}", f"{summary['credit']:.2f}",
                  f"{summary['closingDebit']:.2f} Dr / {summary['closingCredit']:.2f} Cr", ""])
     return csv_response("trial-balance.csv", ["code", "account", "type", "opening", "drCr", "debit", "credit", "closing", "drCr"], body, notes)
@@ -297,6 +315,7 @@ async def _closing(db: AsyncSession, ctx: FinContext):
         out["yearClosesToApprove"] = await count(FinYearClose, FinYearClose.status == "PREPARED", FinYearClose.prepared_by != ctx.username)
     if ctx.can("payroll.pass"):
         out["payrollToPass"] = await count(FinPayrollRun, FinPayrollRun.status == "SUBMITTED", FinPayrollRun.loaded_by != ctx.username)
+        out["staffClaimsToApprove"] = await count(FinStaffClaim, FinStaffClaim.status == "REQUESTED", FinStaffClaim.requested_by != ctx.username)
     if ctx.can("audit.reply"):
         mine = [FinAuditPara.status == "OPEN"] + ([] if ctx.can("audit.viewAll") else [FinAuditPara.assigned_to == ctx.username])
         out["auditToAnswer"] = await count(FinAuditPara, *mine)

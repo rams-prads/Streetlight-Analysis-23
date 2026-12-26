@@ -10,6 +10,7 @@ from app.core.module_kit import bad_request, conflict, not_found, page, paginate
 from app.db.fin_models import (
     FinAccountHead, FinFunction, FinFund, FinHeadMap, FinPeriod, FinVoucher, FinVoucherLine, FinYear, FinYearClose,
 )
+from app.db.fin_office_models import FinFunctionary
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
 from app.schemas.fin import CodeNameCreate, CodeNameUpdate, HeadCreate, HeadImport, HeadUpdate, ReasonBody, YearCreate
@@ -284,6 +285,7 @@ def _code_name_routes(path: str, model, noun: str, line_column=None):
 
 _code_name_routes("funds", FinFund, "fund")
 _code_name_routes("functions", FinFunction, "function")
+_code_name_routes("functionaries", FinFunctionary, "functionary")
 
 
 @router.get("/wards")

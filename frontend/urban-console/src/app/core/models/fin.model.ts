@@ -95,6 +95,10 @@ export interface FinVoucherLine {
   functionName: string;
   wardId: string | null;
   wardLabel: string | null;
+  functionaryId?: string | null;
+  functionaryName?: string | null;
+  officeId?: string | null;
+  officeName?: string | null;
   debit: number;
   credit: number;
   narration: string | null;
@@ -169,6 +173,8 @@ export interface FinTrialSummary {
   closingDebit: number;
   closingCredit: number;
   balanced: boolean;
+  /** One office's account with the others, which closes the gap between its two sides; null for the whole city. */
+  withOffices?: { officeName: string; debit: number; credit: number; opening: { amount: number; side: 'Dr' | 'Cr' }; closing: { amount: number; side: 'Dr' | 'Cr' } } | null;
   /** Each kind of account: how many accounts, and their net balance (debit minus credit). */
   byType?: { headType: FinHeadType; accounts: number; net: number }[];
 }
@@ -181,7 +187,7 @@ export interface FinDashboard {
   monthsToClose?: string[];
   money?: { held: number; receivedThisMonth: number; paidThisMonth: number };
   incoming?: { toPost?: number; suspense?: number; closesToBank?: number; depositsToConfirm?: number };
-  closing?: { statementLinesToMatch?: number; reconciliationsToApprove?: number; yearClosesToApprove?: number; payrollToPass?: number; certificatesToApprove?: number; auditToAnswer?: number; auditRepliesToReview?: number; accountsToPublish?: number };
+  closing?: { statementLinesToMatch?: number; reconciliationsToApprove?: number; yearClosesToApprove?: number; payrollToPass?: number; staffClaimsToApprove?: number; certificatesToApprove?: number; auditToAnswer?: number; auditRepliesToReview?: number; accountsToPublish?: number };
   outgoing?: {
     billsToPass?: number; billsReturned?: number; billsToPay?: number; paymentsToApprove?: number; paymentsAtBank?: number;
     payeesToVerify?: number; advancesToApprove?: number; budgetsToApprove?: number; movesToApprove?: number;
@@ -870,6 +876,8 @@ export interface FinYearClose {
 export interface FinYearView {
   id: string; code: string; startDate: string; endDate: string; closed: boolean; billCutoff: string; checks: FinCheck[];
   figures: FinFundResult[]; openOrders: number; carriedOrders: number; close: FinYearClose | null; canPrepare: boolean;
+  /** What each office earned and spent, and how it stands with the others; empty where offices keep no accounts. */
+  offices?: { id: string; name: string; income: number; expense: number; withOthers: number }[];
 }
 
 export interface FinStatementAmount { label?: string; current: number; previous: number; strong?: boolean; }
@@ -877,7 +885,7 @@ export interface FinStatementAccount { id: string; code: string; name: string; c
 export interface FinStatementRow { code: string; name: string; current: number; previous: number; accounts: FinStatementAccount[]; }
 export interface FinStatementSection { key: string; label: string; rows: FinStatementRow[]; total: FinStatementAmount; }
 export interface FinReport {
-  kind: string; title: string; yearId: string; yearCode: string; from: string; to: string; fundName: string; closed: boolean;
+  kind: string; title: string; yearId: string; yearCode: string; from: string; to: string; fundName: string; closed: boolean; officeName?: string | null;
   columns: string[]; hasPrevious: boolean; notes: string; warning: string | null; sample: boolean;
   sections: FinStatementSection[]; totals: FinStatementAmount[]; check: { ok: boolean; text: string } | null;
 }

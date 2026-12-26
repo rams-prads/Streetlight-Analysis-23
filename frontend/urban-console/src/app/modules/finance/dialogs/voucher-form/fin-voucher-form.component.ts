@@ -8,6 +8,7 @@ import { PageHeaderComponent } from '../../../../shared/frame/page-header.compon
 import { moneyExact } from '../../../../shared/format/pj-format';
 import { ConfirmationComponent, ErrorStateComponent, ErrorSummaryComponent, FieldComponent, PjFormError, SkeletonComponent } from '../../../../shared/ui';
 import { errorText, todayIso } from '../../fin-utils';
+import { FinCodeRules, FinOffice, officeByItself } from '../../offices/fin-offices';
 import { FinHeadPickerComponent } from '../head-picker/fin-head-picker.component';
 
 interface Line {
@@ -15,6 +16,9 @@ interface Line {
   head: FinHead | null;
   functionId: string;
   wardId: string;
+  functionaryId: string;
+  /** Empty: worked out from the bank account or the ward. */
+  officeId: string;
   debit: number | null;
   credit: number | null;
 }
@@ -24,7 +28,7 @@ const paiseOf = (v: number | null) => Math.round((Number(v) || 0) * 100);
 /** A cash or bank account with what it holds today. */
 interface MoneyAccount { id: string; code: string; name: string; kind: string; balance: { amount: number; side: 'Dr' | 'Cr' } }
 /** The plain way to record a payment or receipt: the debit and credit are worked out from it. */
-interface Easy { amount: number | null; moneyId: string; head: FinHead | null; functionId: string }
+interface Easy { amount: number | null; moneyId: string; head: FinHead | null; functionId: string; wardId: string; functionaryId: string }
 
 /**
  * Prepares or corrects a voucher (FIN-F06). A new payment or receipt is written plainly: the amount, the cash or bank account
@@ -58,7 +62,10 @@ export class FinVoucherFormComponent implements OnInit {
   /** Plain entry (new payments and receipts) or debit and credit lines. */
   readonly simple = signal(true);
   readonly moneyAccounts = signal<MoneyAccount[]>([]);
-  readonly easy = signal<Easy>({ amount: null, moneyId: '', head: null, functionId: '' });
+  readonly easy = signal<Easy>({ amount: null, moneyId: '', head: null, functionId: '', wardId: '', functionaryId: '' });
+  readonly rules = signal<FinCodeRules | null>(null);
+  readonly offices = signal<FinOffice[]>([]);
+  readonly people = signal<FinCodeName[]>([]);
   /** What the plain entry does to the books, in words, and to the account the money moves through. */
   readonly effect = computed(() => {
     const e = this.easy(), pay = this.form.voucherType === 'PAYMENT', money = this.moneyAccounts().find((m) => m.id === e.moneyId);
@@ -98,11 +105,15 @@ export class FinVoucherFormComponent implements OnInit {
 
   load(): void {
     this.failed.set('');
-    forkJoin({ funds: this.fin.funds(), functions: this.fin.functions(), wards: this.fin.wards() }).subscribe({
+    forkJoin({ funds: this.fin.funds(), functions: this.fin.functions(), wards: this.fin.wards(), rules: this.fin.codeRules(), people: this.fin.functionaries(),
+      offices: this.fin.officesInUse() }).subscribe({
       next: (r) => {
         this.funds.set(r.funds);
         this.functions.set(r.functions);
         this.wards.set(r.wards);
+        this.rules.set(r.rules);
+        this.people.set(r.people);
+        this.offices.set(r.offices);
         this.fin.get<{ items: MoneyAccount[] }>('/books/cash-accounts', { limit: 100 }).subscribe({
           next: (c) => {
             this.moneyAccounts.set(c.items);
@@ -131,7 +142,8 @@ export class FinVoucherFormComponent implements OnInit {
         this.lines.set(v.lines.map((l) => ({
           key: ++this.nextKey,
           head: { id: l.accountHeadId, code: l.accountCode, name: l.accountName, kind: l.accountKind } as FinHead,
-          functionId: l.functionId, wardId: l.wardId || '', debit: l.debit || null, credit: l.credit || null,
+          functionId: l.functionId, wardId: l.wardId || '', functionaryId: l.functionaryId || '',
+          officeId: l.officeId && l.officeId !== officeByItself(this.offices(), l.accountHeadId, l.wardId)?.id ? l.officeId : '', debit: l.debit || null, credit: l.credit || null,
         })));
         this.ready.set(true);
       },
@@ -140,7 +152,7 @@ export class FinVoucherFormComponent implements OnInit {
   }
 
   private blank(functionId = ''): Line {
-    return { key: ++this.nextKey, head: null, functionId, wardId: '', debit: null, credit: null };
+    return { key: ++this.nextKey, head: null, functionId, wardId: '', functionaryId: '', officeId: '', debit: null, credit: null };
   }
 
   setEasy(patch: Partial<Easy>): void {
@@ -165,13 +177,33 @@ export class FinVoucherFormComponent implements OnInit {
     const amount = paiseOf(e.amount) / 100 || null;
     if (money || e.head || amount) {
       const moneyHead = money ? ({ id: money.id, code: money.code, name: money.name, kind: money.kind } as FinHead) : null;
-      this.lines.set([
-        { ...this.blank(e.functionId), head: pay ? e.head : moneyHead, debit: amount },
-        { ...this.blank(e.functionId), head: pay ? moneyHead : e.head, credit: amount },
-      ]);
+      const what = { ...this.blank(e.functionId), head: e.head, wardId: e.wardId, functionaryId: e.functionaryId };
+      const cash = { ...this.blank(e.functionId), head: moneyHead };
+      this.lines.set(pay ? [{ ...what, debit: amount }, { ...cash, credit: amount }] : [{ ...cash, debit: amount }, { ...what, credit: amount }]);
     }
     this.simple.set(false);
     this.errors.set([]);
+  }
+
+  /** Offices keep their own accounts on the voucher's date. */
+  withOffices(): boolean {
+    const from = this.rules()?.officesFrom;
+    return !!from && this.form.voucherDate >= from;
+  }
+
+  withPeople(): boolean {
+    return (this.rules()?.functionary ?? 'OFF') !== 'OFF';
+  }
+
+  /** The office a line goes to if nobody names one. */
+  itsOffice(l: Line): string {
+    return officeByItself(this.offices(), l.head?.id, l.wardId)?.name ?? 'Head office';
+  }
+
+  /** What the city made compulsory, asked only of income and spending. */
+  private missing(head: FinHead | null, wardId: string, functionaryId: string): { functionary: boolean; ward: boolean } {
+    const asked = head?.headType === 'INCOME' || head?.headType === 'EXPENSE', r = this.rules();
+    return { functionary: asked && r?.functionary === 'REQUIRED' && !functionaryId, ward: asked && r?.ward === 'REQUIRED' && !wardId };
   }
 
   typeHint(): string {
@@ -213,11 +245,17 @@ export class FinVoucherFormComponent implements OnInit {
       if (!e.moneyId) errors.push({ fieldId: 'fe-money', text: pay ? 'Choose where it is paid from.' : 'Choose where it is received into.' });
       if (!e.head) errors.push({ fieldId: 'fe-head', text: pay ? 'Choose what it is paid for.' : 'Choose what it is received as.' });
       if (!e.functionId) errors.push({ fieldId: 'fe-function', text: 'Choose the service it belongs to.' });
+      const miss = this.missing(e.head, e.wardId, e.functionaryId);
+      if (miss.functionary) errors.push({ fieldId: 'fe-functionary', text: 'Choose who answers for this money.' });
+      if (miss.ward) errors.push({ fieldId: 'fe-ward', text: 'Choose the ward this money is for.' });
       return errors;
     }
     this.lines().forEach((l, i) => {
       if (!l.head) errors.push({ fieldId: `fv-head-${l.key}`, text: `Line ${i + 1}: choose an account.` });
       if (!l.functionId) errors.push({ fieldId: `fv-function-${l.key}`, text: `Line ${i + 1}: choose a function.` });
+      const miss = this.missing(l.head, l.wardId, l.functionaryId);
+      if (miss.functionary) errors.push({ fieldId: `fv-functionary-${l.key}`, text: `Line ${i + 1}: choose who answers for this money.` });
+      if (miss.ward) errors.push({ fieldId: `fv-ward-${l.key}`, text: `Line ${i + 1}: choose the ward.` });
       if (!!paiseOf(l.debit) === !!paiseOf(l.credit)) errors.push({ fieldId: `fv-debit-${l.key}`, text: `Line ${i + 1}: enter an amount in Debit or in Credit.` });
     });
     if (!errors.length && !this.totals().equal) {
@@ -241,7 +279,8 @@ export class FinVoucherFormComponent implements OnInit {
       reference: this.form.reference.trim() || null,
       submit: send,
       lines: this.lines().map((l) => ({
-        accountHeadId: l.head!.id, functionId: l.functionId, wardId: l.wardId || null, debit: paiseOf(l.debit) / 100, credit: paiseOf(l.credit) / 100,
+        accountHeadId: l.head!.id, functionId: l.functionId, wardId: l.wardId || null, functionaryId: l.functionaryId || null,
+        officeId: (this.withOffices() && l.officeId) || null, debit: paiseOf(l.debit) / 100, credit: paiseOf(l.credit) / 100,
       })),
     };
     this.busy.set(true);

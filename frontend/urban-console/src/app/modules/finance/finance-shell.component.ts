@@ -47,6 +47,10 @@ import { FinAuditComponent } from './sections/fin-audit.component';
 import { FinPublicationComponent } from './sections/fin-publication.component';
 import { FinRatingComponent } from './sections/fin-rating.component';
 import { FinBondsComponent } from './sections/fin-bonds.component';
+import { FinAccountCodesComponent } from './sections/fin-account-codes.component';
+import { FinConsolidationComponent } from './sections/fin-consolidation.component';
+import { FinOfficesComponent } from './sections/fin-offices.component';
+import { FinStaffLiabilitiesComponent } from './sections/fin-staff-liabilities.component';
 
 /** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
 const PIN_KEY = 'urban_nav_pinned';
@@ -66,9 +70,10 @@ const PIN_KEY = 'urban_nav_pinned';
     FinAdvancesComponent, FinVendorsComponent, FinBillSetupComponent, FinReconComponent, FinClosingComponent, FinStatementsComponent,
     FinGrantsComponent, FinPayrollComponent, FinAssetsComponent, FinBorrowingsComponent, FinStockComponent, FinGstComponent,
     FinHealthComponent, FinAuditComponent, FinPublicationComponent, FinRatingComponent, FinBondsComponent,
+    FinOfficesComponent, FinConsolidationComponent, FinAccountCodesComponent, FinStaffLiabilitiesComponent,
   ],
   templateUrl: './finance-shell.component.html',
-  styleUrls: ['../property-tax/ptx.scss', './finance.scss', './ahead/fin-ahead.scss', './desk/fin-desk.scss', './map/fin-map.scss', './books/fin-books.scss'],
+  styleUrls: ['../property-tax/ptx.scss', './finance.scss', './ahead/fin-ahead.scss', './desk/fin-desk.scss', './map/fin-map.scss', './books/fin-books.scss', './offices/fin-offices.scss'],
 })
 export class FinanceShellComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);

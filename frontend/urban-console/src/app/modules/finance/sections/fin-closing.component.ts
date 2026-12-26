@@ -15,6 +15,7 @@ import { FinMonthPanelComponent } from '../dialogs/month-panel/fin-month-panel.c
 import { FinVoucherPanelComponent } from '../dialogs/voucher-panel/fin-voucher-panel.component';
 import { FinYearDecisionComponent, YearStep } from '../dialogs/year-decision/fin-year-decision.component';
 import { closeTag, day, errorText, monthName, voucherTag, who } from '../fin-utils';
+import { withOthersText } from '../offices/fin-offices';
 import { FinChecksComponent } from './fin-checks.component';
 import { FinTabsComponent } from './fin-tabs.component';
 
@@ -75,6 +76,7 @@ export class FinClosingComponent implements OnInit {
   });
 
   monthName = monthName;
+  withOthers = withOthersText;
   closeTag = closeTag;
   tagOf = voucherTag;
   date = day;

@@ -1,9 +1,10 @@
 """
 Payroll accounting (FIN-F15, interface I-12). Payroll is calculated in Module 8; until it exists its run arrives as a file (or the
-same call from another system). Finance checks the establishment budget, a second person passes the run into the books by
-function, salaries and deductions are paid through payment orders, and the paid status can be read back.
+same call from another system). A line may name the functionary and the office it is for. Finance checks the establishment budget, a second person passes the run into the books by
+function, functionary and office, salaries and deductions are paid through payment orders, and the paid status goes back to Payroll.
 """
 import re
+import uuid
 from decimal import Decimal
 from typing import Dict, List, Optional
 
@@ -17,11 +18,13 @@ from app.db.fin_models import (
     FinAccountHead, FinAdvance, FinAdvanceRecovery, FinFunction, FinFund, FinPayment, FinPaymentItem, FinPayrollDue, FinPayrollLine,
     FinPayrollNet, FinPayrollRun, FinVoucher,
 )
+from app.db.fin_office_models import FinFunctionary, FinOffice, FinPayrollLineCode
 from app.db.session import get_read_db, get_write_db
 from app.schemas.fin import OptionalRemark, PayrollIn, PayrollSetupIn, ReasonBody
 from .advances import amounts as advance_amounts
 from .budget import enforce, shortfalls
-from .common import FinContext, audit, fin_context, get_setting, next_number, read_csv, set_setting
+from .codes import offices
+from .common import FinContext, audit, csv_response, fin_context, get_setting, next_number, read_csv, set_setting
 from .links import ZERO, entry, fund_of, head_of, month_name, named, propose, voucher_ref, vouchers_by_id
 from .payments import STILL_PAYABLE, WAITING, _like, _taken
 from .vendors import IFSC_PATTERN, mask
@@ -94,6 +97,11 @@ async def read_run(db: AsyncSession, ctx: FinContext, p: PayrollIn) -> Dict:
     advances = {a.number: a for a in (await db.execute(select(FinAdvance).where(
         FinAdvance.tenant_id == ctx.tenant_id, FinAdvance.fund_id == fund.id, FinAdvance.status == "APPROVED"))).scalars().all()}
     owed = await advance_amounts(db, ctx.tenant_id, [a.id for a in advances.values()])
+    people = {f.code: f.id for f in (await db.execute(select(FinFunctionary).where(FinFunctionary.tenant_id == ctx.tenant_id,
+                                                                                  FinFunctionary.is_active.is_(True)))).scalars().all()}
+    known = await offices(db, ctx.tenant_id)
+    own = {o.code: o for o in known.by_id.values() if o.is_active} if known.used_on(today()) else {}
+    compulsory = (await get_setting(db, ctx.tenant_id, "codes.rules"))["functionary"] == "REQUIRED"
     lines, employees, errors, recovering = [], [], [], {}
     seen = set()
     for number, r in enumerate(rows, start=2):
@@ -111,10 +119,18 @@ async def read_run(db: AsyncSession, ctx: FinContext, p: PayrollIn) -> Dict:
             errors.append(f"Row {number}: the amount must be more than nothing.")
         elif kind in ("EARNING", "EMPLOYER"):
             head = heads.get(account)
-            if head is None or head.head_type != "EXPENSE" or not head.is_posting or not head.is_active:
+            person, office = r.get("functionary", "").upper(), r.get("office", "").upper()
+            if person and person not in people:
+                errors.append(f"Row {number}: functionary {person} was not found.")
+            elif not person and compulsory:
+                errors.append(f"Row {number}: give the functionary.")
+            elif office and office not in own:
+                errors.append(f"Row {number}: office {office} was not found, or offices do not keep accounts yet.")
+            elif head is None or head.head_type != "EXPENSE" or not head.is_posting or not head.is_active:
                 errors.append(f"Row {number}: {account or '(blank)'} is not an expenditure account.")
             else:
-                lines.append({"kind": kind, "function": function, "head_id": head.id, "head": head, "code": None, "advance": None, "amount": amount})
+                lines.append({"kind": kind, "function": function, "head_id": head.id, "head": head, "code": None, "advance": None, "amount": amount,
+                              "functionary_id": people.get(person), "office_id": own[office].id if office else None})
         elif kind == "DEDUCTION":
             if account in codes:
                 lines.append({"kind": kind, "function": function, "head_id": codes[account]["headId"], "code": account, "advance": None,
@@ -196,8 +212,12 @@ async def load_run(db: AsyncSession, ctx: FinContext, p: PayrollIn) -> FinPayrol
     db.add(row)
     await db.flush()
     for number, x in enumerate(run["lines"], start=1):
-        db.add(FinPayrollLine(tenant_id=ctx.tenant_id, run_id=row.id, line_no=number, kind=x["kind"], function_id=x["function"].id,
-                              head_id=x["head_id"], code=x["code"], advance_id=x["advance"].id if x["advance"] else None, amount=x["amount"]))
+        line = FinPayrollLine(id=str(uuid.uuid4()), tenant_id=ctx.tenant_id, run_id=row.id, line_no=number, kind=x["kind"], function_id=x["function"].id,
+                              head_id=x["head_id"], code=x["code"], advance_id=x["advance"].id if x["advance"] else None, amount=x["amount"])
+        db.add(line)
+        if x.get("functionary_id") or x.get("office_id"):
+            await db.flush()
+            db.add(FinPayrollLineCode(tenant_id=ctx.tenant_id, payroll_line_id=line.id, functionary_id=x["functionary_id"], office_id=x["office_id"]))
     for e in run["employees"]:
         db.add(FinPayrollNet(tenant_id=ctx.tenant_id, run_id=row.id, employee_no=e["employee_no"], name=e["name"],
                              account_number=e["account_number"], ifsc=e["ifsc"], function_id=e["function"].id, amount=e["amount"]))
@@ -265,6 +285,11 @@ async def _blocker(db: AsyncSession, ctx: FinContext, run: FinPayrollRun) -> Opt
     return await limit_blocker(db, ctx, run.earnings + run.employer, "payroll run")
 
 
+async def _codes(db: AsyncSession, run: FinPayrollRun) -> Dict[str, FinPayrollLineCode]:
+    return {c.payroll_line_id: c for c in (await db.execute(select(FinPayrollLineCode).join(
+        FinPayrollLine, FinPayrollLine.id == FinPayrollLineCode.payroll_line_id).where(FinPayrollLine.run_id == run.id))).scalars().all()}
+
+
 async def detail(db: AsyncSession, ctx: FinContext, run: FinPayrollRun) -> Dict:
     fund = await db.scalar(select(FinFund).where(FinFund.id == run.fund_id))
     lines = (await db.execute(select(FinPayrollLine).where(FinPayrollLine.run_id == run.id).order_by(FinPayrollLine.line_no))).scalars().all()
@@ -273,6 +298,15 @@ async def detail(db: AsyncSession, ctx: FinContext, run: FinPayrollRun) -> Dict:
     heads = await named(db, FinAccountHead, [x.head_id for x in lines])
     functions = await named(db, FinFunction, [x.function_id for x in lines] + [x.function_id for x in nets])
     salary, deducted = await _paid(db, ctx.tenant_id, "SALARY", [n.id for n in nets]), await _paid(db, ctx.tenant_id, "PAYDED", [d.id for d in dues])
+    codes = await _codes(db, run)
+    persons = await named(db, FinFunctionary, [c.functionary_id for c in codes.values()])
+    own = await named(db, FinOffice, [c.office_id for c in codes.values()])
+
+    def coded(line_id):
+        c = codes.get(line_id)
+        return {"functionaryName": persons[c.functionary_id].name if c and c.functionary_id else None,
+                "officeName": own[c.office_id].name if c and c.office_id else None}
+
     voucher = (await vouchers_by_id(db, [run.voucher_id])).get(run.voucher_id)
     blocker = await _blocker(db, ctx, run)
     budget = []
@@ -284,7 +318,7 @@ async def detail(db: AsyncSession, ctx: FinContext, run: FinPayrollRun) -> Dict:
     return {**_row(run, fund), "overBudgetReason": run.over_budget_reason, "returnReason": run.return_reason, "budget": budget,
             "voucher": voucher_ref(voucher), "blocker": blocker,
             "lines": [{"kind": x.kind, "functionName": functions[x.function_id].name, "accountCode": heads[x.head_id].code,
-                       "accountName": heads[x.head_id].name, "code": x.code, "amount": float(x.amount)} for x in lines],
+                       "accountName": heads[x.head_id].name, "code": x.code, "amount": float(x.amount), **coded(x.id)} for x in lines],
             "people": [{"employeeNo": n.employee_no, "name": n.name, "account": n.account_number if full else mask(n.account_number),
                         "ifsc": n.ifsc, "functionName": functions[n.function_id].name, "amount": float(n.amount), "payment": salary.get(n.id)}
                        for n in nets],
@@ -300,6 +334,25 @@ async def get_run(run_id: str, ctx: FinContext = Depends(fin_context), db: Async
     return await detail(db, ctx, await _run(db, ctx, run_id))
 
 
+@router.get("/payroll/runs/{run_id}/confirmation")
+async def confirmation(run_id: str, ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
+    """The file sent back to Payroll and HR: what was paid to each person and on each deduction, or why it was not."""
+    ctx.require("payroll.view")
+    run = await _run(db, ctx, run_id)
+    if run.status != "PASSED":
+        raise conflict("Only a run that is in the books has payments to confirm.")
+    d = await detail(db, ctx, run)
+
+    def paid(what, number, name, amount, payment):
+        p = payment or {}
+        return [what, number, name, f"{amount:.2f}", p.get("status") or "NOT_PAID", p.get("paidOn") or "", p.get("utr") or "", p.get("failureReason") or ""]
+
+    return csv_response(f"payment-confirmation-{run.run_no.replace('/', '-')}.csv", ["type", "number", "name", "amount", "status", "paid on", "bank reference", "reason"],
+                        [paid("NET", n["employeeNo"], n["name"], n["amount"], n["payment"]) for n in d["people"]]
+                        + [paid("DEDUCTION", x["code"], x["payee"], x["amount"], x["payment"]) for x in d["dues"]],
+                        [f"Payment confirmation for payroll {run.reference}, {month_name(run.month)}, as on {today()}"])
+
+
 async def pass_run(db: AsyncSession, ctx: FinContext, run: FinPayrollRun, remark: Optional[str] = None) -> FinVoucher:
     if run.status != "SUBMITTED":
         raise conflict("This run is not waiting to be passed.")
@@ -311,12 +364,15 @@ async def pass_run(db: AsyncSession, ctx: FinContext, run: FinPayrollRun, remark
     lines = (await db.execute(select(FinPayrollLine).where(FinPayrollLine.run_id == run.id).order_by(FinPayrollLine.line_no))).scalars().all()
     nets = (await db.execute(select(FinPayrollNet).where(FinPayrollNet.run_id == run.id))).scalars().all()
     await enforce(db, ctx, _wanted(run.fund_id, lines), run.over_budget_reason, deciding=True)
+    given = await _codes(db, run)
     grouped: Dict = {}
     recoveries: Dict[str, Decimal] = {}
     dues: Dict = {}
     for x in lines:
         sign = Decimal(-1) if x.kind == "DEDUCTION" else Decimal(1)
-        grouped[(x.head_id, x.function_id)] = grouped.get((x.head_id, x.function_id), ZERO) + sign * x.amount
+        c = given.get(x.id)
+        key = (x.head_id, x.function_id, c.functionary_id if c else None, c.office_id if c else None)
+        grouped[key] = grouped.get(key, ZERO) + sign * x.amount
         if x.advance_id:
             held = await advance_amounts(db, ctx.tenant_id, [x.advance_id])
             recoveries[x.advance_id] = recoveries.get(x.advance_id, ZERO) + x.amount
@@ -325,9 +381,10 @@ async def pass_run(db: AsyncSession, ctx: FinContext, run: FinPayrollRun, remark
         elif x.kind == "DEDUCTION" and codes.get(x.code, {}).get("remit"):
             dues[(x.code, x.function_id, x.head_id)] = dues.get((x.code, x.function_id, x.head_id), ZERO) + x.amount
     for n in nets:
-        key = (setup["salaryPayableHeadId"], n.function_id)
+        key = (setup["salaryPayableHeadId"], n.function_id, None, None)
         grouped[key] = grouped.get(key, ZERO) - n.amount
-    entries = [entry(head, function, debit=max(v, ZERO), credit=max(-v, ZERO)) for (head, function), v in grouped.items()]
+    entries = [entry(head, function, debit=max(v, ZERO), credit=max(-v, ZERO), functionary_id=person, office_id=office)
+               for (head, function, person, office), v in grouped.items()]
     voucher = await propose(db, ctx, source="PAYROLL", kind="JOURNAL", fund_id=run.fund_id, when=today(), reference=run.reference,
                             narration=f"Payroll {run.run_no} for {month_name(run.month)}: {run.employees} employees", lines=entries, send=False)
     voucher.prepared_by = run.loaded_by  # the passer approves what another person loaded

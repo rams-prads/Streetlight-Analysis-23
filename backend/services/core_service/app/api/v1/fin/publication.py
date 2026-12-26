@@ -1,8 +1,8 @@
 """
 Publication of accounts and Finance Commission conditions (FIN-F27). Provisional accounts of an ended year, and audited
 accounts of a closed one, are prepared with the statements as they stand, published by a second person and then open to anyone
-without signing in. Years before the books began here are recorded with where they are published. The national platform is not
-connected: the figures download as a file and the acknowledgement is entered. The checklist says, for a grant year, which
+without signing in. Years before the books began here are recorded with where they are published. The file for the
+national platform is in national.py. The checklist says, for a grant year, which
 conditions the register itself shows to be met and which are confirmed by hand with their evidence.
 """
 import datetime
@@ -17,7 +17,7 @@ from app.core.module_kit import bad_request, conflict, dumps, forbidden, loads, 
 from app.core.ptx_calc import money
 from app.db.fin_models import FinFcCheck, FinPublication, FinVoucher, FinYear, FinYearClose
 from app.db.session import get_read_db, get_write_db
-from app.schemas.fin import ExternalPublicationIn, FcCheckIn, FcGrowthIn, NationalIn, PublicationIn, ReasonBody
+from app.schemas.fin import ExternalPublicationIn, FcCheckIn, FcGrowthIn, PublicationIn, ReasonBody
 from .common import FinContext, audit, csv_response, fin_context, get_setting, set_setting
 from .sources import MODULES
 from .statements import BUILDERS, build
@@ -198,20 +198,6 @@ async def withdraw(publication_id: str, payload: ReasonBody, ctx: FinContext = D
         raise conflict("These accounts are already withdrawn.")
     row.status, row.withdraw_reason = "WITHDRAWN", payload.reason
     audit(db, ctx, "ACCOUNTS_WITHDRAWN", "publication", row.id, None, {"reason": payload.reason})
-    await db.commit()
-    return await publication_detail(db, ctx, row)
-
-
-@router.post("/publications/{publication_id}/national")
-async def national(publication_id: str, payload: NationalIn, ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_write_db)):
-    ctx.require("publication.prepare")
-    row = await _publication(db, ctx, publication_id, lock=True)
-    if row.status != "PUBLISHED":
-        raise conflict("Publish the accounts first.")
-    if payload.submitted_on > today():
-        raise bad_request("They cannot have been submitted in the future.")
-    row.national_ref, row.national_on = payload.reference, payload.submitted_on
-    audit(db, ctx, "ACCOUNTS_NATIONAL", "publication", row.id, None, {"reference": payload.reference})
     await db.commit()
     return await publication_detail(db, ctx, row)
 

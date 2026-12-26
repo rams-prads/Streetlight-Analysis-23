@@ -4,6 +4,7 @@ per module, day and kind. Nothing posts twice (every source record is linked onc
 goes to suspense and is listed until it is moved out), and the books can always be compared with the modules.
 """
 import datetime
+import uuid
 from collections import defaultdict
 from decimal import Decimal
 from typing import Dict, List, Optional, Tuple
@@ -21,6 +22,7 @@ from app.db.fin_models import (
 )
 from app.db.session import get_read_db, get_write_db
 from app.schemas.fin import LinkSwitch, MapIn, PostingSetupIn
+from .codes import line_code, offices
 from .common import FinContext, audit, fin_context, get_setting, next_number, set_setting
 from .sources import MODULES, Module, close_ids_of, module_of
 
@@ -123,10 +125,18 @@ async def post_system_voucher(db: AsyncSession, ctx: FinContext, *, module: str,
                          source_key=source_key, prepared_by=SYSTEM, submitted_at=utcnow(), decided_by=ctx.username, decided_at=utcnow())
     db.add(voucher)
     await db.flush()
+    known, codes = await offices(db, ctx.tenant_id), []
     for line_no, (head_id, ward_id, amount) in enumerate(sorted(lines, key=lambda x: (x[2] < 0, heads[x[0]].code, x[1] or "")), start=1):
-        db.add(FinVoucherLine(tenant_id=ctx.tenant_id, voucher_id=voucher.id, line_no=line_no, account_head_id=head_id,
-                              function_id=function_id, ward_id=ward_id, debit=money(amount) if amount > 0 else ZERO,
-                              credit=money(-amount) if amount < 0 else ZERO))
+        row = FinVoucherLine(id=str(uuid.uuid4()), tenant_id=ctx.tenant_id, voucher_id=voucher.id, line_no=line_no, account_head_id=head_id,
+                             function_id=function_id, ward_id=ward_id, debit=money(amount) if amount > 0 else ZERO,
+                             credit=money(-amount) if amount < 0 else ZERO)
+        db.add(row)
+        code = line_code(ctx.tenant_id, voucher.id, row.id, {"office_id": known.of_line(head_id, ward_id, date)})
+        if code is not None:
+            codes.append(code)
+    if codes:
+        await db.flush()
+        db.add_all(codes)
     audit(db, ctx, "VOUCHER_POSTED", "voucher", voucher.id, None, {"voucherNo": voucher.voucher_no, "from": module, "total": float(debit)})
     await db.flush()
     return voucher

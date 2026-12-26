@@ -7,7 +7,7 @@ The layouts follow the sample chart; the state manual's own formats are still to
 """
 import datetime
 from decimal import Decimal
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, NamedTuple, Optional, Set
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import and_, case, func, or_, select
@@ -17,8 +17,10 @@ from app.core.fin_calc import CASH_KINDS
 from app.core.module_kit import bad_request, not_found, today
 from app.core.ptx_calc import money
 from app.db.fin_models import FinAccountHead, FinFund, FinVoucher, FinVoucherLine, FinYear, FinYearClose
+from app.db.fin_office_models import FinOffice
 from app.db.session import get_read_db, get_write_db
 from app.schemas.fin import CashFlowSetupIn, NotesIn
+from .codes import in_office, office_of
 from .common import FinContext, audit, csv_response, fin_context, get_setting, set_setting
 
 router = APIRouter()
@@ -53,18 +55,24 @@ async def _chart(db: AsyncSession, ctx: FinContext) -> Chart:
     return Chart(list((await db.execute(select(FinAccountHead).where(FinAccountHead.tenant_id == ctx.tenant_id))).scalars().all()))
 
 
-def _posted(ctx: FinContext, fund_id: Optional[str]) -> List:
+class Scope(NamedTuple):
+    """Which part of the city's books a statement is of: one fund or all of them, one office or all of them."""
+    fund_id: Optional[str] = None
+    office: Optional[FinOffice] = None
+
+
+def _posted(ctx: FinContext, scope: Optional[Scope]) -> List:
     out = [FinVoucherLine.tenant_id == ctx.tenant_id, FinVoucher.status == "POSTED"]
-    if fund_id:
-        out.append(FinVoucher.fund_id == fund_id)
-    return out
+    if scope and scope.fund_id:
+        out.append(FinVoucher.fund_id == scope.fund_id)
+    return out + in_office(scope.office if scope else None)
 
 
-async def _nets(db: AsyncSession, ctx: FinContext, fund_id: Optional[str], *conditions) -> Dict[str, Decimal]:
+async def _nets(db: AsyncSession, ctx: FinContext, scope: Optional[Scope], *conditions) -> Dict[str, Decimal]:
     """account id -> debits less credits."""
     rows = await db.execute(select(FinVoucherLine.account_head_id, func.sum(FinVoucherLine.debit - FinVoucherLine.credit))
                             .join(FinVoucher, FinVoucher.id == FinVoucherLine.voucher_id)
-                            .where(*_posted(ctx, fund_id), *conditions).group_by(FinVoucherLine.account_head_id))
+                            .where(*_posted(ctx, scope), *conditions).group_by(FinVoucherLine.account_head_id))
     return {head: money(net or 0) for head, net in rows.all()}
 
 
@@ -116,8 +124,8 @@ def _row(code: str, name: str, current: Decimal, previous: Decimal, accounts: Op
 # The four statements
 # ------------------------------------------------------------------------------------------------
 
-async def _income(db, ctx, chart, fund_id, start, end) -> Dict[str, Dict[str, Decimal]]:
-    nets = await _nets(db, ctx, fund_id, *_within(start, end))
+async def _income(db, ctx, chart, scope, start, end) -> Dict[str, Dict[str, Decimal]]:
+    nets = await _nets(db, ctx, scope, *_within(start, end))
     return {"INCOME": {h: -v for h, v in nets.items() if chart.by_id[h].head_type == "INCOME"},
             "EXPENSE": {h: v for h, v in nets.items() if chart.by_id[h].head_type == "EXPENSE"}}
 
@@ -126,9 +134,9 @@ def _sum(values: Dict[str, Decimal]) -> Decimal:
     return sum(values.values(), ZERO)
 
 
-async def income_expenditure(db, ctx, chart, fund_id, period, before) -> Dict:
-    now = await _income(db, ctx, chart, fund_id, *period)
-    then = await _income(db, ctx, chart, fund_id, *before) if before else {"INCOME": {}, "EXPENSE": {}}
+async def income_expenditure(db, ctx, chart, scope, period, before) -> Dict:
+    now = await _income(db, ctx, chart, scope, *period)
+    then = await _income(db, ctx, chart, scope, *before) if before else {"INCOME": {}, "EXPENSE": {}}
     income = _section("INCOME", "Income", _groups(chart, now["INCOME"], then["INCOME"]), "Total income")
     expense = _section("EXPENSE", "Expenditure", _groups(chart, now["EXPENSE"], then["EXPENSE"]), "Total expenditure")
     result = _line("Surplus (or deficit, if negative)", _sum(now["INCOME"]) - _sum(now["EXPENSE"]),
@@ -136,22 +144,30 @@ async def income_expenditure(db, ctx, chart, fund_id, period, before) -> Dict:
     return {"sections": [income, expense], "totals": [result], "check": None}
 
 
-async def _position(db, ctx, chart, fund_id, condition):
-    nets = await _nets(db, ctx, fund_id, condition)
+async def _position(db, ctx, chart, scope, condition):
+    nets = await _nets(db, ctx, scope, condition)
     assets = {h: v for h, v in nets.items() if chart.by_id[h].head_type == "ASSET"}
     owed = {h: -v for h, v in nets.items() if chart.by_id[h].head_type == "LIABILITY"}
     surplus = -sum((v for h, v in nets.items() if chart.by_id[h].head_type in ("INCOME", "EXPENSE")), ZERO)
     return owed, assets, surplus
 
 
-async def balance_sheet(db, ctx, chart, fund_id, period, before) -> Dict:
-    owed, assets, surplus = await _position(db, ctx, chart, fund_id, FinVoucher.voucher_date <= period[1])
-    owed_then, assets_then, surplus_then = await _position(db, ctx, chart, fund_id, _opening(period[0]))
+async def balance_sheet(db, ctx, chart, scope, period, before) -> Dict:
+    owed, assets, surplus = await _position(db, ctx, chart, scope, FinVoucher.voucher_date <= period[1])
+    owed_then, assets_then, surplus_then = await _position(db, ctx, chart, scope, _opening(period[0]))
     liabilities = _groups(chart, owed, owed_then)
     if surplus or surplus_then:
         liabilities.append(_row("", "Surplus or deficit not yet moved to the municipal fund", surplus, surplus_then))
+    holdings = _groups(chart, assets, assets_then)
+    if scope and scope.office:
+        # what the other offices put in, or took out: the city's own accounts have no such line
+        with_others, with_then = _sum(assets) - _sum(owed) - surplus, _sum(assets_then) - _sum(owed_then) - surplus_then
+        if with_others > 0 or with_then > 0:
+            liabilities.append(_row("", "Owed to the other offices", max(with_others, ZERO), max(with_then, ZERO)))
+        if with_others < 0 or with_then < 0:
+            holdings.append(_row("", "Owed by the other offices", max(-with_others, ZERO), max(-with_then, ZERO)))
     left = _section("LIABILITY", "Municipal fund and liabilities", liabilities, "Total fund and liabilities")
-    right = _section("ASSET", "Assets", _groups(chart, assets, assets_then), "Total assets")
+    right = _section("ASSET", "Assets", holdings, "Total assets")
     agrees = left["total"]["current"] == right["total"]["current"] and left["total"]["previous"] == right["total"]["previous"]
     return {"sections": [left, right], "totals": [],
             "check": {"ok": agrees, "text": "The two sides agree" if agrees else "The two sides do not agree"}}
@@ -161,34 +177,47 @@ def _cash_ids(chart: Chart) -> List[str]:
     return [h.id for h in chart.by_id.values() if h.kind in CASH_KINDS]
 
 
-async def _cash(db, ctx, chart, fund_id, condition) -> Decimal:
-    nets = await _nets(db, ctx, fund_id, condition, FinVoucherLine.account_head_id.in_(_cash_ids(chart) or [""]))
+async def _cash(db, ctx, chart, scope, condition) -> Decimal:
+    nets = await _nets(db, ctx, scope, condition, FinVoucherLine.account_head_id.in_(_cash_ids(chart) or [""]))
     return _sum(nets)
 
 
-async def _flows(db, ctx, chart, fund_id, period):
+async def _flows(db, ctx, chart, scope, period):
     """Money received and paid, under the account on the other side of each entry that touched cash or a bank."""
     cash = _cash_ids(chart) or [""]
     with_cash = (select(FinVoucherLine.voucher_id).join(FinVoucher, FinVoucher.id == FinVoucherLine.voucher_id)
-                 .where(*_posted(ctx, fund_id), *_within(*period), FinVoucherLine.account_head_id.in_(cash)))
+                 .where(*_posted(ctx, scope), *_within(*period), FinVoucherLine.account_head_id.in_(cash)))
     rows = await db.execute(select(FinVoucherLine.account_head_id, func.sum(FinVoucherLine.credit), func.sum(FinVoucherLine.debit))
                             .where(FinVoucherLine.tenant_id == ctx.tenant_id, FinVoucherLine.voucher_id.in_(with_cash),
-                                   FinVoucherLine.account_head_id.notin_(cash)).group_by(FinVoucherLine.account_head_id))
+                                   FinVoucherLine.account_head_id.notin_(cash), *in_office(scope.office if scope else None))
+                            .group_by(FinVoucherLine.account_head_id))
     received, paid = {}, {}
     for head, credit, debit in rows.all():
         received[head], paid[head] = money(credit or 0), money(debit or 0)
-    return received, paid
+    came = went = ZERO
+    if scope and scope.office:  # money this office took in or paid out for another
+        left = await db.execute(select(func.sum(FinVoucherLine.debit - FinVoucherLine.credit)).where(
+            FinVoucherLine.tenant_id == ctx.tenant_id, FinVoucherLine.voucher_id.in_(with_cash), *in_office(scope.office))
+            .group_by(FinVoucherLine.voucher_id))
+        for value in (money(x or 0) for x in left.scalars().all()):
+            came, went = came + max(value, ZERO), went + max(-value, ZERO)
+    return received, paid, came, went
 
 
-async def receipts_payments(db, ctx, chart, fund_id, period, before) -> Dict:
-    received, paid = await _flows(db, ctx, chart, fund_id, period)
-    received_then, paid_then = await _flows(db, ctx, chart, fund_id, before) if before else ({}, {})
-    opening = await _cash(db, ctx, chart, fund_id, _opening(period[0]))
-    closing = await _cash(db, ctx, chart, fund_id, FinVoucher.voucher_date <= period[1])
-    opening_then = await _cash(db, ctx, chart, fund_id, _opening(before[0])) if before else ZERO
-    closing_then = await _cash(db, ctx, chart, fund_id, FinVoucher.voucher_date <= before[1]) if before else ZERO
-    receipts = _section("RECEIPTS", "Receipts", _groups(chart, received, received_then), "Total receipts")
-    payments = _section("PAYMENTS", "Payments", _groups(chart, paid, paid_then), "Total payments")
+async def receipts_payments(db, ctx, chart, scope, period, before) -> Dict:
+    received, paid, came, went = await _flows(db, ctx, chart, scope, period)
+    received_then, paid_then, came_then, went_then = await _flows(db, ctx, chart, scope, before) if before else ({}, {}, ZERO, ZERO)
+    opening = await _cash(db, ctx, chart, scope, _opening(period[0]))
+    closing = await _cash(db, ctx, chart, scope, FinVoucher.voucher_date <= period[1])
+    opening_then = await _cash(db, ctx, chart, scope, _opening(before[0])) if before else ZERO
+    closing_then = await _cash(db, ctx, chart, scope, FinVoucher.voucher_date <= before[1]) if before else ZERO
+    money_in, money_out = _groups(chart, received, received_then), _groups(chart, paid, paid_then)
+    if came or came_then:
+        money_in.append(_row("", "Received for the other offices", came, came_then))
+    if went or went_then:
+        money_out.append(_row("", "Paid for the other offices", went, went_then))
+    receipts = _section("RECEIPTS", "Receipts", money_in, "Total receipts")
+    payments = _section("PAYMENTS", "Payments", money_out, "Total payments")
     agrees = opening + receipts["total"]["current"] - payments["total"]["current"] == closing
     head = _section("OPENING", "Cash and bank at the start", [_row("", "Cash, cheques in hand, bank and gateway", opening, opening_then)],
                     "Opening balance")
@@ -197,8 +226,8 @@ async def receipts_payments(db, ctx, chart, fund_id, period, before) -> Dict:
                       else "The closing balance does not follow from the receipts and payments"}}
 
 
-async def _cash_flow(db, ctx, chart, fund_id, period, classes: Dict[str, Set[str]]):
-    nets = await _nets(db, ctx, fund_id, *_within(*period))
+async def _cash_flow(db, ctx, chart, scope, period, classes: Dict[str, Set[str]]):
+    nets = await _nets(db, ctx, scope, *_within(*period))
     surplus = -sum((v for h, v in nets.items() if chart.by_id[h].head_type in ("INCOME", "EXPENSE")), ZERO)
     non_cash = sum((v for h, v in nets.items() if classes["nonCash"] & set(chart.ancestors(chart.by_id[h]))), ZERO)
     buckets: Dict[str, Dict[str, Decimal]] = {"operating": {}, "investing": {}, "financing": {}}
@@ -209,19 +238,21 @@ async def _cash_flow(db, ctx, chart, fund_id, period, classes: Dict[str, Set[str
         codes = set(chart.ancestors(head))
         key = "investing" if codes & classes["investing"] else "financing" if codes & classes["financing"] else "operating"
         buckets[key][head_id] = -value  # money tied up in an asset, or raised through a liability
-    return surplus, non_cash, buckets
+    return surplus, non_cash, buckets, _sum(nets) if scope and scope.office else ZERO
 
 
-async def cash_flow(db, ctx, chart, fund_id, period, before) -> Dict:
+async def cash_flow(db, ctx, chart, scope, period, before) -> Dict:
     setup = await get_setting(db, ctx.tenant_id, "statements.cashFlow")
     classes = {key: set(setup.get(key) or []) for key in ("investing", "financing", "nonCash")}
-    empty = (ZERO, ZERO, {"operating": {}, "investing": {}, "financing": {}})
-    surplus, non_cash, now = await _cash_flow(db, ctx, chart, fund_id, period, classes)
-    surplus_then, non_cash_then, then = await _cash_flow(db, ctx, chart, fund_id, before, classes) if before else empty
+    empty = (ZERO, ZERO, {"operating": {}, "investing": {}, "financing": {}}, ZERO)
+    surplus, non_cash, now, others = await _cash_flow(db, ctx, chart, scope, period, classes)
+    surplus_then, non_cash_then, then, others_then = await _cash_flow(db, ctx, chart, scope, before, classes) if before else empty
     operating = [_row("", "Surplus or deficit for the period", surplus, surplus_then)]
     if non_cash or non_cash_then:
         operating.append(_row("", "Add: charges that moved no money", non_cash, non_cash_then))
     operating += [{**g, "name": f"Change in {g['name'][:1].lower()}{g['name'][1:]}"} for g in _groups(chart, now["operating"], then["operating"])]
+    if others or others_then:
+        operating.append(_row("", "Change in the account with the other offices", others, others_then))
     investing = [{**g, "name": f"Change in {g['name'][:1].lower()}{g['name'][1:]}"} for g in _groups(chart, now["investing"], then["investing"])]
     if non_cash or non_cash_then:
         investing.append(_row("", "Less: charges that moved no money", -non_cash, -non_cash_then))
@@ -230,10 +261,10 @@ async def cash_flow(db, ctx, chart, fund_id, period, before) -> Dict:
                 _section("INVESTING", "From assets and investments", investing, "Cash from assets and investments"),
                 _section("FINANCING", "From grants and borrowing", financing, "Cash from grants and borrowing")]
     change = _total("Change in cash and bank", [s["total"] for s in sections], True)
-    opening = await _cash(db, ctx, chart, fund_id, _opening(period[0]))
-    closing = await _cash(db, ctx, chart, fund_id, FinVoucher.voucher_date <= period[1])
-    opening_then = await _cash(db, ctx, chart, fund_id, _opening(before[0])) if before else ZERO
-    closing_then = await _cash(db, ctx, chart, fund_id, FinVoucher.voucher_date <= before[1]) if before else ZERO
+    opening = await _cash(db, ctx, chart, scope, _opening(period[0]))
+    closing = await _cash(db, ctx, chart, scope, FinVoucher.voucher_date <= period[1])
+    opening_then = await _cash(db, ctx, chart, scope, _opening(before[0])) if before else ZERO
+    closing_then = await _cash(db, ctx, chart, scope, FinVoucher.voucher_date <= before[1]) if before else ZERO
     agrees = opening + change["current"] == closing
     warning = None if classes["investing"] or classes["financing"] else (
         "No accounts are marked as investing or financing yet, so everything shows as running the city.")
@@ -257,7 +288,8 @@ def _numbers(value):
     return value
 
 
-async def build(db: AsyncSession, ctx: FinContext, kind: str, year_id: Optional[str], fund_id: Optional[str]) -> Dict:
+async def build(db: AsyncSession, ctx: FinContext, kind: str, year_id: Optional[str], fund_id: Optional[str],
+                office_id: Optional[str] = None) -> Dict:
     ctx.require("statements.view")
     if kind not in BUILDERS:
         raise not_found("There is no such statement.")
@@ -278,14 +310,15 @@ async def build(db: AsyncSession, ctx: FinContext, kind: str, year_id: Optional[
     period = (year.start_date, min(year.end_date, now))
     before = (previous.start_date, previous.end_date) if previous else None
     chart = await _chart(db, ctx)
-    body = await BUILDERS[kind](db, ctx, chart, fund_id, period, before)
+    office = await office_of(db, ctx.tenant_id, office_id)
+    body = await BUILDERS[kind](db, ctx, chart, Scope(fund_id or None, office), period, before)
     closed = bool(await db.scalar(select(FinYearClose.id).where(FinYearClose.year_id == year.id, FinYearClose.status == "CLOSED").limit(1)))
     point = kind == "balance-sheet"
     columns = [f"At {_date(period[1])}" if point else f"{year.code}" + ("" if period[1] == year.end_date else f" to {_date(period[1])}"),
                (f"At the start, {_date(year.start_date)}" if point else previous.code if previous else "Year before")]
     notes = (await get_setting(db, ctx.tenant_id, "statements.notes")).get(year.code, "")
     return {"kind": kind, "title": TITLES[kind], "yearId": year.id, "yearCode": year.code, "from": period[0], "to": period[1],
-            "fundName": fund.name if fund else "All funds together", "closed": closed, "columns": columns,
+            "fundName": fund.name if fund else "All funds together", "officeName": office.name if office else None, "closed": closed, "columns": columns,
             "hasPrevious": point or previous is not None, "notes": notes, "warning": None,
             "sample": await get_setting(db, ctx.tenant_id, "chart.source") == "SAMPLE", **_numbers(body)}
 
@@ -346,16 +379,18 @@ async def change_notes(payload: NotesIn, ctx: FinContext = Depends(fin_context),
 
 @router.get("/statements/{kind}")
 async def statement(kind: str, year_id: Optional[str] = Query(None, alias="yearId"), fund_id: Optional[str] = Query(None, alias="fundId"),
+                    office_id: Optional[str] = Query(None, alias="officeId"),
                     ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
-    return await build(db, ctx, kind, year_id, fund_id)
+    return await build(db, ctx, kind, year_id, fund_id, office_id)
 
 
 @router.get("/statements/{kind}/export")
 async def export_statement(kind: str, year_id: Optional[str] = Query(None, alias="yearId"), fund_id: Optional[str] = Query(None, alias="fundId"),
+                    office_id: Optional[str] = Query(None, alias="officeId"),
                            ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
-    s = await build(db, ctx, kind, year_id, fund_id)
+    s = await build(db, ctx, kind, year_id, fund_id, office_id)
     notes = (["SAMPLE CHART - not the city's official chart of accounts"] if s["sample"] else []) + [
-        f"{s['title']}, {s['yearCode']}, {s['fundName']}", f"From {s['from']} to {s['to']}",
+        f"{s['title']}, {s['yearCode']}, {s['fundName']}" + (f", {s['officeName']}" if s["officeName"] else ""), f"From {s['from']} to {s['to']}",
         "Closed accounts" if s["closed"] else "Provisional: the year is not closed"]
     body: List[List] = []
 

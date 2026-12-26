@@ -104,6 +104,10 @@
               @case ('publication') { <app-fin-publication [access]="a" /> }
               @case ('rating') { <app-fin-rating [access]="a" /> }
               @case ('bonds') { <app-fin-bonds [access]="a" /> }
+              @case ('offices') { <app-fin-offices [access]="a" /> }
+              @case ('consolidation') { <app-fin-consolidation [access]="a" (navigate)="go($event)" /> }
+              @case ('account-codes') { <app-fin-account-codes [access]="a" (navigate)="go($event)" /> }
+              @case ('staff-liabilities') { <app-fin-staff-liabilities [access]="a" /> }
             }
           }
         </main>

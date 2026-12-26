@@ -1,10 +1,10 @@
 # Module gap map
 
-What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 26 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 9, 16, 17 and 19 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 003, 005 to 014, 017, 019, 021 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037; and all of UCH and TPL) have been built since and are counted here.
+What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 26 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 10, 16, 17 and 19 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 003, 005 to 014, 017, 019, 021 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037; FIN-FR-001, 015, 024 and 027; and all of UCH and TPL) have been built since and are counted here.
 
 ## 1. Summary
 
-Of the 401 requirements checked, 154 are built, 74 are partly built and 173 are missing. Document Management (31 requirements) is left out, as agreed.
+Of the 401 requirements checked, 157 are built, 71 are partly built and 173 are missing. Document Management (31 requirements) is left out, as agreed.
 
 How to read the marks:
 
@@ -21,7 +21,7 @@ The marks come from reading the code, tables, screens and tests.
 | PTX Property Tax | 1 | 2026-11-30 to 2027-04-19 | 453 | 38 | 32 | 6 | 0 |
 | WTR Water, Sewerage and Utility Billing | 1 | 2026-11-30 to 2027-04-19 | 398 | 35 | 29 | 4 | 2 |
 | GRV Grievance and RTI | 1 | 2026-11-30 to 2027-04-19 | 333 | 30 | 18 | 8 | 4 |
-| FIN Finance and Accounting | 1 | 2026-11-30 to 2027-04-19 | 313 | 30 | 24 | 6 | 0 |
+| FIN Finance and Accounting | 1 | 2026-11-30 to 2027-04-19 | 313 | 30 | 27 | 3 | 0 |
 | DMS Document Management | 1 | 2026-11-30 to 2027-04-19 | 330 | 31 | left out |  |  |
 | TRL Trade Licences | 2 | 2027-03-04 to 2027-08-17 | 314 | 26 | 16 | 10 | 0 |
 | UCH User Charges | 2 | 2027-03-04 to 2027-08-17 | 274 | 22 | 15 | 7 | 0 |
@@ -37,7 +37,7 @@ The marks come from reading the code, tables, screens and tests.
 | MPM Municipal Property | 4 | 2027-11-05 to 2028-04-19 | 171 | 15 | 0 | 0 | 15 |
 | LGL Legal Cases | 4 | 2027-11-05 to 2028-04-19 | 161 | 17 | 0 | 0 | 17 |
 | GSC Government Schemes | 4 | 2027-11-05 to 2028-04-19 | 166 | 14 | 0 | 0 | 14 |
-| **Total** | | | | **432** | **154** | **74** | **173** |
+| **Total** | | | | **432** | **157** | **71** | **173** |
 
 ## 2. What to know before choosing the order
 
@@ -89,7 +89,7 @@ The SRS says what to do until a later module exists, so most gaps do not have to
 
 ### 2.5 Needs access or a contract from outside
 
-These can be built only as far as a stand-in until someone provides access: WhatsApp and call centre telephony (GRV-FR-001, 002), a social media listening tool (GRV-FR-004), Swachhata (GRV-FR-005), Prajavani and CPGRAMS (GRV-FR-006), the state property, water and building systems (PTX-FR-003, WTR-FR-033, BPM-FR-001), PFMS and digital signatures (FIN-FR-013), the e-invoice portal (FIN-FR-019), satellite images (TPL-FR-006), the national telecom portal (TPL-FR-018), and a platform elevation service (PTX-FR-038, WTR-FR-035, BPM-FR-023, FNC-FR-018, TPL-FR-024).
+These can be built only as far as a stand-in until someone provides access: WhatsApp and call centre telephony (GRV-FR-001, 002), a social media listening tool (GRV-FR-004), Swachhata (GRV-FR-005), Prajavani and CPGRAMS (GRV-FR-006), the state property, water and building systems (PTX-FR-003, WTR-FR-033, BPM-FR-001), PFMS and digital signatures (FIN-FR-013), the e-invoice portal (FIN-FR-019), the national platform for city accounts (FIN-FR-027), satellite images (TPL-FR-006), the national telecom portal (TPL-FR-018), and a platform elevation service (PTX-FR-038, WTR-FR-035, BPM-FR-023, FNC-FR-018, TPL-FR-024).
 
 ### 2.6 Would need a change to an existing table
 
@@ -167,20 +167,17 @@ Tests: seven files: grievances, taking a complaint in, handing it to Water or Pr
 
 Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
 
-24 built, 6 partly built, 0 missing.
+27 built, 3 partly built, 0 missing.
 
-Tests: seven files. This is the most complete module. What is left is mainly outside connections.
+Tests: ten files. This is the most complete module. What is left is only outside connections: digital signatures and PFMS, the e-invoice portal, and the national platform for accounts.
 
-**Built:** 002 Funds and bank accounts; 003 Vendor master; 004 Budget; 005 Budget control and commitments; 006 Grants and utilisation certificates; 007 Automatic journals from modules (property Tax, Water, Trade Licences and User Charges. Building Permission and Fire NOC fees are counted under those modules); 008 Receipt realisation; 009 Deposits; 010 Daily remittance; 011 Bills and pre-audit; 012 Statutory deductions; 014 Advances and imprest; 016 Fixed assets (the link to Municipal Property waits for that module); 017 Borrowings and investments; 018 Stock value (receipts and issues arrive as a file until Stores is built); 020 GST TDS; 021 GST returns (exported as files); 022 Bank reconciliation (statements are loaded from a file); 023 Month end; 025 Financial statements; 026 Audit; 028 Credit rating pack; 029 Municipal bonds; 030 Dashboards and Financial Health Index.
+**Built:** 001 Chart of accounts (account, function and fund, with functionary and ward by rule. Zone offices keep their own accounts, put together for the city. Every module can read its account codes); 002 Funds and bank accounts; 003 Vendor master; 004 Budget; 005 Budget control and commitments; 006 Grants and utilisation certificates; 007 Automatic journals from modules (property Tax, Water, Trade Licences and User Charges. Building Permission and Fire NOC fees are counted under those modules); 008 Receipt realisation; 009 Deposits; 010 Daily remittance; 011 Bills and pre-audit; 012 Statutory deductions; 014 Advances and imprest; 015 Payroll posting (pension and leave dues are valued, set aside and paid. Payroll arrives as a file, and the payment confirmation goes back as one, until Payroll & HR is built); 016 Fixed assets (the link to Municipal Property waits for that module); 017 Borrowings and investments; 018 Stock value (receipts and issues arrive as a file until Stores is built); 020 GST TDS; 021 GST returns (exported as files); 022 Bank reconciliation (statements are loaded from a file); 023 Month end; 024 Year end (each office's result is shown, and what the offices owe each other cancels out); 025 Financial statements; 026 Audit; 028 Credit rating pack; 029 Municipal bonds; 030 Dashboards and Financial Health Index.
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
-| FIN-FR-001 | Chart of accounts | Partly | Must | Medium | Account, function and fund. No functionary or field codes; wards are tags, not accounting units. | feeds PTX, WTR, TRL, UCH, MPM* |
 | FIN-FR-013 | Payments | Partly | Must | Large | Two-person approval and a bank file work. No digital signature or PFMS. | outside access (2.5) |
-| FIN-FR-015 | Payroll posting | Partly | Must | Medium | Payroll arrives as a file and is posted and paid. No pension or leave liability. | needs HRM* |
 | FIN-FR-019 | GST set-up and invoices | Partly | Must | Medium | Invoices and tax posting work. No e-invoice portal. | needs PTX, WTR, TRL, UCH, SWM*, MPM*, BPM, TPL, FNC; outside access (2.5) |
-| FIN-FR-024 | Year end | Partly | Must | Small | Works. No elimination between accounting units (needs FIN-FR-001). | nothing else |
-| FIN-FR-027 | Publication of accounts | Partly | Must | Small | Public page works. The national platform is not connected. | nothing else |
+| FIN-FR-027 | Publication of accounts | Partly | Must | Small | Public page works. The national file is made and checked, and each sending and answer is recorded. The platform itself is not connected. | outside access (2.5) |
 
 ### 3.5 TRL Trade Licences
 
@@ -589,8 +586,8 @@ The order follows the plan's phases, and finishes partly built modules before st
 | 7 (built) | Water connections and sewerage | WTR-FR-003, 005, 006, 007, 008, 009, 010, 011, 012, 013, 014, 017, 019, 021 | Sewerage first. The rest of 010 waits for Engineering and of 013 for Legal Cases |
 | 8 (built) | Property Tax notices and rules | PTX-FR-008, 009, 011, 012, 013, 014, 015, 016, 022, 026, 027, 032, 037 | Most are legal safeguards. 014 was finished with Town Planning. The rest of 015, 026 and 027 waits for Government Schemes and Legal Cases |
 | 9 (built) | Property Tax structure and map | PTX-FR-001, 002, 006, 018, 034, 035, 036, and the cut-over check of 003 | Trade Licences and User Charges use the result |
-| 10 | Finance remainder | FIN-FR-001, 015, 024, 027 | Small gaps in the most complete module |
-| 11 | Outside connections, as access arrives | GRV-FR-001, 002, 004, 005, 006; PTX-FR-003, 038; WTR-FR-033, 035; FIN-FR-013, 019 | Waits for section 2.5 |
+| 10 (built) | Finance remainder | FIN-FR-001, 015, 024, 027 | Offices with their own accounts, pension and leave, and the national file. The rest of 027 waits for access to the national platform |
+| 11 | Outside connections, as access arrives | GRV-FR-001, 002, 004, 005, 006; PTX-FR-003, 038; WTR-FR-033, 035; FIN-FR-013, 019, 027 | Waits for section 2.5 |
 
 ### Stage B: finish the partly built Phase 2 modules (build ends 2027-08-17)
 
@@ -623,4 +620,4 @@ PTX-FR-033, WTR-FR-032 and the last part of GRV-FR-022 wait for the Document Man
 
 ### Next pick
 
-Batches 1 to 9, 16, 17 and 19 are built, so every Phase 1 and Phase 2 module has working code, except Document Management. Next is what is left of Finance (batch 10), which finishes Phase 1 except for its outside connections. Then Building Permissions (batches 12 and 18), which now has Town Planning to rely on, and Fire NOC inspections and enforcement (batch 14).
+Batches 1 to 10, 16, 17 and 19 are built, so Phase 1 is finished except for Document Management, its outside connections (batch 11) and the parts that wait for later modules. Next is Building Permissions (batches 12, 13 and 18), which has the most left to do in Phase 2 and now has Town Planning to rely on. Then Fire NOC inspections and enforcement (batch 14), and the small gaps in Trade Licences (batch 15).

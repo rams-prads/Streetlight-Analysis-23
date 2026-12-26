@@ -5,7 +5,8 @@ cut-off, then a close that one person asks for and another approves, which moves
 municipal fund balance, closes the last month and carries the open orders into the next year. Balances need no separate opening
 entry: the ledger carries them forward.
 
-Not built: elimination of dealings between accounting units, since the books carry wards as a tag and not as units of their own.
+Where offices keep their own accounts, each office's income and expenditure moves to the municipal fund in that office's accounts,
+and the close keeps what each office owed the others: the amounts eliminated to make the city's accounts.
 """
 import datetime
 from decimal import Decimal
@@ -22,10 +23,13 @@ from app.db.fin_models import (
     FinAccountHead, FinAccrual, FinBankAccount, FinBill, FinBillLine, FinCarryForward, FinCommitment, FinFund, FinPeriod,
     FinReconciliation, FinSourceLink, FinVendor, FinVoucher, FinVoucherLine, FinYear, FinYearClose,
 )
+from app.db.fin_office_models import FinCloseOffice, FinLineCode
 from app.db.session import get_read_db, get_write_db
 from app.schemas.fin import AccrualIn, CloseSetupIn, OptionalRemark, ProvisionIn, ReasonBody, YearCloseIn
 from .budget import billed_against
+from .codes import by_office, offices
 from .common import FinContext, audit, fin_context, get_setting, next_number, set_setting
+from .liabilities import not_valued
 from .masters import module_balance_heads
 from .posting import begin_date
 from .sources import MODULES
@@ -352,24 +356,49 @@ async def make_provisions(year_id: str, payload: ProvisionIn, ctx: FinContext = 
 # ------------------------------------------------------------------------------------------------
 
 async def _result_balances(db: AsyncSession, ctx: FinContext, year: FinYear):
-    """(fund id, head id, function id) -> debits less credits still standing on income and expenditure at the end of the year."""
+    """(fund id, head id, function id, office id) -> debits less credits still standing on income and expenditure at the end of the year."""
     L, V = FinVoucherLine, FinVoucher
-    rows = await db.execute(select(V.fund_id, L.account_head_id, L.function_id, FinAccountHead.head_type, func.sum(L.debit - L.credit))
+    rows = await db.execute(select(V.fund_id, L.account_head_id, L.function_id, FinLineCode.office_id, FinAccountHead.head_type, func.sum(L.debit - L.credit))
                             .join(V, V.id == L.voucher_id).join(FinAccountHead, FinAccountHead.id == L.account_head_id)
+                            .outerjoin(FinLineCode, FinLineCode.voucher_line_id == L.id)
                             .where(L.tenant_id == ctx.tenant_id, V.status == "POSTED", V.voucher_date <= year.end_date,
                                    FinAccountHead.head_type.in_(("INCOME", "EXPENSE")))
-                            .group_by(V.fund_id, L.account_head_id, L.function_id, FinAccountHead.head_type))
-    return [(fund, head, function, kind, money(net or 0)) for fund, head, function, kind, net in rows.all() if money(net or 0) != 0]
+                            .group_by(V.fund_id, L.account_head_id, L.function_id, FinLineCode.office_id, FinAccountHead.head_type))
+    return [(fund, head, function, office, kind, money(net or 0)) for fund, head, function, office, kind, net in rows.all() if money(net or 0) != 0]
 
 
 async def year_figures(db: AsyncSession, ctx: FinContext, year: FinYear) -> List[Dict]:
     funds = {f.id: f for f in (await db.execute(select(FinFund).where(FinFund.tenant_id == ctx.tenant_id))).scalars().all()}
     totals: Dict[str, Dict[str, Decimal]] = {}
-    for fund, _, _, kind, net in await _result_balances(db, ctx, year):
+    for fund, _, _, _, kind, net in await _result_balances(db, ctx, year):
         row = totals.setdefault(fund, {"INCOME": ZERO, "EXPENSE": ZERO})
         row[kind] += -net if kind == "INCOME" else net
     return [{"fundId": f, "fundCode": funds[f].code, "fundName": funds[f].name, "income": float(t["INCOME"]), "expense": float(t["EXPENSE"]),
              "surplus": float(t["INCOME"] - t["EXPENSE"])} for f, t in sorted(totals.items(), key=lambda x: funds[x[0]].code)]
+
+
+async def office_figures(db: AsyncSession, ctx: FinContext, year: FinYear) -> List[Dict]:
+    """What each office earned and spent in the year and how it stands with the others at the end; nothing where offices keep no accounts."""
+    known = await offices(db, ctx.tenant_id)
+    if known.head is None or not known.used_on(year.end_date):
+        return []
+    kinds = dict((await db.execute(select(FinAccountHead.id, FinAccountHead.head_type).where(FinAccountHead.tenant_id == ctx.tenant_id))).all())
+    found = {o.id: {"id": o.id, "name": o.name, "isHead": o.is_head, "income": ZERO, "expense": ZERO, "withOthers": ZERO}
+             for o in sorted(known.by_id.values(), key=lambda o: (not o.is_head, o.code))}
+    for office, head, net in await by_office(db, ctx.tenant_id, FinVoucher.voucher_date <= year.end_date):
+        row = found[office or known.head.id]
+        row["withOthers"] -= net
+        if kinds[head] == "INCOME":
+            row["income"] -= net
+        elif kinds[head] == "EXPENSE":
+            row["expense"] += net
+    return [{**r, "income": float(r["income"]), "expense": float(r["expense"]), "withOthers": float(r["withOthers"])} for r in found.values()]
+
+
+async def _kept_offices(db: AsyncSession, close: FinYearClose) -> List[Dict]:
+    return [{"id": o.office_id, "name": o.office_name, "income": float(o.income), "expense": float(o.expense), "withOthers": float(o.with_others)}
+            for o in (await db.execute(select(FinCloseOffice).where(FinCloseOffice.year_close_id == close.id)
+                                       .order_by(FinCloseOffice.office_name))).scalars().all()]
 
 
 async def _municipal_head(db: AsyncSession, ctx: FinContext) -> Optional[FinAccountHead]:
@@ -389,7 +418,11 @@ async def year_checks(db: AsyncSession, ctx: FinContext, year: FinYear) -> List[
     bills = await db.scalar(select(func.count()).select_from(_provision_candidates(ctx, year, cutoff).subquery())) or 0
     missing = await unreconciled(db, ctx, year.start_date, year.end_date)
     required = bool(await get_setting(db, ctx.tenant_id, "closing.requireReconciliation"))
-    return [
+    unvalued = await not_valued(db, ctx.tenant_id, year.end_date)
+    between = [o["withOthers"] for o in await office_figures(db, ctx, year)]
+    return ([] if not between else [
+        _check("OFFICES", f"The accounts of the {len(between)} offices cancel out", sum((money(v) for v in between), ZERO) == ZERO, True,
+               "What the offices owe each other does not add up to nothing.", 1, "consolidation")]) + [
         _check("ENDED", "The year has ended", today() > year.end_date, True, f"It runs until {_date(year.end_date)}."),
         _check("PREVIOUS", "The year before is closed", previous is None or await year_closed(db, previous.id), True,
                f"{previous.code if previous else ''} is not closed.", 1),
@@ -407,6 +440,8 @@ async def year_checks(db: AsyncSession, ctx: FinContext, year: FinYear) -> List[
         _check("PROVISIONS", "Bills of the year are all in its books", not bills, False,
                f"{bills} bill(s) are not in its books yet." if today() <= year.end_date else f"{bills} bill(s) need a provision.",
                bills, "closing" if today() > year.end_date else "bills"),
+        _check("STAFF", "Pension and leave are valued at the year end", not unvalued, False,
+               "Not yet valued: " + ", ".join(unvalued) + ".", len(unvalued), "staff-liabilities"),
     ]
 
 
@@ -435,6 +470,7 @@ async def year_view(db: AsyncSession, ctx: FinContext, year: FinYear) -> Dict:
     return {"id": year.id, "code": year.code, "startDate": year.start_date, "endDate": year.end_date, "closed": closed,
             "billCutoff": await _cutoff(db, ctx, year), "checks": checks,
             "figures": loads(close.figures_json, []) if closed else await year_figures(db, ctx, year),
+            "offices": await _kept_offices(db, close) if closed else await office_figures(db, ctx, year),
             "openOrders": orders, "carriedOrders": carried, "close": _close_dict(ctx, close) if close else None,
             "canPrepare": ctx.can("yearclose.prepare") and not blocked and (close is None or close.status in ("REJECTED", "REOPENED"))}
 
@@ -485,16 +521,20 @@ async def approve_close(db: AsyncSession, ctx: FinContext, row: FinYearClose, re
         raise conflict(f"The year cannot be closed yet. {failed[0]['label']}: {failed[0]['detail']}")
     if loads(row.figures_json, []) != await year_figures(db, ctx, year):
         raise conflict("The books have changed since this close was asked for. Send it back and ask again.")
+    for o in await office_figures(db, ctx, year):
+        db.add(FinCloseOffice(tenant_id=ctx.tenant_id, year_close_id=row.id, office_id=o["id"], office_name=o["name"], income=money(o["income"]),
+                              expense=money(o["expense"]), with_others=money(o["withOthers"])))
     municipal = await _municipal_head(db, ctx)
     balances = await _result_balances(db, ctx, year)
     for fund_id in sorted({b[0] for b in balances}):
         lines, moved = [], {}
-        for _, head, function, _, net in (b for b in balances if b[0] == fund_id):
+        for _, head, function, office, _, net in (b for b in balances if b[0] == fund_id):
             lines.append({"account_head_id": head, "function_id": function, "ward_id": None, "debit": -net if net < 0 else ZERO,
-                          "credit": net if net > 0 else ZERO, "narration": None})
-            moved[function] = moved.get(function, ZERO) + net
+                          "credit": net if net > 0 else ZERO, "narration": None, "office_id": office, "coded": True})
+            moved[(function, office)] = moved.get((function, office), ZERO) + net
         lines += [{"account_head_id": municipal.id, "function_id": function, "ward_id": None, "debit": net if net > 0 else ZERO,
-                   "credit": -net if net < 0 else ZERO, "narration": None} for function, net in moved.items() if net != 0]
+                   "credit": -net if net < 0 else ZERO, "narration": None, "office_id": office, "coded": True}
+                  for (function, office), net in moved.items() if net != 0]
         voucher = await new_voucher(db, ctx, voucher_type="CLOSING", fund_id=fund_id, voucher_date=year.end_date,
                                     narration=f"Year-end close {year.code}: income and expenditure moved to the municipal fund",
                                     source_module="CLOSING", source_key=f"CLOSE:{row.id}:{fund_id}", lines=lines)

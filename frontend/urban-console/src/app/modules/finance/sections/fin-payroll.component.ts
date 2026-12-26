@@ -80,7 +80,7 @@ export class FinPayrollComponent extends FinRegisterScreen implements OnInit {
   load(): void {
     this.openForm({
       heading: 'Load a payroll run', submit: 'Check and load',
-      note: 'First line of the file: type,function,account,amount,employeeNo,name,bankAccount,ifsc. Types: EARNING, EMPLOYER, DEDUCTION (a deduction code or an advance number) and NET (one row per employee). Payroll (Module 8) is not connected yet.',
+      note: 'First line of the file: type,function,account,amount,employeeNo,name,bankAccount,ifsc,functionary,office. The last two may be left out, or blank. Types: EARNING, EMPLOYER, DEDUCTION (a deduction code or an advance number) and NET (one row per employee). Payroll (Module 8) is not connected yet.',
       get fields() { return fields(); },
       send: (v) => this.post('/payroll/runs', v),
       done: (r: any) => `Run ${r.runNo} is loaded and waiting to be passed.`,
@@ -107,14 +107,15 @@ export class FinPayrollComponent extends FinRegisterScreen implements OnInit {
       ...(r.returnReason ? [{ label: 'Sent back because', value: r.returnReason }] : []),
     ],
     lists: [
-      { title: 'Charged and deducted', items: r.lines.map((x: any) => ({ title: x.kind === 'DEDUCTION' ? `Less ${x.code}` : x.accountName, sub: `${x.accountCode} · ${x.functionName}${x.kind === 'EMPLOYER' ? ' · employer' : ''}`, amount: this.money(x.amount) })) },
+      { title: 'Charged and deducted', items: r.lines.map((x: any) => ({ title: x.kind === 'DEDUCTION' ? `Less ${x.code}` : x.accountName, sub: `${x.accountCode} · ${x.functionName}${x.functionaryName ? ' · ' + x.functionaryName : ''}${x.officeName ? ' · ' + x.officeName : ''}${x.kind === 'EMPLOYER' ? ' · employer' : ''}`, amount: this.money(x.amount) })) },
       { title: 'Employees', items: r.people.map((p: any) => ({ title: p.name, sub: `${p.employeeNo} · ${p.account} · ${p.ifsc}${p.payment?.utr ? ' · ' + p.payment.utr : ''}`, amount: this.money(p.amount), tag: r.status === 'PASSED' ? this.payTag(p.payment?.status) : null })) },
       { title: 'To be paid over', items: r.dues.map((d: any) => ({ title: d.name, sub: d.payee, amount: this.money(d.amount), tag: this.payTag(d.payment?.status) })) },
     ],
-    note: r.status === 'PASSED' ? 'Salaries and deductions are paid through Payments.' : '',
+    note: r.status === 'PASSED' ? 'Salaries and deductions are paid through Payments. The confirmation tells Payroll who was paid, and when.' : '',
     actions: [
       ...(r.can.pass ? [{ label: 'Pass into the books', main: true, run: () => this.post(`/payroll/runs/${r.id}/pass`) }] : []),
       ...(r.can.return ? [{ label: 'Send back', ask: 'What Payroll should correct', run: (reason: string) => this.post(`/payroll/runs/${r.id}/return`, { reason }) }] : []),
+      ...(r.status === 'PASSED' ? [{ label: 'Payment confirmation', download: { path: `/payroll/runs/${r.id}/confirmation`, name: `payment-confirmation-${r.month}.csv` } }] : []),
       ...(r.voucher ? [{ label: 'Open the voucher', open: () => this.openVoucher(r.voucher.id) }] : []),
     ],
   });

@@ -1,6 +1,14 @@
 {
   "note": "SAMPLE chart of accounts laid out like the National Municipal Accounts Manual (major - minor - detailed heads). It is not any city's official chart; load the official one through Setup, Chart of accounts.",
   "funds": [["GEN", "General (municipal) fund"], ["WSF", "Water supply fund"], ["GRT", "Grants fund"]],
+  "functionaries": [
+    ["COM", "Commissioner"], ["ACO", "Accounts officer"], ["RVO", "Revenue officer"], ["CEN", "Chief engineer"],
+    ["CHO", "Chief health officer"], ["ZCO", "Zonal commissioners"]
+  ],
+  "nationalPlatform": {"cityCode": "TS-GWMC-DEMO", "map": {"418": "411"}},
+  "staffSchemes": [
+    ["PENSION", "Pension and gratuity", "3601001", "2103001"], ["LEAVE", "Leave encashment", "3601002", "2103001"]
+  ],
   "functions": [
     ["GAD", "General administration"], ["REV", "Revenue collection"], ["ACC", "Finance and accounts"], ["WS", "Water supply"],
     ["SWM", "Solid waste management"], ["PWR", "Roads and public works"], ["SL", "Street lighting"], ["PH", "Public health"]
@@ -83,7 +91,7 @@
       ["PT", "Professional tax", "3502005", "Commercial Taxes Department", true],
       ["TDS-SAL", "Income tax on salaries", "3502006", "Income Tax Department", true],
       ["SOCIETY", "Employees' society recoveries", "3502007", "Employees' Co-operative Society", true],
-      ["LEAVE", "Pension and leave liability set aside", "3601001", "", false]
+      ["LEAVE", "Leave liability set aside", "3601002", "", false]
     ]},
     "assetSetup": {"cwip": "4120001", "reserve": "3105101", "gain": "1808003", "loss": "2708001"},
     "assetClasses": [
@@ -116,7 +124,7 @@
   "budget": [
     ["GEN", "1100101", "REV", 42000000], ["GEN", "1100102", "REV", 6500000], ["GEN", "1805001", "REV", 1200000],
     ["WSF", "1401101", "WS", 14000000], ["WSF", "1401105", "WS", 900000],
-    ["GEN", "2101001", "GAD", 12500000], ["GEN", "2102001", "GAD", 900000], ["GEN", "2201001", "GAD", 350000],
+    ["GEN", "2101001", "GAD", 12500000], ["GEN", "2102001", "GAD", 900000], ["GEN", "2103001", "GAD", 1200000], ["GEN", "2201001", "GAD", 350000],
     ["GEN", "2201201", "GAD", 180000], ["GEN", "2202101", "REV", 400000], ["GEN", "2205101", "ACC", 600000],
     ["GEN", "2301001", "WS", 3000000], ["GEN", "2301001", "SL", 2400000], ["GEN", "2305002", "PWR", 3500000],
     ["GEN", "2701001", "REV", 1800000], ["GEN", "2701002", "REV", 400000], ["GEN", "2701003", "REV", 300000],
@@ -256,7 +264,8 @@
     ["3508001", "Refunds payable", "LIABILITY", "3500000", "", "PAYABLE"],
     ["3509001", "Suspense - entries awaiting an account", "LIABILITY", "3500000", "", "SUSPENSE"],
     ["3600000", "Provisions", "LIABILITY", "", "group", ""],
-    ["3601001", "Pension and leave liabilities", "LIABILITY", "3600000", "", ""],
+    ["3601001", "Pension and gratuity liability", "LIABILITY", "3600000", "", ""],
+    ["3601002", "Leave encashment liability", "LIABILITY", "3600000", "", ""],
     ["4100000", "Fixed assets", "ASSET", "", "group", ""],
     ["4101001", "Land", "ASSET", "4100000", "", ""],
     ["4102001", "Buildings", "ASSET", "4100000", "", ""],

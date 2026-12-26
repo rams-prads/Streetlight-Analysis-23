@@ -1,11 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable, defer } from 'rxjs';
+import { Observable, defer, forkJoin } from 'rxjs';
 import { finalize, map } from 'rxjs/operators';
 import { KeycloakAuthService } from './keycloak.service';
 import { environment } from '../../../environments/environment';
 import { FinAccess, FinCodeName, FinHead, FinVoucherRow, FinWard } from '../models/fin.model';
 import { PjPage } from '../../shared/ui/register';
+import { FinCodeRules, FinOffice } from '../../modules/finance/offices/fin-offices';
 
 /**
  * Module 4 (FIN) API client, the same shape as Property Tax and Water: bearer token, X-Tenant-ID and X-Sub-Tenant-ID on every
@@ -81,6 +82,20 @@ export class FinService {
 
   functions(): Observable<FinCodeName[]> {
     return this.get<PjPage<FinCodeName>>('/functions', { activeOnly: true, limit: 100 }).pipe(map((p) => p.items));
+  }
+
+  /** Who answers for money: the functionaries in use. */
+  functionaries(): Observable<FinCodeName[]> {
+    return this.get<PjPage<FinCodeName>>('/functionaries', { activeOnly: true, limit: 100 }).pipe(map((p) => p.items));
+  }
+
+  codeRules(): Observable<FinCodeRules> {
+    return this.get<FinCodeRules>('/code-rules');
+  }
+
+  /** The offices that keep their own accounts, or none where the city keeps one set of books. */
+  officesInUse(): Observable<FinOffice[]> {
+    return forkJoin([this.codeRules(), this.get<PjPage<FinOffice>>('/offices', { limit: 100 })]).pipe(map(([rules, p]) => (rules.officesFrom ? p.items : [])));
   }
 
   wards(): Observable<FinWard[]> {
