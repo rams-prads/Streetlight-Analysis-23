@@ -36,6 +36,8 @@ from app.core.redis import redis_client
 from app.core.tpl_calc import reach_of
 from app.core.trl_calc import renewal_year
 from app.core.water_calc import payment_status as water_status
+from app.db.bpm_models import BpmApplication
+from app.db.bpm_site_models import BpmRain
 from app.db.fnc_models import FncApplication
 from app.db.gis_models import GisFeature, GisGeometry
 from app.db.ptx_models import PtxFootprint, PtxProperty
@@ -748,6 +750,28 @@ async def fnc_buildings(db, gctx) -> List[Feature]:
             "appNo": a.app_no, "name": a.building_name, "grade": a.risk_grade, "status": state, "upin": a.property_upin,
             "validUntil": a.valid_until.isoformat() if a.valid_until else None, "label": a.building_name}))
     return [f for f in out if f]
+
+
+# ---- Building Permissions (SRS BPM-FR-018, BPM-FR-020): permits by stage, and what puts rain into the ground ----------------------
+
+async def bpm_permits(db, gctx) -> List[Feature]:
+    A = BpmApplication
+    rows = (await db.execute(select(A).where(A.tenant_id == gctx.tenant_id, A.lat.is_not(None), A.lng.is_not(None), A.status.not_in(("REJECTED", "REVOKED"))))).scalars().all()
+    stage = {"APPROVED": "BUILDING", "CONSTRUCTION": "BUILDING", "OC_ISSUED": "DONE"}
+    return [f for f in (feature(f"bpm:{a.app_no}", point(a.lng, a.lat), {
+        "appNo": a.app_no, "permitNo": a.permit_no, "name": a.project_name, "stage": stage.get(a.status, "ASKED"), "floors": a.floors, "heightM": a.height_m, "builtUpSqm": a.built_up_sqm,
+        "validUntil": a.valid_until.date().isoformat() if a.valid_until else None, "label": a.project_name}) for a in rows) if f]
+
+
+async def bpm_rain(db, gctx) -> List[Feature]:
+    from app.api.v1.bpm.rules import settings_of as bpm_settings
+    from app.api.v1.bpm.site import season_start
+    R, day = BpmRain, utcnow().date()
+    season = season_start(await bpm_settings(db, gctx.tenant_id), day)
+    rows = (await db.execute(select(R).where(R.tenant_id == gctx.tenant_id, R.lat.is_not(None), R.lng.is_not(None), R.state.in_(("CERTIFIED", "STOPPED"))))).scalars().all()
+    return [f for f in (feature(f"rain:{r.rain_no}", point(r.lng, r.lat), {
+        "rainNo": r.rain_no, "address": r.address, "holdsM3": r.holds_m3, "rechargeM3PerYear": r.recharge_m3, "certificateNo": r.certificate_no, "checkedOn": r.season_on.isoformat() if r.season_on else None,
+        "state": "STOPPED" if r.state == "STOPPED" or r.valid_to < day else "CHECK" if (r.season_on or r.issued_at.date()) < season else "GOOD", "label": r.address}) for r in rows) if f]
 
 
 async def fnc_hydrants(db, gctx) -> List[Feature]:

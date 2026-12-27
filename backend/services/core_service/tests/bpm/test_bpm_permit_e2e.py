@@ -21,6 +21,8 @@ def test_a_house_is_approved_at_once(run):
             await post("/applications", CITIZEN, {**HOUSE, **wrong}, 422)
         await post("/applications", CITIZEN, {**HOUSE, "groundCoverSqm": 400}, 422)
         a = await post("/applications", CITIZEN, HOUSE)
+        await post(f"/applications/{a['appNo']}/pay", CITIZEN, expect=409)                  # not signed yet
+        await promised(api, await signed(api, a["appNo"]))
         no = a["appNo"]
         assert a["status"] == "FEE_DUE" and a["fee"] == seen["fee"]
         paid = await post(f"/applications/{no}/pay", CITIZEN)
@@ -45,6 +47,7 @@ def test_apartments_to_the_occupancy_certificate(run):
         a = await api.post("/applications", CITIZEN, {**BLOCK, "nearWaterBody": True}, base=B)
         no = a["appNo"]
         assert a["route"] == "SINGLE_WINDOW" and [n["code"] for n in a["nocs"]] == ["IRRIGATION"]
+        await promised(api, await signed(api, no))
         assert (await api.post(f"/applications/{no}/pay", CITIZEN, {}, base=B))["status"] == "SCRUTINY"
         await act(no, "SCHEDULE", CITIZEN, 403, inspectionAt="2026-12-28T11:00:00")
         await act(no, "APPROVE", expect=409)
@@ -58,7 +61,8 @@ def test_apartments_to_the_occupancy_certificate(run):
         assert (await act(no, "APPROVE"))["status"] == "APPROVED"
         await act(no, "COMMENCE", CITIZEN, 409)                                # nothing is mortgaged to the city yet
         assert (await mortgaged(api, no, 450))["mortgage"]["state"] == "REGISTERED"
-        await act(no, "COMMENCE", CITIZEN)
+        await act(no, "COMMENCE", CITIZEN, 400)                                # nobody licensed signs for the works
+        await act(no, "COMMENCE", CITIZEN, licenceNo=ENGINEER)
         await act(no, "STAGE", measuredSqm=910)
         await act(no, "OC", expect=409)
         over = await act(no, "STAGE", measuredSqm=4900)                        # 9% over, 5% is let pass: 175 sq m
@@ -69,11 +73,13 @@ def test_apartments_to_the_occupancy_certificate(run):
         assert ready["penalty"] == 175000 and ready["completions"][-1]["state"] == "READY", ready["completions"]
         await act(no, "OC", expect=409)                                        # the charge is not paid
         await api.post(f"/applications/{no}/pay", CITIZEN, {}, base=B)
+        await rain_certified(api, no)
         done = await act(no, "OC")
         assert done["status"] == "OC_ISSUED" and done["ocNo"]
         assert (await api.get("/dashboard", COMMISSIONER, base=B))
 
         late = (await api.post("/applications", CITIZEN, {**BLOCK, "projectName": "Nobody looked"}, base=B))["appNo"]
+        await signed(api, late)
         await api.post(f"/applications/{late}/pay", CITIZEN, {}, base=B)
         await change(BpmApplication, BpmApplication.app_no == late, fee_paid_at=datetime.datetime.utcnow() - datetime.timedelta(days=22))
         from app.api.v1.bpm import grant_deemed

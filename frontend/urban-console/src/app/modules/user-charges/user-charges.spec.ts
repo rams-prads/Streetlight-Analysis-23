@@ -86,9 +86,11 @@ describe('User charges', () => {
 
   it('refuses a fine with no way to know the person again', () => {
     const c = make(AskDialogComponent, { ask: fineAsk(OPTIONS, api as any), api }).componentInstance;
-    c.v.set({ ...c.v(), offenceCode: 'LITTER', name: 'P. Naresh', place: 'Bus stand', photoRef: 'p1', latitude: 18, longitude: 79 });
+    c.v.set({ ...c.v(), offenceCode: 'LITTER', name: 'P. Naresh', place: 'Bus stand', proof: { photoRef: 'p1', latitude: 18, longitude: 79 } });
     c.save();
     expect(c.errors().map((e: any) => e.text)).toContain('Give a mobile number, a vehicle or an account');
+    c.set('mobile', '9000000001');
+    expect(c.errors()).toEqual([]);
     expect(real()).toEqual([]);
   });
 

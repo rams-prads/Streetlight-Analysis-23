@@ -52,6 +52,7 @@ def _ev(at: datetime.datetime, by: str, action: str, remark: str) -> dict:
 
 async def seed_bpm_data(db: AsyncSession) -> None:
     """The first part of the module, then what was added to it since."""
+    from app.db.bpm_site_seed import seed_bpm_site
     from app.db.bpm_work_seed import seed_bpm_work
     await _seed_first(db)
     if settings.ENVIRONMENT != "development":
@@ -59,6 +60,7 @@ async def seed_bpm_data(db: AsyncSession) -> None:
     from app.db.fin_seed import seed_module_posting
     await seed_module_posting(db, "BPM")
     await seed_bpm_work(db, TENANT, OFFICER)
+    await seed_bpm_site(db, TENANT, OFFICER)
     deemed = await grant_deemed(db, TENANT)
     if deemed:
         logger.info("Building Permissions demo: %s deemed approvals.", deemed)

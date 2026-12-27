@@ -379,6 +379,10 @@ async def start_project(payload: BuilderProjectIn, ctx: PtxContext = Depends(ptx
         raise bad_request("Choose an active property with a building on it.")
     if not prop.site_area_sqyd:
         raise bad_request("Record the area of the land first; every flat gets a share of it.")
+    from app.api.v1.bpm import rera_stop
+    stop = await rera_stop(db, ctx.tenant_id, prop.building_permission_no)
+    if stop:
+        raise conflict(stop)
     if await db.scalar(select(PtxBuilderProject.id).where(PtxBuilderProject.property_id == prop.id)):
         raise conflict("This property is already a builder project.")
     if await db.scalar(select(PtxSegment.id).where(PtxSegment.property_id == prop.id, PtxSegment.status == "ACTIVE")):

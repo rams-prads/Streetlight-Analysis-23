@@ -2,7 +2,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { BpmService } from '../../../core/services/bpm.service';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
-import { BpmSetup, errorText, routeIcon, routeText, rupees } from '../bpm-utils';
+import { plural } from '../../../shared/format/pj-format';
+import { BpmSetup, dayText, errorText, routeIcon, routeText, rupees } from '../bpm-utils';
 
 /**
  * The rules in force (BPM-B02, B06): the three TS-bPASS routes, the building rules the plan check applies, the NOCs other
@@ -16,21 +17,6 @@ import { BpmSetup, errorText, routeIcon, routeText, rupees } from '../bpm-utils'
     @if (failed()) {
       <pj-error-state heading="We could not load the rules" (retry)="load()" />
     } @else if (s(); as s) {
-      <section class="ptx-home-panel fnc-panel" aria-labelledby="bpm-r-src">
-        <div class="ptx-section-head"><h2 id="bpm-r-src">Where each rule comes from</h2>
-          <span class="bpm-src-key"><span class="bpm-src official">Official</span> {{ count('official') }} <span class="bpm-src reported">Reported</span> {{ count('reported') }} <span class="bpm-src">Sample</span> {{ count('sample') }}</span></div>
-        <p class="bpm-why">Official: from the Act or notification itself. Reported: from the department's FAQ or the press; the government order was not seen. Sample: a placeholder the city must replace with its own values.</p>
-        <ul class="bpm-sources">
-          @for (x of s.sources; track x.code) {
-            <li>
-              <span class="bpm-src" [class.official]="x.status === 'official'" [class.reported]="x.status === 'reported'">{{ statusWord(x.status) }}</span>
-              <span class="bpm-src-main"><strong>{{ x.en }}</strong><span>{{ x.value }}</span>
-                <small>@if (x.url) { <a [href]="x.url" target="_blank" rel="noopener">{{ x.source }}</a> } @else { {{ x.source }} }</small></span>
-            </li>
-          }
-        </ul>
-      </section>
-
       <section class="ptx-home-panel fnc-panel" aria-labelledby="bpm-r-routes">
         <div class="ptx-section-head"><h2 id="bpm-r-routes">Approval routes</h2><span class="bpm-src official">{{ s.routes.source }}</span></div>
         <div class="bpm-route-cards">
@@ -95,6 +81,34 @@ import { BpmSetup, errorText, routeIcon, routeText, rupees } from '../bpm-utils'
           <p class="bpm-sample">{{ s.fees.source }}</p>
         </section>
       </div>
+
+      <div class="bpm-rule-cards">
+        @for (c of cards(); track c.heading) {
+          <section class="ptx-home-panel fnc-panel">
+            <div class="ptx-section-head"><h2>{{ c.heading }}</h2>@if (c.sample) { <span class="bpm-src">Sample</span> }</div>
+            <pj-summary-list [rows]="c.rows" />
+          </section>
+        }
+        <section class="ptx-home-panel fnc-panel bpm-rules-wide">
+          <div class="ptx-section-head"><h2>What the owner signs</h2></div>
+          <ol class="bpm-signs">@for (u of s.undertakings; track u.code) { <li>{{ u.en }}</li> }</ol>
+        </section>
+      </div>
+
+      <section class="ptx-home-panel fnc-panel" aria-labelledby="bpm-r-src">
+        <div class="ptx-section-head"><h2 id="bpm-r-src">Where each rule comes from</h2>
+          <span class="bpm-src-key"><span class="bpm-src official">Official</span> {{ count('official') }} <span class="bpm-src reported">Reported</span> {{ count('reported') }} <span class="bpm-src">Sample</span> {{ count('sample') }}</span></div>
+        <p class="bpm-why">Official: from the Act or notification itself. Reported: from the department's FAQ or the press; the government order was not seen. Sample: a placeholder the city must replace with its own values.</p>
+        <ul class="bpm-sources">
+          @for (x of s.sources; track x.code) {
+            <li>
+              <span class="bpm-src" [class.official]="x.status === 'official'" [class.reported]="x.status === 'reported'">{{ statusWord(x.status) }}</span>
+              <span class="bpm-src-main"><strong>{{ x.en }}</strong><span>{{ x.value }}</span>
+                <small>@if (x.url) { <a [href]="x.url" target="_blank" rel="noopener">{{ x.source }}</a> } @else { {{ x.source }} }</small></span>
+            </li>
+          }
+        </ul>
+      </section>
     } @else {
       <div class="ptx-home-panel" aria-hidden="true"><pj-skeleton width="50%" /><pj-skeleton width="80%" /></div>
     }
@@ -115,6 +129,26 @@ export class BpmRulesComponent implements OnInit {
       { code: 'EXEMPT', when: `Houses on plots up to ${r.exemptMaxPlotSqm} sq m (75 sq yd), ground or ground + 1`, how: 'No permission needed: the house is registered for Re 1.' },
       { code: 'INSTANT', when: `Houses on plots up to ${r.instantMaxPlotSqm} sq m (about 600 sq yd), up to ${r.instantMaxHeightM} m tall`, how: `The permit is issued as soon as the fee is paid, on the owner's self-certification. The city checks it on site afterwards, within about ${r.postCheckDays ?? 14} days.` },
       { code: 'SINGLE_WINDOW', when: 'Bigger houses and every other building', how: `The plan is scrutinised, the site visited and NOCs collected. If no decision is made within ${r.singleWindowDays} days of payment, the permit is granted by law; the Commissioner can revoke it within ${r.deemedRevokeDays ?? 21} days if it was got by misrepresentation.` },
+    ];
+  });
+
+  /** The rules for visits, changes, rain, trees and waste, each as a short list. */
+  readonly cards = computed(() => {
+    const s = this.s();
+    if (!s) return [];
+    const days = (n: number) => plural(n, 'day'), above = (n: number, unit = 'sq m') => `More than ${n.toLocaleString('en-IN')} ${unit}`, use = (c: string) => (s.uses.find((u) => u.code === c)?.en || c).toLowerCase();
+    return [
+      { heading: 'Visits and stages', sample: s.visits.isSample, rows: [{ label: 'Visit before the permit', value: `Within ${days(s.visits.siteDays)} of paying` }, { label: 'Visit at a stage of the works', value: `Within ${days(s.visits.stageDays)} of the notice` }, { label: 'Recorded at most this far from the plot', value: `${s.visits.radiusM} m` },
+        { label: 'Always visited', value: `${s.visits.risk.heightFromM} m or taller, or ${s.visits.risk.builtUpFromSqm.toLocaleString('en-IN')} sq m or more` }, { label: 'Others, picked by lot', value: `${s.visits.risk.byLotPct}%` }] },
+      { heading: 'Changes to a permit', sample: s.changes.isSample, rows: [{ label: 'Decided within', value: days(s.changes.days) }, { label: 'Revised plan', value: `${rupees(s.changes.reviseFlat)} and the fee for what is added` }, { label: 'New owner', value: rupees(s.changes.transferFlat) },
+        { label: 'More time', value: `${plural(s.changes.extend.years, 'year')} for ${s.changes.extend.pctOfPermitFee}% of the permit fee, at most ${s.changes.extend.times === 2 ? 'twice' : plural(s.changes.extend.times, 'time')}` }, { label: 'When to ask for more time', value: `From ${days(s.changes.extend.openDaysBefore)} before the permit ends to ${days(s.changes.extend.lateDays)} after` }] },
+      { heading: 'Rainwater', sample: s.rain.isSample, rows: [{ label: 'Needed for', value: `${above(s.rain.aboveBuiltUpSqm)} built up` }, { label: 'Has to hold', value: `${s.rain.designRainMm} mm of rain on the roof` }, { label: 'Rain in a year', value: `${s.rain.yearRainMm} mm` }, { label: 'Inspected within', value: days(s.rain.inspectDays) }, { label: 'Certificate good for', value: plural(s.rain.validYears, 'year') },
+        { label: 'Checked before the rains', value: `Every year from ${dayText(`${new Date().getFullYear()}-${s.rain.seasonFrom}`).replace(/ \d{4}$/, '')}` }] },
+      { heading: 'Trees and ground water', sample: s.trees.isSample, rows: [{ label: 'New trees for one felled', value: String(s.trees.plantPerFelled) }, { label: 'New trees for one moved', value: String(s.trees.plantPerMoved) }, { label: 'Deposit for one felled', value: rupees(s.trees.depositPerFelled) }, { label: 'Deposit for one moved', value: rupees(s.trees.depositPerMoved) },
+        { label: 'Leave to fell lasts', value: days(s.trees.leaveDays) }, { label: 'Ground Water Department is asked', value: above(s.groundWater.aboveM3Day, 'cubic metres a day') }] },
+      { heading: 'Green features', sample: s.green.isSample, rows: [...s.green.features.map((f) => ({ label: f.en, value: `${f.rebatePct}% off, or ${f.floorAreaPct}% more floor area` })), { label: 'At most, in all', value: `${s.green.maxRebatePct}% off, or ${s.green.maxFloorAreaPct}% more floor area` }] },
+      { heading: 'RERA and building waste', sample: s.waste.isSample, rows: [{ label: 'RERA registration needed', value: `For sale, on a plot of more than ${s.rera.plotAboveSqm} sq m or with more than ${s.rera.homesAbove} homes` }, { label: 'Kinds of building', value: s.rera.uses.map(use).join('; ').replace(/^./, (c) => c.toUpperCase()) }, { label: 'Waste plan needed', value: `${above(s.waste.aboveBuiltUpSqm)} built up` },
+        { label: 'Waste expected', value: `${s.waste.newTonnesPerSqm} tonnes for each sq m built, ${s.waste.demolishTonnesPerSqm} for each pulled down` }] },
     ];
   });
 

@@ -6,8 +6,11 @@ import { asCollection } from './map-file';
 
 export interface AskOption { value: string; text: string; help?: string }
 
-export type AskKind = 'text' | 'long' | 'mobile' | 'date' | 'moment' | 'time' | 'number' | 'money' | 'select' | 'choice' | 'many' | 'tick' | 'files' | 'proof' | 'shape' | 'mapfile';
+export type AskKind = 'text' | 'long' | 'mobile' | 'date' | 'moment' | 'time' | 'number' | 'money' | 'select' | 'choice' | 'many' | 'tick' | 'files' | 'proof' | 'place' | 'rows' | 'shape' | 'mapfile';
 export type AskValues = Record<string, any>;
+
+/** One question asked of every row of a `rows` field. */
+export interface AskCell { key: string; label: string; kind: 'text' | 'number' | 'select'; options?: AskOption[]; value?: any; optional?: boolean; min?: number; max?: number; when?: (row: AskValues) => boolean }
 
 export interface AskField {
   /** The name it is sent under. A proof is sent as photoRef, latitude and longitude. */
@@ -36,6 +39,11 @@ export interface AskField {
   /** For a proof: whether the photo and the place are needed. */
   photo?: 'needed' | 'optional';
   place?: 'needed' | 'optional';
+  /** For a place: where the person should be standing, so the form can say how far off they are. It is sent as lat, lng and accuracyM. */
+  near?: { lat: number; lng: number; what: string; withinM: number } | null;
+  /** For rows: what is asked of each, and what one is called ("structure"). */
+  cells?: AskCell[];
+  one?: string;
 }
 
 /** What the server works out from the answers so far: a price, whether the place is free. */
@@ -60,6 +68,8 @@ export interface Ask {
   /** What to say once it is saved; the server's own message when left out. */
   done?: (answer: any, v: AskValues) => string;
   te?: boolean;
+  /** What the photos and papers belong to, when the page's API client cannot know it. */
+  uploadTo?: string;
 }
 
 /** What a register or a form needs of its module's API client. */
@@ -67,7 +77,7 @@ export interface RegisterApi {
   get<T = any>(path: string, query?: Record<string, any>): Observable<T>;
   post<T = any>(path: string, body?: any): Observable<T>;
   put<T = any>(path: string, body: any): Observable<T>;
-  upload(blob: Blob, name: string): Observable<{ ref: string }>;
+  upload(blob: Blob, name: string, to?: string): Observable<{ ref: string }>;
 }
 
 const NUMBERS: AskKind[] = ['number', 'money'];
@@ -78,9 +88,20 @@ export function askHas(fields: AskField[], v: AskValues, keys: string[]): boolea
   return keys.every((k) => { const f = fields.find((x) => x.key === k); return !f || (!!f.when && !f.when(v)) || !isEmpty(v[k]); });
 }
 
+/** A row with nothing filled in but what it starts with. */
+export function blankRow(f: AskField): AskValues {
+  return Object.fromEntries((f.cells || []).map((c) => [c.key, c.value ?? '']));
+}
+
+export function cellsOf(f: AskField, row: AskValues): AskCell[] {
+  return (f.cells || []).filter((c) => !c.when || c.when(row));
+}
+
 export function askStart(fields: AskField[]): AskValues {
   const v: AskValues = {};
   for (const f of fields) {
+    if (f.kind === 'rows') { v[f.key] = f.value ?? (f.optional ? [] : [blankRow(f)]); continue; }
+    if (f.kind === 'place') { v[f.key] = null; continue; }
     v[f.key] = f.kind === 'proof' ? { photoRef: '', latitude: null, longitude: null } : (f.value ?? (['many', 'files', 'shape', 'mapfile'].includes(f.kind) ? [] : f.kind === 'tick' ? false : ''));
   }
   return v;
@@ -108,6 +129,21 @@ export function askProblems(ask: Ask, v: AskValues): { fieldId: string; text: st
     if (f.kind === 'proof') {
       if (f.photo !== 'optional' && !x.photoRef) add(f, te ? 'ఫోటో జతచేయండి' : 'Add the photo');
       if (f.place !== 'optional' && x.latitude == null) add({ ...f, key: `${f.key}-place` }, te ? 'స్థానాన్ని జతచేయండి' : 'Add this phone’s location');
+      continue;
+    }
+    if (f.kind === 'place') {
+      if (!f.optional && !x) add(f, 'Add this device’s location');
+      continue;
+    }
+    if (f.kind === 'rows') {
+      const one = f.one || 'row', name = (i: number) => (x.length > 1 ? `${one[0].toUpperCase()}${one.slice(1)} ${i + 1}: ` : '');
+      if (!x.length && !f.optional) add(f, f.missing || `Add a ${one}`);
+      const wrong = x.flatMap((row: AskValues, i: number) => cellsOf(f, row).flatMap((c) => {
+        if (isEmpty(row[c.key])) return c.optional ? [] : [`${name(i)}${c.kind === 'select' ? 'choose' : 'enter'} the ${lower(c.label)}`];
+        const n = Number(row[c.key]);
+        return c.kind === 'number' && (Number.isNaN(n) || (c.min != null && n < c.min) || (c.max != null && n > c.max)) ? [`${name(i)}${lower(c.label)} has to be ${c.max != null ? `from ${c.min ?? 0} to ${c.max}` : `${c.min} or more`}`] : [];
+      }));
+      if (wrong.length) add(f, wrong[0][0].toUpperCase() + wrong[0].slice(1));
       continue;
     }
     if (f.kind === 'tick') {
@@ -142,6 +178,8 @@ export function askBody(ask: Ask, v: AskValues): any {
   for (const f of askShown(ask, v)) {
     const x = v[f.key];
     if (f.kind === 'proof') Object.assign(out, { photoRef: x.photoRef || null, latitude: x.latitude, longitude: x.longitude });
+    else if (f.kind === 'place') out[f.key] = x || null;
+    else if (f.kind === 'rows') out[f.key] = x.map((row: AskValues) => Object.fromEntries(cellsOf(f, row).map((c) => [c.key, isEmpty(row[c.key]) ? null : c.kind === 'number' ? Number(row[c.key]) : String(row[c.key]).trim()])));
     else if (f.kind === 'files') out[f.key] = x.map((d: { ref: string }) => d.ref);
     else if (f.kind === 'mapfile') out[f.key] = x.length ? asCollection(x) : null;
     else if (f.kind === 'shape') out[f.key] = shapeOfPoints(x, shapeKindOf(f, v));

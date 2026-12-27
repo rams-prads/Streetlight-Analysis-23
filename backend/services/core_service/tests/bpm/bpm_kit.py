@@ -31,15 +31,52 @@ async def act(api, no, action, user=PLANNER, expect=200, base=B, **more):  # noq
     return await api.post(f"/applications/{no}/actions", user, {"action": action, **more}, expect, base=base)
 
 
+ENGINEER, STRUCTURAL, AGENCY = "TS/ENG/0412", "TS/STR/0155", "TS/TPI/003"  # from the sample register
+PITS = [{"kind": "PIT", "count": 1, "acrossM": 2, "wideM": 2, "deepM": 2.5}]  # holds 5 cubic metres
+
+
+async def signed(api, no, user=CITIZEN):  # noqa: F405
+    sent = await api.post(f"/applications/{no}/sign/code", user, {}, base=B)  # noqa: F405
+    return await api.post(f"/applications/{no}/sign", user, {"code": sent["devCode"]}, base=B)  # noqa: F405
+
+
+async def promised(api, a, user=CITIZEN):  # noqa: F405
+    """The rainwater design and the waste plan, where the building needs them."""
+    if a["can"]["rain"]:
+        need = a["site"]["rain"]["needM3"]
+        a = await api.post(f"/applications/{a['appNo']}/rain", user, {"parts": [{**PITS[0], "count": int(need // 5) + 1}], "firstFlush": True, "engineerLicence": ENGINEER}, base=B)  # noqa: F405
+    if a["can"]["waste"]:
+        a = await api.post(f"/applications/{a['appNo']}/waste", user, {"reusePct": 30, "goesTo": "City yard, Rampur", "carrier": "Warangal Debris Carriers", "kept": "Fenced corner of the plot"}, base=B)  # noqa: F405
+    return a
+
+
+async def rain_certified(api, no, **more):
+    a = await api.get(f"/applications/{no}", PLANNER, base=B)  # noqa: F405
+    r = a["site"]["rain"]
+    if r["state"] in ("NONE", "CERTIFIED"):
+        return a
+    return await api.post(f"/applications/{no}/rain/inspect", PLANNER, {"parts": [{k: p[k] for k in ("kind", "count", "acrossM", "wideM", "deepM")} for p in r["parts"]], "firstFlush": True, "works": True, **more}, base=B)  # noqa: F405
+
+
 async def applied(api, plan, user=CITIZEN, pay=True, **more):  # noqa: F405
     a = await api.post("/applications", user, {**plan, **more}, base=B)  # noqa: F405
+    await signed(api, a["appNo"], user)
+    a = await promised(api, a, user)
     return await api.post(f"/applications/{a['appNo']}/pay", user, {}, base=B) if pay else a  # noqa: F405
+
+
+async def at_site(api, a, purpose_user=PLANNER, east_m=20):  # noqa: F405
+    """A position and a photo at the plot, for an application that has a place."""
+    if a["lat"] is None:
+        return {}
+    return {"spot": {"lat": a["lat"], "lng": a["lng"] + east_m / 105900, "accuracyM": 8}, "photos": [await paper(api, a["appNo"], purpose_user)]}
 
 
 async def inspected(api, no):
     await act(api, no, "SCHEDULE", inspectionAt=on(2))  # noqa: F405
     codes = [c["code"] for c in (await api.get("/setup", PLANNER, base=B))["checklist"]]  # noqa: F405
-    return await act(api, no, "INSPECT", checklist={c: True for c in codes})
+    a = await api.get(f"/applications/{no}", PLANNER, base=B)  # noqa: F405
+    return await act(api, no, "INSPECT", checklist={c: True for c in codes}, **await at_site(api, a))
 
 
 async def paper(api, no, user=CITIZEN, expect=201):  # noqa: F405
@@ -61,9 +98,10 @@ async def built(api, plan, **more):
         await inspected(api, no)
         await act(api, no, "APPROVE")
         await mortgaged(api, no, a["builtUpSqm"] / 10)
-    await act(api, no, "COMMENCE", CITIZEN)  # noqa: F405
-    await act(api, no, "STAGE", measuredSqm=a["groundCoverSqm"])
-    return await act(api, no, "STAGE", measuredSqm=a["builtUpSqm"])
+    await act(api, no, "COMMENCE", CITIZEN, licenceNo=ENGINEER, **await at_site(api, a, CITIZEN))  # noqa: F405
+    await act(api, no, "STAGE", measuredSqm=a["groundCoverSqm"], **await at_site(api, a))
+    await act(api, no, "STAGE", measuredSqm=a["builtUpSqm"], **await at_site(api, a))
+    return await rain_certified(api, no, **await at_site(api, a))
 
 
 async def notice(api, no, units, kind="FULL", height=17, user=CITIZEN, expect=201, **more):  # noqa: F405
@@ -75,6 +113,7 @@ async def notice(api, no, units, kind="FULL", height=17, user=CITIZEN, expect=20
 
 async def measured(api, no, plan, area, expect=200, checks=None, **more):
     """The last inspection; anything not given is as on the plan."""
+    more = {**await at_site(api, await api.get(f"/applications/{no}", PLANNER, base=B)), **more}  # noqa: F405
     codes = [c["code"] for c in (await api.get("/setup", PLANNER, base=B))["completion"]["checks"]]  # noqa: F405
     return await api.post(f"/applications/{no}/completion/inspect", PLANNER, {"builtUpSqm": area, "heightM": plan["heightM"], "frontM": plan["setbackFrontM"], "rearM": plan["setbackRearM"], "sideM": plan["setbackSideM"],  # noqa: F405
                                                                              "checks": {c: True for c in codes} | (checks or {}), **more}, expect, base=B)

@@ -3,7 +3,8 @@ import datetime
 import json
 from collections import Counter
 from decimal import Decimal
-from typing import Dict, Optional
+from types import SimpleNamespace
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import Field
@@ -12,28 +13,40 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.occupancy import open_by_link
 from app.api.v1.tpl.link import plan_at, remember, remembered
-from app.core.module_kit import commas
+from app.core.module_kit import bad_request, commas
+from app.core.tpl_calc import document_code
 from app.db.bpm_models import BpmApplication
+from app.db.bpm_site_models import BpmDetail, BpmRain
 from app.db.bpm_work_models import BpmAppeal, BpmCompletion, BpmMortgage
 from app.db.session import get_read_db, get_write_db
 from app.schemas.auth import CamelModel
 
 from .more import loads, more_of, penalty_due, running
-from .money import book, impose_penalty
+from .money import book
+from .people import after_permit, facts_for
 from .replies import cancel, close_shortfall, give_back
-from .rules import (DEEMED_BY, OPEN, Ctx, _issue_permit, _plan_view, _seen_by_officer, _stopped, add_event, bpm_ctx, describe, fees_for, get_app, iso, need_staff, next_number, nocs_for, on_plan, plan_check,
-                    route_for, rupees, seal_of, settings_of, tell_all, utcnow)
+from .rules import (DEEMED_BY, OPEN, Ctx, _issue_permit, _plan_view, _seen_by_officer, _stopped, add_event, bpm_ctx, describe, fees_for, get_app, iso, need_staff, need_visitor, next_number, nocs_for, on_plan, plan_check,
+                    route_for, seal_of, settings_of, tell_all, utcnow)
+from .site import far_visit, rain_need_m3, rain_needed, rain_recharge_m3, rera_why, start_waits, waste_needed, waste_tonnes
+from .visits import SiteIn, SpotIn, inspect_stage, site_visit, start_work
 from .works import issue
 
 router = APIRouter()
+VISIT_ACTIONS = ("SCHEDULE", "INSPECT", "STAGE")  # what an inspector does too
 
 
 @router.get("/setup")
 async def setup(ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
     s = await settings_of(db, ctx.tenant_id)
     return {"zones": s["zones"], "uses": s["uses"], "routes": s["routes"], "rules": s["rules"], "nocs": s["nocs"], "fees": s["fees"],
-            "deviation": s["deviation"], "checklist": s["checklist"], "stages": s["stages"], "validityYears": s["validityYears"], "sources": s.get("sources", []), "staff": ctx.staff,
-            "cashier": ctx.cashier, "chief": ctx.chief, "nocRules": s["nocRules"], "shortfall": s["shortfall"], "objections": s["objections"], "appeal": s["appeal"], "mortgage": s["mortgage"], "completion": s["completion"]}
+            "deviation": s["deviation"], "checklist": s["checklist"], "stages": s["stages"], "validityYears": s["validityYears"], "sources": s.get("sources", []), "staff": ctx.sees, "field": ctx.field,
+            "cashier": ctx.cashier, "chief": ctx.chief, "nocRules": s["nocRules"], "shortfall": s["shortfall"], "objections": s["objections"], "appeal": s["appeal"], "mortgage": s["mortgage"], "completion": s["completion"],
+            **{k: s[k] for k in ("visits", "undertakings", "rera", "changes", "green", "rain", "trees", "groundWater", "waste")}}
+
+
+class GreenIn(CamelModel):
+    way: Literal["REBATE", "FLOOR_AREA"]
+    features: List[str] = Field(min_length=1, max_length=10)
 
 
 class ApplyIn(CamelModel):
@@ -63,6 +76,11 @@ class ApplyIn(CamelModel):
     architect_licence: Optional[str] = Field(None, max_length=60)
     self_certified: bool = False
     approved_layout: bool = True  # a plot outside an approved layout pays the open space charge
+    land_no: Optional[str] = Field(None, max_length=60)  # property, land (ULPIN) or survey number, to look the owner up
+    homes: Optional[int] = Field(None, ge=1, le=5000)
+    for_sale: bool = False
+    ground_water_m3: Optional[float] = Field(None, ge=0, le=100_000)  # drawn a day
+    green: Optional[GreenIn] = None
 
 
 def _sane(b: ApplyIn) -> None:
@@ -72,19 +90,33 @@ def _sane(b: ApplyIn) -> None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The built-up area cannot be smaller than the footprint.")
 
 
+def _plan_of(body: ApplyIn, s: Dict[str, Any]) -> Any:
+    """The form as the rules read it."""
+    if body.green is not None and any(c not in {f["code"] for f in s["green"]["features"]} for c in body.green.features):
+        raise bad_request("One of the green features is not on the city's list.")
+    return SimpleNamespace(**{**{k: getattr(body, k) for k in ApplyIn.model_fields}, "green": {"way": body.green.way, "features": sorted(set(body.green.features))} if body.green is not None else None})
+
+
+async def _facts(db: AsyncSession, ctx: Ctx, body: ApplyIn, route: str) -> Dict[str, Any]:
+    return await facts_for(db, ctx.tenant_id, land_no=body.land_no, survey_no=body.survey_no, name=body.applicant_name, plot_sqm=body.plot_sqm, lat=body.lat, lng=body.lng, licence=body.architect_licence, professional=route == "SINGLE_WINDOW")
+
+
 @router.post("/preview")
 async def preview(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
     """The route, plan check, NOCs, fees and documents the application would get, before it is sent."""
     _sane(body)
     s = await settings_of(db, ctx.tenant_id)
     plan = await plan_at(db, ctx.tenant_id, body.lat, body.lng, use=body.building_use, height_m=body.height_m)
-    site, rows, doubts = on_plan(s, body, plan)
+    form = _plan_of(body, s)
+    site, rows, doubts = on_plan(s, form, plan)
     route, why = _seen_by_officer(*route_for(s, body.plot_sqm, body.height_m, body.building_use), doubts)
     checks = plan_check(s, site) + rows
-    fee, lines = fees_for(s, route, body)
+    fee, lines = fees_for(s, route, form)
     return {"route": route, "routeWhy": why, "scrutiny": checks, "scrutinyOk": all(c["ok"] for c in checks), "nocs": nocs_for(s, site, plan), "planning": _plan_view(plan, doubts),
             "fee": fee, "feeLines": lines, "feesAreSample": bool(s["fees"].get("isSample")) and route != "EXEMPT",
-            "rulesAreSample": bool(s["rules"].get("isSample")), "checklist": s["checklist"] if route == "SINGLE_WINDOW" else []}
+            "rulesAreSample": bool(s["rules"].get("isSample")), "checklist": s["checklist"] if route == "SINGLE_WINDOW" else [], "facts": (await _facts(db, ctx, body, route))["facts"],
+            "rain": {"needed": rain_needed(s, body.built_up_sqm, body.ground_water_m3), "needM3": rain_need_m3(s, body.ground_cover_sqm), "rechargeM3": rain_recharge_m3(s, body.ground_cover_sqm)},
+            "waste": {"needed": waste_needed(s, body.built_up_sqm), "tonnes": waste_tonnes(s, body.built_up_sqm, 0)}, "rera": rera_why(s, body.building_use, body.plot_sqm, body.homes, body.for_sale)}
 
 
 @router.post("/applications")
@@ -92,7 +124,8 @@ async def apply(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = D
     _sane(body)
     s = await settings_of(db, ctx.tenant_id)
     plan = await plan_at(db, ctx.tenant_id, body.lat, body.lng, use=body.building_use, height_m=body.height_m)
-    site, rows, doubts = on_plan(s, body, plan)
+    form = _plan_of(body, s)
+    site, rows, doubts = on_plan(s, form, plan)
     route, _ = _seen_by_officer(*route_for(s, body.plot_sqm, body.height_m, body.building_use), doubts)
     checks = plan_check(s, site) + rows
     failed = [c["en"] for c in checks if not c["ok"]]
@@ -100,7 +133,11 @@ async def apply(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = D
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The plan breaks these building rules: " + "; ".join(failed) + ". Fix the plan and send it again.")
     if route == "INSTANT" and not body.self_certified:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Instant approval needs the owner's self-certification.")
-    fee, lines = fees_for(s, route, body)
+    fee, lines = fees_for(s, route, form)
+    known = await _facts(db, ctx, body, route)
+    no_ = [f["text"] for f in known["facts"] if f["state"] == "NO"]
+    if no_:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "This cannot be sent: " + "; ".join(no_) + ".")
     n = await next_number(db, ctx.tenant_id, "application")
     now = utcnow()
     a = BpmApplication(
@@ -120,11 +157,16 @@ async def apply(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = D
               + (" (self-certified by the owner)" if route == "INSTANT" else ""))
     if doubts:
         add_event(a, "Town Planning", "TO_CONFIRM", "To confirm on site: " + " ".join(doubts))
+    if form.green:
+        names = {f["code"]: f["en"] for f in s["green"]["features"]}
+        add_event(a, ctx.name, "GREEN_PROMISED", ("For a lower fee: " if form.green["way"] == "REBATE" else "For more floor area: ") + ", ".join(names[c] for c in form.green["features"]))
     db.add(a)
+    db.add(BpmDetail(tenant_id=ctx.tenant_id, app_no=a.app_no, land_no=(body.land_no or "").strip() or None, upin=known["upin"], parcel_no=known["parcelNo"], facts_json=json.dumps(known["facts"]), checked_at=now, homes=body.homes, for_sale=body.for_sale,
+                     ground_water_m3=body.ground_water_m3, green_json=json.dumps(form.green) if form.green else None))
     if plan is not None:
         await remember(db, ctx.tenant_id, "BPM", a.app_no, plan)
     await db.commit()
-    return {**describe(a, s, ctx), "planning": _plan_view(plan, doubts)}
+    return {**await tell_all(db, a, s, ctx), "planning": _plan_view(plan, doubts)}
 
 
 @router.get("/place")
@@ -159,7 +201,7 @@ async def list_applications(
     ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db),
 ):
     q = select(BpmApplication).where(BpmApplication.tenant_id == ctx.tenant_id)
-    if not ctx.staff:
+    if not ctx.sees:
         q = q.where(BpmApplication.applicant_username == ctx.username)
     if search:
         like = f"%{search.strip()}%"
@@ -204,16 +246,24 @@ class ActionIn(CamelModel):
     noc_ref: Optional[str] = Field(None, max_length=80)
     measured_sqm: Optional[float] = Field(None, gt=0)
     remark: Optional[str] = Field(None, max_length=2000)
+    spot: Optional[SpotIn] = None          # INSPECT, COMMENCE and STAGE: where it was recorded
+    photos: List[str] = Field(default_factory=list, max_length=10)
+    site: Optional[SiteIn] = None          # INSPECT: what was found on the plot
+    licence_no: Optional[str] = Field(None, max_length=60)  # COMMENCE: the professional who signs for the works
+    signed_by: Optional[str] = Field(None, max_length=150)
+    agency: bool = False                   # STAGE: the report of the inspection agency it was given to
     false_word: bool = False  # POSTCHECK and REVOKE: what the owner declared was not true
 
 
 @router.post("/applications/{no}/actions")
 async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_write_db)):
-    a = await get_app(db, ctx, no, lock=True)
+    a = await get_app(db, ctx, no, lock=True, visit=body.action in VISIT_ACTIONS)
     s = await settings_of(db, ctx.tenant_id)
     x = (await more_of(db, ctx.tenant_id, [a.app_no]))[a.app_no]
     can = describe(a, s, ctx, x)["can"]
-    if body.action != "COMMENCE":
+    if body.action in VISIT_ACTIONS:
+        need_visitor(ctx)
+    elif body.action != "COMMENCE":
         need_staff(ctx)
     remark, for_tax = (body.remark or "").strip(), None
     now = utcnow()
@@ -226,31 +276,39 @@ async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSes
     elif body.action == "INSPECT":
         if not can["inspect"] or body.checklist is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "The inspection cannot be recorded now.")
+        found = await site_visit(db, ctx, a, s, x, body.spot, body.photos, body.site, remark)
         codes = {c["code"] for c in s["checklist"]}
         a.checklist_json = json.dumps({k: bool(v) for k, v in body.checklist.items() if k in codes})
         missing = [c["en"] for c in s["checklist"] if not body.checklist.get(c["code"])]
         a.inspected_at, a.inspection_remark = now, remark or None
-        add_event(a, ctx.name, "INSPECTED", "Site and documents in order" if not missing else f"{len(missing)} not in order: " + "; ".join(missing))
+        add_event(a, ctx.name, "INSPECTED", ("Site and documents in order" if not missing else f"{len(missing)} not in order: " + "; ".join(missing)) + (f". {found[0].upper() + found[1:]}" if found else ""))
     elif body.action == "NOC":
         nocs = loads(a.nocs_json, [])
         hit = next((n for n in nocs if n["code"] == body.noc_code and not n.get("ref")), None)
         ref = (body.noc_ref or "").strip()
+        revised = x.request(body.noc_code or "", "REVISED")
+        if hit is None and revised is not None and revised.state == "ASKED":  # it covers the revised plan, not the first one
+            hit = {"code": revised.code, "en": revised.name}
+        else:
+            revised = None
         if not can["noc"] or hit is None or not ref:
             raise HTTPException(status.HTTP_409_CONFLICT, "Give the reference number of the NOC.")
-        asked = x.request(hit["code"])
+        asked = revised or x.request(hit["code"])
         if asked is not None and asked.state != "RECEIVED":
             asked.state, asked.ref, asked.answered_at = "RECEIVED", ref, now
         hit["ref"], hit["at"] = ref, iso(now)
         a.nocs_json = json.dumps(nocs)
-        add_event(a, ctx.name, "NOC_RECEIVED", f"{hit['en']} received ({ref})")
+        add_event(a, ctx.name, "NOC_RECEIVED", f"{hit['en']}{' for the revised plan' if revised is not None else ''} received ({ref})")
     elif body.action == "APPROVE":
         if _stopped(a):
             raise HTTPException(status.HTTP_409_CONFLICT, "Town Planning allows no building here. " + "; ".join(_stopped(a)) + ". Reject it, or have the map corrected first.")
         if not can["approve"]:
-            raise HTTPException(status.HTTP_409_CONFLICT, "The site, documents and every NOC must be in order before approval.")
+            raise HTTPException(status.HTTP_409_CONFLICT, "The site was not visited at the plot, so the Commissioner has to approve this." if far_visit(x) is not None and not ctx.chief and not describe(a, s, ctx, x)["waits"]
+                                else "The site, documents and every NOC must be in order before approval." + "".join(f" {w}." for w in describe(a, s, ctx, x)["waits"][:3]))
         _issue_permit(a, s, await next_number(db, ctx.tenant_id, "permit"), ctx.name, ctx.tenant_id)
         a.decision_remark = remark or None
         add_event(a, ctx.name, "APPROVED", f"Building permit {a.permit_no} issued, valid until {a.valid_until:%d %b %Y}")
+        await after_permit(db, a, s)
     elif body.action == "REJECT":
         if not can["reject"] or not remark:
             raise HTTPException(status.HTTP_409_CONFLICT, "Give the reason for rejecting.")
@@ -260,28 +318,16 @@ async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSes
         await give_back(db, ctx, a, s, f"{a.app_no} was refused")
     elif body.action == "COMMENCE":
         if not can["commence"]:
-            raise HTTPException(status.HTTP_409_CONFLICT, "The mortgage deed has to be given and checked before work starts." if a.status == "APPROVED" else "Work can be started only on an approved permit.")
+            waits = start_waits(a, s, x)
+            raise HTTPException(status.HTTP_409_CONFLICT, ". ".join(waits) + "." if waits else "The mortgage deed has to be given and checked before work starts." if a.status == "APPROVED" else "Work can be started only on an approved permit.")
+        said = await start_work(db, ctx, a, s, x, body.spot, body.photos, body.licence_no, body.signed_by)
         a.commenced_at, a.status = now, "CONSTRUCTION"
-        add_event(a, ctx.name, "COMMENCED", "Work commencement notice given" + (f". {remark}" if remark else ""))
+        add_event(a, ctx.name, "COMMENCED", said + (f". {remark}" if remark else ""))
     elif body.action == "STAGE":
         stage = describe(a, s, ctx, x)["nextStage"]
         if not can["stage"] or stage is None or not body.measured_sqm:
             raise HTTPException(status.HTTP_409_CONFLICT, "Give the area measured on site.")
-        approved = a.ground_cover_sqm if stage["measures"] == "groundCover" else a.built_up_sqm
-        dev_pct = round((body.measured_sqm - approved) / approved * 100, 1)
-        tol = float(s["deviation"]["tolerancePct"])
-        ok = dev_pct <= tol
-        stages = loads(a.stages_json, [])
-        entry = {"stage": stage["code"], "en": stage["en"], "at": iso(now), "by": ctx.name, "approvedSqm": approved,
-                 "measuredSqm": body.measured_sqm, "deviationPct": dev_pct, "ok": ok, "remark": remark or None, "penalty": 0}
-        if not ok:
-            extra = body.measured_sqm - approved * (1 + tol / 100)
-            entry["penalty"] = int(rupees(Decimal(str(round(max(0.0, extra), 2))) * Decimal(str(s["deviation"]["compoundingPerSqm"]))))
-            await impose_penalty(db, a, ctx.username, entry["penalty"], f"{stage['en']}: built more than the plan")
-        stages.append(entry)
-        a.stages_json = json.dumps(stages)
-        add_event(a, ctx.name, "STAGE_CHECKED", f"{stage['en']}: " + (f"within the plan ({dev_pct:+g}%)" if ok else
-                  f"{dev_pct:+g}% over the plan, beyond the {tol:g}% allowed; compounding penalty Rs {commas(entry['penalty'])}"))
+        await inspect_stage(db, ctx, a, s, x, stage, body.measured_sqm, remark, body.spot, body.photos, body.agency)
     elif body.action == "OC":
         for_tax = await issue(db, ctx, a, s, x)  # Property Tax starts or adds to the assessment from it (SRS PTX-FR-002)
     elif body.action == "POSTCHECK":
@@ -330,9 +376,14 @@ async def dashboard(ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_
                        "approved": sum(1 for a in approved if a.approved_at.year == y and a.approved_at.month == m)})
     noc_names = {n["code"]: n["en"] for n in s["nocs"]} | {n["code"]: n["en"] for a in rows for n in loads(a.nocs_json, [])}
     asked = [(a, r) for a in rows if a.status in ("SCRUTINY", "INSPECTION", "APPROVED", "CONSTRUCTION") for r in more[a.app_no].requests if r.state == "ASKED"]
+    stages = [n for a in rows if a.status == "CONSTRUCTION" for n in more[a.app_no].notices if n.state == "WAITING"]
+    changes = [c for x in more.values() for c in x.changes if c.state == "OFFICE"]
+    rain = (await db.execute(select(BpmRain).where(BpmRain.tenant_id == ctx.tenant_id, BpmRain.state.in_(("ASKED", "CERTIFIED"))))).scalars().all()
+    good = [r for r in rain if r.state == "CERTIFIED" and r.valid_to >= now.date()]
     notices = sorted([(more[a.app_no].notice, a) for a in rows if a.status == "CONSTRUCTION" and more[a.app_no].notice], key=lambda n: n[0].due_at)
     owed = sum((penalty_due(a, more[a.app_no]) for a in rows), Decimal("0"))
     paid = sum((Decimal(str(a.fee)) for a in rows if a.fee_paid_at), Decimal("0")) + sum((Decimal(str(a.penalty or 0)) for a in rows), Decimal("0")) - owed
+    paid += sum((c.fee for x in more.values() for c in x.changes if c.paid_at), Decimal("0"))
     pending_nocs = Counter(n["code"] for a in rows if a.status not in ("REJECTED", "REVOKED") for n in loads(a.nocs_json, []) if not n.get("ref"))
     deviations = [a for a in rows if any(not x["ok"] for x in loads(a.stages_json, []))]
     return {
@@ -344,6 +395,8 @@ async def dashboard(ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_
             "nocsAsked": len(asked), "nocsLate": sum(1 for _, r in asked if r.due_at < now), "withApplicant": sum(1 for a in rows if a.status in ("SCRUTINY", "INSPECTION") and more[a.app_no].asked),
             "certificates": len(notices), "certificatesLate": sum(1 for c, _ in notices if c.due_at < now), "appeals": sum(1 for a in rows for p in more[a.app_no].appeals if p.state == "FILED"),
             "objections": sum(1 for a in rows for o in more[a.app_no].objections if o.state == "OPEN"), "mortgages": sum(1 for a in rows if more[a.app_no].mortgage and more[a.app_no].mortgage.state == "GIVEN"),
+            "stagesWaiting": len(stages), "stagesLate": sum(1 for n in stages if n.due_at < now), "changes": len(changes), "changesLate": sum(1 for c in changes if c.due_at < now), "treesAsked": sum(1 for x in more.values() for t in x.trees if t.state == "ASKED"),
+            "rainWaiting": sum(r.state == "ASKED" for r in rain), "rainCertified": len(good), "rechargeM3": round(sum(r.recharge_m3 for r in good), 1),
             "avgDaysSingleWindow": round(sum(sw_days) / len(sw_days), 1) if sw_days else None, "singleWindowDays": limit_days,
         },
         "pipeline": [{"status": k, "count": by_status[k]} for k in ("FEE_DUE", "SCRUTINY", "INSPECTION", "APPROVED", "CONSTRUCTION", "OC_ISSUED")],
@@ -368,7 +421,11 @@ async def verify(code: str, db: AsyncSession = Depends(get_read_db)):
     c = await db.scalar(select(BpmCompletion).where(BpmCompletion.verify_code == code))
     a = await db.scalar(select(BpmApplication).where(BpmApplication.verify_code == code) if c is None else select(BpmApplication).where(BpmApplication.tenant_id == c.tenant_id, BpmApplication.app_no == c.app_no))
     if a is None or not a.permit_no:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No building permit has this code.")
+        r = await db.scalar(select(BpmRain).where(BpmRain.verify_code == code)) if code else None
+        if r is None or not r.certificate_no:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No building permit has this code.")
+        return {"rain": {"certificateNo": r.certificate_no, "address": r.address, "holdsM3": r.holds_m3, "rechargeM3": r.recharge_m3, "issuedAt": iso(r.issued_at), "validTo": r.valid_to, "valid": r.state == "CERTIFIED" and r.valid_to >= utcnow().date(),
+                         "seal": document_code("RAINWATER", r.certificate_no, f"{r.holds_m3:g}|{r.valid_to}")}}
     return {"permitNo": a.permit_no, "projectName": a.project_name, "address": a.address, "floors": a.floors, "heightM": a.height_m,
             "builtUpSqm": a.built_up_sqm, "status": a.status, "approvedAt": iso(a.approved_at), "validUntil": iso(a.valid_until), "seal": seal_of(a),
             "ocNo": a.oc_no, "valid": a.status in ("APPROVED", "CONSTRUCTION", "OC_ISSUED"),

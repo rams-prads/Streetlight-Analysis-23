@@ -286,7 +286,7 @@ dialog.pj-panel {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-3); padding: var(--pj-space-4) var(--pj-space-5);
   border-top: 1px solid var(--pj-line);
 }
-.pj-panel .pj-panel-foot:empty { display: none; }
+.pj-panel .pj-panel-foot:not(:has(button, a, input, p)) { display: none; }
 
 dialog.pj-dialog {
   width: calc(100% - 2 * var(--pj-space-4)); max-width: 30rem; border-radius: var(--pj-radius-md); box-shadow: var(--pj-shadow-dialog);

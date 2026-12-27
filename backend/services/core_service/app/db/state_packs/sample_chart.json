@@ -67,7 +67,7 @@
       "BUCKET:CURRENT": "4319001", "BUCKET:ARREAR": "4319001", "BUCKET:FEE": "4319001", "BUCKET:PENALTY": "4319002", "BUCKET:ADVANCE": "3504101",
       "MODE:CASH": "4501001", "MODE:CHEQUE": "4501002", "MODE:ONLINE": "4501003", "OPENING": "3101001", "REFUNDS_PAYABLE": "3508001", "SUSPENSE": "3509001",
       "AH-BPM-1101": "1406001", "AH-BPM-1102": "1405004", "AH-BPM-1103": "1405006", "AH-BPM-1104": "1405005", "AH-BPM-1105": "1405007", "AH-BPM-1106": "1406002",
-      "AH-BPM-1107": "1406002", "AH-BPM-1201": "1406003", "AH-BPM-3501": "3502003", "AH-BPM-3403": "3508001"
+      "AH-BPM-1107": "1406002", "AH-BPM-1108": "1406001", "AH-BPM-1109": "1406001", "AH-BPM-1110": "1406001", "AH-BPM-1111": "1406001", "AH-BPM-3401": "3401011", "AH-BPM-1201": "1406003", "AH-BPM-3501": "3502003", "AH-BPM-3403": "3508001"
     }},
     "FNC": {"fund": "GEN", "function": "REV", "bankHead": "4502101", "heads": {
       "BUCKET:CURRENT": "4320001", "BUCKET:ARREAR": "4320001", "BUCKET:FEE": "4320001", "BUCKET:PENALTY": "4320001", "BUCKET:ADVANCE": "3504101",
@@ -255,6 +255,7 @@
     ["3401001", "Water security deposits", "LIABILITY", "3400000", "", "DEPOSIT"],
     ["3401009", "Booking and road permit deposits", "LIABILITY", "3400000", "", "DEPOSIT"],
     ["3401010", "Advertisement deposits", "LIABILITY", "3400000", "", "DEPOSIT"],
+    ["3401011", "Tree planting deposits", "LIABILITY", "3400000", "", "DEPOSIT"],
     ["3401002", "Earnest money and contractor deposits", "LIABILITY", "3400000", "", "DEPOSIT"],
     ["3401003", "Retention money held from contractors", "LIABILITY", "3400000", "", "DEPOSIT"],
     ["3500000", "Other liabilities", "LIABILITY", "", "group", ""],

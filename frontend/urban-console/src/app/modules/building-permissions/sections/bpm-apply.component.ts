@@ -4,12 +4,14 @@ import { BpmService } from '../../../core/services/bpm.service';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { BpmApplication, BpmCheck, BpmFeeLine, BpmNoc, BpmPlanning, BpmRule, BpmSetup, ROUTE_VAR, errorText, routeIcon, routeText, rupees } from '../bpm-utils';
+import { BpmFact, FACT_LOOK, m3 } from '../bpm-site';
 import { BpmPlaceComponent, BpmPlaceFacts } from './bpm-place.component';
 
 interface Preview {
   route: string; routeWhy: string; scrutiny: BpmRule[]; scrutinyOk: boolean; nocs: BpmNoc[]; fee: number; feeLines: BpmFeeLine[];
   feesAreSample: boolean; rulesAreSample: boolean; checklist: BpmCheck[];
   planning?: BpmPlanning | null;
+  facts?: BpmFact[]; rain?: { needed: boolean; needM3: number; rechargeM3: number }; waste?: { needed: boolean; tonnes: number }; rera?: string | null;
 }
 
 /**
@@ -28,9 +30,10 @@ interface Preview {
         <span class="fnc-sent-icon"><app-icon name="ri-checkbox-circle-line" [size]="40"></app-icon></span>
         <h2>Application {{ a.appNo }} received</h2>
         <p>{{ a.projectName }} goes by <strong>{{ routeText(a.route).toLowerCase() }}</strong>.
-          {{ a.route === 'SINGLE_WINDOW' ? 'Pay the fee of ' + rupees(a.fee) + ' to send it for scrutiny and a site visit.' : 'Pay the fee of ' + rupees(a.fee) + ' and the permit is issued straight away.' }}</p>
+          {{ staff() ? 'The owner signs' : 'Sign' }} the undertakings{{ staff() ? '' : ' with a code on your phone' }}, then the fee of {{ rupees(a.fee) }} is paid {{ a.route === 'SINGLE_WINDOW' ? 'and it goes for scrutiny and a site visit.' : 'and the permit is issued straight away.' }}</p>
+        @if (p()?.rain?.needed || p()?.waste?.needed) { <p>{{ p()?.rain?.needed ? 'A rainwater design' : 'A building waste plan' }}{{ p()?.rain?.needed && p()?.waste?.needed ? ' and a building waste plan have' : ' has' }} to be sent as well. You find {{ p()?.rain?.needed && p()?.waste?.needed ? 'both forms' : 'the form' }} on the application.</p> }
         <div class="pj-btn-row">
-          <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit(staff() ? 'applications' : 'mine')">Pay and follow it</button>
+          <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit(staff() ? 'application/' + a.appNo : 'mine')">{{ staff() ? 'Open the application' : 'Sign and pay' }}</button>
           <button type="button" class="pj-btn pj-btn-tertiary" (click)="reset()">Apply for another</button>
         </div>
       </section>
@@ -44,6 +47,7 @@ interface Preview {
               <pj-field label="Name of the project"><input class="pj-input" name="pn" [(ngModel)]="m.projectName" required minlength="3" placeholder="For example Ravi Kumar residence" /></pj-field>
               <pj-field label="Address"><input class="pj-input" name="addr" [(ngModel)]="m.address" required minlength="5" /></pj-field>
               <pj-field label="Survey or plot number (optional)"><input class="pj-input" name="sv" [(ngModel)]="m.surveyNo" /></pj-field>
+              <pj-field label="Property or land number (optional)" hint="From the property tax bill. The owner and the plot are then looked up"><input class="pj-input" name="land" maxlength="60" [(ngModel)]="m.landNo" (ngModelChange)="changed()" /></pj-field>
               <pj-field label="Ward (optional)"><input class="pj-input short" type="number" name="ward" min="1" [(ngModel)]="m.wardNo" /></pj-field>
               <pj-field label="Land-use zone" [hint]="sure().zone ? 'Taken from the city plan' : 'As in the master plan'">
                 <select class="pj-input" name="zone" [disabled]="sure().zone" [(ngModel)]="m.zone" (ngModelChange)="changed()" required>
@@ -74,22 +78,36 @@ interface Preview {
               <pj-field label="Rear setback (m)"><input class="pj-input short" type="number" name="sr" min="0" step="any" [(ngModel)]="m.setbackRearM" (ngModelChange)="changed()" required /></pj-field>
               <pj-field label="Side setbacks (m)"><input class="pj-input short" type="number" name="ss" min="0" step="any" [(ngModel)]="m.setbackSideM" (ngModelChange)="changed()" required /></pj-field>
               <pj-field label="Parking slots"><input class="pj-input short" type="number" name="pk" min="0" [(ngModel)]="m.parkingSlots" (ngModelChange)="changed()" /></pj-field>
+              @if (homesAsked()) { <pj-field label="Number of homes"><input class="pj-input short" type="number" name="hm" min="1" [(ngModel)]="m.homes" (ngModelChange)="changed()" /></pj-field> }
+              <pj-field label="Borewell water a day (cubic metres)" hint="Leave empty if there is none"><input class="pj-input short" type="number" name="gw" min="0" step="any" [(ngModel)]="m.groundWaterM3" (ngModelChange)="changed()" /></pj-field>
             </div>
+            @if (saleAsked()) { <div class="pj-choices"><label class="pj-choice"><input type="checkbox" name="sale" [(ngModel)]="m.forSale" (ngModelChange)="changed()" /><span>Units will be sold<small class="pj-choice-help">Bigger projects for sale also need a RERA registration</small></span></label></div> }
           </section>
+
+          @if (setup()?.green; as g) {
+          <section class="ptx-home-panel">
+            <h2 class="fnc-sub">Green features, if you plan any</h2>
+            <p class="bpm-why">They are looked at when the building is finished. A rebate for something that was not built is paid back.</p>
+            <div class="pj-choices">@for (f of g.features; track f.code) { <label class="pj-choice"><input type="checkbox" [name]="'g_' + f.code" [(ngModel)]="m.green[f.code]" (ngModelChange)="changed()" /><span>{{ f.en }}<small class="pj-choice-help">{{ f.rebatePct }}% off the permit fee, or {{ f.floorAreaPct }}% more floor area</small></span></label> }</div>
+            @if (greenOn()) { <div class="pj-choices bpm-green-way" role="radiogroup" aria-label="What you want for them"><label class="pj-choice"><input type="radio" name="way" value="REBATE" [(ngModel)]="m.greenWay" (ngModelChange)="changed()" /><span>A lower permit fee<small class="pj-choice-help">At most {{ g.maxRebatePct }}% in all</small></span></label>
+              <label class="pj-choice"><input type="radio" name="way" value="FLOOR_AREA" [(ngModel)]="m.greenWay" (ngModelChange)="changed()" /><span>More floor area<small class="pj-choice-help">At most {{ g.maxFloorAreaPct }}% in all, where the city limits it</small></span></label></div> }
+          </section>
+          }
 
           <section class="ptx-home-panel">
             <h2 class="fnc-sub">Owner and architect</h2>
             <div class="wtr-form-grid">
-              <pj-field label="Name of the owner"><input class="pj-input" name="an" [(ngModel)]="m.applicantName" required minlength="2" /></pj-field>
+              <pj-field label="Name of the owner"><input class="pj-input" name="an" [(ngModel)]="m.applicantName" (ngModelChange)="changed()" required minlength="2" /></pj-field>
               <pj-field label="Mobile number" hint="10 digits"><input class="pj-input" name="mob" inputmode="numeric" pattern="[6-9][0-9]{9}" [(ngModel)]="m.applicantMobile" /></pj-field>
               <pj-field label="Architect or engineer (optional)"><input class="pj-input" name="arn" [(ngModel)]="m.architectName" /></pj-field>
-              <pj-field label="Their licence number (optional)"><input class="pj-input" name="arl" [(ngModel)]="m.architectLicence" /></pj-field>
+              <pj-field label="Their licence number (optional)"><input class="pj-input" name="arl" [(ngModel)]="m.architectLicence" (ngModelChange)="changed()" /></pj-field>
             </div>
             @if (p()?.route === 'INSTANT') {
               <label class="pj-choice bpm-selfcert"><input type="checkbox" name="self" [(ngModel)]="m.selfCertified" />
                 <span>I certify that the plan follows the building rules and that I own the plot. I understand the permit can be revoked and the building demolished if this is false.</span></label>
             }
             @if (error()) { <div class="ptx-alert error" role="alert">{{ error() }}</div> }
+            @if (blocked(); as b) { <p class="bpm-block-note"><app-icon name="ri-error-warning-line" [size]="18"></app-icon> {{ b }}</p> }
             @if (p() && !p()!.scrutinyOk) { <p class="bpm-block-note"><app-icon name="ri-error-warning-line" [size]="18"></app-icon> Fix the rules marked in red before sending.</p> }
             <div class="pj-btn-row"><button type="submit" class="pj-btn pj-btn-main" [disabled]="f.invalid || sending() || !canSend()">Send the application</button></div>
           </section>
@@ -121,6 +139,19 @@ interface Preview {
                 <h3 class="fnc-sub">NOCs needed</h3>
                 <ul class="bpm-nocs compact">
                   @for (n of x.nocs; track n.code) { <li><app-icon name="ri-file-copy-2-line" [size]="18"></app-icon><span><strong>{{ n.en }}</strong><small>{{ n.why }}</small></span></li> }
+                </ul>
+              }
+
+              @if (facts().length) {
+                <h3 class="fnc-sub">What the records say</h3>
+                <ul class="bpm-nocs compact bpm-facts-list">@for (f of facts(); track f.code) { <li [class]="look[f.state][0]"><app-icon [name]="look[f.state][1]" [size]="18"></app-icon><span>{{ f.text }}<small>{{ f.source }}</small></span></li> }</ul>
+              }
+              @if (x.rain?.needed || x.waste?.needed || x.rera) {
+                <h3 class="fnc-sub">Also needed</h3>
+                <ul class="bpm-nocs compact">
+                  @if (x.rain?.needed) { <li><app-icon name="ri-drop-line" [size]="18"></app-icon><span><strong>Rainwater harvesting</strong><small>Room for {{ cubic(x.rain!.needM3) }}; about {{ cubic(x.rain!.rechargeM3) }} go into the ground in a year</small></span></li> }
+                  @if (x.waste?.needed) { <li><app-icon name="ri-recycle-line" [size]="18"></app-icon><span><strong>Building waste plan</strong><small>About {{ x.waste!.tonnes.toLocaleString('en-IN') }} tonnes expected</small></span></li> }
+                  @if (x.rera) { <li><app-icon name="ri-government-line" [size]="18"></app-icon><span><strong>RERA registration</strong><small>For sale: {{ x.rera }}</small></span></li> }
                 </ul>
               }
 
@@ -160,6 +191,12 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
   readonly routeText = routeText;
   readonly routeIcon = routeIcon;
   readonly rupees = rupees;
+  readonly look = FACT_LOOK;
+  readonly cubic = m3;
+  /** Whether the owner's name fits the records is only said once a name was typed. */
+  readonly facts = computed(() => (this.p()?.facts ?? []).filter((f) => this.named() || !['OWNER', 'DEED'].includes(f.code)));
+  readonly blocked = computed(() => this.p()?.facts?.find((f) => f.state === 'NO')?.text || '');
+  private readonly named = signal(false);
   private timer?: ReturnType<typeof setTimeout>;
   m: any = this.blank();
 
@@ -174,7 +211,7 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
   private blank(): any {
     return { lat: null, lng: null, projectName: '', address: '', surveyNo: '', wardNo: null, zone: 'R', buildingUse: 'HOUSE', plotSqm: 200, roadWidthM: 9,
       nearWaterBody: false, approvedLayout: false, heightM: 9, floors: 3, cellars: 0, groundCoverSqm: 120, builtUpSqm: 330, setbackFrontM: 3, setbackRearM: 1.5,
-      setbackSideM: 1.5, parkingSlots: 1, applicantName: '', applicantMobile: '', architectName: '', architectLicence: '', selfCertified: false };
+      setbackSideM: 1.5, parkingSlots: 1, applicantName: '', applicantMobile: '', architectName: '', architectLicence: '', selfCertified: false, landNo: '', homes: null, forSale: false, groundWaterM3: null, green: {}, greenWay: 'REBATE' };
   }
 
   routeVar(r: string): string {
@@ -187,10 +224,23 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
 
   canSend(): boolean {
     const x = this.p();
-    return !!x && x.scrutinyOk && (x.route !== 'INSTANT' || this.m.selfCertified);
+    return !!x && x.scrutinyOk && !this.blocked() && (x.route !== 'INSTANT' || this.m.selfCertified);
+  }
+
+  homesAsked(): boolean {
+    return ['APARTMENT', 'MIXED'].includes(this.m.buildingUse);
+  }
+
+  saleAsked(): boolean {
+    return !!this.setup()?.rera?.uses.includes(this.m.buildingUse);
+  }
+
+  greenOn(): string[] {
+    return Object.keys(this.m.green).filter((k) => this.m.green[k]);
   }
 
   changed(): void {
+    this.named.set(!!this.m.applicantName?.trim());
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.bpm.post<Preview>('/preview', this.body(true)).subscribe({ next: (x) => this.p.set(x), error: () => this.p.set(null) });
@@ -222,7 +272,8 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
       builtUpSqm: n(m.builtUpSqm, 1) || 1, setbackFrontM: n(m.setbackFrontM), setbackRearM: n(m.setbackRearM), setbackSideM: n(m.setbackSideM),
       parkingSlots: n(m.parkingSlots), applicantName: preview ? m.applicantName || 'Preview' : m.applicantName,
       applicantMobile: m.applicantMobile || null, architectName: m.architectName || null, architectLicence: m.architectLicence || null,
-      selfCertified: !!m.selfCertified,
+      selfCertified: !!m.selfCertified, landNo: m.landNo?.trim() || null, homes: this.homesAsked() && m.homes ? Math.round(Number(m.homes)) : null, forSale: this.saleAsked() && !!m.forSale,
+      groundWaterM3: m.groundWaterM3 ? Number(m.groundWaterM3) : null, green: this.greenOn().length ? { way: m.greenWay, features: this.greenOn() } : null,
     };
   }
 

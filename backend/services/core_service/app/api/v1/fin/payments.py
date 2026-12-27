@@ -150,7 +150,7 @@ async def _labour_cess_waiting(db, ctx, search, ids, skip, limit):
     if head is None or fund is None:
         return [], 0
     L, R = module.ledger, BpmCessRemit
-    unposted = select(BpmCessItem.remit_id).join(L, L.ref_no == BpmCessItem.app_no).where(BpmCessItem.tenant_id == ctx.tenant_id, L.tenant_id == ctx.tenant_id, L.component == "LABOUR_CESS",
+    unposted = select(BpmCessItem.remit_id).join(L, or_(L.ref_no == BpmCessItem.app_no, BpmCessItem.app_no.like(L.ref_no.concat("/%")))).where(BpmCessItem.tenant_id == ctx.tenant_id, L.tenant_id == ctx.tenant_id, L.component == "LABOUR_CESS",
                                                                                          module._unposted(ctx.tenant_id))
     stmt = select(R).where(R.tenant_id == ctx.tenant_id, R.id.notin_(_taken(ctx, "LABCESS")), R.id.notin_(unposted))
     if ids is not None:

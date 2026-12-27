@@ -84,10 +84,12 @@ def test_what_the_map_knows_counts(run):
         await api.post("/areas", PLANNER, {"kind": "MONUMENT", "name": "Test Tower", "surveyed": True, "geometry": block(W, X + 40, Y, 10, 10)})
         now = await api.get(f"/applications/{waiting['appNo']}", CITIZEN, base=B)
         assert now["status"] == "FEE_DUE" and not now["scrutinyOk"] and now["route"] == "SINGLE_WINDOW"
+        await signed(api, waiting["appNo"])
         await api.post(f"/applications/{waiting['appNo']}/pay", CITIZEN, {}, 409, base=B)
 
         # an application already decided is left alone
         done = await apply(**near_lake, projectName="Approved already")
+        await signed(api, done["appNo"])
         await api.post(f"/applications/{done['appNo']}/pay", CITIZEN, {}, base=B)
         await api.post("/areas", PLANNER, {"kind": "MONUMENT", "name": "Test Arch", "surveyed": True, "geometry": block(W, X + 340, Y, 10, 10)})
         after = await api.get(f"/applications/{done['appNo']}", CITIZEN, base=B)

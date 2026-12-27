@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ptx_calc import money
+from app.db.bpm_site_models import BpmChange, BpmDetail, BpmRain, BpmStageNotice, BpmTreeCase, BpmVisit
 from app.db.bpm_work_models import BpmAppeal, BpmCompletion, BpmLedger, BpmMortgage, BpmNocRequest, BpmObjection, BpmRefund, BpmShortfall
 
 DAY = datetime.timedelta(days=1)
@@ -24,6 +25,12 @@ class More:
     objections: List[BpmObjection] = field(default_factory=list)
     completions: List[BpmCompletion] = field(default_factory=list)
     refunds: List[BpmRefund] = field(default_factory=list)
+    visits: List[BpmVisit] = field(default_factory=list)
+    notices: List[BpmStageNotice] = field(default_factory=list)
+    changes: List[BpmChange] = field(default_factory=list)
+    trees: List[BpmTreeCase] = field(default_factory=list)
+    detail: Optional[BpmDetail] = None  # None: an application from before the site rules came in
+    rain: Optional[BpmRain] = None
     mortgage: Optional[BpmMortgage] = None
     penalty_owed: Optional[Decimal] = None  # None: nothing about a penalty is in the books (an application from before them)
 
@@ -54,11 +61,13 @@ async def more_of(db: AsyncSession, tenant_id: str, numbers: Iterable[str]) -> D
     if not numbers:
         return out
     for model, name, order in ((BpmNocRequest, "requests", BpmNocRequest.asked_at), (BpmShortfall, "shortfalls", BpmShortfall.raised_at), (BpmAppeal, "appeals", BpmAppeal.filed_at),
-                               (BpmObjection, "objections", BpmObjection.filed_at), (BpmCompletion, "completions", BpmCompletion.notice_at)):
+                               (BpmObjection, "objections", BpmObjection.filed_at), (BpmCompletion, "completions", BpmCompletion.notice_at), (BpmVisit, "visits", BpmVisit.at),
+                               (BpmStageNotice, "notices", BpmStageNotice.given_at), (BpmChange, "changes", BpmChange.asked_at), (BpmTreeCase, "trees", BpmTreeCase.asked_at)):
         for row in (await db.execute(select(model).where(model.tenant_id == tenant_id, model.app_no.in_(numbers)).order_by(order, model.id))).scalars().all():
             getattr(out[row.app_no], name).append(row)
-    for row in (await db.execute(select(BpmMortgage).where(BpmMortgage.tenant_id == tenant_id, BpmMortgage.app_no.in_(numbers)))).scalars().all():
-        out[row.app_no].mortgage = row
+    for model, name in ((BpmMortgage, "mortgage"), (BpmDetail, "detail"), (BpmRain, "rain")):
+        for row in (await db.execute(select(model).where(model.tenant_id == tenant_id, model.app_no.in_(numbers)))).scalars().all():
+            setattr(out[row.app_no], name, row)
     for row in (await db.execute(select(BpmRefund).where(BpmRefund.tenant_id == tenant_id, BpmRefund.ref_no.in_(numbers)).order_by(BpmRefund.asked_at))).scalars().all():
         out[row.ref_no].refunds.append(row)
     L = BpmLedger

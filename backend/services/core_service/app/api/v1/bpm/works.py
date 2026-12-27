@@ -27,7 +27,10 @@ from .files import need_files
 from .more import More, loads, more_of
 from .money import impose_penalty
 from .nocs import ask_final_fire
-from .rules import Ctx, add_event, bpm_ctx, certificate_waits, completion_view, describe, get_app, iso, mortgage_view, need_staff, needs_fire, next_number, rupees, settings_of, tell_all
+from .rain import ask_inspection
+from .rules import Ctx, add_event, bpm_ctx, certificate_waits, completion_view, describe, get_app, iso, mortgage_view, need_staff, need_visitor, needs_fire, next_number, rupees, settings_of, tell_all
+from .site import green_checks
+from .visits import SpotIn, apart, record_visit
 
 router = APIRouter()
 
@@ -164,6 +167,8 @@ async def give_notice(no: str, p: CompletionIn, ctx: Ctx = Depends(bpm_ctx), db:
     add_event(a, ctx.name, "COMPLETION_NOTICE", f"{'The building' if p.kind == 'FULL' else part} is finished: {c.declared_sqm:g} sq m in {len(p.units)} unit{'' if len(p.units) == 1 else 's'}. Certificate due by {c.due_at:%d %b %Y}")
     if needs_fire(a):
         await ask_final_fire(db, a, s, c)
+    if p.kind == "FULL" and ask_inspection(x.rain, s):
+        add_event(a, ctx.name, "RAIN_READY", f"Rainwater structure to be inspected with the building, by {x.rain.due_at:%d %b %Y}")
     await db.commit()
     return await tell_all(db, a, s, ctx)
 
@@ -180,6 +185,7 @@ class InspectIn(CamelModel):
     side_m: float = Field(ge=0, le=200)
     checks: Dict[str, bool]
     photos: List[str] = Field(default_factory=list, max_length=10)
+    spot: Optional[SpotIn] = None
     remark: Optional[str] = Field(None, max_length=1000)
     conditions: Optional[str] = Field(None, max_length=1000)
 
@@ -207,18 +213,22 @@ def deviations(s: Dict[str, Any], a: BpmApplication, before_sqm: float, m: Inspe
 @router.post("/applications/{no}/completion/inspect")
 async def inspect(no: str, p: InspectIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_write_db)):
     from .replies import refer
-    need_staff(ctx)
-    a, s = await get_app(db, ctx, no, lock=True), await settings_of(db, ctx.tenant_id)
+    need_visitor(ctx)
+    a, s = await get_app(db, ctx, no, lock=True, visit=True), await settings_of(db, ctx.tenant_id)
     x = (await more_of(db, ctx.tenant_id, [no]))[no]
     c = x.notice
     if c is None or a.status != "CONSTRUCTION":
         raise conflict("No completion notice is waiting for an inspection.")
-    wanted = [k["code"] for k in s["completion"]["checks"]]
+    points = s["completion"]["checks"] + green_checks(s, x)
+    wanted = [k["code"] for k in points]
     if any(k not in p.checks for k in wanted):
         raise bad_request("Answer every point of the checklist.")
+    v, far = await record_visit(db, ctx, a, s, x, "FINISHED", p.spot, p.photos, facts={"builtUpSqm": p.built_up_sqm, "heightM": p.height_m}, ref=c.id)
+    if far and not (p.remark or "").strip():
+        raise bad_request(f"You are {apart(v.away_m)} from the building. Go closer, or write why it is recorded from here.")
     before = sum((loads(d.measured_json, {}) or {}).get("builtUpSqm", 0) for d in x.completions if d.state == "ISSUED")
     rows = deviations(s, a, before, p)
-    missing = [k["en"] for k in s["completion"]["checks"] if not p.checks[k["code"]]]
+    missing = [k["en"] for k in points if not p.checks[k["code"]]]
     beyond = [r for r in rows if r["state"] == "BEYOND"]
     # extra area charged at a stage inspection or an earlier certificate is not charged a second time
     stage = sum(Decimal(str(y.get("penalty") or 0)) for y in loads(a.stages_json, []))
@@ -270,7 +280,7 @@ async def issue(db: AsyncSession, ctx: Ctx, a: BpmApplication, s: Dict[str, Any]
 @router.get("/completions")
 async def completions(search: Optional[str] = Query(None), state: Optional[str] = Query(None), skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100), ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
     """Finished buildings waiting for a certificate, the one due first on top, and certificates given."""
-    need_staff(ctx)
+    need_visitor(ctx)
     C, A = BpmCompletion, BpmApplication
     base = select(C, A).join(A, A.app_no == C.app_no).where(C.tenant_id == ctx.tenant_id, A.tenant_id == ctx.tenant_id)
     if search and search.strip():
@@ -294,13 +304,17 @@ async def cess_sent(db: AsyncSession, a: BpmApplication) -> bool:
 
 
 async def _cess_waiting(db: AsyncSession, tenant_id: str, upto: datetime.date) -> List[Any]:
-    """[(application, amount, day it was collected)] not sent yet. A refund that is asked for or given keeps its cess back."""
+    """[(application, amount, day it was collected)] not sent yet: a revised plan can add to what was sent before. A refund that is asked for or given keeps its cess back."""
     from app.db.bpm_work_models import BpmRefund
-    L, held = BpmLedger, select(BpmRefund.ref_no).where(BpmRefund.tenant_id == tenant_id, BpmRefund.state.in_(("ASKED", "APPROVED")))
-    rows = (await db.execute(select(L.ref_no, func.sum(L.amount), func.min(L.entry_date)).where(
-        L.tenant_id == tenant_id, L.component == "LABOUR_CESS", L.txn_type == "PAYMENT", L.entry_date <= upto, L.ref_no.notin_(held),
-        L.ref_no.notin_(select(BpmCessItem.app_no).where(BpmCessItem.tenant_id == tenant_id))).group_by(L.ref_no).order_by(func.min(L.entry_date)))).all()
-    return [(no, -money(total), day) for no, total, day in rows if -money(total) > 0]
+    L, held = BpmLedger, select(BpmRefund.ref_no).where(BpmRefund.tenant_id == tenant_id, BpmRefund.state.in_(("ASKED", "APPROVED")), ~BpmRefund.parts_json.contains("TREE_DEPOSIT"))
+    sent: Dict[str, Decimal] = {}
+    for key, amount in (await db.execute(select(BpmCessItem.app_no, BpmCessItem.amount).where(BpmCessItem.tenant_id == tenant_id))).all():
+        no = key.split("/")[0]
+        sent[no] = sent.get(no, Decimal("0")) + money(amount)
+    rows = (await db.execute(select(L.ref_no, func.sum(L.amount), func.min(L.entry_date), func.max(L.entry_date)).where(
+        L.tenant_id == tenant_id, L.component == "LABOUR_CESS", L.txn_type == "PAYMENT", L.entry_date <= upto, L.ref_no.notin_(held)).group_by(L.ref_no).order_by(func.min(L.entry_date)))).all()
+    left = [(no, -money(total) - sent.get(no, Decimal("0")), last if no in sent else first) for no, total, first, last in rows]
+    return [row for row in left if row[1] > 0]
 
 
 class CessIn(CamelModel):
@@ -339,6 +353,7 @@ async def send_cess(p: CessIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = D
     db.add(r)
     await db.flush()
     for no, amount, _ in waiting:
-        db.add(BpmCessItem(tenant_id=ctx.tenant_id, app_no=no, remit_id=r.id, amount=amount))
+        before = await db.scalar(select(func.count()).select_from(BpmCessItem).where(BpmCessItem.tenant_id == ctx.tenant_id, or_(BpmCessItem.app_no == no, BpmCessItem.app_no.like(f"{no}/%"))))
+        db.add(BpmCessItem(tenant_id=ctx.tenant_id, app_no=f"{no}/{before + 1}" if before else no, remit_id=r.id, amount=amount))
     await db.commit()
     return {"remitNo": r.remit_no, "amount": r.amount, "message": f"{inr(r.amount)} from {len(waiting)} permit{'' if len(waiting) == 1 else 's'} is with Finance to be paid to the welfare board."}

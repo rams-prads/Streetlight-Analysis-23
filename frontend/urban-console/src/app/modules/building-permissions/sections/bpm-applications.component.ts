@@ -3,15 +3,19 @@ import { FormsModule } from '@angular/forms';
 import { Page } from '../../../core/models/ptx.model';
 import { BpmService } from '../../../core/services/bpm.service';
 import { Ask, AskDialogComponent } from '../../../shared/register';
+import { moneyExact } from '../../../shared/format/pj-format';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PtxOutcome, PtxOutcomeComponent, PtxRegister } from '../../property-tax/shared/ptx-register';
 import {
   BpmApplication, BpmSetup, ROUTES, ROUTE_VAR, STATUSES, actionText, bpmNext, bpmTrack, dateTimeText, dayText, errorText, routeIcon, routeText, rupees, sqm,
-  statusText, statusTone,
+  statusText, statusTone, toPay, BpmStepButton,
 } from '../bpm-utils';
 import { BpmCompletionComponent } from '../dialogs/bpm-completion.component';
+import { BpmSignComponent } from '../dialogs/bpm-sign.component';
 import { BpmCaseComponent } from '../parts/bpm-case.component';
+import { RouterLink } from '@angular/router';
+import { BpmStepsBarComponent } from '../parts/bpm-steps-bar.component';
 import { revokeAsk, stepButtons } from '../bpm-steps';
 
 const VIEW_TEXT: { [v: string]: string } = {
@@ -30,7 +34,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
 @Component({
   selector: 'app-bpm-applications',
   standalone: true,
-  imports: [FormsModule, ...PJ_UI, PtxOutcomeComponent, IconComponent, AskDialogComponent, BpmCompletionComponent, BpmCaseComponent],
+  imports: [FormsModule, RouterLink, ...PJ_UI, PtxOutcomeComponent, IconComponent, AskDialogComponent, BpmCompletionComponent, BpmCaseComponent, BpmSignComponent, BpmStepsBarComponent],
   template: `
     @let r = list;
     <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
@@ -125,21 +129,6 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                 <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main fnc-big" [disabled]="!when" (click)="act('SCHEDULE')">Book the site visit</button>
                   <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
               }
-              @case ('inspect') {
-                <p class="fnc-next-note">Tick each check that was in order, in the site and documents list below.</p>
-                <pj-field label="What was seen on site (optional)"><textarea class="pj-input" rows="2" [(ngModel)]="remark"></textarea></pj-field>
-                <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('INSPECT')">Save the inspection</button>
-                  <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
-              }
-              @case ('stage') {
-                <pj-field [label]="(a.nextStage?.measures === 'groundCover' ? 'Footprint' : 'Built-up area') + ' measured on site (sq m)'"
-                  [hint]="'The plan allows ' + sqm(a.nextStage?.measures === 'groundCover' ? a.groundCoverSqm : a.builtUpSqm) + '; up to 5% more is tolerated'">
-                  <input class="pj-input short" type="number" min="1" step="any" [(ngModel)]="measured" />
-                </pj-field>
-                <pj-field label="Remark (optional)"><textarea class="pj-input" rows="2" [(ngModel)]="remark"></textarea></pj-field>
-                <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main fnc-big" [disabled]="!measured" (click)="act('STAGE')">Save the {{ a.nextStage?.en?.toLowerCase() }} check</button>
-                  <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
-              }
               @case ('reject') {
                 <pj-field label="Why it is rejected (the owner reads this)"><textarea class="pj-input" rows="2" [(ngModel)]="remark"></textarea></pj-field>
                 <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-danger fnc-big" [disabled]="!remark.trim()" (click)="act('REJECT')">Reject the application</button>
@@ -147,20 +136,18 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
               }
               @default {
                 <div class="pj-btn-row">
-                  @if (can.pay) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="pay()"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ rupees(a.status === 'FEE_DUE' ? a.fee : a.penaltyDue) }}</button> }
+                  @if (can.pay) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="pay()"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ money(toPay(a).amount) }}</button> }
                   @if (can.oc) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('OC')"><app-icon name="ri-home-smile-line" [size]="20"></app-icon> {{ certificateText(a) }}</button> }
-                  @for (b of steps(a); track b.text) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="b.main" [class.pj-btn-secondary]="!b.main" (click)="b.complete ? finishing.set(a) : asking.set(b.ask!())"><app-icon [name]="b.icon" [size]="20"></app-icon> {{ b.text }}</button> }
+                  @if (a.objectionsOpen && !setup()!.field) { <a class="pj-btn pj-btn-main fnc-big" routerLink="/modules/bpm/objections" [queryParams]="{ search: a.appNo }"><app-icon name="ri-discuss-line" [size]="20"></app-icon> Answer the objection</a> }
+                  <app-bpm-steps-bar [steps]="steps(a)" [keep]="1" (pick)="step($event, a)" />
                   @if (can.approve) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('APPROVE')"><app-icon name="ri-file-shield-2-line" [size]="20"></app-icon> Issue the building permit</button> }
                   @if (can.schedule) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="mode.set('schedule')"><app-icon name="ri-calendar-event-line" [size]="20"></app-icon> Book the site visit</button> }
-                  @if (can.inspect) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!a.inspectedAt" [class.pj-btn-secondary]="!!a.inspectedAt" (click)="startInspect(a)"><app-icon name="ri-clipboard-line" [size]="20"></app-icon> {{ a.inspectedAt ? 'Inspect again' : 'Record the site visit' }}</button> }
-                  @if (can.commence) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('COMMENCE')"><app-icon name="ri-hammer-line" [size]="20"></app-icon> Record work started</button> }
-                  @if (can.stage) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!can.inspectFinished" [class.pj-btn-secondary]="can.inspectFinished" (click)="startStage()"><app-icon name="ri-ruler-2-line" [size]="20"></app-icon> Inspect the {{ a.nextStage?.en?.toLowerCase() }}</button> }
                   @if (a.permitNo) { <button type="button" class="pj-btn pj-btn-secondary fnc-big" (click)="permit.emit(a.appNo)"><app-icon name="ri-file-text-line" [size]="20"></app-icon> {{ hasCertificate(a) ? 'View the certificates' : 'View the permit' }}</button> }
                   @if (can.reject) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('reject')">Reject</button> }
                   @if (can.postcheck) { <button type="button" class="pj-btn pj-btn-secondary fnc-big" (click)="act('POSTCHECK')"><app-icon name="ri-search-eye-line" [size]="20"></app-icon> Plan verified on site</button> }
                   @if (can.revoke) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="asking.set(revokeAsk(a))">Revoke the permit</button> }
                 </div>
-                @if (can.pay) { <p class="fnc-next-note">Test system: payments go through a stand-in gateway and no money moves.</p> }
+                @if (can.pay) { <p class="fnc-next-note">{{ money(toPay(a).amount) }} is for {{ toPay(a).what }}. Test system: payments go through a stand-in gateway and no money moves.</p> }
               }
             }
           }
@@ -213,7 +200,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
           </ul>
         </section>
 
-        <app-bpm-case [a]="a" (ask)="asking.set($event)" />
+        <app-bpm-case [a]="a" [staff]="!setup()!.field" (ask)="asking.set($event)" />
 
         @if (a.route === 'SINGLE_WINDOW') {
           <section class="fnc-block" aria-labelledby="bpm-site">
@@ -224,16 +211,12 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
             <ul class="fnc-checks">
               @for (c of a.checklist; track c.code) {
                 <li [class.ok]="c.ok === true" [class.no]="c.ok === false">
-                  @if (mode() === 'inspect') {
-                    <label class="pj-choice"><input type="checkbox" [(ngModel)]="ticks[c.code]" /><span>{{ c.en }}</span></label>
-                  } @else {
-                    <span class="fnc-check-icon" aria-hidden="true"><app-icon [name]="c.ok === true ? 'ri-checkbox-circle-fill' : c.ok === false ? 'ri-close-circle-fill' : 'ri-checkbox-blank-circle-line'" [size]="22"></app-icon></span>
-                    <span>{{ c.en }}</span><span class="pj-sr-only">{{ c.ok === true ? 'in order' : c.ok === false ? 'not in order' : 'not checked yet' }}</span>
-                  }
+                  <span class="fnc-check-icon" aria-hidden="true"><app-icon [name]="c.ok === true ? 'ri-checkbox-circle-fill' : c.ok === false ? 'ri-close-circle-fill' : 'ri-checkbox-blank-circle-line'" [size]="22"></app-icon></span>
+                  <span>{{ c.en }}</span><span class="pj-sr-only">{{ c.ok === true ? 'in order' : c.ok === false ? 'not in order' : 'not checked yet' }}</span>
                 </li>
               }
             </ul>
-            @if (a.inspectionRemark && mode() !== 'inspect') { <p class="fnc-remark"><app-icon name="ri-chat-quote-line" [size]="18"></app-icon> {{ a.inspectionRemark }}</p> }
+            @if (a.inspectionRemark) { <p class="fnc-remark"><app-icon name="ri-chat-quote-line" [size]="18"></app-icon> {{ a.inspectionRemark }}</p> }
           </section>
         }
 
@@ -294,6 +277,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
       <!-- inside the panel: an open panel makes everything outside it unreachable -->
       @if (asking(); as q) { <pj-ask [ask]="q" [api]="bpm.at(open()?.appNo || '')" (closed)="answered($event)" /> }
       @if (finishing(); as f) { <app-bpm-completion [a]="f" (closed)="answered($event)" /> }
+      @if (signing(); as g) { <app-bpm-sign [a]="g" [staff]="true" (closed)="answered($event)" /> }
     </pj-side-panel>
   `,
 })
@@ -306,17 +290,18 @@ export class BpmApplicationsComponent implements OnInit {
   readonly setup = signal<BpmSetup | null>(null);
   readonly asking = signal<Ask | null>(null);
   readonly finishing = signal<BpmApplication | null>(null);
+  readonly signing = signal<BpmApplication | null>(null);
+  readonly toPay = toPay;
+  readonly money = moneyExact;
   readonly revokeAsk = revokeAsk;
   readonly notice = signal<PtxOutcome | null>(null);
   readonly open = signal<BpmApplication | null>(null);
-  readonly mode = signal<'' | 'schedule' | 'inspect' | 'stage' | 'reject'>('');
+  readonly mode = signal<'' | 'schedule' | 'reject'>('');
   list!: PtxRegister<BpmApplication>;
   readonly stages = STATUSES;
   readonly routes = ROUTES;
-  ticks: { [code: string]: boolean } = {};
   when = '';
   remark = '';
-  measured: number | null = null;
   readonly statusText = statusText;
   readonly statusTone = statusTone;
   readonly routeText = routeText;
@@ -343,7 +328,13 @@ export class BpmApplicationsComponent implements OnInit {
 
   steps(a: BpmApplication) {
     const s = this.setup();
-    return s ? stepButtons(a, s) : [];
+    return s ? stepButtons(a, s, this.bpm.at(a.appNo)) : [];
+  }
+
+  step(b: BpmStepButton, a: BpmApplication): void {
+    if (b.sign) this.signing.set(a);
+    else if (b.complete) this.finishing.set(a);
+    else this.asking.set(b.ask!());
   }
 
   hasCertificate(a: BpmApplication): boolean {
@@ -359,6 +350,7 @@ export class BpmApplicationsComponent implements OnInit {
   answered(done: { text: string; answer: any } | null): void {
     this.asking.set(null);
     this.finishing.set(null);
+    this.signing.set(null);
     if (!done) return;
     this.done(done.answer?.appNo && done.answer?.events ? done.answer : this.open()!, done.text);
     this.refresh();
@@ -397,25 +389,13 @@ export class BpmApplicationsComponent implements OnInit {
     this.bpm.get<BpmApplication>(`/applications/${a.appNo}`).subscribe({ next: (full) => this.open.set(full) });
   }
 
-  startInspect(a: BpmApplication): void {
-    this.ticks = Object.fromEntries(a.checklist.map((c) => [c.code, c.ok === true]));
-    this.remark = '';
-    this.mode.set('inspect');
-  }
-
-  startStage(): void {
-    this.measured = null;
-    this.remark = '';
-    this.mode.set('stage');
-  }
-
   pay(): void {
     const a = this.open();
     if (!a) return;
-    const penalty = a.status !== 'FEE_DUE' && a.penaltyDue;
+    const later = a.status !== 'FEE_DUE' && toPay(a);
     this.bpm.post<BpmApplication>(`/applications/${a.appNo}/pay`).subscribe({
       next: (x) => {
-        this.done(x, penalty ? `${rupees(penalty)} paid.` : x.permitNo ? `Paid ${rupees(x.fee)}. Permit ${x.permitNo} issued straight away.` : `Paid ${rupees(x.fee)}. The plan goes to scrutiny next.`);
+        this.done(x, later ? `${moneyExact(later.amount)} paid for ${later.what}.` : x.permitNo ? `Paid ${rupees(x.fee)}. Permit ${x.permitNo} issued straight away.` : `Paid ${rupees(x.fee)}. The plan goes to scrutiny next.`);
         this.refresh();
       },
       error: (e) => this.notice.set({ tone: 'error', text: errorText(e) }),
@@ -427,19 +407,14 @@ export class BpmApplicationsComponent implements OnInit {
     if (!a) return;
     const body: any = { action, remark: this.remark };
     if (action === 'SCHEDULE') body.inspectionAt = new Date(this.when).toISOString();
-    if (action === 'INSPECT') body.checklist = this.ticks;
-    if (action === 'STAGE') body.measuredSqm = Number(this.measured);
     this.bpm.post<BpmApplication>(`/applications/${a.appNo}/actions`, body).subscribe({
       next: (x) => {
-        const last = x.stages[x.stages.length - 1], had = new Set(a.completions.filter((c) => c.state === 'ISSUED').map((c) => c.id));
+        const had = new Set(a.completions.filter((c) => c.state === 'ISSUED').map((c) => c.id));
         const issued = x.completions.find((c) => c.state === 'ISSUED' && !had.has(c.id));
         const text: { [k: string]: string } = {
           SCHEDULE: `Site inspection booked for ${dateTimeText(x.inspectionAt)}.`,
-          INSPECT: x.checklist.every((c) => c.ok) ? 'Site visit saved: everything is in order.' : 'Site visit saved. Some checks failed.',
           APPROVE: `Building permit ${x.permitNo} issued, valid until ${dayText(x.validUntil)}.`,
           REJECT: 'Application rejected. The owner is told why.',
-          COMMENCE: 'Work start recorded. Stage inspections follow.',
-          STAGE: last?.ok ? `${last.en} matches the plan (${last.deviationPct}%).` : `${last?.en}: ${last?.deviationPct}% over the plan. Penalty ${rupees(last?.penalty)}.`,
           OC: x.ocNo ? `Occupancy certificate ${x.ocNo} issued.` : `Certificate ${issued?.certificateNo} issued for ${issued?.partName}.`,
           POSTCHECK: 'Self-certified plan verified on site.',
         };

@@ -52,11 +52,11 @@ export class BpmService {
     return this.track(this.http.put<T>(`${this.baseUrl}${path}`, body, { headers: this.headers() }));
   }
 
-  /** Puts a photo or a PDF on one application; what comes back names it. */
-  upload(blob: Blob, name: string, appNo = ''): Observable<{ ref: string }> {
+  /** Puts a photo or a PDF on one application, or on what a path names (`/rain/…`); what comes back names it. */
+  upload(blob: Blob, name: string, to = ''): Observable<{ ref: string }> {
     const form = new FormData();
     form.append('file', blob, name);
-    return this.track(this.http.post<{ ref: string }>(`${this.baseUrl}/applications/${encodeURIComponent(appNo)}/files`, form, { headers: this.headers(false) }));
+    return this.track(this.http.post<{ ref: string }>(`${this.baseUrl}${to.startsWith('/') ? to : '/applications/' + encodeURIComponent(to)}/files`, form, { headers: this.headers(false) }));
   }
 
   file(ref: string): Observable<Blob> {
@@ -67,7 +67,7 @@ export class BpmService {
   at(appNo: string): RegisterApi {
     return {
       get: (path, query) => this.get(path, query), post: (path, body) => this.post(path, body), put: (path, body) => this.put(path, body),
-      upload: (blob, name) => this.upload(blob, name, appNo),
+      upload: (blob, name, to) => this.upload(blob, name, to || appNo),
     };
   }
 }

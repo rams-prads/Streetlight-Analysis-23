@@ -238,10 +238,16 @@ async def scenario():
                 r = await client.post("/api/v1/bpm/applications", headers=api.h(ADMIN), json=house)
                 assert r.status_code == 200, r.text
                 no = r.json()["appNo"]
-                for _ in range(12):
+                pit = {"parts": [{"kind": "PIT", "count": 1, "acrossM": 2, "wideM": 2, "deepM": 2.5}], "firstFlush": True}  # a building over 200 sq m keeps its rain
+                for _ in range(16):
                     a = (await client.get(f"/api/v1/bpm/applications/{no}", headers=api.h(ADMIN))).json()
                     if a["can"]["oc"]:
                         break
+                    step = ("sign", {"onPaper": True}) if a["can"]["sign"] else ("rain", {**pit, "engineerLicence": "TS/ENG/0412"}) if a["site"]["rain"]["state"] == "NONE" else ("rain/inspect", {**pit, "works": True}) if a["can"]["inspectRain"] else None
+                    if step:
+                        r = await client.post(f"/api/v1/bpm/applications/{no}/{step[0]}", headers=api.h(ADMIN), json=step[1])
+                        assert r.status_code == 200, r.text
+                        continue
                     if a["can"]["pay"]:
                         r = await client.post(f"/api/v1/bpm/applications/{no}/pay", headers=api.h(ADMIN), json={})
                         assert r.status_code == 200, r.text

@@ -180,7 +180,7 @@ export class UchCityMapComponent implements AfterViewInit, OnDestroy {
     const all = this.marks();
     if (!all.length || !this.map) return;
     const xs = all.map((m) => m.lng), ys = all.map((m) => m.lat);
-    this.map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 64, maxZoom: 15.5, duration });
+    this.map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: { top: 64, bottom: 64, left: 64, right: 112 }, maxZoom: 15.5, duration });
   }
 
   private calm(): boolean {

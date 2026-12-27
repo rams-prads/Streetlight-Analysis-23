@@ -56,7 +56,8 @@ def _head_query(ctx: FinContext, search: Optional[str], head_type: Optional[str]
 
 def module_balance_heads(tenant_id: str):
     """Accounts that carry a module's balances. Only that module's postings belong in them, or the control check differs."""
-    return select(FinHeadMap.account_head_id).where(FinHeadMap.tenant_id == tenant_id, FinHeadMap.source_code.like("BUCKET:%"))
+    held = select(FinAccountHead.id).where(FinAccountHead.tenant_id == tenant_id, FinAccountHead.kind == "DEPOSIT")
+    return select(FinHeadMap.account_head_id).where(FinHeadMap.tenant_id == tenant_id, or_(FinHeadMap.source_code.like("BUCKET:%"), FinHeadMap.account_head_id.in_(held)))
 
 
 def spendable_heads():

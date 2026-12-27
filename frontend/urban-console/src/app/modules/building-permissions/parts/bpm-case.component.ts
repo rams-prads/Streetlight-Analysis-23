@@ -7,6 +7,7 @@ import { Ask } from '../../../shared/register';
 import { PJ_UI, PjTone } from '../../../shared/ui';
 import { askAgainAsk, nocAnswerAsk } from '../bpm-steps';
 import { BpmApplication, BpmCompletion, BpmNoc, dayText, errorText, sqm } from '../bpm-utils';
+import { BpmSitePartComponent } from './bpm-site-part.component';
 
 const NOC: Record<string, [string, string, string]> = {
   RECEIVED: ['ok', 'ri-checkbox-circle-fill', 'In'], DEEMED: ['ok', 'ri-checkbox-circle-fill', 'Taken as given'], REFUSED: ['no', 'ri-close-circle-fill', 'Refused'], ASKED: ['', 'ri-time-line', 'Asked'], NOT_ASKED: ['', 'ri-time-line', 'Asked once the fee is paid'],
@@ -21,7 +22,7 @@ const MORTGAGE: Record<string, [string, PjTone]> = { DUE: ['To give', 'pending']
 @Component({
   selector: 'app-bpm-case',
   standalone: true,
-  imports: [...PJ_UI, IconComponent, FeeLinesComponent],
+  imports: [...PJ_UI, IconComponent, FeeLinesComponent, BpmSitePartComponent],
   template: `
     @let x = a();
     @if (problem()) { <div class="ptx-alert error" role="alert">{{ problem() }}</div> }
@@ -33,6 +34,8 @@ const MORTGAGE: Record<string, [string, PjTone]> = { DUE: ['To give', 'pending']
         <p class="bpm-small">Asked by {{ f.raisedBy }} on {{ day(f.raisedAt) }}@if (x.daysPaused) {. The clock stood still for {{ x.daysPaused }} {{ x.daysPaused === 1 ? 'day' : 'days' }}}.</p>
       </section>
     }
+
+    @if (x.site) { <app-bpm-site-part [a]="x" [staff]="staff()" (ask)="ask.emit($event)" (file)="show($event)" /> }
 
     @if (x.nocs.length) {
       <section class="fnc-block" aria-labelledby="bc-nocs">
@@ -109,6 +112,8 @@ const MORTGAGE: Record<string, [string, PjTone]> = { DUE: ['To give', 'pending']
 })
 export class BpmCaseComponent {
   readonly a = input.required<BpmApplication>();
+  /** Whether the office is looking, which can also look the records up again. */
+  readonly staff = input(false);
   /** A form to open for one of the departments. */
   readonly ask = output<Ask>();
   readonly api = inject(BpmService);
@@ -131,7 +136,8 @@ export class BpmCaseComponent {
   }
 
   answer(n: BpmNoc): Ask {
-    return nocAnswerAsk({ id: n.id!, authority: n.authority || '' }, n.en);
+    const rain = n.code === 'GROUNDWATER' ? this.a().site?.rain : null;
+    return nocAnswerAsk({ id: n.id!, authority: n.authority || '' }, n.en, rain ? (rain.short ? `${rain.short} first` : `The rainwater design puts back about ${rain.rechargeM3} cubic metres a year`) + '.' : '');
   }
 
   again(n: BpmNoc): Ask {

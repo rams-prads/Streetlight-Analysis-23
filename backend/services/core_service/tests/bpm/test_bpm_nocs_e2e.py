@@ -92,9 +92,11 @@ def test_nobody_moves_in_before_the_systems_are_tried(run):
         await inspected(api, no)
         await act(api, no, "APPROVE")
         await mortgaged(api, no, 450)
-        await act(api, no, "COMMENCE", CITIZEN)
-        await act(api, no, "STAGE", measuredSqm=900)
-        await act(api, no, "STAGE", measuredSqm=4500)
+        now = await api.get(f"/applications/{no}", PLANNER, base=B)
+        await act(api, no, "COMMENCE", CITIZEN, licenceNo=ENGINEER, **await at_site(api, now, CITIZEN))
+        await act(api, no, "STAGE", measuredSqm=900, **await at_site(api, now))
+        await act(api, no, "STAGE", measuredSqm=4500, **await at_site(api, now))
+        await rain_certified(api, no, **await at_site(api, now))
         told = await notice(api, no, [(f, f"Hall {f}", "COMMERCIAL", 900) for f in range(5)], height=20)
         last = told["completions"][-1]
         final = last["fire"]["linkNo"]

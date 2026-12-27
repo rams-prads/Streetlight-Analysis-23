@@ -67,9 +67,9 @@ async def _grievance_jobs() -> None:
 
 async def _bpm_jobs() -> None:
     """Every 10 minutes: NOCs a silent department is taken to have given, reminders to late ones, TS-bPASS deemed approval for applications not decided
-    within 21 days, and Fire NOCs whose building has its property number now."""
+    within 21 days, Fire NOCs whose building has its property number now, and rainwater certificates for Property Tax."""
     from sqlalchemy import select
-    from app.api.v1.bpm import grant_deemed, noc_clock
+    from app.api.v1.bpm import grant_deemed, noc_clock, tell_property_tax
     from app.api.v1.fnc import find_properties
     from app.db.bpm_models import BpmSetting
     while True:
@@ -79,6 +79,7 @@ async def _bpm_jobs() -> None:
                 for tenant in (await session.execute(select(BpmSetting.tenant_id).distinct())).scalars().all():
                     await noc_clock(session, tenant)
                     await find_properties(session, tenant)
+                    await tell_property_tax(session, tenant)
                     n = await grant_deemed(session, tenant)
                     if n:
                         logger.info("Building Permissions: %s deemed approvals for %s", n, tenant)

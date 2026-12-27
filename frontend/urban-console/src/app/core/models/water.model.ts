@@ -88,6 +88,8 @@ export interface ConnectionDetail extends ConnectionSummary {
   oldAssessmentNo?: string;
   upin?: string;
   upinSource?: string;
+  /** The property's rainwater structure, from Building Permissions. */
+  rainwater?: { certificateNo: string | null; validTo: string | null; holdsM3: number; rechargeM3: number; ok: boolean; state: string } | null;
   supplyArea?: string;
   connectionDate: string;
   routeId?: string;

@@ -101,6 +101,7 @@ export class ConnectionPanelComponent {
       if (d.dues.penalty || d.dues.fees) rows.push({ label: 'Late fee and charges', value: moneyExact(d.dues.penalty + d.dues.fees) });
       if (d.dues.advanceHeld) rows.push({ label: 'Paid ahead', value: inAdvance(d.dues.advanceHeld) });
       if (d.upin) rows.push({ label: 'Property number (UPIN)', value: d.upin, mono: true });
+      if (d.rainwater) rows.push({ label: 'Rainwater harvesting', value: d.rainwater.ok ? `Certified until ${dateText(d.rainwater.validTo!)}` : 'No certificate in force' });
       if (d.meter) rows.push({ label: 'Meter', value: `${d.meter.serialNo}${d.meter.status === 'FAULTY' ? ', not working' : ''}`, mono: d.meter.status !== 'FAULTY' });
     }
     if (r.locationPending) rows.push({ label: 'Map location', value: 'Still to capture' });

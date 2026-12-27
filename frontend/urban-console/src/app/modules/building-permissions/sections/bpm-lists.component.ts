@@ -1,13 +1,18 @@
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { BpmService } from '../../../core/services/bpm.service';
 import { dateText, moneyExact, moneyShort, plural } from '../../../shared/format/pj-format';
-import { RegisterSpec, WorkRegisterComponent, fact } from '../../../shared/register';
+import { Ask, RegisterSpec, WorkRegisterComponent, fact } from '../../../shared/register';
 import { PJ_UI } from '../../../shared/ui';
 import { askAgainAsk, nocAnswerAsk, objectionAsk } from '../bpm-steps';
-import { BpmCompletionRow, BpmNocRow, BpmObjection, sqm } from '../bpm-utils';
+import { BpmChangeRow, BpmPro, BpmTreeRow, CHANGE_KIND, changeLines, changeState, treeState } from '../bpm-site';
+import { decideChangeAsk, decideTreesAsk } from '../bpm-site-steps';
+import { BpmCompletionRow, BpmNocRow, BpmObjection, sqm, today } from '../bpm-utils';
 
 interface Cess { remitNo: string; upto: string; amount: number; permits: number; createdBy: string; createdAt: string; state: string; paidOn: string | null; utr: string | null }
 interface CessPage { waiting: { amount: number; permits: number; oldest: string | null; sendBy: string | null }; payee: string; source: string }
+
+const PROFESSIONS = [{ value: 'ARCHITECT', text: 'Architect' }, { value: 'ENGINEER', text: 'Engineer' }, { value: 'STRUCTURAL', text: 'Structural engineer' }, { value: 'SURVEYOR', text: 'Surveyor' }, { value: 'PLANNER', text: 'Town planner' }, { value: 'INSPECTOR', text: 'Inspection agency' }];
+const count = (n: number, one: string) => `${n} ${n === 1 ? one : one + 's'}`;
 
 const PHASE: Record<string, string> = { PERMIT: 'Before the permit' };
 
@@ -21,6 +26,9 @@ const PHASE: Record<string, string> = { PERMIT: 'Before the permit' };
       @case ('nocs') { <pj-work-register [spec]="nocs" [api]="bpm" /> }
       @case ('finished') { <pj-work-register [spec]="finished" [api]="bpm" /> }
       @case ('objections') { <pj-work-register [spec]="objections" [api]="bpm" /> }
+      @case ('changes') { <pj-work-register [spec]="changes" [api]="bpm" /> }
+      @case ('trees') { <pj-work-register [spec]="trees" [api]="bpm" /> }
+      @case ('people') { <pj-work-register [spec]="people" [api]="bpm" /> }
       @case ('cess') {
         @if (cessNow(); as c) {
           <div class="pj-figures">
@@ -83,6 +91,50 @@ export class BpmListsComponent implements OnInit {
     columns: [{ head: 'Objection', text: (o) => o.text, note: (o) => o.objectionNo, noteHead: 'Number' }, { head: 'Building', text: (o) => o.projectName, note: (o) => o.permitNo, noteHead: 'Permit' }, { head: 'From', text: (o) => o.name, from: 'md' }, { head: 'Received', text: (o) => dateText(o.filedAt) }],
     facts: (o) => [...fact('What they say', o.text), ...fact('From', o.name), ...fact('Mobile', o.mobile), ...fact('Received', dateText(o.filedAt)), ...fact('Building', o.projectName), ...fact('Permit', o.permitNo), ...fact('Finding', o.answer), ...fact('Answered by', o.answeredBy ? `${o.answeredBy}, ${dateText(o.answeredAt)}` : '')],
     actions: (o) => [...(o.state === 'OPEN' ? [{ text: 'Give the answer', ask: objectionAsk }] : []), this.see(o)], exports: true,
+  };
+
+  readonly changes: RegisterSpec<BpmChangeRow> = {
+    path: '/changes', label: 'Changes to permits', one: 'change', many: 'changes', placeholder: 'Change, permit, project or owner', icon: 'ri-file-edit-line', emptyHeading: 'No change here', emptyText: 'Owners ask here for a revised plan, more time, or the permit in a new owner’s name.',
+    id: (c) => c.changeNo, title: (c) => `${CHANGE_KIND[c.kind]}: ${c.projectName}`, tag: (c) => (c.late ? { text: 'Late', tone: 'problem' } : { text: changeState(c.state)[0], tone: changeState(c.state)[1] }),
+    groups: [{ value: 'OFFICE', text: 'To decide', count: (p) => p.counts?.OFFICE }, { value: 'FEE_DUE', text: 'Fee to pay', count: (p) => p.counts?.FEE_DUE }, { value: 'DONE', text: 'Approved', count: (p) => p.counts?.DONE }, { value: 'REFUSED', text: 'Refused', count: (p) => p.counts?.REFUSED }, { value: '', text: 'All' }],
+    filters: [{ key: 'kind', label: 'What changes', options: Object.entries(CHANGE_KIND).map(([value, text]) => ({ value, text })) }],
+    columns: [{ head: 'What changes', text: (c) => CHANGE_KIND[c.kind], note: (c) => c.changeNo, noteHead: 'Number' }, { head: 'Building', text: (c) => c.projectName, note: (c) => c.permitNo, noteHead: 'Permit' }, { head: 'From', text: (c) => c.applicantName, from: 'md' }, { head: 'Fee', text: (c) => moneyExact(c.fee), num: true, from: 'md' },
+      { head: 'Decide by', text: (c) => (c.decidedAt ? dateText(c.decidedAt) : c.dueAt ? dateText(c.dueAt) : 'After the fee is paid') }],
+    facts: (c) => [...fact('Building', c.projectName), ...fact('Permit', c.permitNo), ...fact('Owner', c.applicantName), ...changeLines(c, dateText as (d: string | null) => string).flatMap((l) => fact(l.label, `${l.was}, becomes ${l.now}`)), ...fact('Why', c.wants.reason), ...fact('Rules the new plan breaks', c.checks.filter((k) => !k.ok).map((k) => k.en).join(', ')),
+      ...fact('Departments asked again', c.nocs.map((n) => `${n.en}${n.state === 'ASKED' ? ' (waiting)' : ''}`).join(', ')), ...fact('Fee', `${moneyExact(c.fee)}${c.paidAt ? `, paid ${dateText(c.paidAt)}` : ''}`), ...fact('Decided', c.decidedAt ? `${c.decidedBy}, ${dateText(c.decidedAt)}` : ''), ...fact('Remark', c.remark)],
+    actions: (c) => [...(c.state === 'OFFICE' ? [{ text: 'Decide', ask: () => decideChangeAsk(c, c) }] : []), this.see(c)], exports: true,
+  };
+
+  readonly trees: RegisterSpec<BpmTreeRow> = {
+    path: '/trees', label: 'Trees on building plots', one: 'list of trees', many: 'lists of trees', placeholder: 'Number, project or address', icon: 'ri-plant-line', emptyHeading: 'No trees here', emptyText: 'Owners list the trees on a plot before work starts.',
+    id: (t) => t.caseNo, title: (t) => t.projectName, tag: (t) => ({ text: treeState(t.state)[0], tone: treeState(t.state)[1] }),
+    groups: [{ value: 'ASKED', text: 'To decide', count: (p) => p.counts?.ASKED }, { value: 'DEPOSIT', text: 'Deposit to pay', count: (p) => p.counts?.DEPOSIT }, { value: 'GIVEN', text: 'Trees to plant', count: (p) => p.counts?.GIVEN }, { value: 'PLANTED', text: 'To look at', count: (p) => p.counts?.PLANTED }, { value: 'CLOSED', text: 'Closed', count: (p) => p.counts?.CLOSED }, { value: '', text: 'All' }],
+    columns: [{ head: 'Building', text: (t) => t.projectName, note: (t) => t.caseNo, noteHead: 'Number' }, { head: 'Trees', text: (t) => count(t.trees.length, 'tree'), note: (t) => `${t.trees.filter((k) => k.what === 'FELL').length} to fell, ${t.trees.filter((k) => k.what === 'SHIFT').length} to move`, noteHead: 'That go' },
+      { head: 'New trees', text: (t) => String(t.toPlant), num: true, from: 'md' }, { head: 'Deposit', text: (t) => moneyExact(t.deposit), num: true, from: 'md' }, { head: 'Asked', text: (t) => dateText(t.askedAt) }],
+    facts: (t) => [...fact('Owner', t.applicantName), ...fact('Address', t.address), ...fact('To fell', t.trees.filter((k) => k.what === 'FELL').map((k) => `${k.species}, ${k.girthCm} cm`).join('; ')), ...fact('To move', t.trees.filter((k) => k.what === 'SHIFT').map((k) => `${k.species}, ${k.girthCm} cm`).join('; ')),
+      ...fact('Stay', t.trees.filter((k) => k.what === 'KEEP').map((k) => `${k.species}, ${k.girthCm} cm`).join('; ')), ...fact('Why', t.reason), ...fact('New trees to plant', t.toPlant || ''), ...fact('Planted', t.planted.map((p) => `${p.count} ${p.species}, ${p.where}`).join('; ')), ...fact('Deposit', `${moneyExact(t.deposit)}${t.paidAt ? `, paid ${dateText(t.paidAt)}` : ''}`),
+      ...fact('Leave', t.leaveNo ? `${t.leaveNo}, until ${dateText(t.leaveUntil!)}` : ''), ...fact('Decided', t.decidedAt ? `${t.decidedBy}, ${dateText(t.decidedAt)}` : ''), ...fact('Remark', t.remark), ...fact('Trees that grow', t.alive)],
+    actions: (t) => [...(t.state === 'ASKED' ? [{ text: 'Decide', ask: () => decideTreesAsk(t, t) }] : []), this.see(t)], exports: true,
+  };
+
+  private changePro(p: BpmPro, over: Partial<Ask>): Ask {
+    return { heading: p.name, path: `/professionals/change?licence=${encodeURIComponent(p.licenceNo)}`, saveText: 'Save', fields: [], ...over };
+  }
+
+  readonly people: RegisterSpec<BpmPro> = {
+    path: '/professionals', label: 'Licensed professionals', one: 'professional', many: 'professionals', placeholder: 'Name, firm or licence number', icon: 'ri-pencil-ruler-2-line', emptyHeading: 'No professional here', emptyText: 'Add the architects, engineers and agencies whose certificates the city accepts.',
+    id: (p) => p.licenceNo, title: (p) => p.name, tag: (p) => (p.state === 'ACTIVE' ? { text: 'Active', tone: 'done' } : p.state === 'SUSPENDED' ? { text: 'Suspended', tone: 'problem' } : { text: 'Ran out', tone: 'pending' }),
+    groups: [{ value: '', text: 'All' }, { value: 'ACTIVE', text: 'Active', count: (p) => p.counts?.ACTIVE }, { value: 'RAN_OUT', text: 'Ran out', count: (p) => p.counts?.RAN_OUT }, { value: 'SUSPENDED', text: 'Suspended', count: (p) => p.counts?.SUSPENDED }],
+    filters: [{ key: 'kind', label: 'Profession', options: PROFESSIONS }],
+    columns: [{ head: 'Name', text: (p) => p.name, note: (p) => (p.firm && p.firm !== p.name ? p.firm : ''), noteHead: 'Firm' }, { head: 'Profession', text: (p) => p.kindEn }, { head: 'Licence', text: (p) => p.licenceNo, from: 'md' }, { head: 'Good until', text: (p) => dateText(p.validTo) }],
+    facts: (p) => [...fact('Profession', p.kindEn), ...fact('Licence', p.licenceNo), ...fact('Firm', p.firm), ...fact('Mobile', p.mobile), ...fact('Good until', dateText(p.validTo)), ...fact('Why suspended', p.state === 'SUSPENDED' ? p.note : ''), ...fact('Last changed by', p.changedBy)],
+    actions: (p) => [
+      { text: 'Renew', ask: () => this.changePro(p, { saveText: 'Save', intro: 'The new last day of the licence, and the number to reach them on.', fields: [{ key: 'validTo', label: 'Good until', kind: 'date', value: p.validTo, min: today() }, { key: 'mobile', label: 'Mobile', kind: 'mobile', optional: true, value: p.mobile || '' }], done: () => `${p.name} is up to date.` }) },
+      p.state === 'SUSPENDED' ? { text: 'End the suspension', ask: () => this.changePro(p, { saveText: 'End the suspension', intro: 'Their certificates are accepted again.', body: () => ({ suspended: false }), done: () => `${p.name} can certify again.` }) }
+        : { text: 'Suspend', danger: true, ask: () => this.changePro(p, { saveText: 'Suspend', danger: true, intro: 'No new certificate of theirs is accepted. What they certified before stands.', fields: [{ key: 'note', label: 'Why', kind: 'long', min: 5 }], body: (v) => ({ suspended: true, note: v['note'] }), done: () => `${p.name} is suspended.` }) },
+    ],
+    add: [{ text: 'Add a professional', ask: () => ({ heading: 'Add a professional', path: '/professionals', saveText: 'Add', fields: [{ key: 'kind', label: 'Profession', kind: 'select', options: PROFESSIONS }, { key: 'licenceNo', label: 'Licence number', kind: 'text', min: 3, max: 60 }, { key: 'name', label: 'Name', kind: 'text', min: 2, max: 150 },
+      { key: 'firm', label: 'Firm', kind: 'text', optional: true, max: 150 }, { key: 'mobile', label: 'Mobile', kind: 'mobile', optional: true }, { key: 'validTo', label: 'Good until', kind: 'date', min: today() }], done: (x: any) => `${x.name} is on the register.` }) }], exports: true,
   };
 
   readonly cess: RegisterSpec<Cess> = {

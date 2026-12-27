@@ -232,6 +232,7 @@ async def get_connection(consumer_no: str, ctx: WaterContext = Depends(water_con
     base = summary_of(conn, wards, bal)
     meter = await db.scalar(select(WaterMeter).where(WaterMeter.connection_id == conn.id, WaterMeter.status.in_(["ACTIVE", "FAULTY"])))
     route = await db.get(WaterRoute, conn.route_id) if conn.route_id else None
+    from app.api.v1.bpm import rain_of
     from .related import meter_facts, service_of
     return ConnectionDetail(
         **base.model_dump(),
@@ -248,6 +249,7 @@ async def get_connection(consumer_no: str, ctx: WaterContext = Depends(water_con
         },
         service=await service_of(db, conn),
         network=await place_dict(db, conn),
+        rainwater=await rain_of(db, ctx.tenant_id, conn.upin),
         created_at=conn.created_at,
     )
 

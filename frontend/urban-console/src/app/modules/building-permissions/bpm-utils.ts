@@ -3,6 +3,16 @@ import { PjTone } from '../../shared/ui';
 export { rupees, rupeesShort, dayText, dateTimeText, errorText, tokenColour } from '../fire-noc/fnc-utils';
 import { dayText, dateTimeText, rupees } from '../fire-noc/fnc-utils';
 import { FeeMoney } from '../../shared/fee-desk/fee-utils';
+import type { Ask } from '../../shared/register';
+import { BpmSite, BpmSiteCan, BpmSiteSetup } from './bpm-site';
+
+/** What the forms of an application are built with: its address, an empty answer as nothing, and today by the person's clock. */
+export const at = (a: { appNo: string }, step: string) => `/applications/${encodeURIComponent(a.appNo)}/${step}`;
+export const blank = (s: any) => (typeof s === 'string' ? s.trim() || null : s ?? null);
+export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+/** A button for a step: a form, the completion notice, or the signing of the undertakings. `first` ones come before the older steps. */
+export interface BpmStepButton { text: string; icon: string; main: boolean; ask?: () => Ask; complete?: boolean; sign?: boolean; first?: boolean }
 
 export interface BpmRule { code: string; en: string; required: string; proposed: string; ok: boolean }
 /** A question to one department: when it was asked, by when it should answer, and what it said. */
@@ -37,6 +47,7 @@ export interface BpmEvent { at: string; by: string; action: string; remark: stri
 export interface BpmPlanning { verdict: string; headline: string; approximate: boolean; doubts: string[] }
 export interface BpmApplication {
   planning?: BpmPlanning | null;
+  site?: BpmSite;
   id: string; appNo: string; route: string; projectName: string; address: string; wardNo: number | null; surveyNo: string | null;
   lat: number | null; lng: number | null; zone: string; zoneEn: string; use: string; useEn: string; plotSqm: number; roadWidthM: number;
   nearWaterBody: boolean; heightM: number; floors: number; cellars: number; builtUpSqm: number; groundCoverSqm: number;
@@ -54,13 +65,13 @@ export interface BpmApplication {
   daysOpen: number | null; deemed: boolean; deemedRevokeBy: string | null; decisionDue: string | null; daysLeft: number | null;
   postCheckedAt: string | null; postCheckBy: string | null; postCheckDue: boolean;
   can?: { pay: boolean; schedule: boolean; inspect: boolean; noc: boolean; approve: boolean; reject: boolean; commence: boolean; stage: boolean; oc: boolean; revoke: boolean; postcheck: boolean;
-    ask: boolean; reply: boolean; mortgage: boolean; checkMortgage: boolean; complete: string[]; inspectFinished: boolean; appeal: boolean; accept: boolean; decideAppeal: boolean };
+    ask: boolean; reply: boolean; mortgage: boolean; checkMortgage: boolean; complete: string[]; inspectFinished: boolean; appeal: boolean; accept: boolean; decideAppeal: boolean } & Partial<BpmSiteCan>;
 }
 /** One rule the module applies, and whether it is official, only reported in the press, or a sample the city must replace. */
 export interface BpmSource { code: string; en: string; value: string; status: 'official' | 'reported' | 'sample'; source: string; url: string }
-export interface BpmSetup {
+export interface BpmSetup extends BpmSiteSetup {
   zones: { code: string; en: string; uses: string[] }[]; uses: { code: string; en: string; parkingPer100Sqm: number }[];
-  routes: any; rules: any; nocs: any[]; fees: any; deviation: any; checklist: BpmCheck[]; stages: any[]; validityYears: number; staff: boolean; cashier: boolean; chief: boolean;
+  routes: any; rules: any; nocs: any[]; fees: any; deviation: any; checklist: BpmCheck[]; stages: any[]; validityYears: number; staff: boolean; field?: boolean; cashier: boolean; chief: boolean;
   shortfall: { askWithinDays: number; replyDays: number }; objections: { days: number }; appeal: { withinDays: number; decideDays: number; to: string };
   completion: { days: number; papers: { code: string; en: string; file?: boolean; fromHeightM?: number }[]; checks: { code: string; en: string }[] };
   sources: BpmSource[];
@@ -109,6 +120,10 @@ const ACTIONS: { [a: string]: string } = {
   DECISION_ACCEPTED: 'Decision accepted', SENT_TO_PLANNING: 'Sent to Town Planning', REFUND_ASKED: 'Refund asked for', OBJECTION: 'Objection from the public', OBJECTION_ANSWERED: 'Objection answered',
   MORTGAGE: 'Mortgage deed given', MORTGAGE_CHECKED: 'Mortgage deed checked', MORTGAGE_RELEASED: 'Mortgage released', COMPLETION_NOTICE: 'Building finished', FINISHED_CHECKED: 'Finished building inspected',
   PART_OC_ISSUED: 'Part certificate issued',
+  SIGNED: 'Undertakings signed', STAGE_NOTICE: 'Stage reached', STAGE_GIVEN: 'Inspection given out', CHANGE_ASKED: 'Change asked for', CHANGE_PAID: 'Fee for the change paid', CHANGE_WITHDRAWN: 'Change taken back', CHANGED: 'Permit changed', CHANGE_REFUSED: 'Change refused',
+  RAIN_DESIGN: 'Rainwater design sent', RAIN_READY: 'Rainwater structure ready', RAIN_CHECKED: 'Rainwater structure inspected', RAIN_CERTIFIED: 'Rainwater structure certified', TREES_LISTED: 'Trees listed', TREES_DECIDED: 'Leave for the trees decided', TREES_REFUSED: 'Leave for the trees refused',
+  TREES_PAID: 'Tree deposit paid', TREES_PLANTED: 'New trees planted', TREES_CHECKED: 'Trees checked', WASTE_PLAN: 'Building waste plan sent', WASTE_SENT: 'Waste plan passed on', RERA_SENT: 'Permit shared with RERA', RERA_REGISTERED: 'Registered with RERA',
+  GREEN_PROMISED: 'Green features promised', GREEN_DROPPED: 'Green feature not built', GREEN_PAID: 'Rebate paid back',
 };
 export function actionText(a: string): string {
   return ACTIONS[a] || a;
@@ -168,6 +183,43 @@ function shortfallNext(a: BpmApplication, f: BpmShortfall, citizen: boolean): Bp
         text: `${n} asked for. The 21 days stand still: ${plural(Math.max(0, a.daysLeft ?? 0), 'day')} will be left.` };
 }
 
+/** Where the code on a permit or a certificate leads: the page anyone can open to check it. */
+export function checkLink(city: string, code: string): string {
+  return `${location.origin}/public/building-permits?tenant=${encodeURIComponent(city)}&page=check&code=${encodeURIComponent(code)}`;
+}
+
+/** What can be paid now, all together: the first fee, or later a charge, a change to the permit, a deposit for trees and a rebate to give back. */
+export function toPay(a: BpmApplication): { amount: number; what: string } {
+  if (a.status === 'FEE_DUE') return { amount: a.fee, what: 'the permit fee' };
+  const s = a.site, parts: [number, string][] = [
+    [Number(a.penaltyDue || 0), 'the charge for building more than the plan'], ...(s?.changes || []).filter((c) => c.state === 'FEE_DUE').map((c): [number, string] => [Number(c.fee), 'the change to the permit']),
+    ...(s?.trees || []).filter((t) => t.state === 'DEPOSIT').map((t): [number, string] => [Number(t.deposit), 'the deposit for the trees']), [Number(s?.green?.owed || 0), 'the green rebate to pay back'],
+  ];
+  const due = parts.filter(([n]) => n > 0);
+  return { amount: due.reduce((n, [x]) => n + x, 0), what: andList(due.map(([, w]) => w)) };
+}
+
+/** What is still wanted for the site before the permit, or before work starts, in the owner's words or the office's. */
+function siteWaits(a: BpmApplication): string[] {
+  const s = a.site;
+  if (!s?.newRules) return [];
+  const out = s.undertaking && !s.undertaking.signedAt ? ['the undertakings have to be signed'] : [];
+  if (s.rain.short) out.push(s.rain.state === 'NONE' ? 'the rainwater design has to be sent' : 'the rainwater design is too small');
+  if (s.waste && !s.waste.sent) out.push('the building waste plan has to be sent');
+  return out;
+}
+const andList = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
+const starts = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** A stage of the works that waits for its inspection. */
+function stageNext(a: BpmApplication, citizen: boolean): BpmNext | null {
+  const n = a.site?.stageNotices.find((x) => x.state === 'WAITING');
+  if (!n) return null;
+  if (citizen) return { tone: 'info', icon: 'ri-ruler-2-line', title: `${n.en}: inspection by ${dayText(n.dueAt)}`, text: n.thirdName ? `${n.thirdName} inspects it for the city. Keep the site open.` : 'The town planning section comes to measure it. Keep the site open.' };
+  return { tone: n.late ? 'problem' : 'info', icon: 'ri-ruler-2-line', title: `${n.late ? 'Late: inspect' : 'Inspect'} the ${n.en.charAt(0).toLowerCase()}${n.en.slice(1)} by ${dayText(n.dueAt)}`,
+    text: `${n.signedBy} certified ${sqm(n.measuredSqm)}.${n.why ? ` ${n.why}.` : ''}${n.thirdName ? ` Given to ${n.thirdName}.` : ''}` };
+}
+
 function mortgageNext(m: BpmMortgage, citizen: boolean): BpmNext | null {
   const area = `${m.neededSqm} sq m`;
   if (m.state === 'DUE') return { tone: 'pending', icon: 'ri-bank-line', title: citizen ? `Mortgage ${area} to the city before you build` : `Waiting for the mortgage deed`,
@@ -194,15 +246,17 @@ export function bpmNext(a: BpmApplication, citizen = false): BpmNext {
   const missing = a.checklist.filter((c) => c.ok === false).length, refused = a.nocs.filter((n) => n.state === 'REFUSED').length;
   switch (a.status) {
     case 'FEE_DUE':
+      if (a.can?.sign) return { tone: 'pending', icon: 'ri-quill-pen-line', title: citizen ? 'Sign the undertakings, then pay' : 'The owner has to sign the undertakings',
+        text: `Four promises about the land and the works, signed with a code sent to ${citizen ? 'your' : 'the owner’s'} phone${citizen ? '' : ' or on paper here'}. The fee of ${rupees(a.fee)} can be paid after that.` };
       return { tone: 'pending', icon: 'ri-wallet-3-line', title: `${rupees(a.fee)} to pay`,
         text: a.route === 'SINGLE_WINDOW' ? 'Once the fee is paid, the plan goes to scrutiny and a site visit.'
           : 'Pay the fee and the permit is issued straight away, on the owner\'s self-certification.' };
     case 'SCRUTINY':
       if (a.shortfall?.state === 'OPEN') return shortfallNext(a, a.shortfall, citizen);
       return citizen
-        ? { tone: 'info', icon: 'ri-file-search-line', title: 'Your plan is being checked', text: `The town planning section will visit the site. A decision is due by ${dayText(a.decisionDue)}.` }
+        ? { tone: 'info', icon: 'ri-file-search-line', title: 'Your plan is being checked', text: `The town planning section will visit the site. A decision is due by ${dayText(a.decisionDue)}.${siteWaits(a).length ? ` Meanwhile, ${andList(siteWaits(a))}.` : ''}` }
         : { tone: a.daysLeft != null && a.daysLeft <= 7 ? 'problem' : 'info', icon: 'ri-calendar-event-line', title: 'Book the site inspection',
-          text: `${leftText(a)} Visit the site and check the documents.` };
+          text: `${a.site?.visitBy ? `The visit is due by ${dayText(a.site.visitBy)}. ` : ''}${leftText(a)}` };
     case 'INSPECTION':
       if (a.shortfall?.state === 'OPEN') return shortfallNext(a, a.shortfall, citizen);
       if (!a.inspectedAt) return { tone: 'info', icon: 'ri-map-pin-user-line', title: `Site visit on ${dayText(a.inspectionAt)}`,
@@ -224,6 +278,7 @@ export function bpmNext(a: BpmApplication, citizen = false): BpmNext {
         text: 'Instant permits are checked after issue. Visit the site; revoke the permit if the self-certification was false.' };
       const m = a.mortgage && mortgageNext(a.mortgage, citizen);
       if (m) return m;
+      if (a.site?.startWaits.length) return { tone: 'pending', icon: 'ri-list-check-2', title: citizen ? 'Before you start work' : 'Work cannot start yet', text: `${a.site.startWaits.join('. ')}.` };
       return { tone: 'done', icon: 'ri-file-shield-2-line', title: 'Permit issued',
         text: citizen ? `Tell the town planning section before work starts. Valid until ${dayText(a.validUntil)}.` : `Valid until ${dayText(a.validUntil)}. Waiting for the owner's commencement notice.` };
     }
@@ -233,8 +288,10 @@ export function bpmNext(a: BpmApplication, citizen = false): BpmNext {
       if (!citizen && a.objectionsOpen) return { tone: 'problem', icon: 'ri-discuss-line', title: `${plural(a.objectionsOpen, 'objection')} to answer`, text: 'Someone says what the owner declared is not true. Check it on site.' };
       const c = openNotice(a);
       if (c) return finishedNext(a, c, citizen);
+      const waiting = stageNext(a, citizen);
+      if (waiting) return waiting;
       if (a.nextStage) return { tone: 'info', icon: 'ri-ruler-2-line', title: `${a.nextStage.en} inspection next`,
-        text: citizen ? `The town planning section checks the building at each stage.${a.can?.complete.length ? ' If a part is finished, you can ask for its certificate.' : ''}` : `Measure the ${a.nextStage.measures === 'groundCover' ? 'footprint' : 'built-up area'} on site and compare it with the plan.` };
+        text: citizen ? `${a.can?.stageNotice ? 'Tell us when it is reached. Your engineer certifies it, and we inspect the riskier ones.' : 'The town planning section checks the building at each stage.'}${a.can?.complete.length ? ' If a part is finished, you can ask for its certificate.' : ''}` : `Measure the ${a.nextStage.measures === 'groundCover' ? 'footprint' : 'built-up area'} on site and compare it with the plan.` };
       return { tone: 'pending', icon: 'ri-home-smile-line', title: citizen ? 'Tell us when the building is finished' : 'Waiting for the completion notice',
         text: 'The as-built drawings and safety certificates go with it. The occupancy certificate follows an inspection.' };
     }

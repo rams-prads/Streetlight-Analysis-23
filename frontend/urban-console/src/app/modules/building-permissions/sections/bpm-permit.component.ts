@@ -4,7 +4,9 @@ import { BpmService } from '../../../core/services/bpm.service';
 import { FrameContextService } from '../../../shared/frame/frame-context.service';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
-import { BpmApplication, BpmCompletion, dayText, errorText, routeText, sqm } from '../bpm-utils';
+import { KeycloakAuthService } from '../../../core/services/keycloak.service';
+import { BpmRainPaperComponent } from '../parts/bpm-rain-paper.component';
+import { BpmApplication, BpmCompletion, checkLink, dayText, errorText, routeText, sqm } from '../bpm-utils';
 
 /**
  * The building permit (BPM-B11) and, once issued, the occupancy certificate (BPM-B16), ready to print. The QR opens the public
@@ -13,7 +15,7 @@ import { BpmApplication, BpmCompletion, dayText, errorText, routeText, sqm } fro
 @Component({
   selector: 'app-bpm-permit',
   standalone: true,
-  imports: [...PJ_UI, IconComponent],
+  imports: [...PJ_UI, IconComponent, BpmRainPaperComponent],
   template: `
     @if (error()) {
       <pj-error-state [heading]="error()" (retry)="load()" />
@@ -124,6 +126,7 @@ import { BpmApplication, BpmCompletion, dayText, errorText, routeText, sqm } fro
           <p>@if (a.seal) { Sealed by the city, <span class="pj-mono">{{ a.seal }}</span>. }Tell the town planning section before work starts. The building is inspected at plinth and roof level; building more than the plan allows is penalised and may be demolished.</p>
         </footer>
       </article>
+      @if (a.site?.rain?.certificateNo) { <app-bpm-rain-paper [rain]="a.site!.rain" [owner]="a.applicantName" [address]="a.projectName + ', ' + a.address" /> }
     } @else {
       <div class="ptx-home-panel" aria-hidden="true"><pj-skeleton width="50%" /><pj-skeleton width="80%" /></div>
     }
@@ -133,6 +136,7 @@ export class BpmPermitComponent implements OnInit {
   @Input() appNo = '';
   readonly back = output<void>();
   private bpm = inject(BpmService);
+  private auth = inject(KeycloakAuthService);
   readonly a = signal<BpmApplication | null>(null);
   readonly qr = signal('');
   readonly frame = inject(FrameContextService);
@@ -156,8 +160,9 @@ export class BpmPermitComponent implements OnInit {
           return;
         }
         this.a.set(a);
-        QRCode.toDataURL(`${this.bpm.baseUrl}/verify/${a.verifyCode}`, { margin: 1, width: 296 }).then((u) => this.qr.set(u));
-        for (const c of this.parts()) QRCode.toDataURL(`${this.bpm.baseUrl}/verify/${c.verifyCode}`, { margin: 1, width: 296 }).then((u) => this.codes.update((x) => ({ ...x, [c.id]: u })));
+        const city = this.auth.getSubTenantId() || this.auth.getTenantId();
+        QRCode.toDataURL(checkLink(city, a.verifyCode!), { margin: 1, width: 296 }).then((u) => this.qr.set(u));
+        for (const c of this.parts()) QRCode.toDataURL(checkLink(city, c.verifyCode!), { margin: 1, width: 296 }).then((u) => this.codes.update((x) => ({ ...x, [c.id]: u })));
       },
       error: (e) => this.error.set(errorText(e)),
     });

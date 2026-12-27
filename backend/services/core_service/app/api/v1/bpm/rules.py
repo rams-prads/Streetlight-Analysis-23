@@ -37,9 +37,12 @@ from app.core.tpl_calc import document_code
 from app.db.bpm_models import BpmApplication, BpmCounter, BpmSetting
 
 from .more import NOTHING, More, loads, more_of, paused, penalty_due, running
+from .site import SITE_SETTINGS, SITE_SOURCES, approve_waits, far_visit, finish_waits, green_checks, green_owed, green_share, site_can, site_view, start_waits, unsigned, with_detail
 
 CHIEF_ROLES = {"super_admin", "system_admin", "commissioner"}
 STAFF_ROLES = CHIEF_ROLES | {"town_planner"}
+FIELD_ROLES = {"building_inspector"}  # goes to the site and records what is there; decides nothing
+FIELD_CAN = ("schedule", "inspect", "stage", "inspectFinished", "inspectRain", "checkTrees")
 OPEN = ("FEE_DUE", "SCRUTINY", "INSPECTION")
 DEEMED_BY = "Deemed approval (TS-bPASS, 21 days)"
 
@@ -115,6 +118,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "ENV": {"days": 60, "deemed": False, "authority": "State environment authority (SEIAA)"},
         "AAI": {"days": 30, "deemed": False, "authority": "Airports Authority of India"},
         "IRRIGATION": {"days": 15, "deemed": True, "authority": "Irrigation department"},
+        "GROUNDWATER": {"days": 30, "deemed": False, "authority": "Ground Water Department"},
         "HIGHWAY": {"days": 30, "deemed": False, "authority": "Highway authority"},
         "RAILWAY": {"days": 30, "deemed": False, "authority": "Railway division"},
     },
@@ -206,7 +210,9 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
          "status": "reported", "source": "HMDA occupancy procedure", "url": ""},
         {"code": "STAGES", "en": "Stage inspections", "value": "Plinth and roof level", "status": "sample", "source": "Simplified; not confirmed from the rules", "url": ""},
         {"code": "VALIDITY", "en": "Permit validity", "value": "3 years", "status": "sample", "source": "Not confirmed from the rules", "url": ""},
+        *SITE_SOURCES,
     ],
+    **SITE_SETTINGS,
 }
 
 
@@ -230,6 +236,8 @@ class Ctx:
         self.roles = roles
         self.staff = bool(roles & STAFF_ROLES)
         self.chief = bool(roles & CHIEF_ROLES)
+        self.field = bool(roles & FIELD_ROLES) and not self.staff
+        self.sees = self.staff or self.field  # may open what is not their own
         self.cashier = "cashier" in roles
 
 
@@ -243,11 +251,24 @@ def need_staff(ctx: Ctx) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the town planning section can do this.")
 
 
+def need_visitor(ctx: Ctx) -> None:
+    if not ctx.sees:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the town planning section can do this.")
+
+
+def on_site(ctx: Ctx, owner: Optional[str]) -> bool:
+    """May record what a visit found: the office, and an inspector where the building is not their own."""
+    return ctx.staff or (ctx.field and owner != ctx.username)
+
+
 async def settings_of(db: AsyncSession, tenant_id: str) -> Dict[str, Any]:
     rows = (await db.execute(select(BpmSetting).where(BpmSetting.tenant_id == tenant_id))).scalars().all()
     out = dict(DEFAULT_SETTINGS)
     for r in rows:
         out[r.key] = loads(r.value_json, out.get(r.key))
+    # a city set up earlier keeps its own values and gets what was added to these lists since
+    out["nocRules"] = {**DEFAULT_SETTINGS["nocRules"], **out["nocRules"]}
+    out["sources"] = out["sources"] + [x for x in DEFAULT_SETTINGS["sources"] if x["code"] not in {y["code"] for y in out["sources"]}]
     planning = await set_on(db, tenant_id)  # zones, uses and building rules are Town Planning's once it has a set in force (SRS I-01)
     if planning is not None:
         out.update(bpm_settings(loads(planning.rules_json, {})))
@@ -267,6 +288,7 @@ async def next_number(db: AsyncSession, tenant_id: str, name: str) -> int:
     if row is None:
         row = BpmCounter(tenant_id=tenant_id, name=name, value=0)
         db.add(row)
+        await db.flush()  # so a second number of the same new series finds it
     row.value += 1
     return row.value
 
@@ -298,7 +320,7 @@ def on_plan(s: Dict[str, Any], b: Any, plan: Optional[Dict[str, Any]]) -> Tuple[
     if plan is None:
         return b, [], []
     site = SimpleNamespace(**{k: getattr(b, k) for k in ("zone", "building_use", "plot_sqm", "road_width_m", "near_water_body", "height_m", "built_up_sqm", "ground_cover_sqm",
-                                                         "setback_front_m", "setback_rear_m", "setback_side_m", "parking_slots")})
+                                                         "setback_front_m", "setback_rear_m", "setback_side_m", "parking_slots")}, green=getattr(b, "green", None), ground_water_m3=getattr(b, "ground_water_m3", None))
     rows: List[Dict[str, Any]] = []
     doubts: List[str] = []
     zone, road, loose = plan.get("zone"), plan.get("road"), plan["place"]["approximate"]
@@ -390,6 +412,7 @@ def plan_check(s: Dict[str, Any], b: Any) -> List[Dict[str, Any]]:
         out.append({"code": code, "en": en, "required": f"at least {_m(need)}", "proposed": _m(have), "ok": have >= need})
     if rules.get("maxFloorArea"):
         _, ratio = _first(rules["maxFloorArea"], b.road_width_m)
+        ratio = round(ratio * (1 + green_share(s, getattr(b, "green", None), "FLOOR_AREA") / 100), 2)
         have = b.built_up_sqm / b.plot_sqm if b.plot_sqm else 0
         out.append({"code": "FLOOR_AREA", "en": "All floors together, against the plot", "required": f"up to {ratio:g} times", "proposed": f"{have:.2f} times", "ok": have <= ratio + 1e-9})
     need_slots = math.ceil(b.built_up_sqm / 100 * float(use["parkingPer100Sqm"]))
@@ -417,6 +440,9 @@ def nocs_for(s: Dict[str, Any], b: Any, plan: Optional[Dict[str, Any]] = None) -
             why = "Within the buffer of a lake or nala"
         if why:
             out.append({"code": n["code"], "en": n["en"], "why": why, "ref": None, "at": None})
+    drawn = getattr(b, "ground_water_m3", None) or 0
+    if drawn > float(s["groundWater"]["aboveM3Day"]):
+        out.append({"code": "GROUNDWATER", "en": "Groundwater NOC", "why": f"{drawn:g} cubic metres drawn a day, more than {s['groundWater']['aboveM3Day']}", "ref": None, "at": None})
     for n in (plan or {}).get("nocs", []):  # a monument, a railway, an airport's height zone and so on, from the map
         if all(n["code"] != x["code"] for x in out):
             why = next((a["name"] for a in plan["areas"] if a["noc"] and a["noc"]["code"] == n["code"]), n["authority"])
@@ -449,7 +475,8 @@ def fees_for(s: Dict[str, Any], route: str, b: Any) -> Tuple[int, List[Dict[str,
         line("REGISTRATION", "Registration", f["exemptRegistration"], "Flat, TS-bPASS Act")
         return sum(x["amount"] for x in lines), lines
     rate = _d(f["permitPerSqm"].get(b.building_use, 0))
-    line("PERMIT", "Building permit fee", rate * built, f"Rs {rate:g} per sq m on {built:,.0f} sq m built up")
+    cut = _d(green_share(s, getattr(b, "green", None), "REBATE"))
+    line("PERMIT", "Building permit fee", rate * built * (100 - cut) / 100, f"Rs {rate:g} per sq m on {built:,.0f} sq m built up" + (f", less {cut:g}% for the green features" if cut else ""))
     line("DEVELOPMENT", "Development charge", _d(f["developmentPerSqm"]) * built, f"Rs {_d(f['developmentPerSqm']):g} per sq m built up")
     line("BETTERMENT", "Betterment charge", _d(f["bettermentPerSqmPlot"]) * _d(b.plot_sqm), f"Rs {_d(f['bettermentPerSqmPlot']):g} per sq m of plot")
     impact = _d((f.get("impactPerSqm") or {}).get(b.building_use, 0))
@@ -534,7 +561,7 @@ def completion_view(c: Any, a: BpmApplication, s: Dict[str, Any], x: More) -> Di
     return {"id": c.id, "kind": c.kind, "partName": c.part_name, "units": [{**u, "useEn": uses.get(u["use"], u["use"])} for u in loads(c.units_json, [])],
             "papers": [{**p, "en": names.get(p["code"], p["code"])} for p in loads(c.papers_json, [])], "declaredSqm": c.declared_sqm, "heightM": c.height_m, "noticeAt": iso(c.notice_at), "dueAt": iso(c.due_at),
             "daysLeft": (c.due_at - now).days if c.state != "ISSUED" else None, "state": c.state, "inspectedAt": iso(c.inspected_at), "inspectedBy": c.inspected_by, "measured": loads(c.measured_json, None),
-            "checks": [{"code": k["code"], "en": k["en"], "ok": checks.get(k["code"])} for k in s["completion"]["checks"]], "photos": loads(c.photos_json, []), "deviations": loads(c.deviations_json, []),
+            "checks": [{"code": k["code"], "en": k["en"], "ok": checks.get(k["code"])} for k in s["completion"]["checks"] + green_checks(s, x)], "photos": loads(c.photos_json, []), "deviations": loads(c.deviations_json, []),
             "charge": c.charge, "remark": c.remark, "conditions": c.conditions, "planningCase": c.planning_case, "certificateNo": c.certificate_no, "verifyCode": c.verify_code, "issuedAt": iso(c.issued_at), "issuedBy": c.issued_by,
             "fire": request_view(fire, now) if fire else None}
 
@@ -550,7 +577,7 @@ def appeal_view(p: Any) -> Dict[str, Any]:
 
 def appeal_until(a: BpmApplication, s: Dict[str, Any], x: More) -> Optional[datetime.datetime]:
     """The last day a refusal or a cancelled permit can still be appealed. None when it cannot be, or no longer."""
-    if a.status not in ("REJECTED", "REVOKED") or x.appeals or any(f.state == "APPROVED" for f in x.refunds):
+    if a.status not in ("REJECTED", "REVOKED") or x.appeals or any(f.state == "APPROVED" for f in x.refunds if "TREE_DEPOSIT" not in f.parts_json):
         return None
     ended = next((e for e in reversed(loads(a.events_json, [])) if e["action"] in (a.status, "DECISION_ACCEPTED")), None)
     if ended is None or ended["action"] == "DECISION_ACCEPTED":
@@ -564,7 +591,7 @@ def approval_waits(a: BpmApplication, s: Dict[str, Any], x: More) -> List[str]:
     if a.route != "SINGLE_WINDOW" or a.status not in ("SCRUTINY", "INSPECTION"):
         return []
     items = checklist_for(s, a)
-    out = _stopped(a)
+    out = _stopped(a) + approve_waits(a, s, x)
     if x.asked:
         out.append("The applicant has to reply to the shortfall")
     if a.inspected_at is None:
@@ -590,7 +617,7 @@ def certificate_waits(a: BpmApplication, s: Dict[str, Any], x: More) -> List[str
         fire = x.final_fire(c.id)
         if fire is None or fire.state != "RECEIVED":
             out.append("The final Fire NOC was refused" if fire is not None and fire.state == "REFUSED" else "The final Fire NOC is not in")
-    return out + [f"{n['en']} is not in" for n in noc_views(a, x) if not n.get("ref")]
+    return out + finish_waits(a, s, x) + [f"{n['en']} is not in" for n in noc_views(a, x) if not n.get("ref")]
 
 
 def describe(a: BpmApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None, x: More = NOTHING) -> Dict[str, Any]:
@@ -632,7 +659,7 @@ def describe(a: BpmApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None, x:
         "objectionsUntil": iso(window), "objections": len(x.objections), "objectionsOpen": to_answer,
         "shortfall": shortfall_view(x.shortfalls[-1]) if x.shortfalls else None, "appeal": appeal_view(x.appeals[-1]) if x.appeals else None,
         "mortgage": mortgage_view(a, s, x), "completions": [completion_view(c, a, s, x) for c in x.completions],
-        "waits": approval_waits(a, s, x) or certificate_waits(a, s, x),
+        "waits": approval_waits(a, s, x) or certificate_waits(a, s, x) or start_waits(a, s, x), "site": site_view(a, s, x, ctx is None or ctx.sees),
     }
     out["postCheckDue"] = bool(out["postCheckBy"]) and a.status in ("APPROVED", "CONSTRUCTION")
     if ctx is not None:
@@ -640,14 +667,14 @@ def describe(a: BpmApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None, x:
         appeal_by = appeal_until(a, s, x)
         rule = s["shortfall"]
         out["can"] = {
-            "pay": a.status == "FEE_DUE" or owed > 0,
-            "schedule": ctx.staff and single and open_ and not a.inspected_at,
-            "inspect": ctx.staff and single and a.status == "INSPECTION",
-            "noc": ctx.staff and a.status in ("SCRUTINY", "INSPECTION", "APPROVED", "CONSTRUCTION") and out["nocsPending"] > 0,
-            "approve": ctx.staff and single and a.status == "INSPECTION" and not approval_waits(a, s, x),
+            "pay": (a.status == "FEE_DUE" and not unsigned(x)) or (a.status not in ("FEE_DUE", "REJECTED", "REVOKED") and (owed > 0 or bool(also_due(x)))),
+            "schedule": on_site(ctx, a.applicant_username) and single and open_ and not a.inspected_at,
+            "inspect": on_site(ctx, a.applicant_username) and single and a.status == "INSPECTION",
+            "noc": ctx.staff and a.status in ("SCRUTINY", "INSPECTION", "APPROVED", "CONSTRUCTION") and (out["nocsPending"] > 0 or any(r.phase == "REVISED" and r.state == "ASKED" for r in x.requests)),
+            "approve": ctx.staff and single and a.status == "INSPECTION" and not approval_waits(a, s, x) and (ctx.chief or far_visit(x) is None),
             "reject": ctx.staff and open_,
-            "commence": a.status == "APPROVED" and (mortgage is None or mortgage["state"] == "REGISTERED"),
-            "stage": ctx.staff and a.status == "CONSTRUCTION" and next_stage is not None and owed == 0,
+            "commence": a.status == "APPROVED" and (mortgage is None or mortgage["state"] == "REGISTERED") and not start_waits(a, s, x),
+            "stage": on_site(ctx, a.applicant_username) and a.status == "CONSTRUCTION" and next_stage is not None and owed == 0,
             "oc": ctx.staff and a.status == "CONSTRUCTION" and notice is not None and notice.state == "READY" and not certificate_waits(a, s, x),
             "revoke": ctx.staff and a.status in ("APPROVED", "CONSTRUCTION"),
             "postcheck": ctx.staff and out["postCheckDue"] and to_answer == 0,
@@ -656,13 +683,24 @@ def describe(a: BpmApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None, x:
             "mortgage": mortgage is not None and mortgage["state"] in ("DUE", "SENT_BACK"),
             "checkMortgage": ctx.staff and mortgage is not None and mortgage["state"] == "GIVEN",
             "complete": [] if a.status != "CONSTRUCTION" or notice is not None or not stages else ["FULL", "PART"] if next_stage is None else ["PART"],
-            "inspectFinished": ctx.staff and a.status == "CONSTRUCTION" and notice is not None,
+            "inspectFinished": on_site(ctx, a.applicant_username) and a.status == "CONSTRUCTION" and notice is not None,
             "appeal": appeal_by is not None,
-            "accept": appeal_by is not None and any(f.state == "ASKED" for f in x.refunds),
+            "accept": appeal_by is not None and any(f.state == "ASKED" for f in x.refunds if "TREE_DEPOSIT" not in f.parts_json),
             "decideAppeal": ctx.chief and appealed is not None and appealed.state == "FILED" and appealed.against_by != ctx.username,
         }
+        out["can"].update(site_can(a, s, x, ctx, next_stage, owed))
+        if ctx.field and a.applicant_username != ctx.username:  # the owner's steps and the office's decisions are not the inspector's
+            out["can"] = {k: v if k in FIELD_CAN else [] if isinstance(v, list) else None if v is None or isinstance(v, str) else False for k, v in out["can"].items()}
         out["appealBy"] = iso(appeal_by)
     return out
+
+
+def also_due(x: More) -> List[Tuple[str, Decimal]]:
+    """What can be owed besides the first fee and a penalty: a change that was asked for, a deposit for trees, a rebate to pay back."""
+    lines = [(f["code"], Decimal(str(f["amount"]))) for c in x.changes if c.state == "FEE_DUE" for f in loads(c.fee_json, [])]
+    lines += [("TREE_DEPOSIT", t.deposit) for t in x.trees if t.state == "DEPOSIT"]
+    back = green_owed(x)
+    return lines + ([("GREEN_BACK", back)] if back > 0 else [])
 
 
 async def tell_all(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], ctx: Optional[Ctx]) -> Dict[str, Any]:
@@ -674,6 +712,7 @@ async def grant_deemed(db: AsyncSession, tenant_id: str) -> int:
     """TS-bPASS deemed approval: a single-window application not decided within 21 days of payment is approved by law. Days the applicant had the file
     do not count. Run by the background job (and at start-up); the Commissioner may still revoke it within 21 days if it was got by misrepresentation."""
     s = await settings_of(db, tenant_id)
+    from .people import after_permit
     r = s["routes"]
     if not r.get("deemedApproval"):
         return 0
@@ -691,6 +730,7 @@ async def grant_deemed(db: AsyncSession, tenant_id: str) -> int:
                   f"Not decided within {r['singleWindowDays']} days of payment: approved by law, permit {a.permit_no}. "
                   f"The Commissioner can revoke it within {r.get('deemedRevokeDays', 21)} days if it was got by misrepresentation"
                   + (f". {pending} NOC still to come in before the occupancy certificate" if pending else ""))
+        await after_permit(db, a, s)
     if rows:
         await db.commit()
     return len(rows)
@@ -706,7 +746,7 @@ async def planning_changed(db: AsyncSession, tenant_id: str, app_no: str, why: s
     if a is None or a.status not in OPEN:
         return None
     s = await settings_of(db, tenant_id)
-    site, rows, doubts = on_plan(s, a, plan)
+    site, rows, doubts = on_plan(s, with_detail(a, (await more_of(db, tenant_id, [app_no]))[app_no]), plan)
     a.scrutiny_json = json.dumps([r for r in loads(a.scrutiny_json, []) if not r["code"].startswith(PLAN_ROW)] + rows)
     had = {n["code"]: n for n in loads(a.nocs_json, [])}
     need = nocs_for(s, site, plan)
@@ -718,9 +758,12 @@ async def planning_changed(db: AsyncSession, tenant_id: str, app_no: str, why: s
     return a.project_name
 
 
-async def get_app(db: AsyncSession, ctx: Ctx, no: str, lock: bool = False) -> BpmApplication:
+async def get_app(db: AsyncSession, ctx: Ctx, no: str, lock: bool = False, visit: bool = False) -> BpmApplication:
+    """An application this person may open. An inspector reads them all, and changes one (lock) only by recording a visit."""
     stmt = select(BpmApplication).where(BpmApplication.tenant_id == ctx.tenant_id, BpmApplication.app_no == no)
     a = await db.scalar(stmt.with_for_update() if lock else stmt)
-    if a is None or (not ctx.staff and a.applicant_username != ctx.username):
+    if a is None or not (ctx.sees or a.applicant_username == ctx.username):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such application.")
+    if ctx.field and lock and visit == (a.applicant_username == ctx.username):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Another officer has to inspect your own building." if visit else "The town planning section does this.")
     return a

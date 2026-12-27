@@ -16,6 +16,7 @@ from app.db.session import get_read_db, get_write_db
 from app.schemas.auth import CamelModel
 
 from .more import loads, more_of
+from .site import rain_recharge_m3, rain_short
 from .rules import Ctx, add_event, bpm_ctx, get_app, need_staff, request_view, settings_of, tell_all
 
 router = APIRouter()
@@ -27,15 +28,16 @@ def rule_of(s: Dict[str, Any], code: str) -> Dict[str, Any]:
     return {**rules["default"], **(rules.get(code) or {})}
 
 
-async def _ask(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], code: str, name: str, *, phase: str = "PERMIT", completion: Optional[BpmCompletion] = None) -> BpmNocRequest:
+async def _ask(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], code: str, name: str, *, phase: str = "PERMIT", completion: Optional[BpmCompletion] = None,
+               built_up: Optional[float] = None, height: Optional[float] = None) -> BpmNocRequest:
     rule, now = rule_of(s, code), utcnow()
     r = BpmNocRequest(tenant_id=a.tenant_id, app_no=a.app_no, code=code, name=name, authority=rule["authority"], phase=phase, completion_id=completion.id if completion else None, asked_at=now,
                       due_at=now + datetime.timedelta(days=int(rule["days"])), state="ASKED")
     db.add(r)
     if rule.get("module") == "FNC":  # the fire cell works in this system: its application is opened, not asked for on paper
         from app.api.v1.fnc.link import open_for_permit
-        r.link_no = await open_for_permit(db, a, "FINAL" if phase == "OCCUPANCY" else "PROVISIONAL", part=completion.part_name if completion else None, built_up=completion.declared_sqm if completion else None,
-                                          height=completion.height_m if completion else None)
+        r.link_no = await open_for_permit(db, a, "FINAL" if phase == "OCCUPANCY" else "PROVISIONAL", part=completion.part_name if completion else None, built_up=completion.declared_sqm if completion else built_up,
+                                          height=completion.height_m if completion else height)
     await db.flush()
     return r
 
@@ -47,6 +49,13 @@ async def ask_departments(db: AsyncSession, a: BpmApplication, s: Dict[str, Any]
     if asked:
         add_event(a, "Single window", "NOCS_ASKED", f"Asked together for {len(asked)} NOC{'s' if len(asked) > 1 else ''}: " + ", ".join(f"{r.name} by {r.due_at:%d %b}" for r in asked))
     return asked
+
+
+async def ask_revised(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], nocs: List[Dict[str, Any]], wants: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Departments whose NOC has to cover a revised plan. Returns the list with the question each was asked."""
+    out = [{**n, "id": (await _ask(db, a, s, n["code"], n["en"], phase="REVISED", built_up=wants["builtUpSqm"], height=wants["heightM"])).id} for n in nocs]
+    add_event(a, "Single window", "NOCS_ASKED", "Asked again for the revised plan: " + ", ".join(n["en"] for n in out))
+    return out
 
 
 async def ask_final_fire(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], c: BpmCompletion) -> BpmNocRequest:
@@ -130,8 +139,14 @@ async def answer(request_id: str, p: AnswerIn, ctx: Ctx = Depends(bpm_ctx), db: 
             raise bad_request("Give the reference number of the NOC.")
         if p.answer == "REFUSED" and not remark:
             raise bad_request("Write why the department refused.")
+        back = ""
+        if r.code == "GROUNDWATER" and p.answer == "RECEIVED":  # the department weighs what is drawn against what the roof puts back
+            short = rain_short(a, s, (await more_of(db, ctx.tenant_id, [a.app_no]))[a.app_no])
+            if short:
+                raise conflict(f"{short}. The groundwater NOC is given on that design, so it comes first.")
+            back = f". The rainwater design puts back about {rain_recharge_m3(s, a.ground_cover_sqm):g} cubic metres a year"
         _settle(a, r, p.answer, ref or None, remark or None)
-        add_event(a, ctx.name, f"NOC_{p.answer}", f"{r.name} received ({ref})" if p.answer == "RECEIVED" else f"{r.name} refused: {remark}")
+        add_event(a, ctx.name, f"NOC_{p.answer}", f"{r.name} received ({ref}){back}" if p.answer == "RECEIVED" else f"{r.name} refused: {remark}")
     await db.commit()
     return await tell_all(db, a, s, ctx)
 

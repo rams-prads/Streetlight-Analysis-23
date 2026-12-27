@@ -201,7 +201,7 @@ class FeeBook:
         if not parts:
             return None
         F = self.refund
-        if await db.scalar(select(F.id).where(F.tenant_id == ctx.tenant_id, F.ref_no == b.no, F.state.in_(("ASKED", "APPROVED")))):
+        if await db.scalar(select(F.id).where(F.tenant_id == ctx.tenant_id, F.ref_no == b.no, F.state == "ASKED")):  # one at a time; what an approved one gave back is already taken off above
             return None
         out = F(tenant_id=ctx.tenant_id, refund_no=await self.new_doc_no(db, ctx.tenant_id, f"{self.code}B", "refund"), ref_no=b.no, amount=money(sum(parts.values(), ZERO)),
                 parts_json=dumps({c: str(v) for c, v in parts.items()}), reason=reason, asked_by=ctx.username)

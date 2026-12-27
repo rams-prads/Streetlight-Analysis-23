@@ -34,6 +34,8 @@ FIRE_COLOURS = {"LOW": PAID, "MODERATE": DUE, "HIGH": "#C2571A", "SEVERE": ARREA
 FIRE_LEGEND = [("Low risk", PAID), ("Moderate", DUE), ("High", "#C2571A"), ("Severe", ARREARS)]
 HYDRANT = "#1565C0"
 HYDRANT_COLOURS = {"WORKING": HYDRANT, "NOT_WORKING": ARREARS, "UNKNOWN": NONE}
+PERMIT_COLOURS = {"ASKED": DUE, "BUILDING": "#1565C0", "DONE": PAID}
+RAIN_COLOURS = {"GOOD": "#1565C0", "CHECK": DUE, "STOPPED": ARREARS}
 LOSS_COLOURS = {"GOOD": PAID, "NEAR": DUE, "HIGH": ARREARS, "NONE": NONE}
 PARK_COLOURS = {"FREE": PAID, "BUSY": DUE, "FULL": ARREARS}
 EVENT_COLOURS = {"ASKED": DUE, "AGREED": "#1565C0", "PERMITTED": PAID}
@@ -253,6 +255,13 @@ LAYERS: List[LayerDef] = [
              {"type": "circle", "icon": "drop", "by": "status", "colors": HYDRANT_COLOURS, "radius": 5, "outline": "#ffffff", "cluster": HYDRANT},
              _legend([("Working", HYDRANT), ("Not working", ARREARS), ("Not on the water network yet", NONE)], "circle"), "The city's fire hydrants, from Water's network (I-39)",
              default_on=False),
+    LayerDef("bpm-permits", "Building permits", "Building Permissions", "BPM", "point", STAFF, None, p.bpm_permits,
+             {"type": "circle", "icon": "building", "by": "stage", "colors": PERMIT_COLOURS, "radius": 6, "outline": "#ffffff", "cluster": "#1565C0"},
+             _legend([("Being decided", DUE), ("Allowed, or being built", "#1565C0"), ("Finished, with its certificate", PAID)], "circle"), "Applications and permits for buildings, by how far they are"),
+    LayerDef("bpm-rain", "Rainwater structures", "Building Permissions", "BPM", "point", STAFF, None, p.bpm_rain,
+             {"type": "circle", "icon": "drop", "by": "state", "colors": RAIN_COLOURS, "radius": 5, "outline": "#ffffff", "cluster": "#1565C0"},
+             _legend([("Certified", "#1565C0"), ("To be checked before the monsoon", DUE), ("Not working, or run out", ARREARS)], "circle"),
+             "Pits, shafts and tanks that put rain into the ground, with the water each is expected to give back in a year", default_on=False),
     LayerDef("my-licences", "My trade licences", "My places", "TRL", "point", CITIZEN, None, p.my_licences,
              {"type": "circle", "icon": "shop", "by": "state", "colors": TRADE_COLOURS, "radius": 7, "outline": "#0B2A5B", "width": 2.5},
              _legend(TRADE_LEGEND, "circle"), "Trades under your trade licence account"),
@@ -279,6 +288,7 @@ VIEWS = [
     ("gaps", "Unlicensed and expired", "ri-alarm-warning-line", ["wards", "trl-lost-fees", "trl-lapsed", "trl-suspects"]),
     ("public", "Parking and events", "ri-parking-box-line", ["wards", "uch-parking", "uch-spaces", "uch-events"]),
     ("planning", "Town planning", "ri-map-2-line", ["wards", "city-landuse", "city-roads", "tpl-areas", "tpl-widening", "tpl-layouts", "tpl-cases", "tpl-violations", "tpl-hoardings"]),
+    ("permits", "Building permits", "ri-building-4-line", ["wards", "city-landuse", "bpm-permits", "bpm-rain"]),
     ("fire", "Fire risk", "ri-fire-line", ["wards", "fnc-buildings", "fnc-hydrants"]),
 ]
 

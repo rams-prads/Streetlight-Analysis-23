@@ -100,6 +100,7 @@ class ConnectionDetail(ConnectionSummary):
     meter: Optional[Dict[str, Any]] = None
     service: Optional[Dict[str, Any]] = None  # sewer, building, related and temporary connections, concession, planned changes
     network: Optional[Dict[str, Any]] = None  # its DMA, pressure zone and building (SRS WTR-FR-001)
+    rainwater: Optional[Dict[str, Any]] = None  # the building's harvesting structure (SRS BPM-FR-020)
     created_at: datetime.datetime
 
 

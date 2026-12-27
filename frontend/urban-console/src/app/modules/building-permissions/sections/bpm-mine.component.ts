@@ -3,12 +3,16 @@ import { Observable } from 'rxjs';
 import { Page } from '../../../core/models/ptx.model';
 import { BpmService } from '../../../core/services/bpm.service';
 import { Ask, AskDialogComponent } from '../../../shared/register';
+import { moneyExact } from '../../../shared/format/pj-format';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { stepButtons } from '../bpm-steps';
 import { BpmCompletionComponent } from '../dialogs/bpm-completion.component';
+import { BpmSignComponent } from '../dialogs/bpm-sign.component';
 import { BpmCaseComponent } from '../parts/bpm-case.component';
-import { BpmApplication, BpmSetup, actionText, bpmNext, bpmTrack, dateTimeText, errorText, routeText, rupees, statusText, statusTone } from '../bpm-utils';
+import { BpmStepsBarComponent } from '../parts/bpm-steps-bar.component';
+import { CHANGE_KIND } from '../bpm-site';
+import { BpmApplication, BpmSetup, BpmStepButton, actionText, bpmNext, bpmTrack, dateTimeText, dayText, errorText, routeText, rupees, statusText, statusTone, toPay } from '../bpm-utils';
 
 /**
  * The owner's own building permissions page: one card per application with where it stands, what happens next and the one thing
@@ -17,7 +21,7 @@ import { BpmApplication, BpmSetup, actionText, bpmNext, bpmTrack, dateTimeText, 
 @Component({
   selector: 'app-bpm-mine',
   standalone: true,
-  imports: [...PJ_UI, IconComponent, AskDialogComponent, BpmCompletionComponent, BpmCaseComponent],
+  imports: [...PJ_UI, IconComponent, AskDialogComponent, BpmCompletionComponent, BpmCaseComponent, BpmSignComponent, BpmStepsBarComponent],
   template: `
     <section class="fnc-me-hero" aria-labelledby="bpm-me-title">
       <div>
@@ -72,16 +76,9 @@ import { BpmApplication, BpmSetup, actionText, bpmNext, bpmTrack, dateTimeText, 
             <div class="fnc-me-actions">
               @if (a.can?.pay) {
                 <button type="button" class="pj-btn pj-btn-main fnc-big" [disabled]="busy() === a.appNo" (click)="pay(a)">
-                  <app-icon name="ri-secure-payment-line" [size]="20"></app-icon> {{ busy() === a.appNo ? 'Paying…' : 'Pay ' + rupees(a.status === 'FEE_DUE' ? a.fee : a.penaltyDue) }}</button>
+                  <app-icon name="ri-secure-payment-line" [size]="20"></app-icon> {{ busy() === a.appNo ? 'Paying…' : 'Pay ' + money(toPay(a).amount) }}</button>
               }
-              @if (a.can?.commence) {
-                <button type="button" class="pj-btn pj-btn-main fnc-big" [disabled]="busy() === a.appNo" (click)="commence(a)">
-                  <app-icon name="ri-hammer-line" [size]="20"></app-icon> Tell us work has started</button>
-              }
-              @for (b of steps(a); track b.text) {
-                <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="b.main" [class.pj-btn-secondary]="!b.main" [disabled]="busy() === a.appNo" (click)="about.set(a); b.complete ? finishing.set(a) : asking.set(b.ask!())">
-                  <app-icon [name]="b.icon" [size]="20"></app-icon> {{ b.text }}</button>
-              }
+              <app-bpm-steps-bar [steps]="steps(a)" [busy]="busy() === a.appNo" (pick)="step($event, a)" />
               @if (a.permitNo && a.status !== 'REVOKED') {
                 <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!busyNext(a)" [class.pj-btn-secondary]="busyNext(a)"
                   (click)="navigate.emit('permit/' + a.appNo)"><app-icon name="ri-file-shield-2-line" [size]="20"></app-icon> {{ hasCertificate(a) ? 'View certificates' : 'View permit' }}</button>
@@ -89,7 +86,8 @@ import { BpmApplication, BpmSetup, actionText, bpmNext, bpmTrack, dateTimeText, 
               <button type="button" class="pj-btn pj-btn-tertiary" [attr.aria-expanded]="full()?.appNo === a.appNo" (click)="details(a)">{{ full()?.appNo === a.appNo ? 'Hide details' : 'See details' }}<span class="pj-sr-only"> of {{ a.projectName }}</span></button>
               <span class="fnc-me-ref pj-mono">{{ a.appNo }}</span>
             </div>
-            @if (a.can?.pay) { <p class="fnc-me-note">Test system: payments go through a stand-in gateway and no money moves.</p> }
+            @if (a.can?.pay) { <p class="fnc-me-note">{{ money(toPay(a).amount) }} is for {{ toPay(a).what }}. Test system: payments go through a stand-in gateway and no money moves.</p> }
+            @if (changing(a); as c) { <p class="fnc-me-note">{{ c }}</p> }
             @if (a.objections && a.status !== 'REVOKED') { <p class="fnc-me-note">{{ a.objectionsOpen ? 'Someone has objected to this permit. The town planning section will visit the site.' : 'An objection to this permit was checked and answered.' }}</p> }
             @if (full()?.appNo === a.appNo) {
               <div class="bpm-me-more">
@@ -107,13 +105,14 @@ import { BpmApplication, BpmSetup, actionText, bpmNext, bpmTrack, dateTimeText, 
       <h2 id="bpm-how">How it works</h2>
       <ol>
         <li><span><app-icon name="ri-edit-box-line" [size]="22"></app-icon></span><strong>Apply</strong><p>Describe the plot and the building. The plan is checked against the rules as you type.</p></li>
-        <li><span><app-icon name="ri-wallet-3-line" [size]="22"></app-icon></span><strong>Pay</strong><p>Small houses get their permit as soon as the fee is paid. Bigger buildings are decided within 21 days.</p></li>
-        <li><span><app-icon name="ri-hammer-line" [size]="22"></app-icon></span><strong>Build</strong><p>Mortgage a tenth of the building to the city if asked, then tell us when work starts. We check it at plinth and roof level.</p></li>
+        <li><span><app-icon name="ri-wallet-3-line" [size]="22"></app-icon></span><strong>Sign and pay</strong><p>Sign the undertakings with a code on your phone. Small houses get their permit as soon as the fee is paid. Bigger buildings are decided within 21 days.</p></li>
+        <li><span><app-icon name="ri-hammer-line" [size]="22"></app-icon></span><strong>Build</strong><p>Mortgage a tenth of the building to the city if asked, then tell us when work starts and when the plinth and the roof are reached.</p></li>
         <li><span><app-icon name="ri-home-smile-line" [size]="22"></app-icon></span><strong>Move in</strong><p>Tell us when the building, or a part of it, is finished. The occupancy certificate follows within 15 days.</p></li>
       </ol>
     </section>
     @if (asking(); as q) { <pj-ask [ask]="q" [api]="bpm.at(about()?.appNo || '')" (closed)="answered($event)" /> }
     @if (finishing(); as f) { <app-bpm-completion [a]="f" (closed)="answered($event)" /> }
+    @if (signing(); as g) { <app-bpm-sign [a]="g" (closed)="answered($event)" /> }
   `,
 })
 export class BpmMineComponent implements OnInit {
@@ -122,6 +121,9 @@ export class BpmMineComponent implements OnInit {
   readonly setup = signal<BpmSetup | null>(null);
   readonly asking = signal<Ask | null>(null);
   readonly finishing = signal<BpmApplication | null>(null);
+  readonly signing = signal<BpmApplication | null>(null);
+  readonly toPay = toPay;
+  readonly money = moneyExact;
   /** The application a form is about. */
   readonly about = signal<BpmApplication | null>(null);
   /** The one shown in full, with its receipts. */
@@ -137,6 +139,11 @@ export class BpmMineComponent implements OnInit {
   readonly statusTone = statusTone;
   readonly rupees = rupees;
   readonly track = bpmTrack;
+  /** A change to the permit that the office is deciding: the permit stays as it is until then. */
+  changing(a: BpmApplication): string {
+    const c = a.site?.changes.find((x) => x.state === 'OFFICE');
+    return c ? `The office is deciding the change you asked for (${(CHANGE_KIND[c.kind] || c.kind).toLowerCase()}) by ${dayText(c.dueAt)}. The permit stays as it is until then.` : '';
+  }
 
   ngOnInit(): void {
     this.load();
@@ -149,11 +156,18 @@ export class BpmMineComponent implements OnInit {
 
   steps(a: BpmApplication) {
     const s = this.setup();
-    return s ? stepButtons(a, s) : [];
+    return s ? stepButtons(a, s, this.bpm.at(a.appNo)) : [];
+  }
+
+  step(b: BpmStepButton, a: BpmApplication): void {
+    this.about.set(a);
+    if (b.sign) this.signing.set(a);
+    else if (b.complete) this.finishing.set(a);
+    else this.asking.set(b.ask!());
   }
 
   busyNext(a: BpmApplication): boolean {
-    return !!(a.can?.pay || a.can?.commence || this.steps(a).some((b) => b.main));
+    return !!(a.can?.pay || this.steps(a).some((b) => b.main));
   }
 
   hasCertificate(a: BpmApplication): boolean {
@@ -172,6 +186,7 @@ export class BpmMineComponent implements OnInit {
   answered(done: { text: string; answer: BpmApplication } | null): void {
     this.asking.set(null);
     this.finishing.set(null);
+    this.signing.set(null);
     if (done) this.show(done.answer, done.text);
   }
 
@@ -193,15 +208,10 @@ export class BpmMineComponent implements OnInit {
   }
 
   pay(a: BpmApplication): void {
-    const penalty = a.status !== 'FEE_DUE' && a.penaltyDue;
-    this.run(a, this.bpm.post<BpmApplication & { receiptNo?: string }>(`/applications/${a.appNo}/pay`), (x: BpmApplication & { receiptNo?: string }) => penalty
-      ? `${rupees(penalty)} paid. Receipt ${x.receiptNo}.`
+    const later = a.status !== 'FEE_DUE' && toPay(a);
+    this.run(a, this.bpm.post<BpmApplication & { receiptNo?: string }>(`/applications/${a.appNo}/pay`), (x: BpmApplication & { receiptNo?: string }) => later
+      ? `${moneyExact(later.amount)} paid for ${later.what}. Receipt ${x.receiptNo}.`
       : x.permitNo ? `Paid ${rupees(x.fee)}. Your permit ${x.permitNo} is ready.` : `Paid ${rupees(x.fee)}. Receipt ${x.receiptNo || x.feeRef}. The town planning section checks your plan next.`);
-  }
-
-  commence(a: BpmApplication): void {
-    this.run(a, this.bpm.post<BpmApplication>(`/applications/${a.appNo}/actions`, { action: 'COMMENCE' }),
-      () => 'Thank you. The town planning section will inspect the building at plinth level.');
   }
 
   private run(a: BpmApplication, call: Observable<BpmApplication>, text: (x: BpmApplication) => string): void {

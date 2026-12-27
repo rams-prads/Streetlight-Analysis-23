@@ -6,7 +6,8 @@ import { BpmApplication, ROUTE_VAR, dayText, errorText, routeText, rupees, rupee
 
 interface Dash {
   figures: { total: number; inProgress: number; inspections: number; construction: number; ocIssued: number; due: number; deemed: number; postChecks: number; feesCollected: number;
-    penaltiesDue: number; nocsAsked: number; nocsLate: number; withApplicant: number; certificates: number; certificatesLate: number; appeals: number; objections: number; mortgages: number; avgDaysSingleWindow: number | null; singleWindowDays: number };
+    penaltiesDue: number; nocsAsked: number; nocsLate: number; withApplicant: number; certificates: number; certificatesLate: number; appeals: number; objections: number; mortgages: number; avgDaysSingleWindow: number | null; singleWindowDays: number;
+    stagesWaiting: number; stagesLate: number; changes: number; changesLate: number; treesAsked: number; rainWaiting: number; rainCertified: number; rechargeM3: number };
   pipeline: { status: string; count: number }[];
   routes: { route: string; count: number }[];
   nocs: { code: string; en: string; count: number }[];
@@ -311,6 +312,10 @@ export class BpmDashboardComponent implements AfterViewInit {
     const f = this.d()?.figures;
     return [
       { text: 'NOCs from other departments', note: f?.nocsLate ? `${f.nocsLate} late` : 'None is late', n: f?.nocsAsked ?? 0, icon: 'ri-file-copy-2-line', go: 'nocs', alert: !!f?.nocsLate },
+      { text: 'Stages of the works to inspect', note: f?.stagesLate ? `${f.stagesLate} late` : 'None is late', n: f?.stagesWaiting ?? 0, icon: 'ri-ruler-2-line', go: 'visits', alert: !!f?.stagesLate },
+      { text: 'Changes to permits', note: f?.changesLate ? `${f.changesLate} late` : 'Revised plans, more time and new owners', n: f?.changes ?? 0, icon: 'ri-file-edit-line', go: 'changes', alert: !!f?.changesLate },
+      { text: 'Rainwater structures to inspect', note: `${f?.rainCertified ?? 0} certified, ${Math.round(f?.rechargeM3 ?? 0).toLocaleString('en-IN')} m³ into the ground a year`, n: f?.rainWaiting ?? 0, icon: 'ri-drop-line', go: 'rain', alert: false },
+      { text: 'Trees that have to go', note: 'Leave to give or refuse', n: f?.treesAsked ?? 0, icon: 'ri-plant-line', go: 'trees', alert: false },
       { text: 'Mortgage deeds to check', note: 'Work cannot start before', n: f?.mortgages ?? 0, icon: 'ri-bank-line', go: 'applications/mortgage', alert: false },
       { text: 'Objections to answer', note: 'Against permits given on the owner’s word', n: f?.objections ?? 0, icon: 'ri-discuss-line', go: 'objections', alert: !!f?.objections },
       { text: 'Appeals to decide', note: 'By the Commissioner, within 30 days', n: f?.appeals ?? 0, icon: 'ri-scales-3-line', go: 'applications/appeals', alert: false },

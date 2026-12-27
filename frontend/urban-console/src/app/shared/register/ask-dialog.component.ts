@@ -1,10 +1,10 @@
 import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, OnInit, computed, effect, input, output, signal, viewChild } from '@angular/core';
-import { compressPhoto, currentPosition, dataUrlToBlob } from '../device/device';
+import { compressPhoto, currentPosition, currentSpot, dataUrlToBlob, metresApart } from '../device/device';
 import { IconComponent } from '../components/icon/icon.component';
 import { ErrorSummaryComponent, FieldComponent, PjFormError } from '../ui';
 import { ShapeKind, ShapeMapComponent } from '../ui/shape-map.component';
 import { readShapes } from './map-file';
-import { Ask, AskField, AskOption, AskPreview, AskValues, RegisterApi, askBody, askProblems, askShown, askStart, shapeKindOf } from './ask';
+import { Ask, AskCell, AskField, AskOption, AskPreview, AskValues, RegisterApi, askBody, askProblems, askShown, askStart, blankRow, cellsOf, shapeKindOf } from './ask';
 
 /** Plain words for what the server refused. */
 export function refusalText(err: any): string {
@@ -69,6 +69,32 @@ export function refusalText(err: any): string {
                       @if (placeProblem() || err(f.key + '-place')) { <p class="ask-error" role="alert">{{ placeProblem() || err(f.key + '-place') }}</p> }
                     </div>
                   }
+                  @case ('place') {
+                    <div class="ask-place" [id]="f.key" tabindex="-1" role="group" [attr.aria-label]="f.label">
+                      <span class="ask-shape-label">{{ f.label }}</span>
+                      <button type="button" class="pj-btn pj-btn-secondary" (click)="spot(f)" [disabled]="locating()" [attr.aria-busy]="locating()"><app-icon name="ri-map-pin-line" [size]="18"></app-icon> {{ locating() ? 'Finding it…' : v()[f.key] ? 'Update the location' : 'Add this device’s location' }}</button>
+                      <span role="status" [class.ask-far]="tooFar(f)">{{ whereText(f) }}</span>
+                      @if (placeProblem() || err(f.key)) { <p class="ask-error" role="alert">{{ placeProblem() || err(f.key) }}</p> }
+                    </div>
+                  }
+                  @case ('rows') {
+                    <fieldset class="ask-rows" [id]="f.key" tabindex="-1"><legend>{{ f.label }}</legend>
+                      @if (f.hint) { <span class="pj-field-hint">{{ f.hint }}</span> }
+                      @for (row of v()[f.key]; track $index; let i = $index) {
+                        <div class="ask-row" role="group" [attr.aria-label]="(f.one || 'row') + ' ' + (i + 1)">
+                          @for (c of cells(f, row); track c.key) {
+                            <label><span>{{ c.label }}</span>
+                              @if (c.kind === 'select') { <select class="pj-input" (change)="cell(f, i, c, $any($event.target).value)"><option value="">Choose</option>@for (o of c.options || []; track o.value) { <option [value]="o.value" [selected]="row[c.key] === o.value">{{ o.text }}</option> }</select> }
+                              @else { <input class="pj-input" [type]="c.kind === 'number' ? 'number' : 'text'" [attr.inputmode]="c.kind === 'number' ? 'decimal' : null" [attr.step]="c.kind === 'number' ? 'any' : null" [attr.min]="c.min ?? null" maxlength="100" [value]="row[c.key]" (input)="cell(f, i, c, $any($event.target).value)" /> }
+                            </label>
+                          }
+                          <button type="button" class="pj-btn pj-btn-tertiary pj-btn-icon" [disabled]="!f.optional && v()[f.key].length === 1" [attr.aria-label]="'Take off ' + (f.one || 'row') + ' ' + (i + 1)" (click)="dropRow(f, i)"><app-icon name="ri-close-line" [size]="18"></app-icon></button>
+                        </div>
+                      }
+                      @if (err(f.key)) { <p class="ask-error" role="alert">{{ err(f.key) }}</p> }
+                      <button type="button" class="pj-btn pj-btn-secondary" (click)="addRow(f)"><app-icon name="ri-add-line" [size]="18"></app-icon> Add {{ v()[f.key].length ? 'another' : 'a' }} {{ f.one || 'row' }}</button>
+                    </fieldset>
+                  }
                   @case ('shape') {
                     <div class="ask-shape" [id]="f.key" tabindex="-1" role="group" [attr.aria-label]="f.label">
                       <span class="ask-shape-label">{{ f.label }}</span>@if (f.hint) { <span class="pj-field-hint">{{ f.hint }}</span> }
@@ -110,6 +136,15 @@ export function refusalText(err: any): string {
     .ask-error { margin: 0; color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
     .ask-place { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2) var(--pj-space-3); margin-top: var(--pj-space-3); }
     .ask-place .ask-error { flex-basis: 100%; }
+    .ask-place > .ask-shape-label { flex-basis: 100%; }
+    .ask-place:focus, .ask-rows:focus { outline: none; }
+    .ask-far { color: var(--pj-problem-ink); font-weight: var(--pj-weight-bold); }
+    .ask-rows { display: grid; gap: var(--pj-space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+    .ask-rows legend { padding: 0; font-weight: var(--pj-weight-bold); }
+    .ask-rows > .pj-btn { justify-self: start; }
+    .ask-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--pj-space-2); padding: var(--pj-space-2) 0 var(--pj-space-3); border-bottom: 1px solid var(--pj-line-soft); }
+    .ask-row label { flex: 1 1 6rem; display: grid; gap: var(--pj-space-1); min-width: 0; font-size: var(--pj-text-small); }
+    .ask-row label:has(select) { flex: 1.6 1 9rem; }
     .ask-shape { display: flex; flex-direction: column; gap: var(--pj-space-2); }
     .ask-shape:focus { outline: none; }
     .ask-shape-label { font-weight: var(--pj-weight-bold); }
@@ -134,7 +169,7 @@ export class AskDialogComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly closed = output<{ text: string; answer: any } | null>();
   private title = viewChild.required<ElementRef<HTMLElement>>('title');
   readonly v = signal<AskValues>({});
-  readonly errors = signal<PjFormError[]>([]);
+  readonly errors = signal<(PjFormError & { refused?: boolean })[]>([]);
   readonly busy = signal(false);
   readonly uploading = signal(false);
   readonly locating = signal(false);
@@ -192,7 +227,53 @@ export class AskDialogComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   wide(f: AskField): boolean {
-    return ['long', 'choice', 'many', 'tick', 'files', 'proof', 'shape', 'mapfile'].includes(f.kind);
+    return ['long', 'choice', 'many', 'tick', 'files', 'proof', 'place', 'rows', 'shape', 'mapfile'].includes(f.kind);
+  }
+
+  cells(f: AskField, row: AskValues): AskCell[] {
+    return cellsOf(f, row);
+  }
+
+  cell(f: AskField, i: number, c: AskCell, value: string): void {
+    this.set(f.key, this.v()[f.key].map((r: AskValues, n: number) => (n === i ? { ...r, [c.key]: value } : r)));
+  }
+
+  addRow(f: AskField): void {
+    this.set(f.key, [...this.v()[f.key], blankRow(f)]);
+  }
+
+  dropRow(f: AskField, i: number): void {
+    this.set(f.key, this.v()[f.key].filter((_: any, n: number) => n !== i));
+  }
+
+  private awayOf(f: AskField): number | null {
+    const at = this.v()[f.key];
+    return at && f.near ? metresApart(at, f.near) : null;
+  }
+
+  tooFar(f: AskField): boolean {
+    const m = this.awayOf(f);
+    return m != null && m > f.near!.withinM + Math.min(this.v()[f.key].accuracyM || 0, 50);
+  }
+
+  /** Whether the person is where they should be, before they send anything. */
+  whereText(f: AskField): string {
+    const at = this.v()[f.key], m = this.awayOf(f);
+    if (!at) return '';
+    if (m == null) return 'Location added';
+    const far = m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
+    return this.tooFar(f) ? `You are ${far} from ${f.near!.what}. Go closer than ${f.near!.withinM} m.` : `Location added, ${far} from ${f.near!.what}`;
+  }
+
+  async spot(f: AskField): Promise<void> {
+    this.locating.set(true);
+    this.placeProblem.set('');
+    try {
+      this.set(f.key, await currentSpot());
+    } catch (e: any) {
+      this.placeProblem.set(e?.message || 'The location could not be read.');
+    }
+    this.locating.set(false);
   }
 
   typeOf(f: AskField): string {
@@ -230,6 +311,13 @@ export class AskDialogComponent implements OnInit, AfterViewInit, OnDestroy {
 
   set(key: string, value: any): void {
     this.v.update((v) => ({ ...v, [key]: value }));
+    if (this.errors().length) this.putRight(key);
+  }
+
+  /** An answer that is right now stops being shown as wrong. New faults wait until the form is sent; what the server refused stays until its field is changed. */
+  private putRight(key: string): void {
+    const left = askProblems(this.ask(), this.v());
+    this.errors.update((all) => all.filter((e) => left.some((l) => l.fieldId === e.fieldId) || (e.refused && e.fieldId !== key)));
   }
 
   err(key: string): string {
@@ -252,7 +340,7 @@ export class AskDialogComponent implements OnInit, AfterViewInit, OnDestroy {
     try {
       const photo = file.type.startsWith('image/');
       const blob = photo ? dataUrlToBlob(await compressPhoto(file)) : file;
-      this.api().upload(blob, photo ? file.name.replace(/\.\w+$/, '') + '.jpg' : file.name).subscribe({
+      this.api().upload(blob, photo ? file.name.replace(/\.\w+$/, '') + '.jpg' : file.name, this.ask().uploadTo).subscribe({
         next: (r) => {
           this.uploading.set(false);
           if (f.kind === 'proof') this.set(f.key, { ...this.v()[f.key], photoRef: r.ref });
@@ -287,7 +375,7 @@ export class AskDialogComponent implements OnInit, AfterViewInit, OnDestroy {
     this.busy.set(true);
     (a.method === 'put' ? this.api().put(path, body) : this.api().post(path, body)).subscribe({
       next: (r) => { this.busy.set(false); this.closed.emit({ text: a.done ? a.done(r, this.v()) : r?.message || 'Saved.', answer: r }); },
-      error: (e) => { this.busy.set(false); this.errors.set([{ fieldId: this.shown()[0]?.key || this.id, text: `${this.L('Not saved', 'సేవ్ కాలేదు')}: ${refusalText(e)}` }]); },
+      error: (e) => { this.busy.set(false); this.errors.set([{ fieldId: this.shown()[0]?.key || this.id, text: `${this.L('Not saved', 'సేవ్ కాలేదు')}: ${refusalText(e)}`, refused: true }]); },
     });
   }
 
