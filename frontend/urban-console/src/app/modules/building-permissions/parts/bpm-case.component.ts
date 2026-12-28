@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { BpmService } from '../../../core/services/bpm.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { FeeLinesComponent } from '../../../shared/fee-desk';
@@ -7,6 +8,7 @@ import { Ask } from '../../../shared/register';
 import { PJ_UI, PjTone } from '../../../shared/ui';
 import { askAgainAsk, nocAnswerAsk } from '../bpm-steps';
 import { BpmApplication, BpmCompletion, BpmNoc, dayText, errorText, sqm } from '../bpm-utils';
+import { BpmDrawingComponent } from './bpm-drawing.component';
 import { BpmSitePartComponent } from './bpm-site-part.component';
 
 const NOC: Record<string, [string, string, string]> = {
@@ -22,10 +24,17 @@ const MORTGAGE: Record<string, [string, PjTone]> = { DUE: ['To give', 'pending']
 @Component({
   selector: 'app-bpm-case',
   standalone: true,
-  imports: [...PJ_UI, IconComponent, FeeLinesComponent, BpmSitePartComponent],
+  imports: [...PJ_UI, IconComponent, FeeLinesComponent, BpmDrawingComponent, BpmSitePartComponent, RouterLink],
   template: `
     @let x = a();
     @if (problem()) { <div class="ptx-alert error" role="alert">{{ problem() }}</div> }
+
+    <section class="fnc-block" aria-labelledby="bc-draw">
+      <div class="fnc-block-head"><h3 id="bc-draw" class="fnc-block-title">{{ x.drawings?.length ? 'The drawing' : 'The plan' }}</h3><a class="pj-link bpm-touch" [routerLink]="['/modules/bpm/plan-check', x.appNo]">Plan check report</a></div>
+      @if (x.drawings?.[0]; as d) { <app-bpm-drawing [drawing]="d" />
+        @for (o of x.drawings!.slice(1); track o.id) { <p class="bpm-small">Before that: {{ o.fileName || 'a drawing' }} of {{ day(o.addedAt) }}</p> } }
+      @else { <p class="bpm-small">No drawing was sent. The plan was checked from the sizes on the form.</p> }
+    </section>
 
     @if (x.shortfall; as f) {
       <section class="fnc-block" aria-labelledby="bc-short">

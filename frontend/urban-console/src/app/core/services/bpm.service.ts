@@ -6,6 +6,9 @@ import { KeycloakAuthService } from './keycloak.service';
 import { environment } from '../../../environments/environment';
 import { RegisterApi } from '../../shared/register/ask';
 
+/** What the steps of one application need: the usual calls, and having a building plan measured. */
+export interface BpmStepApi extends RegisterApi { drawing<T = any>(file: File, unit?: string): Observable<T> }
+
 /**
  * Building Permissions (BPM) API client, built like the Fire NOC one: every call carries the bearer token, X-Tenant-ID and X-Sub-Tenant-ID,
  * and skips the platform's full-screen loader; the Building Permissions shell shows its own slim progress bar from `pending`.
@@ -59,15 +62,28 @@ export class BpmService {
     return this.track(this.http.post<{ ref: string }>(`${this.baseUrl}${to.startsWith('/') ? to : '/applications/' + encodeURIComponent(to)}/files`, form, { headers: this.headers(false) }));
   }
 
+  /** Has a building plan measured. `unit` is only needed where the file does not say what it is drawn in. */
+  drawing<T = any>(file: File, unit = ''): Observable<T> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    if (unit) form.append('unit', unit);
+    return this.track(this.http.post<T>(`${this.baseUrl}/drawings`, form, { headers: this.headers(false) }));
+  }
+
+  /** `sample`, or the file of one drawing. */
+  drawingFile(path: string): Observable<Blob> {
+    return this.track(this.http.get(`${this.baseUrl}/drawings/${path}`, { headers: this.headers(false), responseType: 'blob' }));
+  }
+
   file(ref: string): Observable<Blob> {
     return this.track(this.http.get(`${this.baseUrl}/files/${encodeURIComponent(ref)}`, { headers: this.headers(false), responseType: 'blob' }));
   }
 
   /** The same client for the forms of one application, so what is attached lands on that application. */
-  at(appNo: string): RegisterApi {
+  at(appNo: string): BpmStepApi {
     return {
       get: (path, query) => this.get(path, query), post: (path, body) => this.post(path, body), put: (path, body) => this.put(path, body),
-      upload: (blob, name, to) => this.upload(blob, name, to || appNo),
+      upload: (blob, name, to) => this.upload(blob, name, to || appNo), drawing: (file, unit) => this.drawing(file, unit),
     };
   }
 }

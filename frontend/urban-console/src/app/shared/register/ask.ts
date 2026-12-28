@@ -41,6 +41,9 @@ export interface AskField {
   place?: 'needed' | 'optional';
   /** For a place: where the person should be standing, so the form can say how far off they are. It is sent as lat, lng and accuracyM. */
   near?: { lat: number; lng: number; what: string; withinM: number } | null;
+  /** For files: the kinds of file taken, and where a file goes when it is not simply kept with the papers. It then takes one file; a second takes its place. */
+  accept?: string;
+  send?: (file: File, v: AskValues) => Observable<{ ref: string; name: string }>;
   /** For rows: what is asked of each, and what one is called ("structure"). */
   cells?: AskCell[];
   one?: string;

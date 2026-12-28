@@ -158,10 +158,10 @@ async def decide_appeal(no: str, p: AppealDecideIn, ctx: Ctx = Depends(bpm_ctx),
 # When it goes to Town Planning, and what is given back
 # ------------------------------------------------------------------------------------------------
 
-async def refer(db: AsyncSession, a: BpmApplication, by: str, what: str) -> Optional[str]:
-    """Hands a building that breaks its permit to Town Planning's enforcement (I-21). Returns the case, or None when nothing says where it is."""
+async def refer(db: AsyncSession, a: BpmApplication, by: str, what: str, kind: str = "ILLEGAL", on: Optional[str] = None) -> Optional[str]:
+    """Hands a building that breaks its permit, or an encroachment (`kind` ENCROACH, `on` what), to Town Planning's enforcement (I-21). Returns the case, or None when nothing says where it is."""
     from app.api.v1.tpl.enforce import from_permit
-    case_no = await from_permit(db, a.tenant_id, app_no=a.app_no, permit_no=a.permit_no, text=what, lat=a.lat, lng=a.lng, address=a.address, person=a.applicant_name, mobile=a.applicant_mobile)
+    case_no = await from_permit(db, a.tenant_id, app_no=a.app_no, permit_no=a.permit_no, text=what, lat=a.lat, lng=a.lng, address=a.address, person=a.applicant_name, mobile=a.applicant_mobile, kind=kind, what=on)
     add_event(a, by, "SENT_TO_PLANNING", f"Sent to Town Planning as case {case_no}" if case_no else "To be sent to Town Planning by hand: the application has no place on the map")
     return case_no
 

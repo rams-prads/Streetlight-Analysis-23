@@ -105,6 +105,9 @@ async def seed_tpl_data(db: AsyncSession) -> None:
     if os.getenv("TPL_DEMO", "1") != "0":
         from app.db.tpl_demo import seed_demo
         await seed_demo(db)
+        from app.db.bpm_seed import OFFICER
+        from app.db.bpm_site_seed import seed_bpm_survey
+        await seed_bpm_survey(db, TENANT, OFFICER)  # laid over this plan, so it comes after it
 
 
 async def _sync_components(db: AsyncSession) -> None:

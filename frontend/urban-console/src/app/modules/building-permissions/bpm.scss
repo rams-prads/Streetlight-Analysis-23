@@ -166,6 +166,30 @@ app-bpm-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .bpm-facts-list li { &.ok app-icon { color: var(--pj-done-ink); } &.no app-icon { color: var(--pj-problem-ink); } &:not(.ok, .no) app-icon { color: var(--pj-pending-ink); } }
   .bpm-green-way { margin-top: var(--pj-space-3); padding-top: var(--pj-space-3); border-top: 1px solid var(--pj-line-soft); }
 
+  .bpm-off { color: var(--pj-problem-ink) !important; }
+  .bpm-touch { display: inline-flex; align-items: center; min-height: var(--pj-touch-min); }
+  .bpm-only { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-1) var(--pj-space-2); margin: 0; }
+
+  // ---- the drawing ------------------------------------------------------------------------------------------------------------
+  .bpm-draw { display: grid; gap: var(--pj-space-3); min-width: 0; margin: var(--pj-space-4) 0; padding: var(--pj-space-4); border: 1px solid var(--pj-line); border-radius: var(--pj-radius-md); background: var(--pj-canvas); }
+  .bpm-draw-say { display: flex; gap: var(--pj-space-3); margin: 0; app-icon { flex: none; margin-top: 2px; color: var(--pj-svc-bpm); } b { color: var(--pj-navy); } }
+  .bpm-draw-how { summary { display: inline-flex; align-items: center; min-height: var(--pj-touch-min); color: var(--pj-navy); font-weight: var(--pj-weight-bold); cursor: pointer; } p { margin: 0 0 var(--pj-space-3); }
+    ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: var(--pj-space-2) var(--pj-space-4); margin: 0 0 var(--pj-space-3); padding: 0; list-style: none; font-size: var(--pj-text-small); }
+    li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--pj-space-2); } li span { color: var(--pj-slate); } }
+
+  // ---- check a plot -----------------------------------------------------------------------------------------------------------
+  .bpm-plot { display: grid; gap: var(--pj-space-4); grid-template-columns: minmax(0, 1fr); align-items: start; > * { min-width: 0; }
+    app-bpm-place { margin: 0; } }
+  .bpm-plot-ask { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--pj-space-3); margin-bottom: var(--pj-space-3); }
+  .bpm-plot-side { display: grid; gap: var(--pj-space-4); }
+  .bpm-most { display: grid; gap: var(--pj-space-3); padding: var(--pj-space-4); border-radius: var(--pj-radius-md); background: var(--pj-canvas); h3 { margin: 0; font-size: var(--pj-text-lead); } }
+  @media (min-width: 1024px) { .bpm-plot { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } .bpm-plot-map { position: sticky; top: 0; } }
+
+  // ---- the plan check, on paper ------------------------------------------------------------------------------------------------
+  .bpm-report-body { display: grid; gap: var(--pj-space-4); padding: var(--pj-space-5) var(--pj-space-6); .pj-table tr.no td { color: var(--pj-problem-ink); } }
+  .bpm-met { display: inline-flex; align-items: center; gap: var(--pj-space-1); white-space: nowrap; app-icon { color: var(--pj-done-ink); } }
+  tr.no .bpm-met app-icon { color: var(--pj-problem-ink); }
+
   // four figures stay on one line on a laptop
   .pj-figures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 

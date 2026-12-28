@@ -710,17 +710,20 @@ async def receive(db: AsyncSession, tenant_id: str, *, ticket_no: str, work_code
 
 
 async def from_permit(db: AsyncSession, tenant_id: str, *, app_no: str, permit_no: Optional[str], text: str, lat: Optional[float], lng: Optional[float], address: Optional[str],
-                      person: Optional[str], mobile: Optional[str]) -> Optional[str]:
-    """Building Permissions hands over a building that breaks its permit, or whose permit was got by a false statement (SRS I-21). None when it has no place."""
+                      person: Optional[str], mobile: Optional[str], kind: str = "ILLEGAL", what: Optional[str] = None) -> Optional[str]:
+    """
+    Building Permissions hands over a building that breaks its permit, whose permit was got by a false statement or that has none (SRS I-21), or something that
+    stands on public land or in a protected strip (`kind` ENCROACH, `what` from the city's list). None when it has no place.
+    """
     if lat is None or lng is None:
         return None
     ctx = system_context(tenant_id, "building permissions")
     spot = Spot({"type": "Point", "coordinates": [lng, lat]}, True, ward_id=await ward_here(db, tenant_id, lat, lng), address=address)
-    case = await near_case(db, tenant_id, "ILLEGAL", spot)
+    case = await near_case(db, tenant_id, kind, spot)
     if case is not None:
         note(db, ctx, "CASE", case.case_no, f"{app_no}: {text}", public=False)
         return case.case_no
-    case = await open_case(db, ctx, "ILLEGAL", spot, {"says": text, "permitNo": permit_no, "address": address, "person": person, "mobile": mobile}, source="BPM", source_no=app_no, said=f"Building permission {app_no}")
+    case = await open_case(db, ctx, kind, spot, {"what": what, "says": text, "permitNo": permit_no, "address": address, "person": person, "mobile": mobile}, source="BPM", source_no=app_no, said=f"Building permission {app_no}" if permit_no or "-BPM-" in app_no else f"Survey {app_no}")
     return case.case_no
 
 

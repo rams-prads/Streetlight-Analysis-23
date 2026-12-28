@@ -29,9 +29,10 @@ def rule_of(s: Dict[str, Any], code: str) -> Dict[str, Any]:
 
 
 async def _ask(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], code: str, name: str, *, phase: str = "PERMIT", completion: Optional[BpmCompletion] = None,
-               built_up: Optional[float] = None, height: Optional[float] = None) -> BpmNocRequest:
+               built_up: Optional[float] = None, height: Optional[float] = None, authority: Optional[str] = None) -> BpmNocRequest:
+    """`authority`: whose NOC it is by the city's map, where the city has not named the department itself."""
     rule, now = rule_of(s, code), utcnow()
-    r = BpmNocRequest(tenant_id=a.tenant_id, app_no=a.app_no, code=code, name=name, authority=rule["authority"], phase=phase, completion_id=completion.id if completion else None, asked_at=now,
+    r = BpmNocRequest(tenant_id=a.tenant_id, app_no=a.app_no, code=code, name=name, authority=(authority if authority and code not in s["nocRules"] else rule["authority"])[:150], phase=phase, completion_id=completion.id if completion else None, asked_at=now,
                       due_at=now + datetime.timedelta(days=int(rule["days"])), state="ASKED")
     db.add(r)
     if rule.get("module") == "FNC":  # the fire cell works in this system: its application is opened, not asked for on paper
@@ -45,7 +46,7 @@ async def _ask(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], code: str
 async def ask_departments(db: AsyncSession, a: BpmApplication, s: Dict[str, Any]) -> List[BpmNocRequest]:
     """Asks every department that has not been asked yet, all at once."""
     x = (await more_of(db, a.tenant_id, [a.app_no]))[a.app_no]
-    asked = [await _ask(db, a, s, n["code"], n["en"]) for n in loads(a.nocs_json, []) if not n.get("ref") and x.request(n["code"]) is None]
+    asked = [await _ask(db, a, s, n["code"], n["en"], authority=n.get("authority")) for n in loads(a.nocs_json, []) if not n.get("ref") and x.request(n["code"]) is None]
     if asked:
         add_event(a, "Single window", "NOCS_ASKED", f"Asked together for {len(asked)} NOC{'s' if len(asked) > 1 else ''}: " + ", ".join(f"{r.name} by {r.due_at:%d %b}" for r in asked))
     return asked
@@ -53,7 +54,7 @@ async def ask_departments(db: AsyncSession, a: BpmApplication, s: Dict[str, Any]
 
 async def ask_revised(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], nocs: List[Dict[str, Any]], wants: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Departments whose NOC has to cover a revised plan. Returns the list with the question each was asked."""
-    out = [{**n, "id": (await _ask(db, a, s, n["code"], n["en"], phase="REVISED", built_up=wants["builtUpSqm"], height=wants["heightM"])).id} for n in nocs]
+    out = [{**n, "id": (await _ask(db, a, s, n["code"], n["en"], phase="REVISED", authority=n.get("authority"), built_up=wants["builtUpSqm"], height=wants["heightM"])).id} for n in nocs]
     add_event(a, "Single window", "NOCS_ASKED", "Asked again for the revised plan: " + ", ".join(n["en"] for n in out))
     return out
 
@@ -130,7 +131,7 @@ async def answer(request_id: str, p: AnswerIn, ctx: Ctx = Depends(bpm_ctx), db: 
         latest = x.final_fire(r.completion_id) if r.completion_id else x.request(r.code)
         if r.state != "REFUSED" or latest.id != r.id:
             raise conflict("Only a refused NOC can be asked for again.")
-        new = await _ask(db, a, s, r.code, r.name, phase=r.phase, completion=await db.get(BpmCompletion, r.completion_id) if r.completion_id else None)
+        new = await _ask(db, a, s, r.code, r.name, phase=r.phase, authority=r.authority, completion=await db.get(BpmCompletion, r.completion_id) if r.completion_id else None)
         add_event(a, ctx.name, "NOCS_ASKED", f"{r.name} asked for again, by {new.due_at:%d %b}" + (f": {remark}" if remark else ""))
     else:
         if r.state != "ASKED":

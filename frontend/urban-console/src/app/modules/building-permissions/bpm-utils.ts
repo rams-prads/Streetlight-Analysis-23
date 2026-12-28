@@ -4,6 +4,7 @@ export { rupees, rupeesShort, dayText, dateTimeText, errorText, tokenColour } fr
 import { dayText, dateTimeText, rupees } from '../fire-noc/fnc-utils';
 import { FeeMoney } from '../../shared/fee-desk/fee-utils';
 import type { Ask } from '../../shared/register';
+import type { BpmDrawing } from './bpm-drawing';
 import { BpmSite, BpmSiteCan, BpmSiteSetup } from './bpm-site';
 
 /** What the forms of an application are built with: its address, an empty answer as nothing, and today by the person's clock. */
@@ -41,13 +42,18 @@ export interface BpmCompletionRow extends BpmCompletion { appNo: string; project
 export interface BpmObjection { objectionNo: string; appNo: string; projectName: string; permitNo: string; permitStatus: string; name: string; mobile: string; text: string; filedAt: string; state: string; answer: string | null; answeredBy: string | null; answeredAt: string | null }
 export interface BpmFeeLine { en: string; amount: number; basis: string }
 export interface BpmCheck { code: string; en: string; ok?: boolean | null }
-export interface BpmStage { stage: string; en: string; at: string; by: string; approvedSqm: number; measuredSqm: number; deviationPct: number; ok: boolean; remark: string | null; penalty: number }
+export interface BpmStage { stage: string; en: string; at: string; by: string; approvedSqm: number; measuredSqm: number; deviationPct: number; ok: boolean; remark: string | null; penalty: number;
+  /** Every measure, where more than the area was taken. `beyond`: too much for a charge, so Town Planning has it. */
+  rows?: BpmDeviation[]; beyond?: boolean; caseNo?: string | null }
 export interface BpmEvent { at: string; by: string; action: string; remark: string }
 /** What Town Planning's map says of the place, and what an officer has to confirm there. */
 export interface BpmPlanning { verdict: string; headline: string; approximate: boolean; doubts: string[] }
 export interface BpmApplication {
   planning?: BpmPlanning | null;
   site?: BpmSite;
+  drawings?: BpmDrawing[];
+  /** What must be left open on this plot, in words. */
+  keepFree?: string[];
   id: string; appNo: string; route: string; projectName: string; address: string; wardNo: number | null; surveyNo: string | null;
   lat: number | null; lng: number | null; zone: string; zoneEn: string; use: string; useEn: string; plotSqm: number; roadWidthM: number;
   nearWaterBody: boolean; heightM: number; floors: number; cellars: number; builtUpSqm: number; groundCoverSqm: number;
@@ -123,7 +129,7 @@ const ACTIONS: { [a: string]: string } = {
   SIGNED: 'Undertakings signed', STAGE_NOTICE: 'Stage reached', STAGE_GIVEN: 'Inspection given out', CHANGE_ASKED: 'Change asked for', CHANGE_PAID: 'Fee for the change paid', CHANGE_WITHDRAWN: 'Change taken back', CHANGED: 'Permit changed', CHANGE_REFUSED: 'Change refused',
   RAIN_DESIGN: 'Rainwater design sent', RAIN_READY: 'Rainwater structure ready', RAIN_CHECKED: 'Rainwater structure inspected', RAIN_CERTIFIED: 'Rainwater structure certified', TREES_LISTED: 'Trees listed', TREES_DECIDED: 'Leave for the trees decided', TREES_REFUSED: 'Leave for the trees refused',
   TREES_PAID: 'Tree deposit paid', TREES_PLANTED: 'New trees planted', TREES_CHECKED: 'Trees checked', WASTE_PLAN: 'Building waste plan sent', WASTE_SENT: 'Waste plan passed on', RERA_SENT: 'Permit shared with RERA', RERA_REGISTERED: 'Registered with RERA',
-  GREEN_PROMISED: 'Green features promised', GREEN_DROPPED: 'Green feature not built', GREEN_PAID: 'Rebate paid back',
+  DRAWING_READ: 'Drawing measured', GREEN_PROMISED: 'Green features promised', GREEN_DROPPED: 'Green feature not built', GREEN_PAID: 'Rebate paid back',
 };
 export function actionText(a: string): string {
   return ACTIONS[a] || a;

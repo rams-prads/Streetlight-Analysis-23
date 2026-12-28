@@ -121,6 +121,17 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "GROUNDWATER": {"days": 30, "deemed": False, "authority": "Ground Water Department"},
         "HIGHWAY": {"days": 30, "deemed": False, "authority": "Highway authority"},
         "RAILWAY": {"days": 30, "deemed": False, "authority": "Railway division"},
+        "WETLAND": {"days": 60, "deemed": False, "authority": "State Wetland Authority"},
+        "FLOOD": {"days": 21, "deemed": False, "authority": "Water resources and disaster management"},
+        "FOREST": {"days": 45, "deemed": False, "authority": "State Forest Department"},
+        "ECO": {"days": 60, "deemed": False, "authority": "Eco-sensitive zone committee"},
+        "NMA": {"days": 45, "deemed": False, "authority": "National Monuments Authority"},
+        "HERITAGE": {"days": 30, "deemed": False, "authority": "State heritage committee"},
+        "POWER": {"days": 21, "deemed": False, "authority": "The power company"},
+        "PIPELINE": {"days": 30, "deemed": False, "authority": "The pipeline's operator"},
+        "DEFENCE": {"days": 60, "deemed": False, "authority": "Local Military Authority"},
+        "PCB": {"days": 30, "deemed": False, "authority": "Pollution Control Board"},
+        "PESO": {"days": 45, "deemed": False, "authority": "Factories department or PESO"},
     },
     "shortfall": {"askWithinDays": 10, "replyDays": 15},
     # permits given on the owner's own word stay on the public list this long
@@ -346,6 +357,13 @@ def on_plan(s: Dict[str, Any], b: Any, plan: Optional[Dict[str, Any]]) -> Tuple[
                              "proposed": f"{_m(a['awayM'])} away" if a["awayM"] else "inside", "ok": False})
         elif a["effect"] == "NO":
             doubts.append(a["text"])
+            # nothing may stand on the protected part, so the building has to fit on the rest
+            free = round(b.plot_sqm * (1 - a["share"]), 1)
+            if b.ground_cover_sqm > free:
+                if a["approximate"]:
+                    doubts.append(f"Only about {free:g} sq m of the plot is left outside {a['name']}, and the building covers {b.ground_cover_sqm:g}.")
+                else:
+                    rows.append({"code": f"{PLAN_ROW}-{a['areaNo']}", "en": f"Room for the building outside the limit of {a['name']}", "required": f"up to {free:g} sq m", "proposed": f"{b.ground_cover_sqm:g} sq m", "ok": False})
     for land in plan["land"]:
         if land["stops"]:
             text = f"Survey number {land['surveyNo']} is on record as {land['ownerName'].lower()}."
@@ -387,6 +405,10 @@ def route_for(s: Dict[str, Any], plot_sqm: float, height_m: float, use: str = "H
     return "SINGLE_WINDOW", f"Above {r['instantMaxPlotSqm']} sq m or {r['instantMaxHeightM']} m: single window, decided within {r['singleWindowDays']} days ({r['source']})"
 
 
+def slots_needed(use: Dict[str, Any], built_up_sqm: float) -> int:
+    return math.ceil(built_up_sqm / 100 * float(use["parkingPer100Sqm"]))
+
+
 def plan_check(s: Dict[str, Any], b: Any) -> List[Dict[str, Any]]:
     """The automatic plan check: each building rule, what it requires, what the plan proposes, and whether it passes."""
     rules = s["rules"]
@@ -415,7 +437,7 @@ def plan_check(s: Dict[str, Any], b: Any) -> List[Dict[str, Any]]:
         ratio = round(ratio * (1 + green_share(s, getattr(b, "green", None), "FLOOR_AREA") / 100), 2)
         have = b.built_up_sqm / b.plot_sqm if b.plot_sqm else 0
         out.append({"code": "FLOOR_AREA", "en": "All floors together, against the plot", "required": f"up to {ratio:g} times", "proposed": f"{have:.2f} times", "ok": have <= ratio + 1e-9})
-    need_slots = math.ceil(b.built_up_sqm / 100 * float(use["parkingPer100Sqm"]))
+    need_slots = slots_needed(use, b.built_up_sqm)
     out.append({"code": "PARKING", "en": "Parking", "required": f"at least {need_slots} {'slot' if need_slots == 1 else 'slots'}",
                 "proposed": f"{b.parking_slots} {'slot' if b.parking_slots == 1 else 'slots'}", "ok": b.parking_slots >= need_slots})
     return out
@@ -446,8 +468,32 @@ def nocs_for(s: Dict[str, Any], b: Any, plan: Optional[Dict[str, Any]] = None) -
     for n in (plan or {}).get("nocs", []):  # a monument, a railway, an airport's height zone and so on, from the map
         if all(n["code"] != x["code"] for x in out):
             why = next((a["name"] for a in plan["areas"] if a["noc"] and a["noc"]["code"] == n["code"]), n["authority"])
-            out.append({"code": n["code"], "en": n["name"], "why": f"Because of {why}", "ref": None, "at": None})
+            out.append({"code": n["code"], "en": n["name"], "why": f"Because of {why}", "authority": n["authority"], "ref": None, "at": None})
+    for a in (plan or {}).get("areas", []):  # part of the plot is in a strip where nothing may stand: its keeper is asked about the rest
+        if a["effect"] == "NO" and a["noc"] and all(a["noc"]["code"] != x["code"] for x in out):
+            out.append({"code": a["noc"]["code"], "en": a["noc"]["name"], "why": f"Because of {a['name']}", "authority": a["noc"]["authority"], "ref": None, "at": None})
     return out
+
+
+def measured_row(s: Dict[str, Any], code: str, en: str, approved: float, measured: float, *, least: bool = False) -> Dict[str, Any]:
+    """
+    One measure of a building against its permit: within tolerance (OK), to be charged (CHARGE), or past what a charge can put right (BEYOND), which is Town
+    Planning's to deal with. `least`: a gap, which may be larger than approved and not smaller.
+    """
+    rule = s["deviation"]
+    tolerance, limit = float(rule["tolerancePct"]), float(rule.get("compoundMaxPct", 10))
+    over = approved - measured if least else measured - approved
+    pct = round(max(0.0, over / approved * 100), 1) if approved else 0.0
+    state = "OK" if pct <= tolerance else "CHARGE" if pct <= limit else "BEYOND"
+    charge = Decimal(0)
+    if state == "CHARGE":
+        if least:
+            charge = _d(rule.get("setbackPerSide"))
+        elif code == "HEIGHT":
+            charge = _d(round(over, 2)) * _d(rule.get("heightPerM"))
+        else:
+            charge = _d(round(max(0.0, measured - approved * (1 + tolerance / 100)), 2)) * _d(rule["compoundingPerSqm"])
+    return {"code": code, "en": en, "approved": approved, "measured": measured, "pct": pct, "state": state, "charge": int(rupees(charge))}
 
 
 def rupees(value: Any) -> Decimal:

@@ -17,6 +17,9 @@ import { BpmListsComponent } from './sections/bpm-lists.component';
 import { BpmVisitsComponent } from './sections/bpm-visits.component';
 import { BpmRainComponent } from './sections/bpm-rain.component';
 import { BpmReportComponent } from './sections/bpm-report.component';
+import { BpmCheckComponent } from './sections/bpm-check.component';
+import { BpmPlanReportComponent } from './sections/bpm-plan-report.component';
+import { BpmSurveysComponent } from './sections/bpm-surveys.component';
 import { FEE_PAGES, FeeDeskComponent } from '../../shared/fee-desk';
 
 const PIN_KEY = 'urban_nav_pinned';
@@ -28,6 +31,7 @@ const NAV: NavGroup[] = [
   { key: 'overview', en: 'Building permissions', items: [
     { section: 'mine', en: 'My buildings', icon: 'ri-home-5-line', hint: 'Your applications, permits and occupancy certificates', citizen: true },
     { section: 'overview', en: 'Dashboard', icon: 'ri-dashboard-3-line', hint: 'Applications in progress, the 21-day limit, NOCs and construction', staff: true },
+    { section: 'check', en: 'Check a plot', icon: 'ri-map-pin-range-line', hint: 'What may be built on a plot, how large, what it costs to apply and whom else to ask', staff: true, citizen: true },
     { section: 'visits', en: 'Site visits', icon: 'ri-map-pin-user-line', hint: 'Everything to look at on the ground, on a list and on a map', staff: true, field: true },
     { section: 'report', en: 'Report', icon: 'ri-bar-chart-2-line', hint: 'How many permits, how fast, how long each department takes, and what was collected', staff: true },
   ] },
@@ -50,6 +54,7 @@ const NAV: NavGroup[] = [
   { key: 'site', en: 'Water, trees and people', items: [
     { section: 'rain', en: 'Rainwater', icon: 'ri-drop-line', hint: 'Recharge pits and tanks: designs, inspections, certificates and the check before the rains', staff: true, citizen: true, field: true },
     { section: 'trees', en: 'Trees', icon: 'ri-plant-line', hint: 'Trees that have to go for a building, and the new ones planted for them', staff: true },
+    { section: 'surveys', en: 'Surveys from above', icon: 'ri-landscape-line', hint: 'Buildings seen by a drone or a satellite, laid over the permits', staff: true },
     { section: 'people', en: 'Professionals', icon: 'ri-pencil-ruler-2-line', hint: 'Architects, engineers and inspection agencies whose certificates the city accepts', staff: true },
   ] },
   { key: 'money', en: 'Fees', items: [
@@ -75,8 +80,8 @@ const NAV: NavGroup[] = [
   selector: 'app-bpm-shell',
   standalone: true,
   encapsulation: ViewEncapsulation.None,
-  imports: [IconComponent, PageHeaderComponent, BpmDashboardComponent, BpmApplicationsComponent, BpmApplyComponent, BpmPermitComponent, BpmMineComponent, BpmRulesComponent, BpmListsComponent, BpmVisitsComponent, BpmRainComponent, BpmReportComponent, FeeDeskComponent],
-  styleUrls: ['../property-tax/ptx.scss', '../water/water.scss', '../fire-noc/fnc.scss', './bpm.scss'],
+  imports: [IconComponent, PageHeaderComponent, BpmDashboardComponent, BpmApplicationsComponent, BpmApplyComponent, BpmPermitComponent, BpmMineComponent, BpmRulesComponent, BpmListsComponent, BpmVisitsComponent, BpmRainComponent, BpmReportComponent, BpmCheckComponent, BpmPlanReportComponent, BpmSurveysComponent, FeeDeskComponent],
+  styleUrls: ['../property-tax/ptx.scss', '../water/water.scss', '../fire-noc/fnc.scss', '../town-planning/tpl.scss', './bpm.scss'],
   template: `
     <div class="ptx wtr fnc bpm" [attr.aria-busy]="busy()">
       <div class="ptx-progress no-print" [class.on]="busy()" role="progressbar" aria-label="Loading" [attr.aria-hidden]="!busy()"></div>
@@ -113,7 +118,7 @@ const NAV: NavGroup[] = [
           </aside>
           <div class="ptx-main">
             @if (current(); as c) {
-              @if (section() !== 'overview' && section() !== 'permit' && section() !== 'mine' && section() !== 'rain-certificate') {
+              @if (section() !== 'overview' && section() !== 'permit' && section() !== 'mine' && section() !== 'plan-check' && section() !== 'rain-certificate') {
                 <pj-page-header [title]="c.en" [hint]="c.hint" tenancy="Level 2 — City / ULB municipal body"></pj-page-header>
               }
             }
@@ -136,6 +141,9 @@ const NAV: NavGroup[] = [
                   @case ('rain-certificate') { <app-bpm-rain [paperNo]="view()" (navigate)="go($event)" /> }
                   @case ('cess') { <app-bpm-lists page="cess" (navigate)="go($event)" /> }
                   @case ('apply') { <app-bpm-apply (navigate)="go($event)" /> }
+                  @case ('check') { <app-bpm-check (navigate)="go($event)" /> }
+                  @case ('surveys') { <app-bpm-surveys (navigate)="go($event)" /> }
+                  @case ('plan-check') { <app-bpm-plan-report [appNo]="view()" (back)="go(setup()!.staff ? 'application/' + view() : 'mine')" /> }
                   @case ('rules') { <app-bpm-rules /> }
                   @case ('permit') { <app-bpm-permit [appNo]="view()" (back)="go(setup()!.staff ? 'applications' : 'mine')" /> }
                   @default { @if (feePages.includes($any(section()))) { <pj-fee-desk [api]="bpm" [page]="section()" module="Building Permissions" /> } }
@@ -171,7 +179,7 @@ export class BpmShellComponent implements OnInit, OnDestroy {
     return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (staff && i.staff) || (cashier && i.cashier) || (field && i.field) || (!staff && !cashier && !field && i.citizen)) })).filter((g) => g.items.length);
   });
   private items = computed(() => this.groups().flatMap((g) => g.items));
-  readonly current = computed(() => this.items().find((i) => (this.section() === 'application' ? i.section === 'applications' && !i.view : this.section() === 'rain-certificate' ? i.section === 'rain' : i.section === this.section() && (i.view || '') === this.view())) || null);
+  readonly current = computed(() => this.items().find((i) => (['application', 'plan-check'].includes(this.section()) ? (i.section === 'applications' || i.section === 'mine') && !i.view : this.section() === 'rain-certificate' ? i.section === 'rain' : i.section === this.section() && (i.view || '') === this.view())) || null);
 
   /** The menu is longer than the screen: the page one is on stays in sight in it. */
   private readonly inSight = effect(() => {
@@ -218,7 +226,7 @@ export class BpmShellComponent implements OnInit, OnDestroy {
   }
 
   private settle(): void {
-    if (this.view() && (this.section() === 'permit' || this.section() === 'rain-certificate' || (this.section() === 'application' && this.setup()?.staff))) return;
+    if (this.view() && (this.section() === 'permit' || this.section() === 'plan-check' || this.section() === 'rain-certificate' || (this.section() === 'application' && this.setup()?.staff))) return;
     if (this.items().some((i) => i.section === this.section() && (i.view || '') === this.view())) return;
     const first = this.items()[0];
     if (first) this.router.navigate(['/modules/bpm', first.section, ...(first.view ? [first.view] : [])], { replaceUrl: true });

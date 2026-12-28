@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { BpmService } from '../../core/services/bpm.service';
 import { BpmCompletionComponent } from './dialogs/bpm-completion.component';
@@ -150,7 +151,7 @@ describe('Building permissions: screens', () => {
   };
   beforeEach(() => {
     sent = [];
-    TestBed.configureTestingModule({ providers: [{ provide: BpmService, useValue: { get: () => of(FORM), post: (p: string, b: any) => { sent.push([p, b]); return of(A()); }, pending: () => 0 } }] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: BpmService, useValue: { get: () => of(FORM), post: (p: string, b: any) => { sent.push([p, b]); return of(A()); }, pending: () => 0 } }] });
   });
 
   it('starts the notice with a unit on every floor and refuses it half filled', () => {

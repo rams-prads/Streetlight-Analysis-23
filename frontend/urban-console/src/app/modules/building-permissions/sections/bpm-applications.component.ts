@@ -8,7 +8,7 @@ import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PtxOutcome, PtxOutcomeComponent, PtxRegister } from '../../property-tax/shared/ptx-register';
 import {
-  BpmApplication, BpmSetup, ROUTES, ROUTE_VAR, STATUSES, actionText, bpmNext, bpmTrack, dateTimeText, dayText, errorText, routeIcon, routeText, rupees, sqm,
+  BpmApplication, BpmSetup, BpmStage, ROUTES, ROUTE_VAR, STATUSES, actionText, bpmNext, bpmTrack, dateTimeText, dayText, errorText, routeIcon, routeText, rupees, sqm,
   statusText, statusTone, toPay, BpmStepButton,
 } from '../bpm-utils';
 import { BpmCompletionComponent } from '../dialogs/bpm-completion.component';
@@ -229,6 +229,8 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
               @for (st of a.stages; track st.stage) {
                 <li [class.done]="st.ok" [class.no]="!st.ok"><app-icon [name]="st.ok ? 'ri-checkbox-circle-fill' : 'ri-error-warning-fill'" [size]="20"></app-icon>
                   <span><strong>{{ st.en }}</strong><small>{{ dayText(st.at) }} · measured {{ sqm(st.measuredSqm) }} against {{ sqm(st.approvedSqm) }} approved</small>
+                    @for (d of offPlan(st); track d.code) { <small class="bpm-off">{{ d.en }}: {{ d.measured }} m, {{ d.approved }} m on the permit</small> }
+                    @if (st.beyond) { <small class="bpm-off">{{ st.caseNo ? 'With Town Planning, case ' + st.caseNo : 'Too much for a charge' }}</small> }
                     @if (st.remark) { <small>{{ st.remark }}</small> }</span>
                   <b class="bpm-dev" [class.no]="!st.ok">{{ st.deviationPct > 0 ? '+' : '' }}{{ st.deviationPct }}%</b></li>
               }
@@ -304,6 +306,8 @@ export class BpmApplicationsComponent implements OnInit {
   remark = '';
   readonly statusText = statusText;
   readonly statusTone = statusTone;
+  /** What was off the plan at a stage besides the area. */
+  readonly offPlan = (st: BpmStage) => (st.rows || []).filter((r) => r.code !== 'AREA' && r.state !== 'OK');
   readonly routeText = routeText;
   readonly routeIcon = routeIcon;
   readonly rupees = rupees;

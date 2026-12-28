@@ -1,10 +1,13 @@
-import { Component, OnDestroy, OnInit, computed, inject, output, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, output, signal, viewChild } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { BpmService } from '../../../core/services/bpm.service';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { BpmApplication, BpmCheck, BpmFeeLine, BpmNoc, BpmPlanning, BpmRule, BpmSetup, ROUTE_VAR, errorText, routeIcon, routeText, rupees } from '../bpm-utils';
 import { BpmFact, FACT_LOOK, m3 } from '../bpm-site';
+import { DRAWING_UNITS, DRAWN, BpmDrawing, BpmLargest, saveBlob } from '../bpm-drawing';
+import { BpmDrawingComponent } from '../parts/bpm-drawing.component';
 import { BpmPlaceComponent, BpmPlaceFacts } from './bpm-place.component';
 
 interface Preview {
@@ -23,7 +26,7 @@ interface Preview {
 @Component({
   selector: 'app-bpm-apply',
   standalone: true,
-  imports: [FormsModule, ...PJ_UI, IconComponent, BpmPlaceComponent],
+  imports: [FormsModule, ...PJ_UI, IconComponent, BpmPlaceComponent, BpmDrawingComponent],
   template: `
     @if (sent(); as a) {
       <section class="fnc-sent ptx-home-panel">
@@ -42,7 +45,7 @@ interface Preview {
         <form class="fnc-apply-form" (ngSubmit)="send()" #f="ngForm">
           <section class="ptx-home-panel">
             <h2 class="fnc-sub">The plot</h2>
-            <app-bpm-place [use]="m.buildingUse" (facts)="fill($event)" />
+            <app-bpm-place [use]="m.buildingUse" [useName]="useName()" [plotSqm]="plotAsked()" [offer]="!drawing()" (facts)="fill($event)" (largest)="startFrom($event)" />
             <div class="wtr-form-grid">
               <pj-field label="Name of the project"><input class="pj-input" name="pn" [(ngModel)]="m.projectName" required minlength="3" placeholder="For example Ravi Kumar residence" /></pj-field>
               <pj-field label="Address"><input class="pj-input" name="addr" [(ngModel)]="m.address" required minlength="5" /></pj-field>
@@ -54,7 +57,7 @@ interface Preview {
                   @for (z of setup()?.zones || []; track z.code) { <option [value]="z.code">{{ z.en }}</option> }
                 </select>
               </pj-field>
-              <pj-field label="Plot area (sq m)" [hint]="sqYd(m.plotSqm)"><input class="pj-input short" type="number" name="plot" min="1" step="any" [(ngModel)]="m.plotSqm" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Plot area (sq m)" [hint]="drawing() ? 'Measured on the drawing' : sqYd(m.plotSqm)"><input class="pj-input short" [disabled]="!!drawing()" type="number" name="plot" min="1" step="any" [(ngModel)]="m.plotSqm" (ngModelChange)="changed()" required /></pj-field>
               <pj-field label="Width of the road in front (m)" [hint]="sure().road ? 'Taken from the city plan' : ''"><input class="pj-input short" [disabled]="sure().road" type="number" name="road" min="1" step="any" [(ngModel)]="m.roadWidthM" (ngModelChange)="changed()" required /></pj-field>
             </div>
             <div class="pj-choices"><label class="pj-choice"><input type="checkbox" name="water" [(ngModel)]="m.nearWaterBody" (ngModelChange)="changed()" /><span>The plot is near a lake, tank or nala</span></label>
@@ -63,21 +66,38 @@ interface Preview {
 
           <section class="ptx-home-panel">
             <h2 class="fnc-sub">The building</h2>
+            <div class="bpm-draw">
+              <input #pick type="file" hidden accept=".dxf,.dwg" (change)="read($any($event.target))" />
+              @if (drawing(); as d) {
+                <p class="bpm-draw-say"><app-icon name="ri-ruler-2-line" [size]="20"></app-icon><span><b>Measured from {{ d.fileName || 'your drawing' }}.</b> Compare it with your plan. The sizes below come from it; to change them, change the drawing and send it again.</span></p>
+                <app-bpm-drawing [drawing]="d" [file]="false" />
+                <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" [disabled]="reading()" (click)="pick.click()">{{ reading() ? 'Measuring…' : 'Send a new version' }}</button><button type="button" class="pj-btn pj-btn-tertiary" (click)="takeOff()">Take it off and type the sizes</button></div>
+              } @else {
+                <p class="bpm-draw-say"><app-icon name="ri-pencil-ruler-2-line" [size]="20"></app-icon><span><b>Do you have the plan as a drawing?</b> Send the DXF file and the sizes are measured for you. The staircases, exits, parking, rainwater pits and solar panels are then checked as well.</span></p>
+                <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-secondary" [disabled]="reading()" (click)="pick.click()"><app-icon name="ri-upload-2-line" [size]="18"></app-icon> {{ reading() ? 'Measuring…' : 'Choose the drawing' }}</button></div>
+                <details class="bpm-draw-how"><summary>How the drawing has to be made</summary>
+                  <p>Draw each thing as a closed outline on its own layer. A DWG file is saved as DXF first.</p>
+                  <ul>@for (l of setup()?.drawing?.layers || []; track l.code) { <li><b class="pj-mono">{{ l.name }}</b><span>{{ l.en }}{{ l.need ? '' : ' (if there is any)' }}</span></li> }</ul>
+                  <button type="button" class="pj-btn pj-btn-tertiary" (click)="sample()"><app-icon name="ri-download-2-line" [size]="18"></app-icon> Download a sample drawing</button></details>
+              }
+              @if (drawingProblem()) { <div class="ptx-alert error" role="alert">{{ drawingProblem() }}</div> }
+              @if (unitAsked(); as file) { <div class="bpm-check-form"><pj-field label="Unit the drawing is made in"><select class="pj-input" #u>@for (x of units; track x.value) { <option [value]="x.value">{{ x.text }}</option> }</select></pj-field><button type="button" class="pj-btn pj-btn-main" [disabled]="reading()" (click)="measure(file, u.value)">Measure it</button></div> }
+            </div>
             <div class="wtr-form-grid">
               <pj-field label="What it is for">
                 <select class="pj-input" name="use" [(ngModel)]="m.buildingUse" (ngModelChange)="changed()" required>
                   @for (u of setup()?.uses || []; track u.code) { <option [value]="u.code">{{ u.en }}</option> }
                 </select>
               </pj-field>
-              <pj-field label="Height (m)"><input class="pj-input short" type="number" name="h" min="1" step="any" [(ngModel)]="m.heightM" (ngModelChange)="changed()" required /></pj-field>
-              <pj-field label="Floors above ground"><input class="pj-input short" type="number" name="fl" min="1" [(ngModel)]="m.floors" required /></pj-field>
-              <pj-field label="Cellars"><input class="pj-input short" type="number" name="cel" min="0" [(ngModel)]="m.cellars" /></pj-field>
-              <pj-field label="Footprint on the ground (sq m)"><input class="pj-input short" type="number" name="gc" min="1" step="any" [(ngModel)]="m.groundCoverSqm" (ngModelChange)="changed()" required /></pj-field>
-              <pj-field label="Built-up area, all floors (sq m)"><input class="pj-input short" type="number" name="bu" min="1" step="any" [(ngModel)]="m.builtUpSqm" (ngModelChange)="changed()" required /></pj-field>
-              <pj-field label="Front setback (m)"><input class="pj-input short" type="number" name="sf" min="0" step="any" [(ngModel)]="m.setbackFrontM" (ngModelChange)="changed()" required /></pj-field>
-              <pj-field label="Rear setback (m)"><input class="pj-input short" type="number" name="sr" min="0" step="any" [(ngModel)]="m.setbackRearM" (ngModelChange)="changed()" required /></pj-field>
-              <pj-field label="Side setbacks (m)"><input class="pj-input short" type="number" name="ss" min="0" step="any" [(ngModel)]="m.setbackSideM" (ngModelChange)="changed()" required /></pj-field>
-              <pj-field label="Parking slots"><input class="pj-input short" type="number" name="pk" min="0" [(ngModel)]="m.parkingSlots" (ngModelChange)="changed()" /></pj-field>
+              <pj-field label="Height (m)"><input class="pj-input short" [disabled]="!!drawing()" type="number" name="h" min="1" step="any" [(ngModel)]="m.heightM" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Floors above ground"><input class="pj-input short" [disabled]="!!drawing()" type="number" name="fl" min="1" [(ngModel)]="m.floors" required /></pj-field>
+              <pj-field label="Cellars"><input class="pj-input short" [disabled]="!!drawing()" type="number" name="cel" min="0" [(ngModel)]="m.cellars" /></pj-field>
+              <pj-field label="Footprint on the ground (sq m)"><input class="pj-input short" [disabled]="!!drawing()" type="number" name="gc" min="1" step="any" [(ngModel)]="m.groundCoverSqm" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Built-up area, all floors (sq m)"><input class="pj-input short" [disabled]="!!drawing()" type="number" name="bu" min="1" step="any" [(ngModel)]="m.builtUpSqm" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Front setback (m)"><input class="pj-input short" [disabled]="!!drawing()" type="number" name="sf" min="0" step="any" [(ngModel)]="m.setbackFrontM" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Rear setback (m)"><input class="pj-input short" [disabled]="!!drawing()" type="number" name="sr" min="0" step="any" [(ngModel)]="m.setbackRearM" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Side setbacks (m)"><input class="pj-input short" [disabled]="!!drawing()" type="number" name="ss" min="0" step="any" [(ngModel)]="m.setbackSideM" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Parking slots"><input class="pj-input short" [disabled]="!!drawing()" type="number" name="pk" min="0" [(ngModel)]="m.parkingSlots" (ngModelChange)="changed()" /></pj-field>
               @if (homesAsked()) { <pj-field label="Number of homes"><input class="pj-input short" type="number" name="hm" min="1" [(ngModel)]="m.homes" (ngModelChange)="changed()" /></pj-field> }
               <pj-field label="Borewell water a day (cubic metres)" hint="Leave empty if there is none"><input class="pj-input short" type="number" name="gw" min="0" step="any" [(ngModel)]="m.groundWaterM3" (ngModelChange)="changed()" /></pj-field>
             </div>
@@ -186,6 +206,18 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
   readonly sending = signal(false);
   readonly error = signal('');
   readonly sure = signal({ zone: false, road: false });
+  readonly drawing = signal<BpmDrawing | null>(null);
+  readonly reading = signal(false);
+  readonly drawingProblem = signal('');
+  /** The file that does not say what unit it is drawn in. */
+  readonly unitAsked = signal<File | null>(null);
+  readonly units = DRAWING_UNITS;
+  /** The plot area the largest building is worked out for, a moment after the typing stops. */
+  readonly plotAsked = signal<number | null>(null);
+  private query = inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap;
+  private place = viewChild(BpmPlaceComponent);
+  /** What the map filled in last, so another plot replaces it and not what a person typed. */
+  private filledIn: Record<string, any> = {};
   readonly staff = computed(() => !!this.setup()?.staff);
   readonly passed = computed(() => (this.p()?.scrutiny ?? []).filter((r) => r.ok).length);
   readonly routeText = routeText;
@@ -202,6 +234,60 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.bpm.get<BpmSetup>('/setup').subscribe({ next: (s) => { this.setup.set(s); this.changed(); } });
+    // from Check a plot: the same place, for the same kind of building
+    const q = this.query, use = q?.get('use'), plot = Number(q?.get('plot')), lat = Number(q?.get('lat')), lng = Number(q?.get('lng'));
+    if (use) this.m.buildingUse = use;
+    if (plot) this.m.plotSqm = this.ownPlot = plot;
+    if (q?.get('number')) setTimeout(() => this.place()?.find(q.get('number')!));
+    else if (lat && lng) setTimeout(() => this.place()?.at(lat, lng));
+  }
+
+  private ownPlot = 0;
+
+  useName(): string {
+    return this.setup()?.uses.find((u) => u.code === this.m.buildingUse)?.en || '';
+  }
+
+  // ---- the drawing ----------------------------------------------------------------------------------------------------------
+
+  read(input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) this.measure(file);
+  }
+
+  measure(file: File, unit = ''): void {
+    this.reading.set(true);
+    this.drawingProblem.set('');
+    this.unitAsked.set(null);
+    this.bpm.drawing<BpmDrawing>(file, unit).subscribe({
+      next: (d) => {
+        this.reading.set(false);
+        this.drawing.set(d);
+        for (const k of DRAWN) this.m[k] = d.measured[k];
+        this.changed();
+      },
+      error: (e) => {
+        this.reading.set(false);
+        const said = errorText(e);
+        this.drawingProblem.set(said);
+        if (!unit && /which unit/.test(said)) this.unitAsked.set(file);
+      },
+    });
+  }
+
+  takeOff(): void {
+    this.drawing.set(null);
+    this.changed();
+  }
+
+  sample(): void {
+    this.bpm.drawingFile('sample').subscribe({ next: (b) => saveBlob(b, 'sample-plan.dxf'), error: (e) => this.drawingProblem.set(errorText(e)) });
+  }
+
+  startFrom(l: BpmLargest): void {
+    Object.assign(this.m, { plotSqm: Math.round(l.plotSqm * 10) / 10, floors: l.floors, heightM: l.heightM, groundCoverSqm: l.groundCoverSqm, builtUpSqm: l.builtUpSqm, setbackFrontM: l.front, setbackRearM: l.back, setbackSideM: l.side, parkingSlots: l.parking });
+    this.changed();
   }
 
   ngOnDestroy(): void {
@@ -243,20 +329,23 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
     this.named.set(!!this.m.applicantName?.trim());
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
+      if (this.m.lat != null) this.plotAsked.set(Number(this.m.plotSqm) || null);
       this.bpm.post<Preview>('/preview', this.body(true)).subscribe({ next: (x) => this.p.set(x), error: () => this.p.set(null) });
     }, 250);
   }
 
-  /** The place was marked: what the plan knows replaces what was typed; a name, an address or a number already typed stays. */
+  /** The place was marked: what the plan knows replaces what was typed; an address or a number a person typed stays. */
   fill(f: BpmPlaceFacts): void {
     const m = this.m;
     Object.assign(m, { lat: f.lat, lng: f.lng });
     if (f.zone && this.setup()?.zones.some((z) => z.code === f.zone)) m.zone = f.zone;
     if (f.roadWidthM) m.roadWidthM = f.roadWidthM;
-    if (f.plotSqm) m.plotSqm = Math.round(f.plotSqm * 10) / 10;
+    if (f.plotSqm && !this.drawing() && !this.ownPlot) m.plotSqm = Math.round(f.plotSqm * 10) / 10;
     if (f.wardNo) m.wardNo = f.wardNo;
-    if (f.surveyNo && !m.surveyNo) m.surveyNo = f.surveyNo;
-    if (f.address && !m.address) m.address = f.address;
+    for (const [k, v] of [['surveyNo', f.surveyNo], ['landNo', f.landNo], ['address', f.address]] as const) {
+      if (m[k] && m[k] !== this.filledIn[k]) continue;
+      m[k] = this.filledIn[k] = v || '';
+    }
     this.sure.set(f.sure);
     this.changed();
   }
@@ -273,7 +362,7 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
       parkingSlots: n(m.parkingSlots), applicantName: preview ? m.applicantName || 'Preview' : m.applicantName,
       applicantMobile: m.applicantMobile || null, architectName: m.architectName || null, architectLicence: m.architectLicence || null,
       selfCertified: !!m.selfCertified, landNo: m.landNo?.trim() || null, homes: this.homesAsked() && m.homes ? Math.round(Number(m.homes)) : null, forSale: this.saleAsked() && !!m.forSale,
-      groundWaterM3: m.groundWaterM3 ? Number(m.groundWaterM3) : null, green: this.greenOn().length ? { way: m.greenWay, features: this.greenOn() } : null,
+      groundWaterM3: m.groundWaterM3 ? Number(m.groundWaterM3) : null, green: this.greenOn().length ? { way: m.greenWay, features: this.greenOn() } : null, drawingId: this.drawing()?.id ?? null,
     };
   }
 
@@ -296,6 +385,12 @@ export class BpmApplyComponent implements OnInit, OnDestroy {
     this.m = this.blank();
     this.sent.set(null);
     this.sure.set({ zone: false, road: false });
+    this.drawing.set(null);
+    this.drawingProblem.set('');
+    this.unitAsked.set(null);
+    this.plotAsked.set(null);
+    this.filledIn = {};
+    this.ownPlot = 0;
     this.changed();
   }
 }

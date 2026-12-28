@@ -193,7 +193,7 @@ describe('Building permissions: what the city’s plan fills in', () => {
   const A = { zone: { code: 'R', approximate: true }, road: { widthM: 9.1, approximate: false }, place: { approximate: false, areaSqm: 201, isPoint: false, surveyNo: null, parcelNo: 'P9', wardNumber: 14, address: 'Ambedkar Nagar' } } as any;
 
   it('takes the facts, and is sure only of what was measured', () => {
-    expect(factsOfPlace(18, 79.5, A)).toEqual({ lat: 18, lng: 79.5, zone: 'R', roadWidthM: 9.1, plotSqm: 201, surveyNo: 'P9', wardNo: 14, address: 'Ambedkar Nagar', sure: { zone: false, road: true } });
+    expect(factsOfPlace(18, 79.5, A)).toEqual({ lat: 18, lng: 79.5, zone: 'R', roadWidthM: 9.1, plotSqm: 201, surveyNo: 'P9', landNo: 'P9', wardNo: 14, address: 'Ambedkar Nagar', sure: { zone: false, road: true } });
     expect(factsOfPlace(18, 79.5, { ...A, place: { ...A.place, isPoint: true, approximate: true } }).plotSqm).toBeUndefined();
   });
 

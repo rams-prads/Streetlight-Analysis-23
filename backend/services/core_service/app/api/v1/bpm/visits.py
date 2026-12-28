@@ -7,7 +7,6 @@ An application without a place on the map, or from before these rules, is never 
 """
 import datetime
 import json
-from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -27,7 +26,7 @@ from .files import need_files
 from .money import impose_penalty
 from .more import More, loads, more_of
 from .people import BUILDERS, need_pro
-from .rules import Ctx, add_event, bpm_ctx, describe, get_app, iso, need_staff, need_visitor, next_number, plan_check, rupees, settings_of, tell_all
+from .rules import Ctx, add_event, bpm_ctx, describe, get_app, iso, measured_row, need_staff, need_visitor, next_number, plan_check, settings_of, tell_all
 from .site import STAGE_COMMENCE, name_of, risk_of
 
 router = APIRouter()
@@ -46,6 +45,15 @@ class SiteIn(CamelModel):
     road_width_m: float = Field(gt=0, le=200)
     structures: Optional[str] = Field(None, max_length=300)  # what stands there already
     trees: int = Field(0, ge=0, le=5000)
+    in_limit: bool = False  # something stands in the part of the plot a protected area keeps free
+
+
+class ShapeIn(CamelModel):
+    """What else a stage can be measured for, once it can be seen."""
+    height_m: Optional[float] = Field(None, gt=0, le=300)
+    front_m: Optional[float] = Field(None, ge=0, le=200)
+    rear_m: Optional[float] = Field(None, ge=0, le=200)
+    side_m: Optional[float] = Field(None, ge=0, le=200)
 
 
 def apart(m: float) -> str:
@@ -92,7 +100,7 @@ async def site_visit(db: AsyncSession, ctx: Ctx, a: BpmApplication, s: Dict[str,
     """The inspection of the plot. Returns what to add to the history."""
     facts: Dict[str, Any] = {}
     if site is not None:
-        facts = {"boundaryOk": site.boundary_ok, "roadWidthM": site.road_width_m, "structures": (site.structures or "").strip() or None, "trees": site.trees}
+        facts = {"boundaryOk": site.boundary_ok, "roadWidthM": site.road_width_m, "structures": (site.structures or "").strip() or None, "trees": site.trees, "inLimit": site.in_limit}
         if site.road_width_m + 0.05 < a.road_width_m:  # a narrower road can allow less than the plan asks for
             measured = SimpleNamespace(**{c.name: getattr(a, c.name) for c in BpmApplication.__table__.columns}, green=loads(x.detail.green_json, None) if x.detail is not None else None)
             measured.road_width_m = site.road_width_m
@@ -103,6 +111,7 @@ async def site_visit(db: AsyncSession, ctx: Ctx, a: BpmApplication, s: Dict[str,
     said = [f"recorded {apart(v.away_m)} from the plot, so the Commissioner has to approve" if far else f"at the plot ({apart(v.away_m)})"] if v is not None and v.away_m is not None else []
     if site is not None:
         said += [f"road {site.road_width_m:g} m" + (f", not {a.road_width_m:g}" if site.road_width_m + 0.05 < a.road_width_m else ""), "boundary as on the plan" if site.boundary_ok else "boundary not as on the plan"]
+        said += ["something stands in the part to be kept free"] if site.in_limit else []
         said += [f"{site.trees} tree{'' if site.trees == 1 else 's'} on the plot"] if site.trees else []
     return "; ".join(said)
 
@@ -126,18 +135,39 @@ async def start_work(db: AsyncSession, ctx: Ctx, a: BpmApplication, s: Dict[str,
     return f"Work commencement notice given; {who} ({licence_no}) signs for the works, certificate {n.certificate_no}"
 
 
-async def stage_checked(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], stage: Dict[str, Any], measured: float, by: str, username: str, remark: Optional[str]) -> bool:
-    """What a stage measured, against the plan. Beyond the tolerance it is charged. True when it is within the plan."""
+async def stage_checked(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], stage: Dict[str, Any], measured: float, by: str, username: str, remark: Optional[str], shape: Optional[ShapeIn] = None) -> bool:
+    """
+    What a stage measured, against the plan. Over the tolerance it is charged; past what a charge can put right it goes to Town Planning at once and is not
+    charged (SRS BPM-FR-013). True when it is within the plan.
+    """
+    from .replies import refer
     approved = a.ground_cover_sqm if stage["measures"] == "groundCover" else a.built_up_sqm
     dev_pct, tol = round((measured - approved) / approved * 100, 1), float(s["deviation"]["tolerancePct"])
     ok, stages = dev_pct <= tol, loads(a.stages_json, [])
     entry = {"stage": stage["code"], "en": stage["en"], "at": iso(utcnow()), "by": by, "approvedSqm": approved, "measuredSqm": measured, "deviationPct": dev_pct, "ok": ok, "remark": remark or None, "penalty": 0}
-    if not ok:
-        extra = measured - approved * (1 + tol / 100)
-        entry["penalty"] = int(rupees(Decimal(str(round(max(0.0, extra), 2))) * Decimal(str(s["deviation"]["compoundingPerSqm"]))))
+    rows = [measured_row(s, "AREA", "Ground covered" if stage["measures"] == "groundCover" else "Built-up area", approved, measured)]
+    if shape is not None:
+        rows += [measured_row(s, code, en, was, now, least=code != "HEIGHT") for code, en, was, now in (("HEIGHT", "Height", a.height_m, shape.height_m), ("FRONT", "Front setback", a.setback_front_m, shape.front_m),
+                                                                                                          ("REAR", "Rear setback", a.setback_rear_m, shape.rear_m), ("SIDE", "Side setbacks", a.setback_side_m, shape.side_m)) if now is not None]
+    beyond, wrong = [r for r in rows if r["state"] == "BEYOND"], [r for r in rows if r["state"] != "OK"]
+    ok = entry["ok"] = not wrong
+    if len(rows) > 1:
+        entry["rows"] = rows
+    if beyond:
+        entry["beyond"] = True
+    elif wrong:
+        entry["penalty"] = sum(r["charge"] for r in wrong)
         await impose_penalty(db, a, username, entry["penalty"], f"{stage['en']}: built more than the plan")
+    others = "; ".join(f"{r['en'].lower()} {r['measured']:g} m, not {r['approved']:g}" for r in wrong if r["code"] != "AREA")
+    said = (f"within the plan ({dev_pct:+g}%)" if rows[0]["state"] == "OK" else f"{dev_pct:+g}% over the plan, beyond the {tol:g}% allowed") + (f"; {others}" if others else "")
+    if beyond:
+        said += "; too much to be put right by a charge"
+    elif wrong:
+        said += f"; compounding penalty Rs {commas(entry['penalty'])}"
+    add_event(a, by, "STAGE_CHECKED", f"{stage['en']}: {said}")
+    if beyond:
+        entry["caseNo"] = await refer(db, a, by, f"{stage['en']} checked: " + "; ".join(f"{r['en'].lower()} {r['measured']:g} against {r['approved']:g} permitted ({r['pct']:g}%)" for r in beyond))
     a.stages_json = json.dumps(stages + [entry])
-    add_event(a, by, "STAGE_CHECKED", f"{stage['en']}: " + (f"within the plan ({dev_pct:+g}%)" if ok else f"{dev_pct:+g}% over the plan, beyond the {tol:g}% allowed; compounding penalty Rs {commas(entry['penalty'])}"))
     return ok
 
 
@@ -147,7 +177,8 @@ async def _stage_done(db: AsyncSession, a: BpmApplication, n: BpmStageNotice, by
         n.certificate_no = f"{a.tenant_id}/SC/{n.done_at:%Y}/{await next_number(db, a.tenant_id, 'stage'):05d}"
 
 
-async def inspect_stage(db: AsyncSession, ctx: Ctx, a: BpmApplication, s: Dict[str, Any], x: More, stage: Dict[str, Any], measured: float, remark: str, spot: Optional[SpotIn], photos: List[str], agency: bool) -> None:
+async def inspect_stage(db: AsyncSession, ctx: Ctx, a: BpmApplication, s: Dict[str, Any], x: More, stage: Dict[str, Any], measured: float, remark: str, spot: Optional[SpotIn], photos: List[str], agency: bool,
+                        shape: Optional[ShapeIn] = None) -> None:
     """An officer looked at a stage, or enters the report of the agency it was given to."""
     n = next((n for n in x.notices if n.state == "WAITING" and n.stage == stage["code"]), None)
     if agency and (n is None or n.third_party is None):
@@ -156,7 +187,7 @@ async def inspect_stage(db: AsyncSession, ctx: Ctx, a: BpmApplication, s: Dict[s
     v, far = await record_visit(db, ctx, a, s, x, "STAGE", spot, photos, facts={"measuredSqm": measured}, party="THIRD" if agency else "OFFICE", person=who, ref=stage["code"])
     if far and not remark:
         raise bad_request(f"This was recorded {apart(v.away_m)} from the plot. Go closer, or write why.")
-    ok = await stage_checked(db, a, s, stage, measured, who, ctx.username, remark)
+    ok = await stage_checked(db, a, s, stage, measured, who, ctx.username, remark, shape)
     if n is not None:
         await _stage_done(db, a, n, who, ok)
 

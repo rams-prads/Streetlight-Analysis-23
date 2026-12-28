@@ -28,7 +28,7 @@ from .more import More, loads, more_of
 from .money import impose_penalty
 from .nocs import ask_final_fire
 from .rain import ask_inspection
-from .rules import Ctx, add_event, bpm_ctx, certificate_waits, completion_view, describe, get_app, iso, mortgage_view, need_staff, need_visitor, needs_fire, next_number, rupees, settings_of, tell_all
+from .rules import Ctx, add_event, bpm_ctx, certificate_waits, completion_view, describe, get_app, iso, measured_row, mortgage_view, need_staff, need_visitor, needs_fire, next_number, settings_of, tell_all
 from .site import green_checks
 from .visits import SpotIn, apart, record_visit
 
@@ -192,22 +192,10 @@ class InspectIn(CamelModel):
 
 def deviations(s: Dict[str, Any], a: BpmApplication, before_sqm: float, m: InspectIn) -> List[Dict[str, Any]]:
     """Each measure against the permit: within tolerance, to be charged, or beyond what a charge can put right (BPM-B15, up to 10%)."""
-    rule = s["deviation"]
-    tolerance, limit = float(rule["tolerancePct"]), float(rule.get("compoundMaxPct", 10))
-    out = []
-
-    def row(code: str, en: str, approved: float, measured: float, pct: float, charge: Any) -> None:
-        pct = round(pct, 1)
-        state = "OK" if pct <= tolerance else "CHARGE" if pct <= limit else "BEYOND"
-        out.append({"code": code, "en": en, "approved": approved, "measured": measured, "pct": pct, "state": state, "charge": int(rupees(charge)) if state == "CHARGE" else 0})
-
     total = round(before_sqm + m.built_up_sqm, 2)
-    row("AREA", "Built-up area" + (", with the parts certified before" if before_sqm else ""), a.built_up_sqm, total, max(0.0, (total - a.built_up_sqm) / a.built_up_sqm * 100),
-        Decimal(str(max(0.0, total - a.built_up_sqm * (1 + tolerance / 100)))) * Decimal(str(rule["compoundingPerSqm"])))
-    row("HEIGHT", "Height", a.height_m, m.height_m, max(0.0, (m.height_m - a.height_m) / a.height_m * 100), Decimal(str(max(0.0, m.height_m - a.height_m))) * Decimal(str(rule.get("heightPerM", 0))))
-    for code, en, approved, measured in (("FRONT", "Front setback", a.setback_front_m, m.front_m), ("REAR", "Rear setback", a.setback_rear_m, m.rear_m), ("SIDE", "Side setbacks", a.setback_side_m, m.side_m)):
-        row(code, en, approved, measured, max(0.0, (approved - measured) / approved * 100) if approved else 0.0, rule.get("setbackPerSide", 0))
-    return out
+    return [measured_row(s, "AREA", "Built-up area" + (", with the parts certified before" if before_sqm else ""), a.built_up_sqm, total), measured_row(s, "HEIGHT", "Height", a.height_m, m.height_m),
+            measured_row(s, "FRONT", "Front setback", a.setback_front_m, m.front_m, least=True), measured_row(s, "REAR", "Rear setback", a.setback_rear_m, m.rear_m, least=True),
+            measured_row(s, "SIDE", "Side setbacks", a.setback_side_m, m.side_m, least=True)]
 
 
 @router.post("/applications/{no}/completion/inspect")

@@ -6,17 +6,26 @@ import datetime
 import json
 import logging
 import secrets
+import uuid
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.bpm.drawings import drawn_rows
+from app.api.v1.bpm.files import STORAGE_DIR
 from app.api.v1.bpm.money import book
 from app.api.v1.bpm.people import look_again, sign
 from app.api.v1.bpm.rules import fees_for, loads, next_number, settings_of, utcnow
 from app.api.v1.bpm.site import rain_holds_m3, rain_need_m3, rain_needed, rain_recharge_m3, rera_why, waste_needed, waste_tonnes, with_detail
 from app.api.v1.bpm.more import more_of
+from app.api.v1.bpm.surveys import SurveyIn, take_in
+from app.core import plan_drawing
+from app.core.dxf import Shape, read, write
+from app.core.module_kit import today
+from app.db.bpm_drawing_models import BpmDrawing, BpmSurvey, BpmSurveyFind
 from app.db.bpm_models import BpmApplication
 from app.db.bpm_site_models import BpmChange, BpmDetail, BpmProfessional, BpmRain, BpmStageNotice, BpmTreeCase, BpmVisit
 from app.db.bpm_work_seed import _note
@@ -159,3 +168,58 @@ async def seed_bpm_site(db: AsyncSession, tenant: str, officer: str) -> None:
     await certificate(mine, now - 52 * DAY, officer, now.date())
     await db.commit()
     logger.info("Building Permissions demo: professionals, visits, changes, rainwater structures and trees added.")
+
+
+async def seed_bpm_drawing(db: AsyncSession, tenant: str) -> None:
+    """The plan of the school as a drawing: four floors round a courtyard, with the bays between the pillars of the ground floor."""
+    if await db.scalar(select(BpmDrawing.id).where(BpmDrawing.tenant_id == tenant).limit(1)):
+        return
+    a = await db.scalar(select(BpmApplication).where(BpmApplication.tenant_id == tenant, BpmApplication.project_name == "Little Angels School", BpmApplication.status == "INSPECTION"))
+    if a is None or (a.plot_sqm, a.ground_cover_sqm, a.floors) != (3200, 1500, 4):
+        return
+    s = await settings_of(db, tenant)
+    name = {x["code"]: x["name"] for x in s["drawing"]["layers"]}
+
+    def box(code: str, x: float, y: float, w: float, h: float, after: str = "") -> Shape:
+        return Shape(name[code] + after, [(x, y), (x + w, y), (x + w, y + h), (x, y + h)], True)
+
+    def line(code: str, *points: Any) -> Shape:
+        return Shape(name[code], list(points), False)
+    court = (2464 - 1500) / 24  # 44 by 56 m round a courtyard 24 m wide
+    bays = [box("PARKING", x, 5.4 + i * 2.5, 5, 2.5) for x in (3, 8, 37, 42) for i in range(22)] + [box("PARKING", 14 + i * 2.5, 55, 2.5, 5) for i in range(a.parking_slots - 88)]
+    shapes = [box("PLOT", 0, 0, 50, 64), line("ROAD", (-6, -9), (56, -9)), box("BUILDING", 3, 5, 44, 56), box("BUILDING", 13, 13, 24, court), *bays, *[Shape(name["EV"], b.points, True) for b in bays[:20]],
+              line("EXIT", (22, 5), (25, 5)), line("EXIT", (34, 61), (36, 61)), *[box("RAIN", 4 + i * 5, 1.2, 2, 2) for i in range(8)], box("SOLAR", 15, 54.5, 30, 6), box("SOLAR", 4, 14, 8, 20),
+              *[x for after, left in (("_0", 70), ("_1_TO_3", 124)) for x in (box("FLOOR", left, 5, 44, 56, after), box("FLOOR", left + 10, 13, 24, court, after))], line("STAIR", (72, 8), (73.8, 8)), line("STAIR", (110, 58), (111.8, 58)), line("HEIGHT", (178, 0), (178, a.height_m))]
+    text = write(shapes).encode()
+    m = plan_drawing.measure(read(text), s["drawing"]["layers"])
+    ref, folder = f"{uuid.uuid4().hex}.dxf", STORAGE_DIR / tenant
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / ref).write_bytes(text)
+    d = BpmDrawing(tenant_id=tenant, username=a.applicant_username or "demo", added_by=a.applicant_name, added_at=a.created_at, app_no=a.app_no, file_ref=ref, file_name="little-angels-school.dxf", unit=m["unit"], shapes_json=json.dumps({"shapes": m.pop("shapes"), "fronts": m.pop("fronts")}),
+                   measured_json=json.dumps(m))
+    rows = [r for r in loads(a.scrutiny_json, []) if not r["code"].startswith("DRAWN-")] + drawn_rows(s, d, a.building_use, None)
+    a.scrutiny_json = d.report_json = json.dumps(rows)
+    db.add(d)
+    _note(a, a.created_at, a.applicant_name, "DRAWING_READ", f"The drawing was measured: {m['builtUpSqm']:g} sq m on {m['floors']} floors, {m['heightM']:g} m tall")
+    await db.commit()
+
+
+async def seed_bpm_survey(db: AsyncSession, tenant: str, officer: str) -> None:
+    """A drone flight over the city, once Town Planning has its map: some buildings as permitted, some larger, some with no permit at all."""
+    if await db.scalar(select(BpmSurvey.id).where(BpmSurvey.tenant_id == tenant).limit(1)):
+        return
+    apps = {a.project_name: a for a in (await db.execute(select(BpmApplication).where(BpmApplication.tenant_id == tenant, BpmApplication.lat.is_not(None)))).scalars().all()}
+
+    def outline(lat: float, lng: float, wide: float, area: float, height: Optional[float], name: Optional[str] = None) -> Dict[str, Any]:
+        x, y = wide / 2 / 105_900, area / wide / 2 / 110_600
+        return {"type": "Feature", "properties": {"name": name, "height_m": height}, "geometry": {"type": "Polygon", "coordinates": [[[lng - x, lat - y], [lng + x, lat - y], [lng + x, lat + y], [lng - x, lat + y], [lng - x, lat - y]]]}}
+    # how much of the permitted footprint and height stands there
+    seen = [("Sri Sai Residency", 1.0, 1.0), ("Sai Ganesh Apartments", 1.08, 0.6), ("Small house, Rangampet", 1.45, 1.35), ("Prasad Clinic", 0.4, 0.3)]
+    feats = [outline(a.lat, a.lng, round(a.ground_cover_sqm ** 0.5, 1), a.ground_cover_sqm * wide, round(a.height_m * tall, 1)) for name, wide, tall in seen if (a := apps.get(name)) is not None]
+    feats += [outline(17.99655, 79.5815, 14, 210, 7.2, "Two floors by the lake"), outline(17.9871, 79.5642, 11, 130, 6.4, "House behind the bus depot"), outline(18.0066, 79.5331, 9, 95, None, "Shed on the bypass")]
+    ctx: Any = SimpleNamespace(tenant_id=tenant, name=officer, staff=True)
+    await take_in(db, ctx, SurveyIn(kind="DRONE", source="City drone unit, wards 14 to 56", taken_on=today() - 6 * DAY, features={"type": "FeatureCollection", "features": feats}))
+    f = await db.scalar(select(BpmSurveyFind).where(BpmSurveyFind.tenant_id == tenant, BpmSurveyFind.name == "Shed on the bypass"))
+    if f is not None:
+        f.answer, f.note, f.answered_by, f.answered_at = "LEFT", "A bus shelter of the city, no permit needed", officer, utcnow() - 2 * DAY
+    await db.commit()

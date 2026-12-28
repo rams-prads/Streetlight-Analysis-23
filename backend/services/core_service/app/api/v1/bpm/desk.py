@@ -1,6 +1,7 @@
 """Building Permissions' pages: applying, the desk, the officer's decisions, the dashboard and the public check of a permit."""
 import datetime
 import json
+import math
 from collections import Counter
 from decimal import Decimal
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.occupancy import open_by_link
-from app.api.v1.tpl.link import plan_at, remember, remembered
+from app.api.v1.tpl.link import plan_at, remember, remembered, rights_of
 from app.core.module_kit import bad_request, commas
 from app.core.tpl_calc import document_code
 from app.db.bpm_models import BpmApplication
@@ -21,14 +22,15 @@ from app.db.bpm_work_models import BpmAppeal, BpmCompletion, BpmMortgage
 from app.db.session import get_read_db, get_write_db
 from app.schemas.auth import CamelModel
 
+from .drawings import attach, drawing_for, drawings_of, drawn_rows, fill, size_doubt
 from .more import loads, more_of, penalty_due, running
 from .money import book
 from .people import after_permit, facts_for
-from .replies import cancel, close_shortfall, give_back
-from .rules import (DEEMED_BY, OPEN, Ctx, _issue_permit, _plan_view, _seen_by_officer, _stopped, add_event, bpm_ctx, describe, fees_for, get_app, iso, need_staff, need_visitor, next_number, nocs_for, on_plan, plan_check,
+from .replies import cancel, close_shortfall, give_back, refer
+from .rules import (DEEMED_BY, OPEN, Ctx, _issue_permit, _plan_view, _seen_by_officer, _stopped, add_event, bpm_ctx, describe, fees_for, get_app, iso, need_staff, need_visitor, next_number, nocs_for, on_plan, slots_needed, plan_check,
                     route_for, seal_of, settings_of, tell_all, utcnow)
 from .site import far_visit, rain_need_m3, rain_needed, rain_recharge_m3, rera_why, start_waits, waste_needed, waste_tonnes
-from .visits import SiteIn, SpotIn, inspect_stage, site_visit, start_work
+from .visits import ShapeIn, SiteIn, SpotIn, inspect_stage, site_visit, start_work
 from .works import issue
 
 router = APIRouter()
@@ -41,7 +43,7 @@ async def setup(ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read
     return {"zones": s["zones"], "uses": s["uses"], "routes": s["routes"], "rules": s["rules"], "nocs": s["nocs"], "fees": s["fees"],
             "deviation": s["deviation"], "checklist": s["checklist"], "stages": s["stages"], "validityYears": s["validityYears"], "sources": s.get("sources", []), "staff": ctx.sees, "field": ctx.field,
             "cashier": ctx.cashier, "chief": ctx.chief, "nocRules": s["nocRules"], "shortfall": s["shortfall"], "objections": s["objections"], "appeal": s["appeal"], "mortgage": s["mortgage"], "completion": s["completion"],
-            **{k: s[k] for k in ("visits", "undertakings", "rera", "changes", "green", "rain", "trees", "groundWater", "waste")}}
+            **{k: s[k] for k in ("visits", "undertakings", "rera", "changes", "green", "rain", "trees", "groundWater", "waste", "drawing", "survey")}}
 
 
 class GreenIn(CamelModel):
@@ -81,6 +83,7 @@ class ApplyIn(CamelModel):
     for_sale: bool = False
     ground_water_m3: Optional[float] = Field(None, ge=0, le=100_000)  # drawn a day
     green: Optional[GreenIn] = None
+    drawing_id: Optional[str] = Field(None, max_length=36)  # the plan as a drawing: what is measured on it counts, not what was typed
 
 
 def _sane(b: ApplyIn) -> None:
@@ -101,18 +104,27 @@ async def _facts(db: AsyncSession, ctx: Ctx, body: ApplyIn, route: str) -> Dict[
     return await facts_for(db, ctx.tenant_id, land_no=body.land_no, survey_no=body.survey_no, name=body.applicant_name, plot_sqm=body.plot_sqm, lat=body.lat, lng=body.lng, licence=body.architect_licence, professional=route == "SINGLE_WINDOW")
 
 
-@router.post("/preview")
-async def preview(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
-    """The route, plan check, NOCs, fees and documents the application would get, before it is sent."""
-    _sane(body)
+async def _work_out(db: AsyncSession, ctx: Ctx, body: ApplyIn) -> Any:
+    """The plan as it is drawn and as the city's map knows its place, with the way it goes and every check."""
     s = await settings_of(db, ctx.tenant_id)
+    drawing = await drawing_for(db, ctx, body.drawing_id)
+    fill(body, drawing)
+    _sane(body)
     plan = await plan_at(db, ctx.tenant_id, body.lat, body.lng, use=body.building_use, height_m=body.height_m)
     form = _plan_of(body, s)
     site, rows, doubts = on_plan(s, form, plan)
+    doubts += size_doubt(drawing, plan)
     route, why = _seen_by_officer(*route_for(s, body.plot_sqm, body.height_m, body.building_use), doubts)
-    checks = plan_check(s, site) + rows
+    return SimpleNamespace(s=s, drawing=drawing, plan=plan, form=form, site=site, doubts=doubts, route=route, why=why, checks=plan_check(s, site) + rows + drawn_rows(s, drawing, body.building_use, body.ground_water_m3))
+
+
+@router.post("/preview")
+async def preview(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
+    """The route, plan check, NOCs, fees and documents the application would get, before it is sent."""
+    w = await _work_out(db, ctx, body)
+    s, plan, form, site, doubts, route, checks = w.s, w.plan, w.form, w.site, w.doubts, w.route, w.checks
     fee, lines = fees_for(s, route, form)
-    return {"route": route, "routeWhy": why, "scrutiny": checks, "scrutinyOk": all(c["ok"] for c in checks), "nocs": nocs_for(s, site, plan), "planning": _plan_view(plan, doubts),
+    return {"route": route, "routeWhy": w.why, "scrutiny": checks, "scrutinyOk": all(c["ok"] for c in checks), "nocs": nocs_for(s, site, plan), "planning": _plan_view(plan, doubts),
             "fee": fee, "feeLines": lines, "feesAreSample": bool(s["fees"].get("isSample")) and route != "EXEMPT",
             "rulesAreSample": bool(s["rules"].get("isSample")), "checklist": s["checklist"] if route == "SINGLE_WINDOW" else [], "facts": (await _facts(db, ctx, body, route))["facts"],
             "rain": {"needed": rain_needed(s, body.built_up_sqm, body.ground_water_m3), "needM3": rain_need_m3(s, body.ground_cover_sqm), "rechargeM3": rain_recharge_m3(s, body.ground_cover_sqm)},
@@ -121,13 +133,8 @@ async def preview(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession =
 
 @router.post("/applications")
 async def apply(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_write_db)):
-    _sane(body)
-    s = await settings_of(db, ctx.tenant_id)
-    plan = await plan_at(db, ctx.tenant_id, body.lat, body.lng, use=body.building_use, height_m=body.height_m)
-    form = _plan_of(body, s)
-    site, rows, doubts = on_plan(s, form, plan)
-    route, _ = _seen_by_officer(*route_for(s, body.plot_sqm, body.height_m, body.building_use), doubts)
-    checks = plan_check(s, site) + rows
+    w = await _work_out(db, ctx, body)
+    s, plan, form, site, doubts, route, checks = w.s, w.plan, w.form, w.site, w.doubts, w.route, w.checks
     failed = [c["en"] for c in checks if not c["ok"]]
     if failed:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The plan breaks these building rules: " + "; ".join(failed) + ". Fix the plan and send it again.")
@@ -160,6 +167,9 @@ async def apply(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = D
     if form.green:
         names = {f["code"]: f["en"] for f in s["green"]["features"]}
         add_event(a, ctx.name, "GREEN_PROMISED", ("For a lower fee: " if form.green["way"] == "REBATE" else "For more floor area: ") + ", ".join(names[c] for c in form.green["features"]))
+    if w.drawing is not None:
+        attach(w.drawing, a.app_no, checks)
+        add_event(a, ctx.name, "DRAWING_READ", f"The drawing was measured: {body.built_up_sqm:g} sq m on {body.floors} floor{'' if body.floors == 1 else 's'}, {body.height_m:g} m tall")
     db.add(a)
     db.add(BpmDetail(tenant_id=ctx.tenant_id, app_no=a.app_no, land_no=(body.land_no or "").strip() or None, upin=known["upin"], parcel_no=known["parcelNo"], facts_json=json.dumps(known["facts"]), checked_at=now, homes=body.homes, for_sale=body.for_sale,
                      ground_water_m3=body.ground_water_m3, green_json=json.dumps(form.green) if form.green else None))
@@ -169,11 +179,47 @@ async def apply(body: ApplyIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = D
     return {**await tell_all(db, a, s, ctx), "planning": _plan_view(plan, doubts)}
 
 
+def _largest(s: Dict[str, Any], plan: Dict[str, Any], use: str, plot_sqm: float) -> Optional[Dict[str, Any]]:
+    """About the largest building of a use the tables allow on a plot, and what it would cost to apply for. None where they allow none of that use."""
+    zone, road = plan["zone"], (plan["road"] or {}).get("widthM")
+    if zone is None or not road or use not in next((z["uses"] for z in s["zones"] if z["code"] == zone["code"]), []) or plan["verdict"] == "NO":
+        return None
+    limits, tall = plan["limits"], float(s["drawing"]["floorHeightM"])
+    top = min(limits["maxHeightM"], limits.get("heightCapM") or limits["maxHeightM"])
+    floors = int(top // tall)
+    lost = sum(a["share"] for a in plan["areas"] if a["effect"] == "NO") * plot_sqm + sum(t["areaSqm"] or 0 for t in plan["takes"])
+    cover = math.floor(max(0.0, min(plot_sqm * limits["coverPercent"] / 100, plot_sqm - lost))) if limits["coverPercent"] else 0
+    if floors < 1 or cover < 10:
+        return None
+    built = cover * floors
+    if limits["floorArea"]:
+        built = min(built, math.floor(plot_sqm * limits["floorArea"]))
+    height = floors * tall
+    gap = next((g for g in limits["gaps"] if height <= g["upToM"]), limits["gaps"][-1])
+    b = SimpleNamespace(zone=zone["code"], building_use=use, plot_sqm=plot_sqm, height_m=height, built_up_sqm=built, ground_cover_sqm=cover, road_width_m=road, near_water_body=any(a["group"] == "WATER" and a["effect"] != "NOTE" for a in plan["areas"]))
+    route = route_for(s, plot_sqm, height, use)[0]
+    fee, lines = fees_for(s, route, b)
+    outside = fees_for(s, route, SimpleNamespace(**vars(b), approved_layout=False))[0] - fee
+    slots = slots_needed(next(u for u in s["uses"] if u["code"] == use), built)
+    return {"use": use, "plotSqm": plot_sqm, "floors": floors, "heightM": height, "groundCoverSqm": cover, "builtUpSqm": built, "front": gap["front"], "back": gap["back"], "side": gap["side"], "parking": slots, "route": route, "fee": fee, "outsideLayout": outside, "feeLines": lines,
+            "feesAreSample": bool(s["fees"].get("isSample")), "nocs": [n["en"] for n in nocs_for(s, b, plan)]}
+
+
 @router.get("/place")
-async def place(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180), use: Optional[str] = Query(None), ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
-    """What Town Planning's map says of a place, with the shapes to draw. `known` is false in a city that has not set it up."""
-    plan = await plan_at(db, ctx.tenant_id, lat, lng, use=use, shapes=True)
-    return {"known": plan is not None, "plan": plan}
+async def place(lat: Optional[float] = Query(None, ge=-90, le=90), lng: Optional[float] = Query(None, ge=-180, le=180), number: Optional[str] = Query(None, max_length=80), use: Optional[str] = Query(None),
+                plot_sqm: Optional[float] = Query(None, alias="plotSqm", gt=0, le=1_000_000), ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
+    """What may be built at a place (SRS BPM-FR-002), found on the map or by a property, land (ULPIN) or survey number, with the shapes to draw. `known` is false in a city that has not set the map up."""
+    number = (number or "").strip() or None
+    if number is None and (lat is None or lng is None):
+        raise bad_request("Give a number, or click the plot on the map.")
+    plan = await plan_at(db, ctx.tenant_id, lat, lng, use=use, shapes=True, number=number)
+    if plan is None:
+        return {"known": False, "plan": None, "largest": None, "rights": []}
+    size = plot_sqm or plan["place"]["areaSqm"]
+    s = await settings_of(db, ctx.tenant_id)
+    uses = [u["code"] for u in plan["uses"] if u["answer"] == "YES"]
+    kind = use or ("HOUSE" if "HOUSE" in uses else uses[0] if uses else None)
+    return {"known": True, "plan": plan, "largest": _largest(s, plan, kind, size) if kind and size else None, "rights": await rights_of(db, ctx.tenant_id, ctx.username)}
 
 
 @router.post("/applications/{no}/pay")
@@ -235,7 +281,8 @@ async def list_applications(
 async def get_application(no: str, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
     a, s = await get_app(db, ctx, no), await settings_of(db, ctx.tenant_id)
     plan = await remembered(db, ctx.tenant_id, "BPM", a.app_no)
-    return {**await tell_all(db, a, s, ctx), "planning": _plan_view(plan, on_plan(s, a, plan)[2]), "money": await book.money_of(db, ctx.tenant_id, a.app_no)}
+    return {**await tell_all(db, a, s, ctx), "planning": _plan_view(plan, on_plan(s, a, plan)[2]), "money": await book.money_of(db, ctx.tenant_id, a.app_no), "drawings": await drawings_of(db, ctx.tenant_id, a.app_no),
+            "keepFree": [x["text"] for x in (plan or {}).get("areas", []) if x["effect"] == "NO"]}
 
 
 class ActionIn(CamelModel):
@@ -251,6 +298,8 @@ class ActionIn(CamelModel):
     site: Optional[SiteIn] = None          # INSPECT: what was found on the plot
     licence_no: Optional[str] = Field(None, max_length=60)  # COMMENCE: the professional who signs for the works
     signed_by: Optional[str] = Field(None, max_length=150)
+    encroach_on: Optional[str] = Field(None, max_length=20)  # INSPECT: the public land something stands on
+    shape: Optional[ShapeIn] = None        # STAGE: the height and the gaps, once they can be measured
     agency: bool = False                   # STAGE: the report of the inspection agency it was given to
     false_word: bool = False  # POSTCHECK and REVOKE: what the owner declared was not true
 
@@ -282,6 +331,12 @@ async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSes
         missing = [c["en"] for c in s["checklist"] if not body.checklist.get(c["code"])]
         a.inspected_at, a.inspection_remark = now, remark or None
         add_event(a, ctx.name, "INSPECTED", ("Site and documents in order" if not missing else f"{len(missing)} not in order: " + "; ".join(missing)) + (f". {found[0].upper() + found[1:]}" if found else ""))
+        inside = body.site is not None and body.site.in_limit
+        if inside or ("ENCROACH" in codes and not body.checklist.get("ENCROACH")):  # Town Planning clears public land and protected strips (SRS BPM-FR-021)
+            areas = [z for z in (await remembered(db, ctx.tenant_id, "BPM", a.app_no) or {}).get("areas", []) if z["effect"] == "NO"]
+            what = f"Something stands inside the limit of {areas[0]['name']}" if inside and areas else "Something stands on public land or a drain"
+            on = body.encroach_on or ("DRAIN" if a.near_water_body or any(z["group"] == "WATER" for z in areas) else "LAND")
+            await refer(db, a, ctx.name, f"{what}, found at the site inspection" + (f": {remark}" if remark else ""), "ENCROACH", on)
     elif body.action == "NOC":
         nocs = loads(a.nocs_json, [])
         hit = next((n for n in nocs if n["code"] == body.noc_code and not n.get("ref")), None)
@@ -327,7 +382,7 @@ async def act(no: str, body: ActionIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSes
         stage = describe(a, s, ctx, x)["nextStage"]
         if not can["stage"] or stage is None or not body.measured_sqm:
             raise HTTPException(status.HTTP_409_CONFLICT, "Give the area measured on site.")
-        await inspect_stage(db, ctx, a, s, x, stage, body.measured_sqm, remark, body.spot, body.photos, body.agency)
+        await inspect_stage(db, ctx, a, s, x, stage, body.measured_sqm, remark, body.spot, body.photos, body.agency, body.shape)
     elif body.action == "OC":
         for_tax = await issue(db, ctx, a, s, x)  # Property Tax starts or adds to the assessment from it (SRS PTX-FR-002)
     elif body.action == "POSTCHECK":

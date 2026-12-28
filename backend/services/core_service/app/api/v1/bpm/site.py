@@ -54,6 +54,35 @@ SITE_SETTINGS: Dict[str, Any] = {
     "waste": {"isSample": True, "aboveBuiltUpSqm": 2000, "newTonnesPerSqm": 0.05, "demolishTonnesPerSqm": 0.4},
 }
 
+# what a drawing has to show and on which layers, and what only a drawing can be checked for (SRS BPM-FR-005). Every number is a sample
+SITE_SETTINGS["drawing"] = {
+    "isSample": True, "floorHeightM": 3,
+    "layers": [
+        {"code": "PLOT", "name": "PLOT", "en": "The boundary of the plot, one closed line", "need": True},
+        {"code": "ROAD", "name": "ROAD", "en": "The near edge of each road the plot stands on, a line", "need": True},
+        {"code": "BUILDING", "name": "BUILDING", "en": "The outer walls on the ground, a closed line", "need": True},
+        {"code": "FLOOR", "name": "FLOOR", "en": "The outer walls of each floor: FLOOR_0, FLOOR_1, or FLOOR_2_TO_5 for equal floors", "need": True},
+        {"code": "HEIGHT", "name": "HEIGHT", "en": "A straight line as tall as the building", "need": True},
+        {"code": "CELLAR", "name": "CELLAR", "en": "Each cellar: CELLAR_1, CELLAR_2"},
+        {"code": "PARKING", "name": "PARKING", "en": "Each parking space, a closed line"},
+        {"code": "EV", "name": "EV", "en": "The parking spaces with a charging point, drawn again here"},
+        {"code": "STAIR", "name": "STAIR", "en": "A line across each staircase, as wide as its steps"},
+        {"code": "EXIT", "name": "EXIT", "en": "A line across each way out on the ground floor"},
+        {"code": "RAIN", "name": "RAINWATER", "en": "Each rainwater pit or tank, a closed line"},
+        {"code": "SOLAR", "name": "SOLAR", "en": "The solar panels on the roof, closed lines"},
+    ],
+    "rules": {
+        "baySqm": 11.5,
+        # from this height up: how many, and how wide each. The first row that names the use, or names none, applies
+        "stairs": [{"fromHeightM": 0, "least": 1, "widthM": 0.9}, {"fromHeightM": 10, "least": 1, "widthM": 1.2}, {"fromHeightM": 15, "least": 2, "widthM": 1.5}],
+        "exits": [{"fromHeightM": 0, "least": 1, "widthM": 0.9}, {"fromHeightM": 15, "least": 2, "widthM": 1.5}],
+        "solar": {"uses": ["APARTMENT", "COMMERCIAL", "MIXED", "INSTITUTIONAL", "ASSEMBLY", "INDUSTRIAL"], "fromBuiltUpSqm": 1000, "roofPct": 20},
+        "ev": {"fromSlots": 10, "pct": 20},
+    },
+}
+# how sure a survey from above is of a wall and of a height, unless the surveyor says so themself (SRS BPM-FR-013)
+SITE_SETTINGS["survey"] = {"isSample": True, "DRONE": {"accuracyM": 0.1, "heightAccuracyM": 0.3}, "SATELLITE": {"accuracyM": 0.7, "heightAccuracyM": 2}, "GROUND": {"accuracyM": 0.05, "heightAccuracyM": 0.1}, "leastSqm": 10, "nearM": 25}
+
 SITE_SOURCES: List[Dict[str, Any]] = [
     {"code": "VISITS", "en": "Site visits", "value": "The officer stands within 100 m of the plot and takes photos, within 7 days; 7 days again for each stage", "status": "sample",
      "source": "The distance and the days are the city's to set", "url": ""},
@@ -66,6 +95,10 @@ SITE_SOURCES: List[Dict[str, Any]] = [
     {"code": "TREES", "en": "Trees", "value": "Leave to fell or move a tree, new trees planted, and a deposit until they grow", "status": "reported",
      "source": "Telangana WALTA Act, 2002. The numbers and deposits here are samples", "url": ""},
     {"code": "GROUNDWATER", "en": "Groundwater NOC", "value": "More than 20 cubic metres drawn a day", "status": "sample", "source": "Central Ground Water Authority guidelines, simplified", "url": ""},
+    {"code": "DRAWING", "en": "Checks on a drawing", "value": "Parking space size, staircases, fire exits, rainwater, solar panels and charging points", "status": "sample",
+     "source": "National Building Code 2016 and state orders, simplified; the city enters its own", "url": ""},
+    {"code": "SURVEY", "en": "Surveys from above", "value": "A wall may be 0.1 m out in a drone survey and 0.7 m in a satellite picture before anything counts as a difference", "status": "sample",
+     "source": "The surveyor's own accuracy is used where it is given", "url": ""},
     {"code": "WASTE", "en": "Building waste plan", "value": "Buildings of 2,000 sq m or more", "status": "sample", "source": "Construction and Demolition Waste Management Rules, 2016. The size here is a sample", "url": ""},
 ]
 

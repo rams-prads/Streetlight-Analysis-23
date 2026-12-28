@@ -54,7 +54,7 @@ export function refusalText(err: any): string {
                   }
                   @case ('tick') { <label class="pj-choice" [id]="f.key" tabindex="-1"><input type="checkbox" [checked]="v()[f.key]" (change)="set(f.key, $any($event.target).checked)" /><span>{{ f.label }}@if (f.hint) { <small class="pj-choice-help">{{ f.hint }}</small> }</span></label>@if (err(f.key)) { <p class="ask-error" role="alert">{{ err(f.key) }}</p> } }
                   @case ('files') {
-                    <pj-field [label]="f.label" [hint]="uploading() ? L('Adding the file…', 'ఫైల్ జతచేస్తోంది…') : f.hint || ''" [optionalText]="L('optional', 'ఐచ్ఛికం')" [optional]="!!f.optional" [error]="problem() || err(f.key)"><input class="pj-input" type="file" accept="image/*,application/pdf" [id]="f.key" (change)="attach(f, $event)" /></pj-field>
+                    <pj-field [label]="f.label" [hint]="uploading() ? L('Adding the file…', 'ఫైల్ జతచేస్తోంది…') : f.hint || ''" [optionalText]="L('optional', 'ఐచ్ఛికం')" [optional]="!!f.optional" [error]="problem() || err(f.key)"><input class="pj-input" type="file" [accept]="f.accept || 'image/*,application/pdf'" [id]="f.key" (change)="attach(f, $event)" /></pj-field>
                     @if (v()[f.key].length) { <ul class="ask-chips">@for (d of v()[f.key]; track d.ref) { <li><button type="button" (click)="set(f.key, without(v()[f.key], d))" [attr.aria-label]="'Take off ' + d.name">{{ d.name }} <app-icon name="ri-close-line" [size]="16"></app-icon></button></li> }</ul> }
                   }
                   @case ('mapfile') {
@@ -338,6 +338,10 @@ export class AskDialogComponent implements OnInit, AfterViewInit, OnDestroy {
     this.problem.set('');
     const failed = (text: string) => { this.uploading.set(false); el.value = ''; this.problem.set(`${this.L('Not added', 'జతచేయలేదు')}: ${text}`); };
     try {
+      if (f.send) {
+        f.send(file, this.v()).subscribe({ next: (r) => { this.uploading.set(false); el.value = ''; this.set(f.key, [r]); }, error: (e) => failed(refusalText(e)) });
+        return;
+      }
       const photo = file.type.startsWith('image/');
       const blob = photo ? dataUrlToBlob(await compressPhoto(file)) : file;
       this.api().upload(blob, photo ? file.name.replace(/\.\w+$/, '') + '.jpg' : file.name, this.ask().uploadTo).subscribe({

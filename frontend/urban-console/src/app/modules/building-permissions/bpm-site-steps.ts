@@ -1,6 +1,8 @@
 import { map, of } from 'rxjs';
 import { moneyExact } from '../../shared/format/pj-format';
 import { Ask, AskField, AskPreview, AskValues, RegisterApi } from '../../shared/register';
+import type { BpmStepApi } from '../../core/services/bpm.service';
+import { BpmDrawing, DRAWING_UNITS, measuredShort } from './bpm-drawing';
 import { BpmChange, BpmRain, BpmRainPart, BpmRainRow, BpmVisitRow, CHANGE_KIND, changeLines, m3, partText } from './bpm-site';
 import { BpmApplication, BpmSetup, BpmStepButton, at, blank, dayText, openNotice, rupees, sqm, today } from './bpm-utils';
 
@@ -35,6 +37,9 @@ export function licencePreview(api: Pick<RegisterApi, 'get'>, key = 'licenceNo')
 
 // ---- the site -----------------------------------------------------------------------------------------------------------------
 
+const PUBLIC_LAND = [{ value: 'ROAD', text: 'Road' }, { value: 'FOOTPATH', text: 'Footpath' }, { value: 'DRAIN', text: 'Drain or nala' }, { value: 'OPEN_SPACE', text: 'Park or open space' }, { value: 'LAND', text: 'Other public land' }];
+const sentOn = (a: BpmApplication) => a.events.filter((e) => e.action === 'SENT_TO_PLANNING').length;
+
 /** The visit before the permit: the checklist, what stands on the plot, the road as measured. */
 export function inspectAsk(a: BpmApplication, s: BpmSetup): Ask {
   return {
@@ -42,6 +47,8 @@ export function inspectAsk(a: BpmApplication, s: BpmSetup): Ask {
     fields: [
       siteField(a, s), sitePhotos(a),
       ...a.checklist.map<AskField>((c) => ({ key: `c_${c.code}`, label: c.en, kind: 'tick', optional: true, value: c.ok === true })),
+      ...(a.checklist.some((c) => c.code === 'ENCROACH') ? [{ key: 'encroachOn', label: 'What the encroachment stands on', kind: 'choice', options: PUBLIC_LAND, when: (v) => !v['c_ENCROACH'], hint: 'Town Planning is told and clears it. If there is none, tick the line above' } as AskField] : []),
+      ...(a.keepFree?.length ? [{ key: 'inLimit', label: 'Something stands in the part to be kept free', kind: 'tick', optional: true, hint: `${a.keepFree.join('; ')}. Town Planning is told` } as AskField] : []),
       { key: 'boundaryOk', label: 'The boundary is as on the plan', kind: 'tick', optional: true, value: true },
       { key: 'roadWidthM', label: 'Width of the road (m)', kind: 'number', min: 0.5, max: 200, value: String(a.roadWidthM), hint: `${a.roadWidthM} m on the application` },
       { key: 'trees', label: 'Trees on the plot', kind: 'number', min: 0, max: 5000, value: '0', hint: 'The owner then has to list them before work starts' },
@@ -50,9 +57,9 @@ export function inspectAsk(a: BpmApplication, s: BpmSetup): Ask {
     ],
     body: (v) => ({
       action: 'INSPECT', remark: v['remark'] || '', spot: v['spot'], photos: v['photos'], checklist: Object.fromEntries(a.checklist.map((c) => [c.code, !!v[`c_${c.code}`]])),
-      site: { boundaryOk: !!v['boundaryOk'], roadWidthM: v['roadWidthM'], structures: blank(v['structures']), trees: Math.round(v['trees'] || 0) },
+      site: { boundaryOk: !!v['boundaryOk'], roadWidthM: v['roadWidthM'], structures: blank(v['structures']), trees: Math.round(v['trees'] || 0), inLimit: !!v['inLimit'] }, encroachOn: v['encroachOn'] || null,
     }),
-    done: (x: BpmApplication) => (x.site?.far ? 'Saved. It was recorded away from the plot, so the Commissioner approves this one.' : x.checklist.every((c) => c.ok) ? 'Site visit saved: everything is in order.' : 'Site visit saved. Some checks failed.'),
+    done: (x: BpmApplication) => (x.site?.far ? 'Saved. It was recorded away from the plot, so the Commissioner approves this one.' : x.checklist.every((c) => c.ok) ? 'Site visit saved: everything is in order.' : 'Site visit saved. Some checks failed.') + (sentOn(x) > sentOn(a) ? ' Town Planning was told what stands where it should not.' : ''),
   };
 }
 
@@ -82,6 +89,8 @@ export function stageNoticeAsk(a: BpmApplication, s: BpmSetup, api: RegisterApi)
   };
 }
 
+const shapeOf = (v: AskValues) => { const s = Object.fromEntries(['heightM', 'frontM', 'rearM', 'sideM'].filter((k) => v[k] != null && v[k] !== '').map((k) => [k, v[k]])); return Object.keys(s).length ? s : null; };
+
 /** What the office, or the agency it was given to, measured at a stage. */
 export function stageAsk(a: BpmApplication, s: BpmSetup): Ask {
   const n = a.nextStage!, foot = n.measures === 'groundCover', wait = a.site?.stageNotices.find((k) => k.state === 'WAITING' && k.stage === n.code);
@@ -89,13 +98,18 @@ export function stageAsk(a: BpmApplication, s: BpmSetup): Ask {
     heading: `Inspect the ${lower(n.en)}`, path: at(a, 'actions'), saveText: 'Save the inspection', intro: wait ? `${wait.signedBy} certified ${sqm(wait.measuredSqm)}.${wait.why ? ` To inspect because: ${lower(wait.why)}.` : ''}` : undefined,
     fields: [
       ...(wait?.thirdName ? [{ key: 'who', label: 'Who measured it', kind: 'choice', value: 'AGENCY', options: [{ value: 'AGENCY', text: wait.thirdName, help: 'Enter their report' }, { value: 'OFFICE', text: 'I did' }] } as AskField] : []),
-      { key: 'measuredSqm', label: `${foot ? 'Footprint' : 'Built-up area'} measured (sq m)`, kind: 'number', min: 1, hint: `The plan allows ${sqm(foot ? a.groundCoverSqm : a.builtUpSqm)}; up to ${s.deviation?.tolerancePct ?? 5}% more is tolerated` }, siteField(a, s), sitePhotos(a),
+      { key: 'measuredSqm', label: `${foot ? 'Footprint' : 'Built-up area'} measured (sq m)`, kind: 'number', min: 1, hint: `The plan allows ${sqm(foot ? a.groundCoverSqm : a.builtUpSqm)}; up to ${s.deviation?.tolerancePct ?? 5}% more is tolerated` },
+      ...(foot ? [] : [{ key: 'heightM', label: 'Height measured (m)', kind: 'number', min: 0.5, max: 300, optional: true, hint: `${a.heightM} m on the permit` } as AskField]),
+      ...([['frontM', 'Gap in front (m)', a.setbackFrontM], ['rearM', 'Gap at the rear (m)', a.setbackRearM], ['sideM', 'Narrowest gap at the sides (m)', a.setbackSideM]] as const).map<AskField>(([key, label, was]) => ({ key, label, kind: 'number', min: 0, max: 200, optional: true, hint: `${was} m on the permit` })),
+      siteField(a, s), sitePhotos(a),
       { key: 'remark', label: 'Remark', kind: 'long', optional: true, hint: farHint(a) },
     ],
-    body: (v) => ({ action: 'STAGE', measuredSqm: v['measuredSqm'], remark: v['remark'] || '', spot: v['spot'], photos: v['photos'], agency: v['who'] === 'AGENCY' }),
+    body: (v) => ({ action: 'STAGE', measuredSqm: v['measuredSqm'], remark: v['remark'] || '', spot: v['spot'], photos: v['photos'], agency: v['who'] === 'AGENCY', shape: shapeOf(v) }),
     done: (x: BpmApplication) => {
       const l = x.stages[x.stages.length - 1];
-      return l?.ok ? `${l.en} matches the plan (${l.deviationPct}%).` : `${l?.en}: ${l?.deviationPct}% over the plan. ${rupees(l?.penalty)} is charged.`;
+      if (l?.ok) return `${l.en} matches the plan (${l.deviationPct}%).`;
+      const off = l?.rows?.filter((r) => r.state !== 'OK').map((r) => `${lower(r.en)} by ${r.pct}%`).join(', ') || `${l?.deviationPct}% over the plan`;
+      return `${l?.en}: ${l?.rows ? `off the plan, ${off}` : off}. ${l?.beyond ? `That is too much for a charge${l.caseNo ? `, so Town Planning has it as ${l.caseNo}` : '. Town Planning has to be told'}.` : `${rupees(l?.penalty)} is charged.`}`;
     },
   };
 }
@@ -124,32 +138,35 @@ const PLAN: [string, string, number, boolean?][] = [
   ['setbackSideM', 'Side setbacks (m)', 0], ['parkingSlots', 'Parking places', 0, true],
 ];
 
-/** What is sent for a change, from the answers by name. */
-export function changeBody(v: AskValues): any {
-  const kind = v['kind'];
+/** What is sent for a change, from the answers by name. With a drawing, what is measured on it takes the place of the sizes. */
+export function changeBody(v: AskValues, a?: BpmApplication): any {
+  const kind = v['kind'], drawingId = v['drawing']?.[0], size = (k: string) => (drawingId ? (a as any)[k] : v[k]);
   return {
-    kind, reason: v['reason'], plan: kind === 'REVISE' ? Object.fromEntries(PLAN.map(([k, , , whole]) => [k, whole ? Math.round(v[k] ?? 0) : v[k]])) : null,
+    kind, reason: v['reason'], plan: kind === 'REVISE' ? { ...Object.fromEntries(PLAN.map(([k, , , whole]) => [k, whole ? Math.round(size(k) ?? 0) : size(k)])), ...(drawingId ? { drawingId } : {}) } : null,
     owner: kind === 'TRANSFER' ? { name: v['name'], mobile: v['mobile'], login: v['login'] ?? null } : null,
     papers: kind === 'TRANSFER' ? Object.keys(v).filter((k) => k.startsWith('p_')).flatMap((k) => (v[k] || []).map((file: string) => ({ code: k.slice(2), file }))) : [],
   };
 }
 
-export function changeAsk(a: BpmApplication, s: BpmSetup, api: RegisterApi): Ask {
+export function changeAsk(a: BpmApplication, s: BpmSetup, api: BpmStepApi): Ask {
   const kinds = a.can?.change || [], ext = s.changes.extend, is = (k: string) => (v: AskValues) => v['kind'] === k;
   const help: Record<string, string> = { REVISE: 'The building will not be as on the permit', EXTEND: `Once more ${ext.years === 1 ? 'a year' : `${ext.years} years`}, at most ${ext.times} times`, TRANSFER: 'The plot is sold or passed on' };
   return {
     heading: 'Change the permit', path: at(a, 'changes'), saveText: 'Send it', intro: `It is decided within ${s.changes.days} days of paying the fee. The permit stays as it is until then.`,
     fields: [
       { key: 'kind', label: 'What changes', kind: 'choice', value: kinds.length === 1 ? kinds[0] : '', options: kinds.map((k) => ({ value: k, text: CHANGE_KIND[k], help: help[k] })) },
-      ...PLAN.map<AskField>(([key, label, min]) => ({ key, label, kind: 'number', min, value: String((a as any)[key]), hint: `${(a as any)[key]} on the permit`, when: is('REVISE') })),
+      { key: 'unit', label: 'Unit of the drawing', kind: 'select', options: DRAWING_UNITS, optional: true, none: 'As the file says', hint: 'Only if the file does not say it', when: (v) => is('REVISE')(v) && !v['drawing']?.length },
+      { key: 'drawing', label: 'The new plan as a drawing', kind: 'files', optional: true, accept: '.dxf,.dwg', hint: 'A DXF file. The sizes are then measured on it', when: is('REVISE'),
+        send: (file, v) => api.drawing<BpmDrawing>(file, v['unit'] || '').pipe(map((d) => ({ ref: d.id, name: `${file.name}: ${measuredShort(d)}` }))) },
+      ...PLAN.map<AskField>(([key, label, min]) => ({ key, label, kind: 'number', min, value: String((a as any)[key]), hint: `${(a as any)[key]} on the permit`, when: (v) => is('REVISE')(v) && !v['drawing']?.length })),
       { key: 'name', label: 'Name of the new owner', kind: 'text', min: 2, when: is('TRANSFER') }, { key: 'mobile', label: 'Mobile of the new owner', kind: 'mobile', when: is('TRANSFER') },
       { key: 'login', label: 'E-mail they sign in with', kind: 'text', optional: true, max: 150, when: is('TRANSFER'), hint: 'The application then moves to their own page' },
       ...s.changes.transferPapers.map<AskField>((p) => ({ key: `p_${p.code}`, label: p.en, kind: 'files', when: is('TRANSFER') })),
       { key: 'reason', label: 'Why', kind: 'long', min: 5 },
     ],
     preview: {
-      ready: (v) => v['kind'] === 'EXTEND' || (v['kind'] === 'REVISE' && PLAN.every(([k]) => String(v[k] ?? '') !== '') && PLAN.some(([k]) => Number(v[k]) !== (a as any)[k])),
-      load: (v) => api.post(at(a, 'changes/preview'), changeBody({ ...v, reason: v['reason'] && v['reason'].length > 4 ? v['reason'] : 'To be written' })).pipe(map((r: any): AskPreview => {
+      ready: (v) => v['kind'] === 'EXTEND' || (v['kind'] === 'REVISE' && !!v['drawing']?.length) || (v['kind'] === 'REVISE' && PLAN.every(([k]) => String(v[k] ?? '') !== '') && PLAN.some(([k]) => Number(v[k]) !== (a as any)[k])),
+      load: (v) => api.post(at(a, 'changes/preview'), changeBody({ ...v, reason: v['reason'] && v['reason'].length > 4 ? v['reason'] : 'To be written' }, a)).pipe(map((r: any): AskPreview => {
         const bad = r.checks.filter((c: any) => !c.ok);
         return {
           rows: [...(r.wants.validUntil ? [{ label: 'Valid until', value: dayText(r.wants.validUntil) }] : []), ...r.fee.map((f: any) => ({ label: f.en, value: moneyExact(f.amount) })), { label: 'To pay', value: moneyExact(r.total), strong: true }],
@@ -158,7 +175,7 @@ export function changeAsk(a: BpmApplication, s: BpmSetup, api: RegisterApi): Ask
         };
       })),
     },
-    body: changeBody, done: (x: BpmApplication) => { const c = x.site?.changes[x.site.changes.length - 1]; return c?.state === 'FEE_DUE' ? `Sent as ${c.changeNo}. Pay ${moneyExact(c.fee)} and it goes to the office.` : `Sent as ${c?.changeNo}.`; },
+    body: (v) => changeBody(v, a), done: (x: BpmApplication) => { const c = x.site?.changes[x.site.changes.length - 1]; return c?.state === 'FEE_DUE' ? `Sent as ${c.changeNo}. Pay ${moneyExact(c.fee)} and it goes to the office.` : `Sent as ${c?.changeNo}.`; },
   };
 }
 
@@ -346,7 +363,7 @@ export function checkTreesAsk(a: BpmApplication, s: BpmSetup): Ask {
 }
 
 /** The buttons for the steps about the site, in the order they matter. */
-export function siteButtons(a: BpmApplication, s: BpmSetup, api: RegisterApi): BpmStepButton[] {
+export function siteButtons(a: BpmApplication, s: BpmSetup, api: BpmStepApi): BpmStepButton[] {
   const can = a.can, x = a.site, out: BpmStepButton[] = [];
   if (!can || !x || !s.rain) return out;
   const add = (ok: unknown, text: string, icon: string, main: boolean, ask: () => Ask, first = false) => { if (ok) out.push({ text, icon, main, ask, first }); };

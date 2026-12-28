@@ -136,7 +136,7 @@ export class BpmRulesComponent implements OnInit {
   readonly cards = computed(() => {
     const s = this.s();
     if (!s) return [];
-    const days = (n: number) => plural(n, 'day'), above = (n: number, unit = 'sq m') => `More than ${n.toLocaleString('en-IN')} ${unit}`, use = (c: string) => (s.uses.find((u) => u.code === c)?.en || c).toLowerCase();
+    const days = (n: number) => plural(n, 'day'), above = (n: number, unit = 'sq m') => `More than ${n.toLocaleString('en-IN')} ${unit}`, ways = (l: { fromHeightM: number; least: number; widthM: number }[]) => l.map((w) => `${w.fromHeightM ? `from ${w.fromHeightM} m tall, ` : ''}${w.least} at least ${w.widthM} m wide`).join('; ').replace(/^./, (c) => c.toUpperCase()), use = (c: string) => (s.uses.find((u) => u.code === c)?.en || c).toLowerCase();
     return [
       { heading: 'Visits and stages', sample: s.visits.isSample, rows: [{ label: 'Visit before the permit', value: `Within ${days(s.visits.siteDays)} of paying` }, { label: 'Visit at a stage of the works', value: `Within ${days(s.visits.stageDays)} of the notice` }, { label: 'Recorded at most this far from the plot', value: `${s.visits.radiusM} m` },
         { label: 'Always visited', value: `${s.visits.risk.heightFromM} m or taller, or ${s.visits.risk.builtUpFromSqm.toLocaleString('en-IN')} sq m or more` }, { label: 'Others, picked by lot', value: `${s.visits.risk.byLotPct}%` }] },
@@ -149,6 +149,11 @@ export class BpmRulesComponent implements OnInit {
       { heading: 'Green features', sample: s.green.isSample, rows: [...s.green.features.map((f) => ({ label: f.en, value: `${f.rebatePct}% off, or ${f.floorAreaPct}% more floor area` })), { label: 'At most, in all', value: `${s.green.maxRebatePct}% off, or ${s.green.maxFloorAreaPct}% more floor area` }] },
       { heading: 'RERA and building waste', sample: s.waste.isSample, rows: [{ label: 'RERA registration needed', value: `For sale, on a plot of more than ${s.rera.plotAboveSqm} sq m or with more than ${s.rera.homesAbove} homes` }, { label: 'Kinds of building', value: s.rera.uses.map(use).join('; ').replace(/^./, (c) => c.toUpperCase()) }, { label: 'Waste plan needed', value: `${above(s.waste.aboveBuiltUpSqm)} built up` },
         { label: 'Waste expected', value: `${s.waste.newTonnesPerSqm} tonnes for each sq m built, ${s.waste.demolishTonnesPerSqm} for each pulled down` }] },
+      { heading: 'What is read from a drawing', sample: s.drawing.isSample, rows: [{ label: 'File', value: 'DXF' }, { label: 'Layers it needs', value: s.drawing.layers.filter((l) => l.need).map((l) => l.name).join(', ') }, { label: 'Layers read where they are drawn', value: s.drawing.layers.filter((l) => !l.need).map((l) => l.name).join(', ') },
+        { label: 'Staircases', value: ways(s.drawing.rules.stairs) }, { label: 'Ways out', value: ways(s.drawing.rules.exits) }, { label: 'Smallest parking space', value: `${s.drawing.rules.baySqm} sq m` }, { label: 'Charging points', value: `${s.drawing.rules.ev.pct}% of the spaces, from ${s.drawing.rules.ev.fromSlots} spaces` },
+        { label: 'Solar panels', value: `${s.drawing.rules.solar.roofPct}% of the roof, from ${s.drawing.rules.solar.fromBuiltUpSqm.toLocaleString('en-IN')} sq m built up` }] },
+      { heading: 'Surveys from above', sample: s.survey.isSample, rows: [{ label: 'Smallest building compared', value: `${s.survey.leastSqm} sq m` }, { label: 'A wall may be out by, from a drone', value: `${s.survey.DRONE.accuracyM} m` }, { label: 'A wall may be out by, from a satellite', value: `${s.survey.SATELLITE.accuracyM} m` },
+        { label: 'What follows', value: 'An officer decides on each building. Nothing is charged on a picture alone.' }] },
     ];
   });
 

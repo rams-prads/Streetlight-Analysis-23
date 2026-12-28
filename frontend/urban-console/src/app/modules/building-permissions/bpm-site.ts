@@ -1,4 +1,5 @@
 import { PjTone } from '../../shared/ui';
+import type { BpmDrawingSetup } from './bpm-drawing';
 
 /** What the city knows of the land, the people, the site and the green side of a building, and the words for it. */
 
@@ -52,6 +53,7 @@ export interface BpmSiteSetup {
   rain: Sample & { aboveBuiltUpSqm: number; designRainMm: number; yearRainMm: number; inspectDays: number; validYears: number; seasonFrom: string; kinds: { code: string; en: string; holds: number; round?: boolean }[] };
   trees: Sample & { plantPerFelled: number; plantPerMoved: number; depositPerFelled: number; depositPerMoved: number; leaveDays: number }; groundWater: Sample & { aboveM3Day: number };
   waste: Sample & { aboveBuiltUpSqm: number; newTonnesPerSqm: number; demolishTonnesPerSqm: number };
+  drawing: BpmDrawingSetup; survey: Sample & { leastSqm: number; nearM: number } & Record<'DRONE' | 'SATELLITE' | 'GROUND', { accuracyM: number; heightAccuracyM: number }>;
 }
 export interface BpmVisitRow { kind: string; kindEn: string; appNo: string | null; rainNo?: string | null; name: string; address: string; wardNo: number | null; lat: number | null; lng: number | null; what: string; dueAt: string; late: boolean; daysLeft: number; setFor?: string | null; with: string | null }
 export interface BpmPro { licenceNo: string; kind: string; kindEn: string; name: string; firm: string | null; mobile: string | null; validTo: string; state: string; note: string | null; changedBy: string | null }

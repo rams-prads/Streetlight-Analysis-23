@@ -22,6 +22,7 @@ from app.db.models import User
 from app.db.session import get_read_db, get_write_db
 from app.schemas.auth import CamelModel
 
+from .drawings import attach, drawing_for, drawn_rows, fill
 from .files import need_files
 from .more import More, loads, more_of
 from .people import look_again
@@ -44,6 +45,7 @@ class PlanIn(CamelModel):
     setback_rear_m: float = Field(ge=0, le=200)
     setback_side_m: float = Field(ge=0, le=200)
     parking_slots: int = Field(0, ge=0, le=100_000)
+    drawing_id: Optional[str] = Field(None, max_length=36)  # the new plan as a drawing: what is measured on it counts
 
 
 class OwnerIn(CamelModel):
@@ -70,15 +72,17 @@ class DecideIn(CamelModel):
     remark: Optional[str] = Field(None, max_length=1000)
 
 
-async def _work_out(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], x: More, p: ChangeIn) -> Dict[str, Any]:
+async def _work_out(db: AsyncSession, ctx: Ctx, a: BpmApplication, s: Dict[str, Any], x: More, p: ChangeIn) -> Dict[str, Any]:
     """What is asked, what it was, the checks and the fee. Raises where it cannot be asked at all."""
     rule = s["changes"]
     fee: List[Dict[str, Any]] = []
-    out: Dict[str, Any] = {"wants": {}, "before": {}, "checks": [], "nocs": [], "fee": fee, "plan": None}
+    out: Dict[str, Any] = {"wants": {}, "before": {}, "checks": [], "nocs": [], "fee": fee, "plan": None, "drawing": None}
     if p.kind == "REVISE":
         if p.plan is None:
             raise bad_request("Give the new plan.")
-        new = p.plan.model_dump()
+        drawing = out["drawing"] = await drawing_for(db, ctx, p.plan.drawing_id, a.app_no)
+        fill(p.plan, drawing)
+        new = p.plan.model_dump(exclude={"drawing_id"})
         if new["ground_cover_sqm"] > a.plot_sqm:
             raise bad_request("The footprint cannot be bigger than the plot.")
         if new["built_up_sqm"] < new["ground_cover_sqm"]:
@@ -93,7 +97,7 @@ async def _work_out(db: AsyncSession, a: BpmApplication, s: Dict[str, Any], x: M
         old, b = with_detail(a, x), with_detail(a, x, **new)
         plan = await plan_at(db, a.tenant_id, a.lat, a.lng, use=a.building_use, height_m=b.height_m)
         site, rows, _ = on_plan(s, b, plan)
-        out["checks"], out["plan"] = plan_check(s, site) + rows, plan
+        out["checks"], out["plan"] = plan_check(s, site) + rows + drawn_rows(s, drawing, a.building_use, b.ground_water_m3), plan
         bigger = b.height_m > a.height_m or b.built_up_sqm > a.built_up_sqm
         had = {n["code"] for n in loads(a.nocs_json, [])}
         out["nocs"] = [n for n in nocs_for(s, site, plan) if n["code"] not in had or bigger]
@@ -137,14 +141,14 @@ async def _open(db: AsyncSession, ctx: Ctx, no: str, p: ChangeIn, lock: bool) ->
 async def preview_change(no: str, p: ChangeIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_read_db)):
     """The checks and the fee a change would get, before it is asked for."""
     a, s, x = await _open(db, ctx, no, p, False)
-    got = await _work_out(db, a, s, x, p)
+    got = await _work_out(db, ctx, a, s, x, p)
     return {k: got[k] for k in ("wants", "before", "checks", "nocs", "fee", "total")} | {"ok": all(c["ok"] for c in got["checks"]), "days": s["changes"]["days"], "papers": s["changes"]["transferPapers"] if p.kind == "TRANSFER" else []}
 
 
 @router.post("/applications/{no}/changes", status_code=201)
 async def ask_change(no: str, p: ChangeIn, ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_write_db)):
     a, s, x = await _open(db, ctx, no, p, True)
-    got = await _work_out(db, a, s, x, p)
+    got = await _work_out(db, ctx, a, s, x, p)
     failed = [c["en"] for c in got["checks"] if not c["ok"]]
     if failed:
         raise bad_request("The new plan breaks these building rules: " + "; ".join(failed) + ".")
@@ -160,6 +164,7 @@ async def ask_change(no: str, p: ChangeIn, ctx: Ctx = Depends(bpm_ctx), db: Asyn
                   before_json=json.dumps(got["before"]), checks_json=json.dumps(got["checks"]), nocs_json=json.dumps(got["nocs"]), papers_json=json.dumps([{"code": k, "en": names.get(k, "Drawing"), "file": v} for k, v in files.items()]),
                   fee_json=json.dumps(got["fee"]), fee=money(got["total"]), asked_by=ctx.name, asked_at=now)
     db.add(c)
+    attach(got["drawing"], no, got["checks"])
     await db.flush()
     add_event(a, ctx.name, "CHANGE_ASKED", f"{WORDS[p.kind]} asked for, {c.change_no}: {p.reason.strip()}" + (f". Fee {inr(c.fee)}" if c.fee > 0 else ""))
     if c.fee <= 0:
@@ -225,6 +230,7 @@ async def decide_change(no: str, change_no: str, p: DecideIn, ctx: Ctx = Depends
         plan = await plan_at(db, a.tenant_id, a.lat, a.lng, use=a.building_use, height_m=b.height_m)
         site, rows, _ = on_plan(s, b, plan)
         checks = plan_check(s, site) + rows
+        checks += [r for r in loads(c.checks_json, []) if r["code"].startswith("DRAWN-")]  # measured on its drawing, which has not changed
         failed = [r["en"] for r in checks if not r["ok"]]
         if failed:
             raise conflict("The new plan breaks these building rules now: " + "; ".join(failed) + ".")

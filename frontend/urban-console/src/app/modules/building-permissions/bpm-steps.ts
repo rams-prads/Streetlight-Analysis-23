@@ -1,4 +1,5 @@
-import { Ask, AskField, RegisterApi } from '../../shared/register';
+import type { BpmStepApi } from '../../core/services/bpm.service';
+import { Ask, AskField } from '../../shared/register';
 import { siteButtons, siteField, sitePhotos, whereNeeded } from './bpm-site-steps';
 import { BpmApplication, BpmNocAsk, BpmObjection, BpmSetup, BpmStepButton, at, blank, dayText, openNotice, rupees, today } from './bpm-utils';
 
@@ -147,7 +148,7 @@ export function revokeAsk(a: BpmApplication): Ask {
 export type { BpmStepButton } from './bpm-utils';
 
 /** The buttons for the steps asked as forms, in the order they matter; the older ones are drawn by the page itself. */
-export function stepButtons(a: BpmApplication, s: BpmSetup, api: RegisterApi): BpmStepButton[] {
+export function stepButtons(a: BpmApplication, s: BpmSetup, api: BpmStepApi): BpmStepButton[] {
   const can = a.can, out: BpmStepButton[] = [];
   if (!can) return out;
   const add = (ok: boolean, text: string, icon: string, main: boolean, ask: () => Ask) => { if (ok) out.push({ text, icon, main, ask }); };
