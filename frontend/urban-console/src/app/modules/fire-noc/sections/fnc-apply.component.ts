@@ -10,11 +10,13 @@ interface Preview {
   nocRequired?: boolean; applicabilityReason?: string; issuingAuthority?: string;
 }
 
+interface Part { part: string; usageCode: string | null; sqm: number }
+
 const KIND_ICON: { [k: string]: string } = {
-  PROVISIONAL: 'ri-draft-line', FINAL: 'ri-building-2-line', RENEWAL: 'ri-refresh-line', EVENT: 'ri-tent-line',
+  PROVISIONAL: 'ri-draft-line', FINAL: 'ri-building-2-line', RENEWAL: 'ri-refresh-line', ESTABLISHMENT: 'ri-store-2-line', EVENT: 'ri-tent-line',
 };
 const KIND_SUB: { [k: string]: string } = {
-  PROVISIONAL: 'Before building starts, with the plans', FINAL: 'Before people move in', RENEWAL: 'An NOC about to expire', EVENT: 'Pandal, fair or temporary stage',
+  PROVISIONAL: 'Before building starts, with the plans', FINAL: 'Before people move in', RENEWAL: 'An NOC about to expire', ESTABLISHMENT: 'One business inside a building', EVENT: 'Pandal, fair or temporary stage',
 };
 
 /**
@@ -51,20 +53,31 @@ const KIND_SUB: { [k: string]: string } = {
           </section>
 
           <section class="ptx-home-panel">
-            <h2 class="fnc-sub">The {{ m.kind === 'EVENT' ? 'event' : 'building' }}</h2>
+            <h2 class="fnc-sub">{{ m.kind === 'EVENT' ? 'The event' : m.kind === 'ESTABLISHMENT' ? 'The establishment and its building' : 'The building' }}</h2>
+            @if (m.kind === 'ESTABLISHMENT') {
+              <div class="wtr-form-grid">
+                <pj-field label="Kind of establishment"><select class="pj-input" name="ek" [(ngModel)]="e.kind" (ngModelChange)="establishmentChanged()" required><option value="" disabled>Choose</option>@for (k of setup()?.establishments || []; track k.code) { <option [value]="k.code">{{ k.en }}</option> }</select></pj-field>
+                <pj-field label="Which part of the building" [hint]="parts().length ? 'Choose one, or type it' : 'For example: ground floor, shops 3 to 6'"><input class="pj-input" name="ep" list="fnc-parts" maxlength="150" autocomplete="off" [(ngModel)]="e.part" (ngModelChange)="partChanged()" required minlength="2" /><datalist id="fnc-parts">@for (p of parts(); track p.part) { <option [value]="p.part">{{ p.sqm }} sq m</option> }</datalist></pj-field>
+                @if (beds()) { <pj-field label="Number of beds"><input class="pj-input short" type="number" name="eb" min="0" [(ngModel)]="e.beds" (ngModelChange)="establishmentChanged()" required /></pj-field> }
+                <pj-field label="Trade licence number (optional)" hint="Its owner then need not give the NOC again"><input class="pj-input" name="el" maxlength="30" [(ngModel)]="e.licenceNo" /></pj-field>
+              </div>
+              @if (needed(); as n) { <div class="ptx-alert" [class.ok]="!n.needed" role="status"><strong>{{ n.needed ? 'A Fire NOC is needed.' : 'No Fire NOC is needed.' }}</strong> {{ n.why }}.</div> }
+            }
             <div class="wtr-form-grid">
-              <pj-field [label]="m.kind === 'EVENT' ? 'Name of the event' : 'Name of the building'"><input class="pj-input" name="bn" [(ngModel)]="m.buildingName" required minlength="3" /></pj-field>
-              <pj-field label="Kind of use">
-                <select class="pj-input" name="occ" [(ngModel)]="m.occupancy" (ngModelChange)="changed()" required>
-                  @for (o of setup()?.occupancies || []; track o.code) { <option [value]="o.code">{{ o.en }}</option> }
-                </select>
-              </pj-field>
+              <pj-field [label]="m.kind === 'EVENT' ? 'Name of the event' : m.kind === 'ESTABLISHMENT' ? 'Name of the establishment' : 'Name of the building'"><input class="pj-input" name="bn" [(ngModel)]="m.buildingName" required minlength="3" /></pj-field>
+              @if (m.kind !== 'ESTABLISHMENT') {
+                <pj-field label="Kind of use">
+                  <select class="pj-input" name="occ" [(ngModel)]="m.occupancy" (ngModelChange)="changed()" required>
+                    @for (o of setup()?.occupancies || []; track o.code) { <option [value]="o.code">{{ o.en }}</option> }
+                  </select>
+                </pj-field>
+              }
               <pj-field label="Address"><input class="pj-input" name="addr" [(ngModel)]="m.address" required minlength="5" /></pj-field>
               <pj-field label="Ward (optional)"><input class="pj-input short" type="number" name="ward" min="1" [(ngModel)]="m.wardNo" /></pj-field>
-              <pj-field label="Property tax number, UPIN (optional)"><input class="pj-input" name="upin" maxlength="40" [(ngModel)]="m.propertyUpin" /></pj-field>
-              <pj-field label="Height (m)"><input class="pj-input short" type="number" name="h" min="0" step="any" [(ngModel)]="m.heightM" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Property tax number, UPIN (optional)"><input class="pj-input" name="upin" maxlength="40" [(ngModel)]="m.propertyUpin" (change)="findParts()" /></pj-field>
+              <pj-field label="Height (m)" [hint]="m.kind === 'ESTABLISHMENT' ? 'Of the whole building' : ''"><input class="pj-input short" type="number" name="h" min="0" step="any" [(ngModel)]="m.heightM" (ngModelChange)="changed()" required /></pj-field>
               <pj-field label="Floors"><input class="pj-input short" type="number" name="fl" min="1" [(ngModel)]="m.floors" required /></pj-field>
-              <pj-field label="Built-up area (sq m)" hint="Total of all floors, parking cellars included"><input class="pj-input short" type="number" name="area" min="1" step="any" [(ngModel)]="m.builtUpSqm" (ngModelChange)="changed()" required /></pj-field>
+              <pj-field label="Built-up area (sq m)" [hint]="m.kind === 'ESTABLISHMENT' ? 'Only the part you use' : 'Total of all floors, parking cellars included'"><input class="pj-input short" type="number" name="area" min="1" step="any" [(ngModel)]="m.builtUpSqm" (ngModelChange)="changed()" required /></pj-field>
               <pj-field label="Most people inside at once"><input class="pj-input short" type="number" name="occ2" min="0" [(ngModel)]="m.occupants" (ngModelChange)="changed()" required /></pj-field>
             </div>
             <pj-field label="Hazardous material stored (leave empty if none)" hint="For example gas cylinders, fuel, chemicals or fireworks">
@@ -85,7 +98,7 @@ const KIND_SUB: { [k: string]: string } = {
               <pj-field label="Mobile number" hint="10 digits"><input class="pj-input" name="mob" inputmode="numeric" pattern="[6-9][0-9]{9}" [(ngModel)]="m.applicantMobile" /></pj-field>
             </div>
             @if (error()) { <div class="ptx-alert error" role="alert">{{ error() }}</div> }
-            <div class="pj-btn-row"><button type="submit" class="pj-btn pj-btn-main" [disabled]="f.invalid || sending()">Send the application</button></div>
+            <div class="pj-btn-row"><button type="submit" class="pj-btn pj-btn-main" [disabled]="f.invalid || sending() || needed()?.needed === false">Send the application</button></div>
           </section>
         </form>
 
@@ -132,6 +145,9 @@ export class FncApplyComponent implements OnInit, OnDestroy {
   readonly rupees = rupees;
   private timer?: ReturnType<typeof setTimeout>;
   m: any = this.blank();
+  e: { kind: string; part: string; beds: number | null; licenceNo: string } = { kind: '', part: '', beds: null, licenceNo: '' };
+  readonly parts = signal<Part[]>([]);
+  readonly needed = signal<{ needed: boolean; why: string } | null>(null);
 
   ngOnInit(): void {
     this.fnc.get<FncSetup>('/setup').subscribe({ next: (s) => { this.setup.set(s); this.changed(); } });
@@ -166,12 +182,45 @@ export class FncApplyComponent implements OnInit, OnDestroy {
     this.m.kind = k;
     if (k === 'EVENT') this.m.occupancy = 'EVENT';
     else if (this.m.occupancy === 'EVENT') this.m.occupancy = 'COMMERCIAL';
+    this.needed.set(null);
     this.changed();
+    this.findParts();
+  }
+
+  beds(): boolean {
+    return !!this.setup()?.establishments?.find((k) => k.code === this.e.kind)?.beds;
+  }
+
+  establishmentChanged(): void {
+    this.m.occupancy = this.setup()?.establishments?.find((k) => k.code === this.e.kind)?.occupancy || this.m.occupancy;
+    this.changed();
+  }
+
+  /** The parts Property Tax knows in this building, to choose from instead of typing. */
+  findParts(): void {
+    const upin = (this.m.propertyUpin || '').trim();
+    this.parts.set([]);
+    if (this.m.kind !== 'ESTABLISHMENT' || upin.length < 3) return;
+    this.fnc.get<{ address: string; floors: number; parts: Part[] }>('/establishments/parts', { upin }).subscribe({ next: (r) => { this.parts.set(r.parts); this.m.address ||= r.address; this.m.floors = r.floors || this.m.floors; }, error: () => undefined });
+  }
+
+  partChanged(): void {
+    const part = this.parts().find((p) => p.part === this.e.part);
+    if (!part?.sqm) return;
+    this.m.builtUpSqm = part.sqm;
+    this.changed();
+  }
+
+  /** Whether an establishment of this kind and size needs a NOC at all. */
+  private checkNeed(): void {
+    if (this.m.kind !== 'ESTABLISHMENT' || !this.e.kind || (this.beds() && this.e.beds == null)) return this.needed.set(null);
+    this.fnc.get<{ needed: boolean; why: string }>('/establishments/check', { kind: this.e.kind, beds: this.beds() ? this.e.beds : null, heightM: Number(this.m.heightM) || 0, sqm: Number(this.m.builtUpSqm) || 0 }).subscribe({ next: (n) => this.needed.set(n), error: () => this.needed.set(null) });
   }
 
   changed(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
+      this.checkNeed();
       this.fnc.post<Preview>('/preview', this.body(true)).subscribe({ next: (x) => this.p.set(x), error: () => this.p.set(null) });
     }, 250);
   }
@@ -184,6 +233,7 @@ export class FncApplyComponent implements OnInit, OnDestroy {
       builtUpSqm: Number(m.builtUpSqm) || 1, occupants: Number(m.occupants) || 0, hazardousStorage: m.hazardousStorage || null,
       eventFrom: m.eventFrom ? new Date(m.eventFrom).toISOString() : null, eventTo: m.eventTo ? new Date(m.eventTo).toISOString() : null,
       applicantName: preview ? m.applicantName || 'Preview' : m.applicantName, applicantMobile: m.applicantMobile || null,
+      ...(m.kind === 'ESTABLISHMENT' && !preview ? { establishment: { kind: this.e.kind, part: this.e.part.trim(), usageCode: this.parts().find((p) => p.part === this.e.part)?.usageCode || null, beds: this.beds() ? this.e.beds : null, licenceNo: this.e.licenceNo.trim() || null } } : {}),
     };
   }
 
@@ -204,6 +254,8 @@ export class FncApplyComponent implements OnInit, OnDestroy {
 
   reset(): void {
     this.m = this.blank();
+    this.e = { kind: '', part: '', beds: null, licenceNo: '' };
+    this.needed.set(null);
     this.sent.set(null);
     this.changed();
   }

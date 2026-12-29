@@ -17,7 +17,7 @@ from .link import permit_of
 from .rules import add_event, next_number, save_setting, settings_of
 
 PARTS = {"FIRE_FEE": Part("Fire precaution fee", "AH-FNC-1101"), "INSPECTION_FEE": Part("Fire inspection fee", "AH-FNC-1102"), "EVENT_FEE": Part("Event fee", "AH-FNC-1103")}
-KIND_PART = {"PROVISIONAL": "FIRE_FEE", "FINAL": "INSPECTION_FEE", "RENEWAL": "INSPECTION_FEE", "EVENT": "EVENT_FEE"}
+KIND_PART = {"PROVISIONAL": "FIRE_FEE", "FINAL": "INSPECTION_FEE", "RENEWAL": "INSPECTION_FEE", "ESTABLISHMENT": "FIRE_FEE", "EVENT": "EVENT_FEE"}
 CLOSED_PERMIT = ("REJECTED", "REVOKED")
 
 

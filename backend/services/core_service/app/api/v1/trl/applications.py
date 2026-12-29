@@ -14,12 +14,12 @@ from app.core.module_kit import bad_request, conflict, dumps, not_found, page, p
 from app.core.trl_calc import STATUSES, licence_year_of, year_start
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
-from app.db.trl_models import TrlApplication, TrlEstablishment, TrlSuspect, TrlTradeCategory, TrlTradeClass
+from app.db.trl_models import TrlApplication, TrlEstablishment, TrlRegistration, TrlSuspect, TrlTradeCategory, TrlTradeClass
 from app.schemas.trl import DecisionIn, NoteIn, RoadWidthIn
 
 from . import siting
 from .common import INSPECTOR, TrlContext, audit, trl_context
-from .licensing import CHANGE_KINDS, add_note, apply_change, application_detail, application_row, quote_fee, tell_user_charges, working_of
+from .licensing import CHANGE_KINDS, FIRE_NOC, add_note, apply_change, application_detail, application_row, fire_of, quote_fee, tell_user_charges, working_of
 from .uploads import document_path
 
 router = APIRouter()
@@ -164,6 +164,11 @@ async def decide(application_no: str, payload: DecisionIn, ctx: TrlContext = Dep
         raise bad_request("Write a note of at least 10 characters saying why. The trader sees it.")
     if payload.decision != "APPROVE" and conditions:
         raise bad_request("Conditions go with an approval.")
+    if payload.decision == "APPROVE" and app.kind != "SURRENDER":
+        reg = await db.scalar(select(TrlRegistration).where(TrlRegistration.application_id == app.id, TrlRegistration.kind == FIRE_NOC).limit(1))
+        fire = await fire_of(db, app, reg.number if reg else None)
+        if fire["stops"] and (fire["state"] == "SEALED" or not fire["newer"]):
+            raise conflict(f"{fire['why']}, so this licence cannot be approved. Send it back for a Fire NOC that is in force.")
     before = app.status
     fee = f"₹{int(app.fee):,}"
     if payload.decision == "APPROVE":

@@ -56,6 +56,10 @@ async def renewal_quote(db: AsyncSession, est: TrlEstablishment, on: Optional[da
             opens = renewal_opens(licence_year_of(on) + 1, settings.get("opensOn") or "01-01")
             return {"canRenew": False, "reason": f"In force to {_day(est.valid_to)}. Renewals for next year open on {_day(opens)}.", "opensOn": opens}
         return {"canRenew": False, "reason": "This licence is not in force, so it cannot be renewed. Apply for a new licence instead."}
+    from app.api.v1.fnc import fire_stop
+    stop = await fire_stop(db, est)
+    if stop:
+        return {"canRenew": False, "reason": stop}
     schedule = await schedule_on(db, est.tenant_id, year_start(year))
     if schedule is None:
         return {"canRenew": False, "reason": "No fee schedule covers that licence year."}

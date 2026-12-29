@@ -29,7 +29,8 @@ from app.db.fnc_work_models import FncDetail
 
 CHIEF_ROLES = {"super_admin", "system_admin", "commissioner"}
 STAFF_ROLES = CHIEF_ROLES | {"fire_officer"}
-KINDS = {"PROVISIONAL", "FINAL", "RENEWAL", "EVENT"}
+KINDS = {"PROVISIONAL", "FINAL", "RENEWAL", "ESTABLISHMENT", "EVENT"}
+LASTING = {"FINAL", "RENEWAL", "ESTABLISHMENT"}  # a NOC for a building that stands, so it goes on the register of buildings
 GRADES = ["LOW", "MODERATE", "HIGH", "SEVERE"]
 
 DEFAULT_SETTINGS: Dict[str, Any] = {
@@ -133,6 +134,63 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     ],
     # given back when an application is refused, as a share of the fee: work already done is paid for
     "refund": {"isSample": True, "beforeVisitPct": 75, "afterVisitPct": 0},
+
+    # ---- Once the building stands (FNC-N05 to N09, N11, N15, N16). Every figure below is a sample until the fire cell confirms it, but the 7 days. ----
+
+    # measures looked at besides the ones above, by what the building is used for; `measure`: a figure is taken, and `least` or `most` decides
+    "checklist.more": [
+        {"code": "PATIENTS", "en": "Way to move patients who cannot walk", "occupancies": ["HOSPITAL"]},
+        {"code": "OXYGEN", "en": "Oxygen kept apart, aired and marked", "occupancies": ["HOSPITAL"]},
+        {"code": "DRILL", "en": "Fire drill held in the last 6 months", "occupancies": ["EDUCATIONAL", "HOSPITAL", "HOTEL"]},
+        {"code": "ASSEMBLY_POINT", "en": "Open place to gather, clear and marked", "occupancies": ["EDUCATIONAL", "INDUSTRIAL"]},
+        {"code": "EXIT_WIDTH", "en": "Exit doors wide enough and opening outwards", "occupancies": ["ASSEMBLY", "EVENT"], "measure": {"en": "Narrowest exit", "unit": "m", "least": 1.5}},
+        {"code": "AISLES", "en": "Aisles clear and seats fixed", "occupancies": ["ASSEMBLY"]},
+        {"code": "ROOM_PLAN", "en": "Way out shown inside every room", "occupancies": ["HOTEL"]},
+        {"code": "KITCHEN_GAS", "en": "Kitchen gas can be shut off from outside", "occupancies": ["HOTEL", "HOSPITAL"]},
+        {"code": "STACKS", "en": "Goods stacked clear of lights and sprinklers", "occupancies": ["STORAGE"], "measure": {"en": "Gap above the stack", "unit": "m", "least": 0.5}},
+        {"code": "FLAMMABLES", "en": "Flammable liquids within limits, in a store of their own", "occupancies": ["INDUSTRIAL", "STORAGE"]},
+        {"code": "STALL_GAP", "en": "Gap between stalls for a fire engine", "occupancies": ["EVENT"], "measure": {"en": "Narrowest gap", "unit": "m", "least": 3}},
+        {"code": "WIRING", "en": "Temporary wiring safe, with a cut-off switch", "occupancies": ["EVENT"]},
+    ],
+    # days to decide for the kinds added since (a renewal: Telangana's charter time, SRS FNC-FR-005)
+    "decisionDays.more": {"RENEWAL": 7, "ESTABLISHMENT": 15},
+    # owners are reminded this many days before a NOC ends, and on the day after it has
+    "reminders": [60, 30, 7],
+    # what a licensed trade is used as, by its kind in Trade Licences, when it is put on the register of buildings
+    "tradeUse": {"hall": "ASSEMBLY", "clinic": "HOSPITAL", "fuel": "STORAGE", "lpg": "STORAGE", "godown": "STORAGE", "mill": "INDUSTRIAL", "lodge": "HOTEL", "hostel": "HOTEL"},
+    # FNC-N06: establishments the state has notified. One without a `from` needs a NOC whatever its size; otherwise from any one of the limits.
+    "establishments": [
+        {"code": "HOTEL", "en": "Hotel or lodge", "te": "హోటల్ లేదా లాడ్జి", "occupancy": "HOTEL", "beds": True},
+        {"code": "HOSTEL", "en": "Hostel or paying-guest house", "te": "హాస్టల్ లేదా పేయింగ్ గెస్ట్", "occupancy": "HOTEL", "beds": True, "from": {"beds": 26, "heightM": 10}},
+        {"code": "HOSPITAL", "en": "Hospital, nursing home or clinic", "te": "ఆసుపత్రి, నర్సింగ్ హోమ్ లేదా క్లినిక్", "occupancy": "HOSPITAL", "beds": True, "from": {"beds": 1, "sqm": 500}},
+        {"code": "SCHOOL", "en": "School, college or coaching centre", "te": "పాఠశాల, కళాశాల లేదా కోచింగ్ సెంటర్", "occupancy": "EDUCATIONAL"},
+        {"code": "CINEMA", "en": "Cinema, function hall or theatre", "te": "సినిమా హాలు లేదా ఫంక్షన్ హాలు", "occupancy": "ASSEMBLY"},
+        {"code": "GODOWN", "en": "Godown or cold store", "te": "గోదాము లేదా కోల్డ్ స్టోరేజీ", "occupancy": "STORAGE", "from": {"sqm": 465}},
+        {"code": "FACTORY", "en": "Factory, mill or workshop", "te": "కర్మాగారం లేదా మిల్లు", "occupancy": "INDUSTRIAL", "from": {"sqm": 930}},
+        {"code": "FUEL", "en": "Fuel station or gas store", "te": "పెట్రోల్ బంకు లేదా గ్యాస్ గోదాము", "occupancy": "STORAGE"},
+    ],
+    # visits: how often by risk, how near the place they are recorded, and by when a second look or the one after a fire is due
+    "visits": {"everyMonths": {"LOW": 24, "MODERATE": 12, "HIGH": 6, "SEVERE": 3}, "aheadDays": 14, "radiusM": 100, "gpsSlackM": 60, "recheckDays": 7, "afterFireDays": 7},
+    # points a building's rating gains for what is found there; they go once it is put right
+    "risk.found": {"open": 4, "late": 4, "most": 25, "fire": 10, "fireMonths": 24, "noNoc": 10},
+    # third-party audits: which buildings need them, and how often (the shortest that applies)
+    "audits": {"grades": ["HIGH", "SEVERE"], "occupancies": ["HOSPITAL"], "everyMonths": 12, "shorter": [{"grade": "SEVERE", "months": 6}, {"occupancy": "HOSPITAL", "months": 6}, {"occupantsFrom": 1000, "months": 6}], "reportDays": 21},
+    # action on an unsafe building, in the order the law asks for: each step stays closed until the days of the one before are over
+    "enforce": {
+        "source": "Order of steps after the Telangana Fire Service Act, 1999; the days are samples for the city's law officer to confirm",
+        "notices": [
+            {"code": "FIRST", "en": "First notice", "te": "మొదటి నోటీసు", "days": 15, "says": "You have to put right what is listed below. If you do not agree, answer within the same days."},
+            {"code": "FINAL", "en": "Final notice", "te": "తుది నోటీసు", "days": 7, "says": "The first notice was not followed. If this is not put right in time, the building can be closed and sealed, and its power and water cut."},
+        ],
+        "cuts": [{"code": "POWER", "en": "Electricity", "to": "The electricity company"}, {"code": "WATER", "en": "Water", "to": "The city's water supply"}],
+    },
+    # how soon an engine can be there: distance as the crow flies, times how much roads wind, at a city speed
+    "response": {"kmph": 25, "winding": 1.4, "readyMinutes": 1, "goodMinutes": 6, "lateMinutes": 10, "engineRoadM": 4.5, "hydrantReachM": 500, "goodBar": 3.0},
+    "fires": {"repeat": 2, "causes": [
+        {"code": "ELECTRICAL", "en": "Electrical fault"}, {"code": "GAS", "en": "Gas leak"}, {"code": "KITCHEN", "en": "Cooking"}, {"code": "FLAMMABLE", "en": "Chemicals or fuel"}, {"code": "WASTE", "en": "Burning waste"},
+        {"code": "CARELESS", "en": "Cigarette, lamp or candle"}, {"code": "FIREWORKS", "en": "Fireworks"}, {"code": "ARSON", "en": "Set on purpose"}, {"code": "UNKNOWN", "en": "Not known yet"}]},
+    # trades shown on the map as hazardous, by their code in Trade Licences
+    "map.trades": ["fuel", "lpg", "fert", "crackers", "chemicals", "timber", "mill"],
 }
 
 
@@ -164,6 +222,11 @@ class Ctx:
         self.staff = bool(roles & STAFF_ROLES)
         self.chief = bool(roles & CHIEF_ROLES)
         self.cashier = "cashier" in roles
+
+
+def system_ctx(tenant_id: str) -> Ctx:
+    """For what runs by itself at night."""
+    return Ctx(tenant_id, None, {"preferred_username": "system", "name": "Fire NOC", "role": "fire_officer"})
 
 
 async def fnc_ctx(tenant_id: str = Depends(get_current_tenant), user: Dict = Depends(get_current_user),
@@ -263,11 +326,17 @@ def fee_for(s: Dict[str, Any], kind: str, height_m: float, built_up: float, occu
     return fee_detail(s, kind, height_m, built_up, occupancy)[0]
 
 
-def checklist_for(s: Dict[str, Any], g: str, height_m: float = 0) -> List[Dict[str, Any]]:
-    """The safety measures checked for this grade, plus those that apply from a height (the fire tower from 24 m)."""
+def checklist_for(s: Dict[str, Any], g: str, height_m: float = 0, occupancy: Optional[str] = None) -> List[Dict[str, Any]]:
+    """The safety measures checked for this grade, those that apply from a height (the fire tower from 24 m), and those of this kind of building."""
     level = GRADES.index(g)
     return [c for c in s["checklist"] if GRADES.index(c["from"]) <= level
-            and float(height_m or 0) >= float(c.get("fromHeightM") or 0)]
+            and float(height_m or 0) >= float(c.get("fromHeightM") or 0)] + [c for c in s["checklist.more"] if occupancy in c["occupancies"]]
+
+
+def items_of(s: Dict[str, Any], a: FncApplication) -> List[Dict[str, Any]]:
+    """What is looked at for one application. One inspected before a measure was added is not held to it until its next visit."""
+    done = loads(a.checklist_json, {}) if a.inspected_at is not None else None
+    return [c for c in checklist_for(s, a.risk_grade, a.height_m, a.occupancy) if done is None or "occupancies" not in c or c["code"] in done]
 
 
 def applicability(s: Dict[str, Any], occupancy: str, height_m: float, on: Optional[datetime.date] = None) -> Tuple[bool, str]:
@@ -312,13 +381,13 @@ def add_event(a: FncApplication, by: str, action: str, remark: str) -> None:
     a.updated_at = utcnow()
 
 
-def decision_due(s: Dict[str, Any], a: FncApplication) -> Optional[datetime.datetime]:
-    """The day the fire cell has to decide by, for the kinds that have one."""
-    rule = s["decisionDays"].get(a.kind)
+def decision_due(s: Dict[str, Any], a: FncApplication, waited: datetime.timedelta = datetime.timedelta(0)) -> Optional[datetime.datetime]:
+    """The day the fire cell has to decide by, for the kinds that have one. `waited`: time a question lay with the applicant, which does not count."""
+    rule = s["decisionDays"].get(a.kind, s["decisionDays.more"].get(a.kind))
     if rule is None or a.fee_paid_at is None or a.status not in ("SCRUTINY", "INSPECTION"):
         return None
     days = rule if not isinstance(rule, dict) else rule["low"] if float(a.height_m or 0) <= float(rule["upToM"]) else rule["high"]
-    return a.fee_paid_at + datetime.timedelta(days=int(days))
+    return a.fee_paid_at + datetime.timedelta(days=int(days)) + waited
 
 
 async def details_of(db: AsyncSession, tenant_id: str, numbers: Iterable[str]) -> Dict[str, FncDetail]:
@@ -327,11 +396,13 @@ async def details_of(db: AsyncSession, tenant_id: str, numbers: Iterable[str]) -
     return {d.app_no: d for d in rows}
 
 
-def describe(a: FncApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None, d: Optional[FncDetail] = None) -> Dict[str, Any]:
+def describe(a: FncApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None, d: Optional[FncDetail] = None, x: Any = None) -> Dict[str, Any]:
+    from .more import NOTHING, more_json
     from .plan import plan_rows, tests_for
+    x = x or NOTHING
     occ = next((o for o in s["occupancies"] if o["code"] == a.occupancy), {"en": a.occupancy, "te": a.occupancy})
     checks = loads(a.checklist_json, {})
-    items = [{"code": c["code"], "en": c["en"], "ok": checks.get(c["code"])} for c in checklist_for(s, a.risk_grade, a.height_m)]
+    items = [{"code": c["code"], "en": c["en"], "ok": checks.get(c["code"]), "measure": c.get("measure")} for c in items_of(s, a)]
     now = utcnow()
     needed, why = applicability(s, a.occupancy, a.height_m, (a.created_at or now).date())
     out = {
@@ -351,7 +422,8 @@ def describe(a: FncApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None, d:
         "expiresInDays": (a.valid_until - now).days if a.valid_until else None,
         "events": loads(a.events_json, []), "createdAt": iso(a.created_at),
     }
-    due = decision_due(s, a)
+    due = decision_due(s, a, x.waited(now))
+    out.update(more_json(x))
     plan, tried = loads(d.plan_json, None) if d else None, loads(d.tests_json, {}) if d else {}
     rows = plan_rows(s, a.occupancy, plan) if plan else []
     wanted = tests_for(s, a) if a.kind == "FINAL" else []
@@ -366,11 +438,16 @@ def describe(a: FncApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None, d:
         ready = plan_ok and (allok if visited else a.inspection_at is None) if from_plan else visited and allok
         # a second check: whoever recorded the inspection does not also issue the NOC (separateIssuer)
         second = bool(s.get("separateIssuer", True)) and bool(a.inspector_username) and a.inspector_username == ctx.username
+        asked = x.question is not None
         out["can"] = {
             "pay": a.status == "FEE_DUE",
+            "ask": ctx.staff and a.status in ("SCRUTINY", "INSPECTION") and not asked,
+            "answer": asked and (ctx.staff or a.applicant_username == ctx.username),
+            # a renewal can be asked for once the NOC is near its end, or over
+            "renew": a.kind in LASTING and a.status == "ISSUED" and x.renewed_by is None and a.valid_until is not None and (a.valid_until - now).days <= int(s["reminderDays"]),
             "schedule": ctx.staff and a.status in ("SCRUTINY", "INSPECTION") and not a.inspected_at,
             "inspect": ctx.staff and a.status == "INSPECTION",
-            "issue": ctx.staff and a.status in (("SCRUTINY", "INSPECTION") if from_plan else ("INSPECTION",)) and ready and not second,
+            "issue": ctx.staff and a.status in (("SCRUTINY", "INSPECTION") if from_plan else ("INSPECTION",)) and ready and not second and not asked,
             "plan": from_plan and a.status in ("FEE_DUE", "SCRUTINY", "INSPECTION"),
             "reject": ctx.staff and a.status in ("SCRUTINY", "INSPECTION"),
             # failed items fixed: the inspection is booked again (FNC-N08)
@@ -381,8 +458,9 @@ def describe(a: FncApplication, s: Dict[str, Any], ctx: Optional[Ctx] = None, d:
 
 
 async def tell_all(db: AsyncSession, a: FncApplication, s: Dict[str, Any], ctx: Optional[Ctx]) -> Dict[str, Any]:
-    """`describe` with the fire plan, the tests and where the application came from."""
-    return describe(a, s, ctx, (await details_of(db, a.tenant_id, [a.app_no])).get(a.app_no))
+    """`describe` with the fire plan, the tests, where the application came from, and its questions, visits and papers."""
+    from .more import more_of
+    return describe(a, s, ctx, (await details_of(db, a.tenant_id, [a.app_no])).get(a.app_no), (await more_of(db, a.tenant_id, [a.app_no]))[a.app_no])
 
 
 async def get_app(db: AsyncSession, ctx: Ctx, no: str, lock: bool = False) -> FncApplication:

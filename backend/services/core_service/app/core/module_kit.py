@@ -43,6 +43,11 @@ def clock_text(utc_naive: datetime.datetime) -> str:
     return f"{utc_naive + BUSINESS_UTC_OFFSET:%d %b %Y, %I:%M %p}"
 
 
+def day_text(day: datetime.date) -> str:
+    """A day as people write it: 5 Jan 2027."""
+    return f"{day.day} {day:%b %Y}"
+
+
 @contextlib.contextmanager
 def days_ago(days: int) -> Iterator[None]:
     """Sample data only: inside it, this task's clock stands that many days back, so a seeded past goes through the same steps as real work."""

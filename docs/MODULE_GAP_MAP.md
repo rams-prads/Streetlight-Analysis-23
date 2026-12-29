@@ -1,10 +1,10 @@
 # Module gap map
 
-What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 28 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 10, 12, 13 and 16 to 19 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 003, 005 to 014, 017, 019, 021 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037; FIN-FR-001, 015, 024 and 027; BPM-FR-002, 004 to 022 and 024; FNC-FR-003, 004 and 013; and all of UCH and TPL) have been built since and are counted here.
+What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 29 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 10, 12 to 14 and 16 to 19 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 003, 005 to 014, 017, 019, 021 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037; FIN-FR-001, 015, 024 and 027; BPM-FR-002, 004 to 022 and 024; FNC-FR-003 to 009, 011, 013 and 015 to 017; TRL-FR-016; and all of UCH and TPL) have been built since and are counted here.
 
 ## 1. Summary
 
-Of the 401 requirements checked, 177 are built, 58 are partly built and 166 are missing. Document Management (31 requirements) is left out, as agreed.
+Of the 401 requirements checked, 186 are built, 52 are partly built and 163 are missing. Document Management (31 requirements) is left out, as agreed.
 
 How to read the marks:
 
@@ -23,11 +23,11 @@ The marks come from reading the code, tables, screens and tests.
 | GRV Grievance and RTI | 1 | 2026-11-30 to 2027-04-19 | 333 | 30 | 18 | 8 | 4 |
 | FIN Finance and Accounting | 1 | 2026-11-30 to 2027-04-19 | 313 | 30 | 27 | 3 | 0 |
 | DMS Document Management | 1 | 2026-11-30 to 2027-04-19 | 330 | 31 | left out |  |  |
-| TRL Trade Licences | 2 | 2027-03-04 to 2027-08-17 | 314 | 26 | 16 | 10 | 0 |
+| TRL Trade Licences | 2 | 2027-03-04 to 2027-08-17 | 314 | 26 | 17 | 9 | 0 |
 | UCH User Charges | 2 | 2027-03-04 to 2027-08-17 | 274 | 22 | 15 | 7 | 0 |
 | BPM Building Permissions | 2 | 2027-03-04 to 2027-08-17 | 335 | 25 | 18 | 5 | 2 |
 | TPL Town Planning | 2 | 2027-03-04 to 2027-08-17 | 288 | 24 | 16 | 8 | 0 |
-| FNC Fire NOC | 2 | 2027-03-04 to 2027-08-17 | 212 | 18 | 6 | 7 | 5 |
+| FNC Fire NOC | 2 | 2027-03-04 to 2027-08-17 | 212 | 18 | 14 | 2 | 2 |
 | SWM Solid Waste | 3 | 2027-07-06 to 2027-12-17 | 203 | 19 | 0 | 0 | 19 |
 | ENG Engineering Projects | 3 | 2027-07-06 to 2027-12-17 | 213 | 21 | 0 | 0 | 21 |
 | SLM Street Lights | 3 | 2027-07-06 to 2027-12-17 | 137 | 13 | 0 | 0 | 13 |
@@ -37,7 +37,7 @@ The marks come from reading the code, tables, screens and tests.
 | MPM Municipal Property | 4 | 2027-11-05 to 2028-04-19 | 171 | 15 | 0 | 0 | 15 |
 | LGL Legal Cases | 4 | 2027-11-05 to 2028-04-19 | 161 | 17 | 0 | 0 | 17 |
 | GSC Government Schemes | 4 | 2027-11-05 to 2028-04-19 | 166 | 14 | 0 | 0 | 14 |
-| **Total** | | | | **432** | **177** | **58** | **166** |
+| **Total** | | | | **432** | **186** | **52** | **163** |
 
 ## 2. What to know before choosing the order
 
@@ -183,11 +183,11 @@ Tests: ten files. This is the most complete module. What is left is only outside
 
 Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
 
-16 built, 10 partly built, 0 missing.
+17 built, 9 partly built, 0 missing.
 
 Tests: thirteen files. What is left is mainly telling other modules about a licence.
 
-**Built:** 001 New trade licence; 003 Temporary licence; 004 PG, hostel and homestay licence; 005 Fee matrix; 006 Rebates and penalties; 008 Change of trade, area or owner; 010 Suspend or cancel after a hearing (heard inside the module until Legal exists); 012 Monthly verification drive; 013 Unlicensed trades; 014 Risk-based inspections; 015 Revision petitions (heard inside the module until Legal exists); 017 Food, pollution and shop registrations; 022 Vending zones and lottery; 024 Food trucks and night markets; 025 Fines, seizures and disputes; 026 Dashboards.
+**Built:** 001 New trade licence; 003 Temporary licence; 004 PG, hostel and homestay licence; 005 Fee matrix; 006 Rebates and penalties; 008 Change of trade, area or owner; 010 Suspend or cancel after a hearing (heard inside the module until Legal exists); 012 Monthly verification drive; 013 Unlicensed trades; 014 Risk-based inspections; 015 Revision petitions (heard inside the module until Legal exists); 016 Fire NOC check (the number is checked against the Fire NOC register when a licence is applied for, issued or renewed. One the register does not have is marked to be matched with the copy); 017 Food, pollution and shop registrations; 022 Vending zones and lottery; 024 Food trucks and night markets; 025 Fines, seizures and disputes; 026 Dashboards.
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
@@ -195,7 +195,6 @@ Tests: thirteen files. What is left is mainly telling other modules about a lice
 | TRL-FR-007 | Renewal | Partly | Must | Small | Notices and renewal work. Automatic renewal is only a switch; no multi-year licence. | nothing else |
 | TRL-FR-009 | Moving premises | Partly | Must | Small | Works. Property Tax is not told. | feeds PTX, UCH, SWM*, FNC |
 | TRL-FR-011 | Closing a licence | Partly | Must | Small | Works, and User Charges closes the account at once. Property Tax is not told. | feeds PTX, UCH, SWM*, FNC |
-| TRL-FR-016 | Fire NOC check | Partly | Must | Small | The number is typed in. It is not checked against the Fire NOC module, which already has the lookup. | needs FNC |
 | TRL-FR-018 | Establishment register for other modules | Partly | Must | Small | The register is there. Only Finance and User Charges read it. | feeds PTX, UCH, SWM*, FNC |
 | TRL-FR-019 | Fee collection | Partly | Must | Small | Works and posts to Finance. No GST on fees where it applies. | needs FIN |
 | TRL-FR-020 | Industries, MSMEs and startups | Partly | Must | Medium | Concession and Udyam number format. No recognition check, state single window or hazardous waste record. | feeds PTX, UCH, SWM*, FNC |
@@ -500,25 +499,17 @@ No code. Five field modules draw material from it, so it should be first in Phas
 
 Phase 2. Plan: build 2027-03-04 to 2027-08-17, go-live 2027-08-20.
 
-6 built, 7 partly built, 5 missing.
+14 built, 2 partly built, 2 missing.
 
-Tests: one end-to-end file, and the Building Permissions NOC tests also walk it. Provisional and final NOCs, fees and refunds work, and Building Permissions and Finance are connected. Audits, enforcement and incidents are not started.
+Tests: five files, from an application to renewal, visits, audits, notices, sealing and fires; the Building Permissions NOC tests also walk it. Building Permissions, Trade Licences, Finance, Property Tax, Water and the City Map are connected. What is left is the state portal, live fire alarms, elevation data and the link to Legal Cases. Fees, days and limits are samples.
 
-**Built:** 002 When a NOC is needed, and who issues it; 003 Provisional NOC (from a building permit or direct, with every block checked against the city's fire rules. The rules are samples based on NBC Part 4); 004 Final NOC; 012 Event NOCs (a road permit records the NOC number, but does not check it here); 013 Fees and refunds; 014 NOC register with QR.
+**Built:** 002 When a NOC is needed, and who issues it; 003 Provisional NOC (from a building permit or direct, with every block checked against the city's fire rules. The rules are samples based on NBC Part 4); 004 Final NOC; 005 Renewal (reminders 60, 30 and 7 days before and on the day after. A renewal comes with its test records, is decided within 7 days and runs on from the old end date. Regular visits are planned by risk); 006 NOC for establishments (for a floor or part of a building, with its Property Tax usage and beds. Trade Licences reads the register: a licence is not issued or renewed on a NOC that ended or was taken back. Trades that need one and have none are listed); 007 Inspection (a checklist for each use, with readings, a photo for whatever is missing, and the place. Another officer accepts the report); 008 Deficiencies (each missing measure has a deadline. The owner sends proof, it is looked at again, and the building's risk rating follows); 009 Third-party audits (a list of approved agencies, audits asked for by risk (every 6 months for hospitals and severe risk), and their reports followed until every measure is put right. The fire cell enters the report; agencies have no sign-in); 012 Event NOCs (a road permit records the NOC number, but does not check it here); 013 Fees and refunds; 014 NOC register with QR; 015 Fire-risk map (buildings by risk, high-rises, hospitals, schools and hazardous trades, with hydrants and their tested pressure, stations, time to reach and roads too narrow for an engine. Times are worked out from distance); 016 Fire incidents (entered by the fire cell and tied to the building, its property number and the NOC it had that day. A visit follows within 7 days, and a building with two fires in two years is marked for an audit); 017 Dashboards.
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
 | FNC-FR-001 | State portal or full workflow | Partly | Must | Large | Full workflow only. | outside access (2.5) |
-| FNC-FR-005 | Renewal | Partly | Must | Small | Renewal and an expiring list. No reminders sent, no periodic inspections. | nothing else |
-| FNC-FR-006 | NOC for establishments | Partly | Must | Medium | Trades can look up a property's NOC. No application of this kind and no link used by Trade Licences. | needs TRL |
-| FNC-FR-007 | Inspection | Partly | Must | Small | Checklist works. No photos, measurements or position. | needs DMS* |
-| FNC-FR-008 | Deficiencies | Partly | Must | Small | Notice, deadline and re-inspection work. No evidence upload; the risk rating is not updated. | nothing else |
-| FNC-FR-009 | Third-party audits | Missing | Should | Medium | Nothing yet. | needs DMS* |
 | FNC-FR-010 | Fire systems monitoring (optional) | Missing | Could | Large | Nothing yet. | nothing else |
-| FNC-FR-011 | Action on unsafe buildings | Missing | Must | Medium | Nothing yet. | needs LGL* |
-| FNC-FR-015 | Fire-risk map | Partly | Must | Small | Buildings and hydrants. No water pressure, fire stations or response areas. | needs WTR, ENG*, TPL |
-| FNC-FR-016 | Fire incidents | Missing | Should | Medium | Nothing yet. | needs PTX |
-| FNC-FR-017 | Dashboards | Partly | Must | Small | There, except audits and non-compliant buildings, which come with 009 and 011. | feeds GRV |
+| FNC-FR-011 | Action on unsafe buildings | Partly | Must | Small | Notices in order, the next one locked until the days are over, closing orders, sealing with photo and place, and a public list. Requests to cut power or water and court cases are recorded by hand: Legal Cases has no code yet. The days are samples. | needs LGL* |
 | FNC-FR-018 | Height and access from elevation data | Missing | Should | Large | Needs a platform elevation service. | outside access (2.5) |
 
 ### 3.19 GSC Government Schemes
@@ -575,8 +566,8 @@ The order follows the plan's phases, and finishes partly built modules before st
 |---|---|---|---|
 | 12 (built) | Building Permissions: tests and links | BPM-FR-006, 009, 010, 011, 015, 016; FNC-FR-003, 004, 013 | Fire NOC and Finance are connected. The rest of 010 is only the blockchain step, and of 011 waits for Legal Cases |
 | 13 (built) | Building Permissions: the rest that stands alone | BPM-FR-004, 007, 008, 012, 014, 017, 018, 019, 020, 022, 024 | The rest of 024 waits for Solid Waste (Stage D) |
-| 14 | Fire NOC: inspections, audits and enforcement | FNC-FR-005, 006, 007, 008, 009, 011, 015, 016, 017 | Needs hydrants from batch 6 |
-| 15 | Trade Licences: links and small gaps | TRL-FR-002, 007, 009, 011, 016, 018, 019, 020, 021, 023 | Needs segments from batch 9 |
+| 14 (built) | Fire NOC: inspections, audits and enforcement | FNC-FR-005, 006, 007, 008, 009, 011, 015, 016, 017 | The rest of 011 waits for Legal Cases |
+| 15 | Trade Licences: links and small gaps | TRL-FR-002, 007, 009, 011, 018, 019, 020, 021, 023 (016 was finished in batch 14) | Needs segments from batch 9 |
 
 ### Stage C: new Phase 2 modules (build ends 2027-08-17)
 
@@ -600,4 +591,4 @@ PTX-FR-033, WTR-FR-032 and the last part of GRV-FR-022 wait for the Document Man
 
 ### Next pick
 
-Batches 1 to 10, 12, 13 and 16 to 19 are built, so Phase 1 is finished except for Document Management, its outside connections (batch 11) and the parts that wait for later modules. Next are Fire NOC inspections, audits and enforcement (batch 14), then the small gaps in Trade Licences (batch 15). After those, Phase 2 has only its outside connections left (batch 20).
+Batches 1 to 10, 12 to 14 and 16 to 19 are built, so Phase 1 is finished except for Document Management, its outside connections (batch 11) and the parts that wait for later modules. Next are the small gaps in Trade Licences (batch 15). After those, Phase 2 has only its outside connections left (batch 20).

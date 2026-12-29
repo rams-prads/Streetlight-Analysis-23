@@ -1,16 +1,21 @@
-import { Component, Input, OnInit, inject, output, signal } from '@angular/core';
+import { Component, Input, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Page } from '../../../core/models/ptx.model';
 import { FncService } from '../../../core/services/fnc.service';
 import { FeeLinesComponent } from '../../../shared/fee-desk';
 import { PJ_UI } from '../../../shared/ui';
+import { Ask, AskDialogComponent } from '../../../shared/register';
+import { FncInspectComponent, FncInspection } from '../dialogs/fnc-inspect.component';
+import { answerAsk, applicationInspection, questionAsk, renewAsk } from '../fnc-steps';
+import { FncFilesComponent } from '../parts/fnc-files.component';
+import { FncVisitComponent } from '../parts/fnc-visit.component';
 import { FncPlanComponent } from '../dialogs/fnc-plan.component';
 import { FncPlanChecksComponent } from '../parts/fnc-plan-checks.component';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { PtxOutcome, PtxOutcomeComponent, PtxRegister } from '../../property-tax/shared/ptx-register';
 import {
-  FncApplication, GRADES, GRADE_VAR, actionText, dateTimeText, dayText, errorText, gradeText, gradeTone, kindText, rupees, statusText, statusTone,
+  FncApplication, FncSetup, GRADES, GRADE_VAR, actionText, dateTimeText, dayText, errorText, gradeText, gradeTone, kindText, rupees, statusText, statusTone,
   fncNext, fncTrack,
 } from '../fnc-utils';
 
@@ -20,12 +25,12 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
 
 /**
  * Every Fire NOC application (FNC-N03..N10): search, filter by stage and risk, and open one in the record panel to pay, book the
- * joint inspection, tick the safety checklist, issue the certificate or reject. Citizens see their own applications here.
+ * joint inspection, record what was found, ask the applicant, issue the certificate or reject. Citizens see their own applications here.
  */
 @Component({
   selector: 'app-fnc-applications',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, ...PJ_UI, PtxOutcomeComponent, IconComponent, FeeLinesComponent, FncPlanComponent, FncPlanChecksComponent],
+  imports: [FormsModule, DecimalPipe, ...PJ_UI, PtxOutcomeComponent, IconComponent, FeeLinesComponent, FncPlanComponent, FncPlanChecksComponent, AskDialogComponent, FncFilesComponent, FncInspectComponent, FncVisitComponent],
   template: `
     @let r = list;
     <app-ptx-outcome [outcome]="notice()" (dismiss)="notice.set(null)" />
@@ -122,27 +127,24 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
                 <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main fnc-big" [disabled]="!when" (click)="act('REINSPECT')">Book the re-inspection</button>
                   <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
               }
-              @case ('inspect') {
-                <p class="fnc-next-note">Tick each measure found in place in the checklist below{{ a.tests?.length ? ', and how each system did when it was tried' : '' }}.</p>
-                <pj-field label="What the inspector saw (optional)"><textarea class="pj-input" rows="2" [(ngModel)]="remark"></textarea></pj-field>
-                <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('INSPECT')">Save the inspection</button>
-                  <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
-              }
               @case ('reject') {
                 <pj-field label="Why it is rejected (the applicant reads this)"><textarea class="pj-input" rows="2" [(ngModel)]="remark"></textarea></pj-field>
                 <div class="pj-btn-row"><button type="button" class="pj-btn pj-btn-danger-fill fnc-big" [disabled]="!remark.trim()" (click)="act('REJECT')">Reject the application</button>
                   <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('')">Cancel</button></div>
               }
               @default {
-                @if (can.pay || can.plan || can.issue || can.schedule || can.inspect || can.reinspect || can.reject || a.status === 'ISSUED') {
+                @if (can.pay || can.plan || can.issue || can.schedule || can.inspect || can.reinspect || can.reject || can.ask || can.answer || can.renew || a.status === 'ISSUED') {
                   <div class="pj-btn-row">
                     @if (can.pay) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!can.plan || a.planOk" [class.pj-btn-secondary]="can.plan && !a.planOk" (click)="pay()"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ rupees(a.fee) }}</button> }
                     @if (can.issue) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="act('ISSUE')"><app-icon name="ri-award-line" [size]="20"></app-icon> Issue the Fire NOC</button> }
                     @if (can.plan) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!a.planOk" [class.pj-btn-secondary]="a.planOk" (click)="planning.set(a)"><app-icon name="ri-draft-line" [size]="20"></app-icon> {{ a.planAt ? 'Correct the fire plan' : 'Enter the fire plan' }}</button> }
                     @if (can.reinspect) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="mode.set('reinspect')"><app-icon name="ri-calendar-event-line" [size]="20"></app-icon> Book a re-inspection</button> }
                     @if (can.schedule) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!a.planNeeded && !a.inspectionAt" [class.pj-btn-secondary]="a.planNeeded || !!a.inspectionAt" (click)="mode.set('schedule')"><app-icon name="ri-calendar-event-line" [size]="20"></app-icon> {{ a.inspectionAt ? 'Change the date' : 'Book the inspection' }}</button> }
-                    @if (can.inspect) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!a.inspectedAt" [class.pj-btn-secondary]="!!a.inspectedAt" (click)="startInspect(a)"><app-icon name="ri-clipboard-line" [size]="20"></app-icon> {{ a.inspectedAt ? 'Inspect again' : 'Record the inspection' }}</button> }
+                    @if (can.inspect) { <button type="button" class="pj-btn fnc-big" [class.pj-btn-main]="!a.inspectedAt" [class.pj-btn-secondary]="!!a.inspectedAt" (click)="going.set(inspection(a, setup()))"><app-icon name="ri-clipboard-line" [size]="20"></app-icon> {{ a.inspectedAt ? 'Inspect again' : 'Record the inspection' }}</button> }
                     @if (a.status === 'ISSUED') { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="certificate.emit(a.appNo)"><app-icon name="ri-file-shield-2-line" [size]="20"></app-icon> View the certificate</button> }
+                    @if (can.answer) { <button type="button" class="pj-btn pj-btn-main fnc-big" (click)="ask.set(answerAsk(a))">Answer the question</button> }
+                    @if (can.renew) { <button type="button" class="pj-btn pj-btn-secondary fnc-big" (click)="ask.set(renewal(a))"><app-icon name="ri-refresh-line" [size]="20"></app-icon> Renew</button> }
+                    @if (can.ask) { <button type="button" class="pj-btn pj-btn-secondary fnc-big" (click)="ask.set(questionAsk(a))">Ask the applicant</button> }
                     @if (can.reject) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="mode.set('reject')">Reject</button> }
                   </div>
                 }
@@ -192,6 +194,7 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
             @if (a.hazardousStorage) { <li class="warn"><app-icon name="ri-alert-line" [size]="20"></app-icon><div><span>Hazardous storage</span><strong>{{ a.hazardousStorage }}</strong></div></li> }
             @if (a.propertyUpin) { <li><app-icon name="ri-home-5-line" [size]="20"></app-icon><div><span>Property (UPIN)</span><strong>{{ a.propertyUpin }}</strong></div></li> }
             @if (a.issuingAuthority) { <li><app-icon name="ri-shield-user-line" [size]="20"></app-icon><div><span>Issued by</span><strong>{{ a.issuingAuthority }}</strong>@if (a.applicabilityReason) { <small>{{ a.applicabilityReason }}</small> }</div></li> }
+            @if (a.establishment; as e) { <li><app-icon name="ri-store-2-line" [size]="20"></app-icon><div><span>{{ kindOf(e.kind) }}</span><strong>{{ e.part }}{{ e.beds ? ', ' + e.beds + ' beds' : '' }}{{ e.licenceNo ? ', trade licence ' + e.licenceNo : '' }}</strong></div></li> }
             <li><app-icon name="ri-user-3-line" [size]="20"></app-icon><div><span>Applicant</span><strong>{{ a.applicantName }}@if (a.applicantMobile) { · {{ a.applicantMobile }} }</strong></div></li>
           </ul>
         </section>
@@ -204,12 +207,8 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
           <ul class="fnc-checks">
             @for (c of a.checklist; track c.code) {
               <li [class.ok]="c.ok === true" [class.no]="c.ok === false">
-                @if (mode() === 'inspect') {
-                  <label class="pj-choice"><input type="checkbox" [(ngModel)]="ticks[c.code]" /><span>{{ c.en }}</span></label>
-                } @else {
                   <span class="fnc-check-icon" aria-hidden="true"><app-icon [name]="c.ok === true ? 'ri-checkbox-circle-fill' : c.ok === false ? 'ri-close-circle-fill' : 'ri-checkbox-blank-circle-line'" [size]="22"></app-icon></span>
                   <span>{{ c.en }}</span><span class="pj-sr-only">{{ c.ok === true ? 'in place' : c.ok === false ? 'not in place' : 'not checked yet' }}</span>
-                }
               </li>
             }
           </ul>
@@ -219,16 +218,24 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
               @for (t of a.tests!; track t.code) {
                 <li [class.ok]="t.ok === true" [class.no]="t.ok === false">
                   <span>{{ t.en }}@if (t.least != null) { <small>at least {{ t.least }} {{ t.unit }}</small> }</span>
-                  @if (mode() === 'inspect' && tried[t.code]) {
-                    @if (t.least != null) { <input class="pj-input" type="number" inputmode="decimal" step="any" min="0" [attr.aria-label]="t.en + ', reading in ' + t.unit" [(ngModel)]="tried[t.code].reading" /> }
-                    @else { <label class="pj-choice"><input type="checkbox" [attr.aria-label]="t.en + ', works'" [(ngModel)]="tried[t.code].ok" /><span>Works</span></label> }
-                  } @else { <b>{{ t.ok == null ? 'Not tried yet' : t.reading != null ? t.reading + ' ' + (t.unit || '') + (t.ok ? '' : ', too low') : t.ok ? 'Works' : 'Failed' }}</b> }
+                  <b>{{ t.ok == null ? 'Not tried yet' : t.reading != null ? t.reading + ' ' + (t.unit || '') + (t.ok ? '' : ', too low') : t.ok ? 'Works' : 'Failed' }}</b>
                 </li>
               }
             </ul>
           }
-          @if (a.inspectionRemark && mode() !== 'inspect') { <p class="fnc-remark"><app-icon name="ri-chat-quote-line" [size]="18"></app-icon> {{ a.inspectionRemark }}</p> }
+          @if (a.inspectionRemark) { <p class="fnc-remark"><app-icon name="ri-chat-quote-line" [size]="18"></app-icon> {{ a.inspectionRemark }}</p> }
         </section>
+
+        @if (visit(); as v) { <section class="fnc-block" aria-labelledby="fnc-seen"><h3 id="fnc-seen" class="fnc-block-title">What the inspector recorded</h3><app-fnc-visit [visit]="v" /></section> }
+
+        @if (a.queries?.length) {
+          <section class="fnc-block" aria-labelledby="fnc-q"><h3 id="fnc-q" class="fnc-block-title">Questions to the applicant</h3>
+            <ul class="fnc-rows">@for (q of a.queries!; track q.id) { <li><b>{{ q.question }}</b><small>{{ q.askedBy }}, {{ dayText(q.askedAt) }}</small>@if (q.answeredAt) { <p class="fnc-said"><b>{{ q.answeredBy }}, {{ dayText(q.answeredAt) }}:</b> {{ q.answer }}</p><app-fnc-files [refs]="q.papers" what="Paper" /> } @else { <pj-tag tone="pending">No answer yet</pj-tag> }</li> }</ul></section>
+        }
+
+        @if (a.renewal; as n) {
+          <section class="fnc-block" aria-labelledby="fnc-ren"><h3 id="fnc-ren" class="fnc-block-title">Maintenance and tests</h3><pj-summary-list [rows]="[{ label: 'Maintained by', value: n.contractor }, { label: 'Contract', value: n.contractNo + ', until ' + dayText(n.contractTo) }, { label: 'Fire systems tested', value: dayText(n.testedOn) }, { label: 'Renews', value: n.fromAppNo }]" /><app-fnc-files [refs]="n.papers" what="Paper" /></section>
+        }
 
         @if (a.planNeeded || a.planAt) {
           <section class="fnc-block" aria-labelledby="fnc-plan"><h3 id="fnc-plan" class="fnc-block-title">Fire plan</h3>
@@ -251,6 +258,8 @@ const VIEWS: { [v: string]: { [k: string]: string } } = {
       }
       <!-- inside the panel: an open panel makes everything outside it unreachable -->
       @if (planning(); as f) { <app-fnc-plan [a]="f" (closed)="planned($event)" /> }
+      @if (ask(); as k) { <pj-ask [ask]="k" [api]="fnc" (closed)="stepped($event)" /> }
+      @if (going(); as g) { <app-fnc-inspect [about]="g" (closed)="stepped($event)" /> }
     </pj-side-panel>
   `,
 })
@@ -261,14 +270,21 @@ export class FncApplicationsComponent implements OnInit {
   readonly certificate = output<string>();
   readonly fnc = inject(FncService);
   readonly planning = signal<FncApplication | null>(null);
-  tried: { [code: string]: { ok: boolean; reading: number | null } } = {};
+  readonly setup = input<FncSetup | null>(null);
+  readonly ask = signal<Ask | null>(null);
+  readonly going = signal<FncInspection | null>(null);
+  readonly inspection = applicationInspection;
+  readonly answerAsk = answerAsk;
+  readonly questionAsk = questionAsk;
+  readonly renewal = (a: FncApplication) => renewAsk({ appNo: a.appNo, name: a.buildingName, validUntil: a.validUntil, occupants: a.occupants, hazardous: a.hazardousStorage });
+  /** The last inspection, with its photos and figures; a plain checklist from before those were kept has none. */
+  readonly visit = computed(() => (this.open()?.visits || []).filter((v) => v.found.length || v.photos.length).at(-1) || null);
   readonly notice = signal<PtxOutcome | null>(null);
   readonly open = signal<FncApplication | null>(null);
-  readonly mode = signal<'' | 'schedule' | 'reinspect' | 'inspect' | 'reject'>('');
+  readonly mode = signal<'' | 'schedule' | 'reinspect' | 'reject'>('');
   list!: PtxRegister<FncApplication>;
-  readonly stages = ['FEE_DUE', 'SCRUTINY', 'INSPECTION', 'ISSUED', 'REJECTED'];
+  readonly stages = ['FEE_DUE', 'SCRUTINY', 'INSPECTION', 'ISSUED', 'REJECTED', 'WITHDRAWN'];
   readonly grades = GRADES;
-  ticks: { [code: string]: boolean } = {};
   when = '';
   remark = '';
   readonly statusText = statusText;
@@ -302,6 +318,10 @@ export class FncApplicationsComponent implements OnInit {
     return GRADE_VAR[g];
   }
 
+  kindOf(code: string): string {
+    return this.setup()?.establishments?.find((e) => e.code === code)?.en || 'Establishment';
+  }
+
   track(a: FncApplication) {
     return fncTrack(a);
   }
@@ -325,12 +345,14 @@ export class FncApplicationsComponent implements OnInit {
     this.fnc.get<FncApplication>(`/applications/${a.appNo}`).subscribe({ next: (full) => this.open.set(full) });
   }
 
-  /** Nothing is ticked beforehand: a measure counts only once the inspector has seen it. */
-  startInspect(a: FncApplication): void {
-    this.ticks = Object.fromEntries(a.checklist.map((c) => [c.code, c.ok === true]));
-    this.tried = Object.fromEntries((a.tests || []).map((t) => [t.code, { ok: t.ok === true, reading: t.reading }]));
-    this.remark = '';
-    this.mode.set('inspect');
+  /** A step as a form, or the inspection, opened inside the panel. */
+  stepped(r: { text: string; answer: any } | null): void {
+    this.ask.set(null);
+    this.going.set(null);
+    const a = this.open();
+    if (!r || !a) return;
+    if (r.answer?.fromAppNo || r.answer?.appNo !== a.appNo) return this.done(a, r.text);
+    this.done(r.answer, r.text);
   }
 
   pay(): void {
@@ -347,15 +369,11 @@ export class FncApplicationsComponent implements OnInit {
     if (!a) return;
     const body: any = { action, remark: this.remark };
     if (action === 'SCHEDULE' || action === 'REINSPECT') body.inspectionAt = new Date(this.when).toISOString();
-    if (action === 'INSPECT') Object.assign(body, { checklist: this.ticks, ...(a.tests?.length ? { tests: this.tried } : {}) });
     this.fnc.post<FncApplication>(`/applications/${a.appNo}/actions`, body).subscribe({
       next: (x) => {
         const text: { [k: string]: string } = {
           SCHEDULE: `Joint inspection booked for ${dateTimeText(x.inspectionAt)}.`,
           REINSPECT: `Re-inspection booked for ${dateTimeText(x.inspectionAt)}.`,
-          INSPECT: x.checklist.every((c) => c.ok) && (x.tests || []).every((t) => t.ok !== false)
-            ? 'Inspection saved: every safety measure is in place.'
-            : `Inspection saved. Not everything is in order; the owner has to fix it${x.deficiencyDueAt ? ' by ' + dayText(x.deficiencyDueAt) : ''}.`,
           ISSUE: `Fire NOC ${x.certificateNo} issued, valid until ${dayText(x.validUntil)}.`,
           REJECT: 'Application rejected. The applicant is told why.',
         };

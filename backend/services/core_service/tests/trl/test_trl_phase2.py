@@ -139,7 +139,7 @@ async def scenario():
 
             sheet = await api.get(f"/applications/{fuel['applicationNo']}", OFFICER)
             checks = {c["what"]: c for c in sheet["checks"]}
-            assert checks["Fire NOC"]["state"] == "ok" and checks["Petroleum storage licence"]["state"] == "ok"
+            assert checks["Fire NOC"]["state"] == "wait" and checks["Petroleum storage licence"]["state"] == "ok"
             assert checks["Inspection"]["state"] == "ok" and "Property" in checks
             assert sheet["working"]["total"] == 26000 and len(sheet["documents"]) == 5 and sheet["notes"][0]["by"] == "System"
             assert "•" in (sheet["mobile"] or "•"), "the desk sees a masked mobile"

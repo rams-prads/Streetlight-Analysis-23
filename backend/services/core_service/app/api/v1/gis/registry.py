@@ -33,6 +33,7 @@ OWED_COLOURS = {"HIGH": ARREARS, "MID": DUE, "LOW": "#E9C46A", "NONE": NONE}
 FIRE_COLOURS = {"LOW": PAID, "MODERATE": DUE, "HIGH": "#C2571A", "SEVERE": ARREARS}
 FIRE_LEGEND = [("Low risk", PAID), ("Moderate", DUE), ("High", "#C2571A"), ("Severe", ARREARS)]
 HYDRANT = "#1565C0"
+UNSAFE_COLOURS = {"NOTICE": DUE, "ORDERED": ARREARS, "SEALED": "#3B4A5A"}
 HYDRANT_COLOURS = {"WORKING": HYDRANT, "NOT_WORKING": ARREARS, "UNKNOWN": NONE}
 PERMIT_COLOURS = {"ASKED": DUE, "BUILDING": "#1565C0", "DONE": PAID}
 RAIN_COLOURS = {"GOOD": "#1565C0", "CHECK": DUE, "STOPPED": ARREARS}
@@ -251,6 +252,12 @@ LAYERS: List[LayerDef] = [
     LayerDef("fnc-buildings", "Fire NOC buildings by risk", "Fire NOC", "FNC", "point", STAFF, None, p.fnc_buildings,
              {"type": "circle", "icon": "alert", "by": "grade", "colors": FIRE_COLOURS, "radius": 6, "outline": "#ffffff", "cluster": "#B23A2E"},
              _legend(FIRE_LEGEND, "circle"), "Buildings with a Fire NOC or an application, coloured by fire risk grade"),
+    LayerDef("fnc-unsafe", "Buildings under fire notice", "Fire NOC", "FNC", "point", STAFF, None, p.fnc_unsafe,
+             {"type": "circle", "icon": "alert", "by": "state", "colors": UNSAFE_COLOURS, "radius": 7, "outline": "#ffffff", "ring": True, "cluster": ARREARS},
+             _legend([("Notice given", DUE), ("Ordered closed", ARREARS), ("Closed and sealed", "#3B4A5A")], "circle"), "Buildings the fire cell is acting on, by how far it has gone"),
+    LayerDef("fnc-stations", "Fire stations", "Fire NOC", "FNC", "point", STAFF, None, p.fnc_stations,
+             {"type": "circle", "icon": "building", "color": "#0E3A52", "radius": 7, "outline": "#ffffff"},
+             _legend([("Fire station", "#0E3A52")], "circle"), "Where the fire engines come from", default_on=False),
     LayerDef("fnc-hydrants", "Fire hydrants", "Fire NOC", "FNC", "point", STAFF, None, p.fnc_hydrants,
              {"type": "circle", "icon": "drop", "by": "status", "colors": HYDRANT_COLOURS, "radius": 5, "outline": "#ffffff", "cluster": HYDRANT},
              _legend([("Working", HYDRANT), ("Not working", ARREARS), ("Not on the water network yet", NONE)], "circle"), "The city's fire hydrants, from Water's network (I-39)",
@@ -289,7 +296,7 @@ VIEWS = [
     ("public", "Parking and events", "ri-parking-box-line", ["wards", "uch-parking", "uch-spaces", "uch-events"]),
     ("planning", "Town planning", "ri-map-2-line", ["wards", "city-landuse", "city-roads", "tpl-areas", "tpl-widening", "tpl-layouts", "tpl-cases", "tpl-violations", "tpl-hoardings"]),
     ("permits", "Building permits", "ri-building-4-line", ["wards", "city-landuse", "bpm-permits", "bpm-rain"]),
-    ("fire", "Fire risk", "ri-fire-line", ["wards", "fnc-buildings", "fnc-hydrants"]),
+    ("fire", "Fire risk", "ri-fire-line", ["wards", "fnc-buildings", "fnc-unsafe", "fnc-stations", "fnc-hydrants"]),
 ]
 
 

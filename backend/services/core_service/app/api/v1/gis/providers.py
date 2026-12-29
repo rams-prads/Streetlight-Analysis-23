@@ -8,7 +8,7 @@ import json
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.common import bulk_balances as ptx_bulk_balances, locality_map, ward_maps
@@ -39,6 +39,7 @@ from app.core.water_calc import payment_status as water_status
 from app.db.bpm_models import BpmApplication
 from app.db.bpm_site_models import BpmRain
 from app.db.fnc_models import FncApplication
+from app.db.fnc_safety_models import FncBuilding, FncCase, FncStation
 from app.db.gis_models import GisFeature, GisGeometry
 from app.db.ptx_models import PtxFootprint, PtxProperty
 from app.db.trl_models import (TrlApplication, TrlCitizenLink, TrlEstablishment, TrlMobileUnit, TrlPlace, TrlSuspect,
@@ -772,6 +773,18 @@ async def bpm_rain(db, gctx) -> List[Feature]:
     return [f for f in (feature(f"rain:{r.rain_no}", point(r.lng, r.lat), {
         "rainNo": r.rain_no, "address": r.address, "holdsM3": r.holds_m3, "rechargeM3PerYear": r.recharge_m3, "certificateNo": r.certificate_no, "checkedOn": r.season_on.isoformat() if r.season_on else None,
         "state": "STOPPED" if r.state == "STOPPED" or r.valid_to < day else "CHECK" if (r.season_on or r.issued_at.date()) < season else "GOOD", "label": r.address}) for r in rows) if f]
+
+
+async def fnc_unsafe(db, gctx) -> List[Feature]:
+    rows = (await db.execute(select(FncCase, FncBuilding).join(FncBuilding, and_(FncBuilding.tenant_id == FncCase.tenant_id, FncBuilding.building_no == FncCase.building_no)).where(
+        FncCase.tenant_id == gctx.tenant_id, FncCase.state != "CLOSED", FncBuilding.lat.is_not(None), FncBuilding.lng.is_not(None)))).all()
+    return [f for f in (feature(f"fire-case:{c.case_no}", point(b.lng, b.lat), {
+        "caseNo": c.case_no, "buildingNo": b.building_no, "name": b.name, "address": b.address, "state": c.state, "since": c.opened_at.date().isoformat(), "label": b.name}) for c, b in rows) if f]
+
+
+async def fnc_stations(db, gctx) -> List[Feature]:
+    rows = (await db.execute(select(FncStation).where(FncStation.tenant_id == gctx.tenant_id, FncStation.is_open.is_(True)))).scalars().all()
+    return [f for f in (feature(f"fire-station:{x.id}", point(x.lng, x.lat), {"name": x.name, "address": x.address, "phone": x.phone, "engines": x.engines, "label": x.name}) for x in rows) if f]
 
 
 async def fnc_hydrants(db, gctx) -> List[Feature]:

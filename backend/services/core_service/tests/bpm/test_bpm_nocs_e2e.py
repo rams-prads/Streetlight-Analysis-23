@@ -109,13 +109,17 @@ def test_nobody_moves_in_before_the_systems_are_tried(run):
         assert codes == ["ALARM", "HYDRANT", "PUMP", "SPRINKLER", "FIRE_LIFT"]              # 20 m: no fire tower or command centre
         await act(api, final, "SCHEDULE", FIRE, base=N, inspectionAt=on(1))
         items = {c["code"]: True for c in f["checklist"]}
+        spot = {}
+        if f["lat"] is not None:                                                           # the fire officer is at the building, with a photo
+            sent = await api.c.post(f"{N}/applications/{final}/files", headers=await api._head(FIRE), files={"file": ("site.png", PNG, "image/png")})
+            spot = {"spot": {"lat": f["lat"], "lng": f["lng"], "accuracyM": 9}, "photos": [sent.json()["ref"]]}
         tests = {c: {"ok": True} for c in codes if c != "HYDRANT"}
-        await act(api, final, "INSPECT", FIRE, 400, base=N, checklist=items, tests=tests)   # a system was left out
-        weak = await act(api, final, "INSPECT", FIRE, base=N, checklist=items, tests={**tests, "HYDRANT": {"reading": 2.0, "ok": True}})
+        await act(api, final, "INSPECT", FIRE, 400, base=N, **spot, checklist=items, tests=tests)   # a system was left out
+        weak = await act(api, final, "INSPECT", FIRE, base=N, **spot, checklist=items, tests={**tests, "HYDRANT": {"reading": 2.0, "ok": True}})
         assert weak["deficiencyDueAt"] and not next(t for t in weak["tests"] if t["code"] == "HYDRANT")["ok"]  # the gauge decides
         await act(api, final, "ISSUE", COMMISSIONER, 409, base=N)
         await act(api, final, "REINSPECT", FIRE, base=N, inspectionAt=on(5))
-        good = await act(api, final, "INSPECT", FIRE, base=N, checklist=items, tests={**tests, "HYDRANT": {"reading": 3.6}})
+        good = await act(api, final, "INSPECT", FIRE, base=N, **spot, checklist=items, tests={**tests, "HYDRANT": {"reading": 3.6}})
         assert not good["deficiencyDueAt"] and good["issueNeedsAnotherOfficer"]
         await act(api, final, "ISSUE", FIRE, 409, base=N)
         issued = await act(api, final, "ISSUE", COMMISSIONER, base=N)

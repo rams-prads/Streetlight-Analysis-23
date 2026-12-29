@@ -1,0 +1,11 @@
+// Buildings the city has named as unsafe: the open page’s frame. Everything inside it is the module’s own (fnc.scss, fnc-safety.scss).
+.fnc-public {
+  display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; background: var(--pj-canvas); color: var(--pj-navy); font-family: var(--pj-font);
+  > .ptx { flex: 1 1 auto; min-height: 0; }
+  a.pj-side-item { text-decoration: none; }
+  .fnc-public-name { font-size: var(--pj-text-lead); white-space: nowrap; }
+  .fnc-public-head { h1 { margin: 0; font-size: var(--pj-text-title); line-height: 1.25; } p { max-width: 90ch; margin: var(--pj-space-1) 0 0; color: var(--pj-slate); } }
+  @media (min-width: 1024px) { .fnc-public-menu { display: none; } }
+}
+.fnc-check { display: grid; gap: var(--pj-space-5); max-width: 720px; h2 { margin: 0; font-size: var(--pj-text-lead); } }
+.fnc-check-form { display: flex; flex-wrap: wrap; gap: var(--pj-space-3); align-items: flex-end; pj-field { flex: 1 1 260px; } }

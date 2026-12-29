@@ -13,6 +13,10 @@ import { FncApplyComponent } from './sections/fnc-apply.component';
 import { FncCertificateComponent } from './sections/fnc-certificate.component';
 import { FncMineComponent } from './sections/fnc-mine.component';
 import { FncMapComponent } from './sections/fnc-map.component';
+import { FncVisitsComponent } from './sections/fnc-visits.component';
+import { FncListsComponent } from './sections/fnc-lists.component';
+import { FncBuildingComponent } from './sections/fnc-building.component';
+import { FncReportComponent } from './sections/fnc-report.component';
 import { FEE_PAGES, FeeDeskComponent } from '../../shared/fee-desk';
 
 const PIN_KEY = 'urban_nav_pinned';
@@ -29,9 +33,24 @@ const NAV: NavGroup[] = [
   { key: 'work', en: 'Applications', items: [
     { section: 'applications', en: 'All applications', icon: 'ri-file-list-3-line', hint: 'Every Fire NOC application, from fee to certificate', staff: true },
     { section: 'applications', view: 'permits', en: 'From building permits', icon: 'ri-home-gear-line', hint: 'Fire NOCs that Building Permissions asked for; the decision goes back by itself', staff: true },
-    { section: 'applications', view: 'inspection', en: 'Inspections', icon: 'ri-shield-check-line', hint: 'Joint inspections booked or to record', staff: true },
+    { section: 'applications', view: 'inspection', en: 'At inspection', icon: 'ri-clipboard-line', hint: 'Applications whose joint inspection is booked or to record', staff: true },
     { section: 'applications', view: 'expiring', en: 'Expiring soon', icon: 'ri-alarm-warning-line', hint: 'NOCs that expire within 60 days', staff: true },
-    { section: 'apply', en: 'New application', icon: 'ri-add-circle-line', hint: 'Provisional, final, renewal or event NOC, with the grade and fee as you type', staff: true, citizen: true },
+    { section: 'apply', en: 'New application', icon: 'ri-add-circle-line', hint: 'Provisional, final, establishment, renewal or event NOC, with the grade and fee as you type', staff: true, citizen: true },
+  ] },
+  { key: 'buildings', en: 'Buildings', items: [
+    { section: 'visits', en: 'Visits', icon: 'ri-map-pin-user-line', hint: 'Every inspection to make, the latest first, beside the map', staff: true },
+    { section: 'buildings', en: 'All buildings', icon: 'ri-building-2-line', hint: 'Every building with its fire risk, its NOC and what is missing', staff: true },
+    { section: 'measures', en: 'Missing measures', icon: 'ri-tools-line', hint: 'What inspections and audits found missing, until it is put right', staff: true },
+    { section: 'audits', en: 'Fire audits', icon: 'ri-file-search-line', hint: 'Audits by firms the city allows, with their reports', staff: true },
+    { section: 'auditors', en: 'Auditors', icon: 'ri-user-star-line', hint: 'The firms that may audit buildings', staff: true },
+    { section: 'trades', en: 'Trades without a NOC', icon: 'ri-store-2-line', hint: 'Licensed trades of the kinds that need a Fire NOC, and what they gave', staff: true },
+  ] },
+  { key: 'action', en: 'Action and fires', items: [
+    { section: 'unsafe', en: 'Unsafe buildings', icon: 'ri-alarm-warning-line', hint: 'Notices, orders to close and sealing, in the order the law sets', staff: true },
+    { section: 'fires', en: 'Fires', icon: 'ri-fire-line', hint: 'Every fire, the building it was in and what was learned from it', staff: true },
+    { section: 'stations', en: 'Fire stations', icon: 'ri-truck-line', hint: 'Where the engines come from', staff: true },
+    { section: 'hydrants', en: 'Hydrants', icon: 'ri-drop-line', hint: 'Which hydrants work, and at what pressure', staff: true },
+    { section: 'report', en: 'Report', icon: 'ri-file-chart-line', hint: 'NOCs, inspections, action and fires over any months', staff: true },
   ] },
   { key: 'money', en: 'Fees', items: [
     { section: 'collect', en: 'Collect', icon: 'ri-hand-coin-line', hint: 'Take what is owed at the counter and give a receipt', cashier: true },
@@ -49,8 +68,8 @@ const NAV: NavGroup[] = [
   selector: 'app-fnc-shell',
   standalone: true,
   encapsulation: ViewEncapsulation.None,
-  imports: [IconComponent, PageHeaderComponent, FncDashboardComponent, FncApplicationsComponent, FncApplyComponent, FncCertificateComponent, FncMineComponent, FncMapComponent, FeeDeskComponent],
-  styleUrls: ['../property-tax/ptx.scss', '../water/water.scss', './fnc.scss', './fnc-risk.scss'],
+  imports: [IconComponent, PageHeaderComponent, FncDashboardComponent, FncApplicationsComponent, FncApplyComponent, FncCertificateComponent, FncMineComponent, FncMapComponent, FeeDeskComponent, FncVisitsComponent, FncListsComponent, FncBuildingComponent, FncReportComponent],
+  styleUrls: ['../property-tax/ptx.scss', '../water/water.scss', './fnc.scss', './fnc-risk.scss', './fnc-safety.scss'],
   template: `
     <div class="ptx wtr fnc" [attr.aria-busy]="busy()">
       <div class="ptx-progress no-print" [class.on]="busy()" role="progressbar" aria-label="Loading" [attr.aria-hidden]="!busy()"></div>
@@ -87,7 +106,7 @@ const NAV: NavGroup[] = [
           </aside>
           <div class="ptx-main">
             @if (current(); as c) {
-              @if (section() !== 'overview' && section() !== 'certificate' && section() !== 'mine') {
+              @if (section() !== 'overview' && section() !== 'certificate' && section() !== 'mine' && section() !== 'building') {
                 <pj-page-header [title]="c.en" [hint]="c.hint" tenancy="Level 2 — City / ULB municipal body"></pj-page-header>
               }
             }
@@ -96,12 +115,15 @@ const NAV: NavGroup[] = [
                 @switch (section()) {
                   @case ('overview') { <app-fnc-dashboard (navigate)="go($event)" /> }
                   @case ('mine') { <app-fnc-mine (navigate)="go($event)" /> }
-                  @case ('map') { <app-fnc-map /> }
-                  @case ('applications') { <app-fnc-applications [view]="view()" (certificate)="go('certificate/' + $event)" /> }
-                  @case ('application') { <app-fnc-applications [openNo]="view()" (certificate)="go('certificate/' + $event)" /> }
+                  @case ('map') { <app-fnc-map (navigate)="go($event)" /> }
+                  @case ('applications') { <app-fnc-applications [setup]="setup()" [view]="view()" (certificate)="go('certificate/' + $event)" /> }
+                  @case ('application') { <app-fnc-applications [setup]="setup()" [openNo]="view()" (certificate)="go('certificate/' + $event)" /> }
                   @case ('apply') { <app-fnc-apply (navigate)="go($event)" /> }
                   @case ('certificate') { <app-fnc-certificate [appNo]="view()" (back)="go(setup()!.staff ? 'applications' : 'mine')" /> }
-                  @default { @if (feePages.includes($any(section()))) { <pj-fee-desk [api]="fnc" [page]="section()" module="Fire NOC" /> } }
+                  @case ('visits') { <app-fnc-visits [setup]="setup()" (navigate)="go($event)" /> }
+                  @case ('building') { <app-fnc-building [no]="view()" [setup]="setup()" (navigate)="go($event)" /> }
+                  @case ('report') { <app-fnc-report /> }
+                  @default { @if (feePages.includes($any(section()))) { <pj-fee-desk [api]="fnc" [page]="section()" module="Fire NOC" /> } @else { <app-fnc-lists [page]="section()" [setup]="setup()" (navigate)="go($event)" /> } }
                 }
               }
             </main>
@@ -134,7 +156,7 @@ export class FncShellComponent implements OnInit, OnDestroy {
     return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (staff && i.staff) || (cashier && i.cashier) || (!staff && !cashier && i.citizen)) })).filter((g) => g.items.length);
   });
   private items = computed(() => this.groups().flatMap((g) => g.items));
-  readonly current = computed(() => this.items().find((i) => (this.section() === 'application' ? i.section === 'applications' && !i.view : i.section === this.section() && (i.view || '') === this.view())) || null);
+  readonly current = computed(() => this.items().find((i) => (this.section() === 'building' ? i.section === 'buildings' || i.section === 'mine' : this.section() === 'application' ? i.section === 'applications' && !i.view : i.section === this.section() && (i.view || '') === this.view())) || null);
 
   @HostListener('document:keydown.escape')
   closeDrawer(): void {
@@ -176,7 +198,7 @@ export class FncShellComponent implements OnInit, OnDestroy {
   }
 
   private settle(): void {
-    if (this.view() && (this.section() === 'certificate' || (this.section() === 'application' && this.setup()?.staff))) return;
+    if (this.view() && (this.section() === 'certificate' || this.section() === 'building' || (this.section() === 'application' && this.setup()?.staff))) return;
     if (this.items().some((i) => i.section === this.section() && (i.view || '') === this.view())) return;
     const first = this.items()[0];
     if (first) this.router.navigate(['/modules/fnc', first.section, ...(first.view ? [first.view] : [])], { replaceUrl: true });
@@ -194,8 +216,8 @@ export class FncShellComponent implements OnInit, OnDestroy {
   go(key: string): void {
     // citizens follow their applications on their own page, not the fire cell's register
     if (key === 'applications' && !this.setup()?.staff) key = 'mine';
-    const [section, view] = key.split('/');
-    this.router.navigate(['/modules/fnc', section, ...(view ? [view] : [])]);
+    const [path, group] = key.split('?view='), [section, view] = path.split('/'); // "buildings?view=AUDIT" opens a list at one of its groups
+    this.router.navigate(['/modules/fnc', section, ...(view ? [view] : [])], group ? { queryParams: { view: group } } : {});
   }
 
   toggleRail(): void {

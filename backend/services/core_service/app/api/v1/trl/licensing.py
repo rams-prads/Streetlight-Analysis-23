@@ -195,6 +195,33 @@ def _check(state: str, what: str, text: str, items: Optional[List[str]] = None) 
     return {"state": state, "what": what, "text": text, "items": items or []}
 
 
+FIRE_NOC = "FIRE_NOC"
+
+
+async def fire_of(db: AsyncSession, app: TrlApplication, number: Optional[str]) -> Dict[str, Any]:
+    """What the Fire NOC register has on the number given with this application, and on its place."""
+    from app.api.v1.fnc import fire_state
+    from app.db.ptx_models import PtxProperty
+    upin = await db.scalar(select(PtxProperty.upin).where(PtxProperty.id == app.ptx_property_id)) if app.ptx_property_id else None
+    return await fire_state(db, app.tenant_id, number, upin=upin, licence_no=app.licence_no)
+
+
+async def _fire_check(db: AsyncSession, app: TrlApplication, reg: Optional[TrlRegistration], name: str, why: str, needed: bool, ends: datetime.date) -> Dict:
+    """The Fire NOC against the fire cell's own register (I-04). A number it does not have is matched with the copy, as before."""
+    x = await fire_of(db, app, reg.number if reg else None)
+    instead = f" The register has {x['newer']} in force for this property." if x["newer"] else ""
+    if reg is None and x["state"] != "SEALED":
+        return _check("wait" if instead else "bad", name, (f"Needed ({why[:1].lower() + why[1:]}), and not given." if why else "Needed for this trade at this size, and not given.") + instead)
+    if x["state"] == "UNKNOWN":
+        ended = reg.valid_to is not None and reg.valid_to < today()
+        valid = f", {'ended' if ended else 'valid to'} {_day(reg.valid_to)}" if reg.valid_to else ""
+        return _check("bad" if ended else "wait" if needed else "info", name, f"{reg.number}{valid}. The city's Fire NOC register does not have this number, so match it with the copy.{instead}" + ("" if needed else " Not needed for this trade; kept with the licence."))
+    if x["state"] == "VALID":
+        soon = x["validUntil"] is not None and x["validUntil"] < ends
+        return _check("wait" if soon else "ok", name, x["why"] + (": it ends before the licence year does. A reminder goes before it ends." if soon else "."))
+    return _check("bad", name, x["why"] + "." + instead)
+
+
 async def checks_for(db: AsyncSession, app: TrlApplication, cat: Optional[TrlTradeCategory], cls: Optional[TrlTradeClass]) -> List[Dict]:
     """What Property Tax, other authorities and the licence register say about this application, marked Clear or Look at this."""
     out: List[Dict] = []
@@ -261,6 +288,9 @@ async def checks_for(db: AsyncSession, app: TrlApplication, cat: Optional[TrlTra
     for kind in needs + [k for k in given if k not in needs]:
         meta = kinds.get(kind, {"name": kind.replace("_", " ").capitalize(), "issuedBy": "the issuing authority"})
         reg = given.get(kind)
+        if kind == FIRE_NOC and (reg is not None or kind in needs):
+            out.append(await _fire_check(db, app, reg, meta["name"], why_of.get(kind, ""), kind in needs, ends))
+            continue
         if kind == GST and reg is not None and kind not in needs:
             out.append(await _gst_check(db, app, reg.number, meta["name"]))
             continue

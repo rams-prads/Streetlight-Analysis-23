@@ -1,9 +1,10 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable, defer, throwError } from 'rxjs';
+import { Observable, defer } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { KeycloakAuthService } from './keycloak.service';
 import { environment } from '../../../environments/environment';
+import { RegisterApi } from '../../shared/register/ask';
 
 /**
  * Fire NOC (FNC) API client, built like the Grievance one: every call carries the bearer token, X-Tenant-ID and X-Sub-Tenant-ID,
@@ -51,8 +52,19 @@ export class FncService {
     return this.track(this.http.put<T>(`${this.baseUrl}${path}`, body, { headers: this.headers() }));
   }
 
-  /** Nothing is attached to a Fire NOC here yet. */
-  upload(): Observable<{ ref: string }> {
-    return throwError(() => new Error('Files cannot be attached here.'));
+  /** Puts a photo or a PDF on one application, or on what a path names (`/buildings/…`, `/fires`); what comes back names it. */
+  upload(blob: Blob, name: string, to = ''): Observable<{ ref: string }> {
+    const form = new FormData();
+    form.append('file', blob, name);
+    return this.track(this.http.post<{ ref: string }>(`${this.baseUrl}${to.startsWith('/') ? to : '/applications/' + encodeURIComponent(to)}/files`, form, { headers: this.headers(false) }));
+  }
+
+  file(ref: string): Observable<Blob> {
+    return this.track(this.http.get(`${this.baseUrl}/files/${encodeURIComponent(ref)}`, { headers: this.headers(false), responseType: 'blob' }));
+  }
+
+  /** The same client for the forms of one application or building, so what is attached lands there. */
+  at(place: string): RegisterApi {
+    return { get: (path, query) => this.get(path, query), post: (path, body) => this.post(path, body), put: (path, body) => this.put(path, body), upload: (blob, name, to) => this.upload(blob, name, to || place) };
   }
 }

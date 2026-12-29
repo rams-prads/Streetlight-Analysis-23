@@ -29,18 +29,18 @@ FNC_COMPONENTS = [
     ("FNC-N02", "Applicability rules", "Workflow", "overview"),
     ("FNC-N03", "Provisional NOC at building permission", "Process", "apply"),
     ("FNC-N04", "Occupancy (final) NOC", "Process", "apply"),
-    ("FNC-N05", "Renewal and periodic inspection", "Process", "applications"),
-    ("FNC-N06", "Fire NOC for establishments", "Process", "apply"),
-    ("FNC-N07", "Inspection with checklist", "Process", "applications"),
-    ("FNC-N08", "Deficiencies and re-inspection", "Process", "applications"),
-    ("FNC-N09", "Third-party fire safety audits", "Process", "applications"),
+    ("FNC-N05", "Renewal and periodic inspection", "Process", "visits"),
+    ("FNC-N06", "Fire NOC for establishments", "Process", "trades"),
+    ("FNC-N07", "Inspection with checklist", "Process", "visits"),
+    ("FNC-N08", "Deficiencies and re-inspection", "Process", "measures"),
+    ("FNC-N09", "Third-party fire safety audits", "Process", "audits"),
     ("FNC-N10", "IoT monitoring of fire systems", "Service", "overview"),
-    ("FNC-N11", "Enforcement on unsafe buildings", "Process", "applications"),
+    ("FNC-N11", "Enforcement on unsafe buildings", "Process", "unsafe"),
     ("FNC-N12", "Temporary NOCs for events and festival stalls", "Process", "apply"),
     ("FNC-N13", "Fees and refunds", "Service", "applications"),
     ("FNC-N14", "NOC register and verification", "Service", "applications"),
     ("FNC-N15", "GIS fire-risk map", "Service", "map"),
-    ("FNC-N16", "Fire incidents and review", "Process", "overview"),
+    ("FNC-N16", "Fire incidents and review", "Process", "fires"),
     ("FNC-N17", "Dashboards", "Service", "overview"),
 ]
 
@@ -100,6 +100,7 @@ def _ev(at: datetime.datetime, by: str, action: str, remark: str) -> dict:
 
 async def seed_fnc_data(db: AsyncSession) -> None:
     """The first part of the module, then what was added to it since."""
+    from app.db.fnc_safety_seed import seed_fnc_safety
     from app.db.fnc_work_seed import seed_fnc_work
     await _seed_first(db)
     if settings.ENVIRONMENT != "development":
@@ -107,6 +108,7 @@ async def seed_fnc_data(db: AsyncSession) -> None:
     from app.db.fin_seed import seed_module_posting
     await seed_module_posting(db, "FNC")
     await seed_fnc_work(db, TENANT)
+    await seed_fnc_safety(db, TENANT)
 
 
 async def _seed_first(db: AsyncSession) -> None:

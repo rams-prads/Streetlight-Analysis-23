@@ -20,6 +20,7 @@ _TMP = tempfile.mkdtemp(prefix="fnc-e2e-")
 os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{_TMP}/fnc.db"
 os.environ["PTX_STORAGE_DIR"] = os.path.join(_TMP, "ptx-storage")
 os.environ["WATER_STORAGE_DIR"] = os.path.join(_TMP, "water-storage")
+os.environ["FNC_STORAGE_DIR"] = os.path.join(_TMP, "fnc-storage")
 os.environ["ENVIRONMENT"] = "development"
 os.environ.setdefault("JWT_DEV_SECRET_FILE", os.path.join(_TMP, "dev-jwt-secret"))
 
@@ -115,13 +116,18 @@ async def scenario():
             assert booked["status"] == "INSPECTION"
             codes = [c["code"] for c in booked["checklist"]]
             assert "FIRE_TOWER" in codes  # 30 m: the fire tower and command room are checked too
-            failed = await act({"action": "INSPECT", "checklist": {c: c != "FIRE_TOWER" for c in codes}}, OFFICER)
+            async def there():
+                """The inspector stands at the building and takes a photo."""
+                r = await client.post(f"{P}/applications/{no}/files", headers=api.h(OFFICER), files={"file": ("site.png", b"photo", "image/png")})
+                assert r.status_code == 201, r.text
+                return {"spot": {"lat": base["lat"], "lng": base["lng"], "accuracyM": 9}, "photos": [r.json()["ref"]]}
+            failed = await act({"action": "INSPECT", **await there(), "checklist": {c: c != "FIRE_TOWER" for c in codes}}, OFFICER)
             assert failed["deficiencyDueAt"] and failed["can"]["reinspect"] and not failed["can"]["issue"]
             assert "DEFICIENCY_NOTICE" in {e["action"] for e in failed["events"]}
             await act({"action": "ISSUE"}, COMMISSIONER, expect=409)
             again = await act({"action": "REINSPECT", "inspectionAt": soon(5)}, OFFICER)
             assert again["inspectedAt"] is None and again["can"]["inspect"]
-            passed = await act({"action": "INSPECT", "checklist": {c: True for c in codes}}, OFFICER)
+            passed = await act({"action": "INSPECT", **await there(), "checklist": {c: True for c in codes}}, OFFICER)
             assert passed["deficiencyDueAt"] is None
 
             # ---- the officer who inspected does not issue; a second officer does --------------------------------------------

@@ -1,7 +1,10 @@
 import { FeeMoney } from '../../shared/fee-desk/fee-utils';
 import { PjTone } from '../../shared/ui';
+import type { FncFinding, FncQuery, FncVisit } from './fnc-safety';
 
-export interface FncCheck { code: string; en: string; ok?: boolean | null; from?: string }
+/** A figure taken while looking: `least` or `most` decides whether it is in order. */
+export interface FncMeasure { en: string; unit: string; least?: number; most?: number }
+export interface FncCheck { code: string; en: string; ok?: boolean | null; from?: string; measure?: FncMeasure | null; /** How it was found the last time. */ was?: boolean | null }
 export interface FncEvent { at: string; by: string; action: string; remark: string }
 export interface FncApplication {
   id: string; appNo: string; kind: string; buildingName: string; address: string; wardNo: number | null; lat: number | null; lng: number | null;
@@ -20,7 +23,7 @@ export interface FncApplication {
   deficiencyDueAt?: string | null;
   /** True when this officer recorded the inspection: another officer issues the NOC (a second check). */
   issueNeedsAnotherOfficer?: boolean;
-  can?: { pay: boolean; schedule: boolean; inspect: boolean; issue: boolean; reject: boolean; reinspect?: boolean; plan?: boolean };
+  can?: { pay: boolean; schedule: boolean; inspect: boolean; issue: boolean; reject: boolean; reinspect?: boolean; plan?: boolean; ask?: boolean; answer?: boolean; renew?: boolean };
   /** By when the fire cell must decide, and the days left; set once the fee is paid. */
   decisionDue?: string | null; daysLeft?: number | null;
   /** The building permit application that asked for this NOC. */
@@ -30,6 +33,10 @@ export interface FncApplication {
   /** The systems tried on site before a building is occupied. */
   tests?: FncTest[];
   money?: FeeMoney;
+  /** What was asked of the applicant; the time to decide stops while one is open. */
+  queries?: FncQuery[]; waitingForAnswer?: boolean; visits?: FncVisit[]; findings?: FncFinding[]; renewedBy?: string | null;
+  renewal?: { fromAppNo: string; contractor: string; contractNo: string; contractTo: string; testedOn: string; papers: string[] } | null;
+  establishment?: { kind: string; part: string; usageCode: string | null; beds: number | null; licenceNo: string | null } | null;
 }
 export interface FncPlanCheck { block: string | null; code: string; en: string; required: string; proposed: string; state: string }
 export interface FncBlock {
@@ -38,7 +45,10 @@ export interface FncBlock {
 }
 export interface FncTest { code: string; en: string; unit?: string; least?: number; ok: boolean | null; reading: number | null }
 export interface FncOccupancy { code: string; en: string; te?: string; points: number }
-export interface FncSetup { occupancies: FncOccupancy[]; checklist: FncCheck[]; fees: any; riskBands: number[]; validityYears: any; staff: boolean; cashier?: boolean; chief?: boolean }
+export interface FncSetup { occupancies: FncOccupancy[]; checklist: FncCheck[]; fees: any; riskBands: number[]; validityYears: any; staff: boolean; cashier?: boolean; chief?: boolean;
+  checklistMore?: (FncCheck & { occupancies: string[] })[]; establishments?: { code: string; en: string; te?: string; occupancy: string; beds?: boolean; from?: { beds?: number; heightM?: number; sqm?: number } }[]; reminderDays?: number;
+  visits?: { radiusM: number; gpsSlackM: number }; causes?: { code: string; en: string }[]; enforce?: { source: string; notices: { code: string; en: string; days: number; says: string }[]; cuts: { code: string; en: string; to: string }[] };
+}
 
 export const GRADES = ['LOW', 'MODERATE', 'HIGH', 'SEVERE'];
 const GRADE_TEXT: { [g: string]: string } = { LOW: 'Low', MODERATE: 'Moderate', HIGH: 'High', SEVERE: 'Severe' };
@@ -57,7 +67,7 @@ export function gradeTone(g: string): PjTone {
 
 const STATUS: { [s: string]: [string, PjTone] } = {
   FEE_DUE: ['Fee to pay', 'pending'], SCRUTINY: ['Being checked', 'info'], INSPECTION: ['Inspection', 'info'],
-  ISSUED: ['NOC issued', 'done'], REJECTED: ['Rejected', 'neutral'],
+  ISSUED: ['NOC issued', 'done'], REJECTED: ['Rejected', 'neutral'], WITHDRAWN: ['Taken back', 'problem'],
 };
 
 export function statusText(s: string): string {
@@ -69,7 +79,7 @@ export function statusTone(a: Pick<FncApplication, 'status' | 'expiresInDays'>):
   return STATUS[a.status]?.[1] || 'neutral';
 }
 
-const KIND: { [k: string]: string } = { PROVISIONAL: 'Provisional NOC', FINAL: 'Final (occupancy) NOC', RENEWAL: 'Renewal', EVENT: 'Event / temporary structure' };
+const KIND: { [k: string]: string } = { PROVISIONAL: 'Provisional NOC', FINAL: 'Final (occupancy) NOC', RENEWAL: 'Renewal', ESTABLISHMENT: 'Hotel, school or other establishment', EVENT: 'Event / temporary structure' };
 export const KINDS = Object.keys(KIND);
 export function kindText(k: string): string {
   return KIND[k] || k;
@@ -78,7 +88,7 @@ export function kindText(k: string): string {
 const ACTIONS: { [a: string]: string } = {
   RECEIVED: 'Application received', FEE_PAID: 'Fee paid', INSPECTION_SET: 'Inspection set', INSPECTED: 'Inspection done',
   DEFICIENCY_NOTICE: 'Told what to fix', REINSPECTION_SET: 'Re-inspection set', ISSUED: 'Fire NOC issued', REJECTED: 'Rejected',
-  PLAN_CHECKED: 'Fire plan checked', PROPERTY_FOUND: 'Property found', REFUND_ASKED: 'Refund asked for',
+  PLAN_CHECKED: 'Fire plan checked', PROPERTY_FOUND: 'Property found', REFUND_ASKED: 'Refund asked for', QUESTION: 'Question to the applicant', ANSWERED: 'Question answered', MEASURES_FIXED: 'Said to be put right', RENEWAL_ASKED: 'Renewal asked for', RESTORED: 'NOC in force again', WITHDRAWN: 'NOC taken back',
 };
 export function actionText(a: string): string {
   return ACTIONS[a] || a;
@@ -102,9 +112,11 @@ export function dayText(iso: string | null | undefined): string {
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** The year is said only when it is not this one. */
 export function dateTimeText(iso: string | null | undefined): string {
   if (!iso) return '–';
-  return new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const at = new Date(iso);
+  return at.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: at.getFullYear() === new Date().getFullYear() ? undefined : 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 /** Reads a token's colour, for drawing on the map. */
@@ -142,13 +154,15 @@ export function fncTrack(a: FncApplication): FncStep[] {
   }
   const order = ['FEE_DUE', 'SCRUTINY', 'INSPECTION', 'INSPECTED', 'ISSUED'];
   const at = a.status === 'INSPECTION' && a.inspectedAt ? 3 : order.indexOf(a.status);
-  return steps.map((s, i) => ({ ...s, state: a.status === 'ISSUED' || i < at ? 'done' : i === at ? 'now' : 'todo' }));
+  return steps.map((s, i) => ({ ...s, state: a.status === 'ISSUED' || (a.status === 'WITHDRAWN' && i < 4) || i < at ? 'done' : a.status === 'WITHDRAWN' ? 'stop' : i === at ? 'now' : 'todo' }));
 }
 
 /** What happens next, in a sentence: worded for the fire cell, or for the applicant when citizen is true. */
 export function fncNext(a: FncApplication, citizen = false): FncNext {
   const missing = a.checklist.filter((c) => c.ok === false).length + (a.tests || []).filter((t) => t.ok === false).length;
   const short = (a.planChecks || []).filter((c) => c.state !== 'OK').length;
+  const asked = a.queries?.find((q) => !q.answeredAt);
+  if (asked && ['SCRUTINY', 'INSPECTION'].includes(a.status)) return { tone: 'pending', icon: 'ri-question-answer-line', title: citizen ? 'The fire cell asks you something' : 'Waiting for the applicant’s answer', text: citizen ? asked.question : `Asked on ${dayText(asked.askedAt)}: ${asked.question.replace(/([^.?!])$/, '$1.')} The time to decide has stopped.` };
   const due = a.decisionDue ? (a.daysLeft != null && a.daysLeft < 0 ? `The decision was due on ${dayText(a.decisionDue)}.` : `Decide by ${dayText(a.decisionDue)}.`) : '';
   if (a.planNeeded && ['FEE_DUE', 'SCRUTINY'].includes(a.status) && !a.planOk) {
     if (!a.planAt) return { tone: 'pending', icon: 'ri-draft-line', title: citizen ? 'Give the fire plan' : 'Waiting for the fire plan',
@@ -179,7 +193,11 @@ export function fncNext(a: FncApplication, citizen = false): FncNext {
         text: 'You recorded this inspection, so another fire officer or the Commissioner issues the NOC.' };
       return { tone: 'done', icon: 'ri-shield-check-line', title: citizen ? 'Inspection passed' : 'Ready to issue',
         text: citizen ? 'Every safety measure was in place. Your NOC will be issued shortly.' : 'Every safety measure was found in place at the inspection.' };
+    case 'WITHDRAWN':
+      return { tone: 'problem', icon: 'ri-lock-line', title: 'This NOC is taken back', text: citizen ? 'The building was ordered to close. Put right what the order names, then write to the fire cell.' : 'The building was ordered to close. The NOC is in force again when the case is closed, if its time has not run out.' };
     case 'ISSUED':
+      if (a.renewedBy) return { tone: 'info', icon: 'ri-refresh-line', title: 'A renewal is on its way', text: `Application ${a.renewedBy}. This NOC stays in force until ${dayText(a.validUntil)}.` };
+      if (a.expiresInDays != null && a.expiresInDays < 0) return { tone: 'problem', icon: 'ri-alarm-warning-line', title: `Ended on ${dayText(a.validUntil)}`, text: citizen ? 'Renew it before you use the building.' : 'The owner has to renew it.' };
       if (a.expiresInDays != null && a.expiresInDays <= 60) return { tone: 'pending', icon: 'ri-alarm-warning-line', title: `Expires in ${a.expiresInDays} days`,
         text: 'Apply for a renewal now so your premises stay covered.' };
       return { tone: 'done', icon: 'ri-award-line', title: 'Fire NOC issued', text: `Valid until ${dayText(a.validUntil)}.` };

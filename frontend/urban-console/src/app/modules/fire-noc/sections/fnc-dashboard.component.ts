@@ -4,7 +4,26 @@ import { FncService } from '../../../core/services/fnc.service';
 import { FrameContextService } from '../../../shared/frame/frame-context.service';
 import { PJ_UI } from '../../../shared/ui';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { FncFinding, dueText } from '../fnc-safety';
 import { FncApplication, GRADES, GRADE_VAR, dateTimeText, dayText, errorText, gradeText, rupees, rupeesShort, statusText, tokenColour } from '../fnc-utils';
+
+export interface Standing {
+  buildings: number; grades: { grade: string; count: number }[]; withoutNoc: number; visitsDue: number; visitsLate: number; toAccept: number; missing: number; missingLate: number; saidFixed: number; auditsDue: number; auditsOut: number; cases: number; sealed: number; fires: number; firesToReview: number;
+  worst: (FncFinding & { name: string })[];
+}
+
+/** What waits for the fire cell, the late things first. Only what is there. */
+export function todo(s: Standing): { n: number; text: string; note: string; late: boolean; go: string }[] {
+  return [
+    { n: s.visitsDue, text: s.visitsDue === 1 ? 'visit to make' : 'visits to make', note: s.visitsLate ? `${s.visitsLate} late` : '', late: s.visitsLate > 0, go: 'visits' },
+    { n: s.saidFixed, text: s.saidFixed === 1 ? 'measure said to be put right' : 'measures said to be put right', note: 'Look again to close them', late: false, go: 'measures?view=FIXED' },
+    { n: s.toAccept, text: s.toAccept === 1 ? 'report to accept' : 'reports to accept', note: 'Another officer looks at each one', late: false, go: 'visits' },
+    { n: s.cases, text: s.cases === 1 ? 'unsafe building to act on' : 'unsafe buildings to act on', note: s.sealed ? `${s.sealed} sealed` : '', late: false, go: 'unsafe' },
+    { n: s.auditsDue, text: s.auditsDue === 1 ? 'building due for an audit' : 'buildings due for an audit', note: s.auditsOut ? `${s.auditsOut} with an auditor` : '', late: false, go: 'buildings?view=AUDIT' },
+    { n: s.firesToReview, text: s.firesToReview === 1 ? 'fire to learn from' : 'fires to learn from', note: 'A visit within 7 days', late: false, go: 'fires?view=REVIEW' },
+    { n: s.withoutNoc, text: s.withoutNoc === 1 ? 'building without a NOC in force' : 'buildings without a NOC in force', note: `of ${s.buildings} on the register`, late: false, go: 'buildings?view=NO_NOC' },
+  ].filter((t) => t.n > 0).sort((a, b) => Number(b.late) - Number(a.late));
+}
 
 interface Dash {
   figures: { total: number; pending: number; inspections: number; live: number; expiring: number; rejected: number; feesCollected: number; late: number; fromPermits: number; deficient: number; deficientOverdue: number; avgDaysToIssue: number | null; highRiskLive: number };
@@ -14,6 +33,7 @@ interface Dash {
   months: { month: string; received: number; issued: number }[];
   expiring: FncApplication[];
   upcoming: FncApplication[];
+  standing?: Standing;
   map: { appNo: string; name: string; lat: number; lng: number; grade: string; status: string }[];
   hydrants: { id: string; name: string; lat: number; lng: number; status?: 'WORKING' | 'NOT_WORKING' | 'UNKNOWN'; note?: string | null; checkedOn?: string | null; pressureZone?: string | null; sizeMm?: number | null }[];
 }
@@ -53,7 +73,7 @@ interface Dash {
 
       <div class="fnc-mini">
         <div #miniEl class="fnc-map dark fnc-mini-map" aria-hidden="true"></div>
-        <button type="button" class="fnc-mini-hit" (click)="navigate.emit('map')" [attr.aria-label]="'Open the risk map: ' + (d()?.map?.length ?? 0) + ' buildings, ' + severeCount() + ' at severe risk'">
+        <button type="button" class="fnc-mini-hit" (click)="navigate.emit('map')" [attr.aria-label]="'Open the risk map: ' + (d()?.standing?.buildings ?? 0) + ' buildings, ' + severeCount() + ' at severe risk'">
           <span class="fnc-mini-top">
             <span class="fnc-mini-pill"><span class="fnc-mini-live" aria-hidden="true"></span><app-icon name="ri-map-2-line" [size]="16"></app-icon> Risk map</span>
             @if (severeCount()) { <span class="fnc-mini-alert"><app-icon name="ri-fire-fill" [size]="14"></app-icon> {{ severeCount() }} severe</span> }
@@ -65,7 +85,7 @@ interface Dash {
               }
             </span>
             <span class="fnc-mini-row">
-              <span class="fnc-mini-stats"><strong>{{ d()?.map?.length ?? 0 }}</strong> buildings <span class="fnc-mini-sep" aria-hidden="true"></span> <strong>{{ d()?.hydrants?.length ?? 0 }}</strong> hydrants</span>
+              <span class="fnc-mini-stats"><strong>{{ d()?.standing?.buildings ?? 0 }}</strong> buildings <span class="fnc-mini-sep" aria-hidden="true"></span> <strong>{{ d()?.hydrants?.length ?? 0 }}</strong> hydrants</span>
               <span class="fnc-mini-go" aria-hidden="true"><app-icon name="ri-arrow-right-up-line" [size]="18"></app-icon></span>
             </span>
           </span>
@@ -82,6 +102,25 @@ interface Dash {
           </button>
         }
       </div>
+
+      @if (d()?.standing; as s) {
+        <div class="fnc-grid">
+          <section class="ptx-home-panel fnc-panel" aria-labelledby="fnc-first">
+            <div class="ptx-section-head"><h2 id="fnc-first">Do first</h2></div>
+            <ul class="fnc-todo">
+              @for (t of todo(s); track t.text) { <li><button type="button" [class.late]="t.late" (click)="navigate.emit(t.go)"><b>{{ t.n }}</b><span>{{ t.text }}@if (t.note) { <small>{{ t.note }}</small> }</span><app-icon name="ri-arrow-right-s-line" [size]="20"></app-icon></button></li> }
+              @empty { <li class="none"><app-icon name="ri-checkbox-circle-line" [size]="20"></app-icon> Nothing is waiting.</li> }
+            </ul>
+          </section>
+          <section class="ptx-home-panel fnc-panel" aria-labelledby="fnc-worst">
+            <div class="ptx-section-head"><h2 id="fnc-worst">Longest without a fix</h2><button type="button" class="pj-link" (click)="navigate.emit('measures')">See all missing measures</button></div>
+            <ul class="fnc-rows">
+              @for (w of s.worst; track w.id) { <li><div class="fnc-line"><button type="button" class="pj-link" (click)="navigate.emit('building/' + w.buildingNo)">{{ w.name }}</button><pj-tag tone="problem">{{ due(w.dueOn, w.daysLeft) }}</pj-tag></div><small>{{ w.en }}</small></li> }
+              @empty { <li class="none"><app-icon name="ri-checkbox-circle-line" [size]="20"></app-icon> No measure is late.</li> }
+            </ul>
+          </section>
+        </div>
+      }
 
       <section class="ptx-home-panel fnc-panel" aria-labelledby="fnc-pipe">
         <div class="ptx-section-head"><h2 id="fnc-pipe">From application to certificate</h2></div>
@@ -223,6 +262,8 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
   readonly grades = GRADES;
   readonly gradeText = gradeText;
   readonly statusText = statusText;
+  readonly todo = todo;
+  readonly due = dueText;
   readonly rupees = rupees;
   readonly dayText = dayText;
   readonly dateTimeText = dateTimeText;
@@ -250,7 +291,7 @@ export class FncDashboardComponent implements AfterViewInit, OnDestroy {
       { label: 'Fees collected', value: rupeesShort(f?.feesCollected), icon: 'ri-money-rupee-circle-line', go: 'applications', alert: false },
     ];
   });
-  readonly severeCount = computed(() => (this.d()?.map ?? []).filter((p) => p.grade === 'SEVERE').length);
+  readonly severeCount = computed(() => this.d()?.standing?.grades.find((g) => g.grade === 'SEVERE')?.count ?? 0);
   readonly occMax = computed(() => Math.max(1, ...(this.d()?.occupancies ?? []).map((o) => o.count)));
   readonly monthMax = computed(() => Math.max(1, ...(this.d()?.months ?? []).map((m) => Math.max(m.received, m.issued))));
   readonly gradeSummary = computed(() => (this.d()?.grades ?? []).map((g) => `${g.count} ${gradeText(g.grade).toLowerCase()}`).join(', '));

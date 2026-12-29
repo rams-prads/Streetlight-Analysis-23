@@ -127,6 +127,23 @@ async def _town_planning_jobs() -> None:
             logger.exception("Town planning jobs failed; trying again next time.")
 
 
+async def _fire_jobs() -> None:
+    """Every six hours: the register of buildings kept whole, ratings and visits moved on, and owners reminded before their NOC ends."""
+    from sqlalchemy import select
+    from app.api.v1.fnc import daily
+    from app.db.fnc_models import FncSetting
+    while True:
+        await asyncio.sleep(6 * 3600)
+        try:
+            async with AsyncSessionLocal() as session:
+                for tenant in (await session.execute(select(FncSetting.tenant_id).distinct())).scalars().all():
+                    logger.info("Fire NOC jobs for %s: %s", tenant, await daily(session, tenant))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Fire NOC jobs failed; trying again next time.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Initializing Urban Core Service...")
@@ -269,6 +286,7 @@ async def lifespan(app: FastAPI):
     bpm_jobs = asyncio.create_task(_bpm_jobs()) if os.getenv("BPM_AUTO_JOBS", "1") != "0" else None
     uch_jobs = asyncio.create_task(_user_charge_jobs()) if os.getenv("UCH_AUTO_JOBS", "1") != "0" else None
     tpl_jobs = asyncio.create_task(_town_planning_jobs()) if os.getenv("TPL_AUTO_JOBS", "1") != "0" else None
+    fnc_jobs = asyncio.create_task(_fire_jobs()) if os.getenv("FNC_AUTO_JOBS", "1") != "0" else None
 
     yield
 
@@ -280,6 +298,8 @@ async def lifespan(app: FastAPI):
         uch_jobs.cancel()
     if tpl_jobs:
         tpl_jobs.cancel()
+    if fnc_jobs:
+        fnc_jobs.cancel()
 
     # Cleanup
     nightly.cancel()
