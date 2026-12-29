@@ -133,8 +133,8 @@ async def scenario():
             # ---- who may do what ----------------------------------------------------------------------------
             officer = await api.get("/access", OFFICER)
             assert officer["permissions"] == ["applications.decide", "applications.note", "applications.view", "cases.raise", "cases.view",
-                                              "counter.collect", "fees.manage", "fees.view", "inspections.assign", "inspections.view",
-                                              "map.edit", "map.view", "register.view", "renewals.notify", "renewals.view", "reports.view", "unlicensed.manage",
+                                              "counter.collect", "enterprise.manage", "enterprise.view", "fees.manage", "fees.view", "inspections.assign",
+                                              "inspections.view", "map.edit", "map.view", "options.view", "publish.manage", "publish.view", "register.view", "renewals.notify", "renewals.view", "reports.view", "unlicensed.manage",
                                               "unlicensed.view", "vending.enforce", "vending.manage", "vending.view",
                                               "visits.supervise"]
             assert officer["yearLabel"] == year_label(year) and officer["feeSource"] == "SAMPLE"
@@ -142,11 +142,12 @@ async def scenario():
                                                                             "inspections.report", "inspections.view", "map.edit", "map.view",
                                                                             "register.view", "renewals.view", "unlicensed.view", "vending.enforce",
                                                                             "vending.view"]
-            assert (await api.get("/access", COMMISSIONER))["permissions"] == ["applications.view", "cases.decide", "cases.view", "fees.view",
-                                                                               "home.city", "inspections.view", "map.view", "register.view",
+            assert (await api.get("/access", COMMISSIONER))["permissions"] == ["applications.view", "cases.decide", "cases.view", "enterprise.view", "fees.view",
+                                                                               "home.city", "inspections.view", "map.view", "options.manage", "options.view",
+                                                                               "publish.view", "register.view",
                                                                                "renewals.view", "reports.view", "unlicensed.view", "vending.view",
                                                                                "visits.supervise"]
-            assert (await api.get("/access", REVENUE))["permissions"] == ["fees.view", "map.view", "register.view"]
+            assert (await api.get("/access", REVENUE))["permissions"] == ["fees.view", "map.view", "publish.view", "register.view"]
 
             # ---- the sample register --------------------------------------------------------------------------
             s = await api.get("/establishments/summary", OFFICER)

@@ -1,15 +1,19 @@
 import { Component, OnDestroy, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TrlAccess, TrlApplication, TrlKind, TrlPaid, TrlPlace, TrlPortalSetup, TrlPortalTrade, TrlQuote, TrlSite } from '../../../core/models/trl.model';
+import { TrlAccess, TrlApplication, TrlKind, TrlPaid, TrlPlace, TrlPortalSetup, TrlPortalTrade, TrlQuote, TrlSite, TrlSpotGiven } from '../../../core/models/trl.model';
 import { TrlService } from '../../../core/services/trl.service';
-import { dateText, moneyWhole } from '../../../shared/format/pj-format';
+import { dateText } from '../../../shared/format/pj-format';
 import { ConfirmationComponent, FieldComponent, PaginationComponent, PjPage, PjRegister, TagComponent } from '../../../shared/ui';
+import { TrlSpotComponent, spotProblem } from '../shared/trl-spot.component';
 import { TrlSumComponent } from '../shared/trl-sum.component';
-import { cleanGstin, errorText, gstinProblem, quantityText, rateText } from '../trl-utils';
+import { TrlTotalComponent, rupees } from '../shared/trl-total.component';
+import { cleanGstin, errorText, gstinProblem, inSentence, letsText, quantityText, rateText } from '../trl-utils';
 import { TrlPayBoxComponent } from './trl-pay-box.component';
 
 interface Doc { name: string; ref: string; fileName: string; code: string }
+
+const UDYAM = /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/i;
 
 const KINDS: { kind: TrlKind; title: string; text: string }[] = [
   { kind: 'NEW', title: 'A licence for my shop or business', text: 'A shop, an office, a restaurant, a workshop, a hostel or an industry' },
@@ -25,7 +29,7 @@ const KINDS: { kind: TrlKind; title: string; text: string }[] = [
 @Component({
   selector: 'app-trl-apply',
   standalone: true,
-  imports: [NgTemplateOutlet, FormsModule, ConfirmationComponent, FieldComponent, PaginationComponent, TagComponent, TrlSumComponent, TrlPayBoxComponent],
+  imports: [NgTemplateOutlet, FormsModule, ConfirmationComponent, FieldComponent, PaginationComponent, TagComponent, TrlSumComponent, TrlSpotComponent, TrlTotalComponent, TrlPayBoxComponent],
   templateUrl: './trl-apply.component.html',
 })
 export class TrlApplyComponent implements OnInit, OnDestroy {
@@ -33,7 +37,7 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
   readonly navigate = output<string>();
   private trl = inject(TrlService);
   readonly kinds = KINDS;
-  readonly money = moneyWhole;
+  readonly money = rupees;
   readonly date = dateText;
 
   readonly setup = signal<TrlPortalSetup | null>(null);
@@ -49,12 +53,15 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
   rentNumber = '';
   readonly found = signal<TrlPlace | null>(null);
   readonly docs = signal<Doc[]>([]);
+  /** The floor or the roof the trade uses, and what a part of a building holds. */
+  readonly spot = signal<TrlSpotGiven | null>(null);
+  readonly floors = signal<number[]>([]);
   temp = { tradeName: '', activity: '', wardId: '', placeNote: '', from: '', to: '' };
 
   // step 2: the trade
   readonly trades = new PjRegister<TrlPortalTrade>((q) => this.trl.get<PjPage<TrlPortalTrade>>('/portal/trades', q), {});
   readonly trade = signal<TrlPortalTrade | null>(null);
-  form = { tradeName: '', area: null as number | null, width: null as number | null, units: null as number | null, msme: false, udyam: '', gstin: '', constitution: '', pan: '' };
+  form = { tradeName: '', area: null as number | null, width: null as number | null, units: null as number | null, msme: false, udyam: '', gstin: '', constitution: '', pan: '', enterprise: '', scale: '', startup: '' };
   regs: Record<string, { number: string; validTo: string }> = {};
 
   // the fee, as the form fills in
@@ -78,14 +85,14 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
   });
   /** The statements to confirm, with the trade named in them. */
   statements(): string[] {
-    const words = (this.temporary() ? this.temp.activity || 'the stall' : this.trade()?.name || 'the trade').toLowerCase();
+    const words = inSentence(this.temporary() ? this.temp.activity || 'the stall' : this.trade()?.name || 'the trade');
     return (this.setup()?.declarations ?? []).map((d) => d.replace('{trade}', words));
   }
   readonly sumLine = computed(() => {
     const q = this.quote();
-    if (!q) return this.temporary() ? 'Give the dates to see the fee' : 'Pick a trade to see the fee';
+    if (!q) return this.temporary() ? 'Give the dates to see the fee' : !this.trade() ? 'Pick a trade to see the fee' : this.trade()!.basis === 'PER_UNIT' ? 'Give the number to see the fee' : 'Give the area to see the fee';
     const w = q.working;
-    return `${quantityText(w, this.trade()?.unit)} × ${rateText(w.rate, w.basis, this.trade()?.unit)}`;
+    return `${quantityText(w, this.trade()?.unit)} × ${rateText(w.rate, w.basis, this.trade()?.unit)}${w.raisedToMinimum ? `, raised to the smallest fee, ${this.money(w.fee)}` : ''}`;
   });
 
   ngOnInit(): void {
@@ -109,6 +116,7 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
 
   setKind(k: TrlKind): void {
     this.kind.set(k);
+    this.spot.set(null);
     this.quote.set(null);
     this.problem.set('');
     if (k === 'TEMPORARY') this.requote();
@@ -131,12 +139,15 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
       next: (found) => {
         if (this.place()?.id !== p.id) return;
         this.site.set(found.site ?? null);
+        this.floors.set(found.floorNos ?? []);
         use(found.site ?? null);
       },
     });
   }
 
   choose(p: TrlPlace): void {
+    if (this.place()?.id !== p.id) this.spot.set(null);
+    this.floors.set(p.floorNos ?? []);
     this.lookUpSite(p);
     this.place.set(p);
     this.tenure.set(p.yours ? 'OWN' : 'RENT');
@@ -219,7 +230,8 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
       const area = t.basis !== 'PER_UNIT' ? f.area : 0;
       if ((t.basis !== 'PER_UNIT' && !area) || (t.basis === 'AREA_ROAD' && !f.width) || (t.basis === 'PER_UNIT' && !f.units)) return this.quote.set(null);
       query = { kind: this.kind(), categoryId: t.id, area, width: t.basis === 'AREA_ROAD' ? f.width : 0, units: t.basis === 'PER_UNIT' ? f.units : 0, msme: f.msme,
-        propertyNumber: this.place()?.upin, tenure: this.tenure(), constitution: f.constitution || undefined };
+        propertyNumber: this.place()?.upin, tenure: this.tenure(), constitution: f.constitution || undefined,
+        spot: this.spot()?.kind, enterprise: f.enterprise || undefined, scale: this.asks('scale') ? f.scale || undefined : undefined, proved: this.proved() || undefined };
     }
     const id = ++this.quoteRequest;
     this.trl.get<TrlQuote>('/portal/quote', query).subscribe({
@@ -235,6 +247,25 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
       },
     });
   }
+
+  // ---- industries, small enterprises, startups and home businesses ----
+
+  /** Whether the kind of enterprise chosen is asked for its size, its Udyam number or its startup number. */
+  asks(what: 'scale' | 'udyam' | 'startup'): boolean {
+    const kind = this.setup()?.enterprise.kinds.find((k) => k.code === this.form.enterprise);
+    return !!kind?.asks.includes(what) && !(what === 'udyam' && this.form.scale === 'LARGE');
+  }
+
+  /** The number that earns the enterprise what the city lets it off is given, in the right form. */
+  proved(): boolean {
+    if (this.asks('startup')) return new RegExp(this.setup()!.enterprise.startupPattern).test(this.form.startup.trim().toUpperCase());
+    return this.asks('udyam') && UDYAM.test(this.form.udyam.trim());
+  }
+
+  readonly lets = computed(() => {
+    const q = this.quote();
+    return q ? letsText(q.lets, q.instant && !this.trade()?.isGeneral, q.working.concessionPercent) : '';
+  });
 
   // ---- moving between steps ----
 
@@ -254,13 +285,18 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
     }
     if (s === 1) {
       if (!this.place()) return this.problem.set('Choose the property the trade is in.');
+      const place = spotProblem(this.spot(), this.kind() === 'PART_AREA');
+      if (place) return this.problem.set(place);
       this.step.set(2);
     } else if (s === 2) {
       const t = this.trade();
       if (!t) return this.problem.set('Choose a trade from the list.');
       if (this.form.tradeName.trim().length < 3) return this.problem.set('Give the name on the signboard.');
       if (!this.quote()) return this.problem.set(this.quoteProblem() || 'Give the size of the place to see the fee.');
-      if (this.form.msme && !/^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/i.test(this.form.udyam.trim())) return this.problem.set('An Udyam number looks like UDYAM-TS-09-0031872.');
+      if (this.asks('scale') && !this.form.scale) return this.problem.set('Say whether the enterprise is micro, small, medium or large.');
+      if (this.asks('udyam') && this.form.udyam.trim() && !UDYAM.test(this.form.udyam.trim())) return this.problem.set('An Udyam number looks like UDYAM-TS-09-0031872.');
+      if (this.asks('startup') && this.form.startup.trim() && !this.proved()) return this.problem.set(this.setup()!.enterprise.startupHint);
+      if (!this.form.enterprise && this.form.msme && !/^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/i.test(this.form.udyam.trim())) return this.problem.set('An Udyam number looks like UDYAM-TS-09-0031872.');
       const gst = cleanGstin(this.form.gstin);
       if (gst && gstinProblem(gst)) return this.problem.set(gstinProblem(gst));
       const q = this.quote()!;
@@ -300,7 +336,9 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
           placeNote: this.temp.placeNote.trim(), tempFrom: this.temp.from, tempTo: this.temp.to }
       : { kind: this.kind(), categoryId: t!.id, tradeName: this.form.tradeName.trim(), propertyNumber: this.place()!.upin, tenure: this.tenure(),
           areaSqft: t!.basis !== 'PER_UNIT' ? Number(this.form.area) : 0, roadWidthFt: t!.basis === 'AREA_ROAD' ? Number(this.form.width) : 0,
-          units: t!.basis === 'PER_UNIT' ? Number(this.form.units) : 0, isMsme: this.form.msme, udyamNo: this.form.msme ? this.form.udyam.trim().toUpperCase() : null,
+          units: t!.basis === 'PER_UNIT' ? Number(this.form.units) : 0, isMsme: !this.form.enterprise && this.form.msme,
+          udyamNo: (this.form.enterprise ? this.asks('udyam') : this.form.msme) ? this.form.udyam.trim().toUpperCase() || null : null, spot: this.spot(),
+          enterprise: this.form.enterprise ? { kind: this.form.enterprise, scale: this.asks('scale') ? this.form.scale : null, startupNo: this.asks('startup') ? this.form.startup.trim().toUpperCase() || null : null } : null,
           gstin: cleanGstin(this.form.gstin) || null,
           constitution: this.form.constitution, pan: this.form.pan.replace(/\s+/g, '').toUpperCase() || null,
           registrations: Object.entries(this.regs).filter(([, r]) => r.number.trim()).map(([kind, r]) => ({ kind, number: r.number.trim(), validTo: r.validTo || null })) };
@@ -329,8 +367,9 @@ export class TrlApplyComponent implements OnInit, OnDestroy {
     this.quote.set(null);
     this.place.set(null);
     this.found.set(null);
+    this.spot.set(null);
     this.docs.set([]);
-    this.form = { tradeName: '', area: null, width: null, units: null, msme: false, udyam: '', gstin: '', constitution: '', pan: '' };
+    this.form = { tradeName: '', area: null, width: null, units: null, msme: false, udyam: '', gstin: '', constitution: '', pan: '', enterprise: '', scale: '', startup: '' };
     this.temp = { tradeName: '', activity: '', wardId: '', placeNote: '', from: '', to: '' };
     this.regs = {};
     this.note = '';

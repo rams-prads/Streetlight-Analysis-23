@@ -197,6 +197,133 @@ export interface TrlRecord {
   events: TrlEvent[];
   openCase: TrlEvent | null;
   nextInspection: { id: string; dueOn: string; inspector: string; risk: string } | null;
+  enterprise: TrlEnterprise | null;
+  auto: TrlAuto;
+  /** the last day to pay for a year that renewed by itself */
+  payBy: string | null;
+  paidAhead: TrlPaidAhead[];
+}
+
+/** Where in its building a trade is: a floor or the roof, and what the part holds. */
+export interface TrlSpot {
+  /** WHOLE for an ordinary shop */
+  kind: string;
+  kindName: string | null;
+  onRoof: boolean;
+  floorNo: number | null;
+  /** "Floor 2", "On the roof", or empty */
+  where: string;
+}
+
+export interface TrlSpotKind {
+  code: string;
+  name: string;
+  /** always on the roof, such as a tower */
+  roof?: boolean;
+}
+
+export interface TrlSpotGiven {
+  kind: string;
+  floorNo: number | null;
+  onRoof: boolean;
+}
+
+/** An industry, small service business, startup, IT office or home business, and what its number gives it. */
+export interface TrlEnterprise {
+  id: string;
+  kind: string;
+  kindName: string;
+  scale: string | null;
+  scaleName: string | null;
+  number: string | null;
+  register: string | null;
+  checkState: 'NONE' | 'PENDING' | 'FOUND' | 'NOT_FOUND';
+  checkText: string;
+  checkedOn: string | null;
+  note: string | null;
+  selfCertified: boolean;
+  noVisitsUntil: string | null;
+}
+
+export interface TrlEnterpriseRow extends TrlEnterprise {
+  name: string;
+  applicationNo: string | null;
+  licenceNo: string | null;
+}
+
+export interface TrlEnterpriseRules {
+  kinds: { code: string; name: string; asks: ('scale' | 'udyam' | 'startup')[] }[];
+  scales: { code: string; name: string }[];
+  startupPattern: string;
+  startupHint: string;
+}
+
+export interface TrlLets {
+  ownWord: boolean;
+  noVisitYears: number;
+  concession: boolean;
+}
+
+/** An application of the state's single window. */
+export interface TrlWindowRow {
+  windowRef: string;
+  applicationNo: string;
+  name: string;
+  applicant: string;
+  receivedOn: string;
+  decideBy: string;
+  status: TrlAppStatus;
+  statusText: string;
+  licenceNo: string | null;
+  late: boolean;
+  toSend: boolean;
+}
+
+export interface TrlAuto {
+  offered: boolean;
+  on: boolean;
+  since: string | null;
+}
+
+export interface TrlPaidAhead {
+  yearLabel: string;
+  fee: number;
+  receiptNo: string;
+}
+
+/** What the other modules were told of a licence, and what each did. */
+export interface TrlPublication {
+  id: string;
+  licenceNo: string;
+  name: string | null;
+  why: string;
+  whyText: string;
+  at: string;
+  /** something in it needs a person */
+  waiting: boolean;
+  results: { module: string; moduleName: string; state: 'DONE' | 'NONE' | 'WAIT'; text: string }[];
+}
+
+export interface TrlPlaceInfo {
+  spot: TrlSpot | null;
+  kinds: TrlSpotKind[];
+  floors: number[];
+  last: TrlPublication | null;
+  canChange: boolean;
+}
+
+/** How renewals, GST and a certificate of vending are set. */
+export interface TrlOptions {
+  autoRenewal: boolean;
+  maxYears: number;
+  forRisks: TrlRisk[];
+  remindDays: number[];
+  autoPayDays: number;
+  gst: { code: string; name: string; percent: number }[];
+  vendingFee: number;
+  startsOn: string | null;
+  lastChange: { on: string; reason: string } | null;
+  canChange: boolean;
 }
 
 export interface TrlEvent {
@@ -250,6 +377,8 @@ export interface TrlApplicationRow {
   receivedOn: string;
   decidedOn: string | null;
   fee: number;
+  /** the fee with its GST, once there is a fee to pay */
+  toPay: number | null;
   licenceNo: string | null;
   isGeneral: boolean;
   wardNumber: number | null;
@@ -307,6 +436,12 @@ export interface TrlApplication extends TrlApplicationRow {
   change: TrlChange | null;
   /** the one-time penalty in the fee, for a place found trading without a licence */
   penalty: { percent: number; amount: number; fee: number; caseRef: string; noticeOn: string | null } | null;
+  gst: number;
+  gstPercent: number;
+  spot: TrlSpot | null;
+  enterprise: TrlEnterprise | null;
+  /** when it came through the state's single window */
+  window: { ref: string; decideBy: string; receivedOn: string } | null;
 }
 
 export interface TrlChangeSide {
@@ -443,6 +578,9 @@ export interface TrlPortalSetup {
   partArea: { decideDays: number };
   /** the kinds of business a licence can be held by */
   constitutions: { code: string; name: string }[];
+  /** what may be licensed in part of a building */
+  spotKinds: TrlSpotKind[];
+  enterprise: TrlEnterpriseRules;
   wards: TrlWard[];
 }
 
@@ -461,6 +599,8 @@ export interface TrlPlace {
   yours: boolean;
   mobile: string | null;
   roadName: string;
+  /** the floors on the property tax record */
+  floorNos?: number[];
   /** what the city's layers say about this plot (GIS phase G3) */
   site?: TrlSite | null;
 }
@@ -482,6 +622,12 @@ export interface TrlPortalTrade {
 export interface TrlQuote {
   working: TrlWorking;
   fee: number;
+  gst: number;
+  gstPercent: number;
+  /** the fee with its GST */
+  toPay: number;
+  /** what the enterprise given is let off */
+  lets: TrlLets;
   instant: boolean;
   decideDays: number;
   /** registrations this application must have, each with why */
@@ -511,7 +657,9 @@ export interface TrlMyLicence {
   lateFee: number;
   yearLabel: string;
   year: number;
-  renewal: { canRenew: boolean; total: number | null; latePercent: number | null; yearLabel: string | null; reason: string | null };
+  renewal: { canRenew: boolean; total: number | null; latePercent: number | null; yearLabel: string | null; reason: string | null;
+    /** how many years can be paid for together */
+    years?: number };
   petition: { caseNo: string; status: string; decision: string | null } | null;
   openChange: string | null;
   /** the licence as it stands, which a change starts from */
@@ -522,6 +670,11 @@ export interface TrlMyLicence {
   ownerName: string;
   /** the business's GST number, when it has given one */
   gstin: string | null;
+  propertyUpin: string | null;
+  spot: TrlSpot | null;
+  auto: TrlAuto;
+  payBy: string | null;
+  paidAhead: TrlPaidAhead[];
 }
 
 export interface TrlPaid {
@@ -602,7 +755,14 @@ export interface TrlRenewalQuote {
   fee?: number;
   latePercent?: number;
   lateFee?: number;
+  gst?: number;
+  gstPercent?: number;
   total?: number;
+  /** one or more years in one payment, each with its total */
+  choices?: { years: number; total: number; validTo: string }[];
+  ahead?: { yearLabel: string; fee: number; gst: number }[];
+  /** for a year that renewed by itself: the last day to pay without a late fee */
+  payBy?: string | null;
   working?: TrlWorking;
   validTo?: string;
   schedule?: { reference: string; source: string };
@@ -922,6 +1082,65 @@ export interface TrlVendor extends TrlVendorRow {
   signerTitle: string | null;
   actions: { refNo: string; on: string; kind: string; kindText: string; reason: string; amount: number | null; status: string }[];
   disputes: { about: string; filedOn: string; status: string; caseRef: string | null }[];
+  /** what was recorded when the vendor was counted in the street */
+  survey: { hasPhoto: boolean; place: string | null; timing: string | null; sinceYear: number | null; countedOn: string } | null;
+  /** who may carry on after the vendor */
+  nominee: { name: string; relation: string; relationText: string; hasMobile: boolean } | null;
+  renewal: { canRenew: boolean; reason?: string; fee?: number; gst?: number; gstPercent?: number; total?: number; validTo?: string };
+  renewals: { on: string; from: string | null; to: string; fee: number; receiptNo: string | null; toNominee: boolean; oldName: string | null; note: string | null }[];
+}
+
+export interface TrlTvcMember {
+  id: string;
+  name: string;
+  role: 'CHAIR' | 'OFFICIAL' | 'VENDOR' | 'CIVIL';
+  isWoman: boolean;
+  termTo: string | null;
+}
+
+export interface TrlTvcMakeup {
+  members: number;
+  vendorShare: number;
+  vendorWomen: number;
+  quorum: number;
+  problems: string[];
+  canManage: boolean;
+}
+
+export interface TrlTvcMeeting {
+  meetingNo: string;
+  on: string;
+  place: string;
+  agenda: string[];
+  status: 'PLANNED' | 'HELD';
+  present: string[];
+  membersThen: number | null;
+  minutes: string | null;
+  decisions: { refNo: string; text: string; reason: string | null }[];
+}
+
+export interface TrlTvcDecision {
+  refNo: string;
+  on: string;
+  kind: string;
+  text: string;
+  reason: string | null;
+  meetingNo: string | null;
+}
+
+export interface TrlVendCharter {
+  version: number;
+  publishedOn: string;
+  items: { promise: string; days: number | null }[];
+}
+
+export interface TrlSocialAudit {
+  auditNo: string;
+  on: string;
+  auditor: string;
+  vendorsHeard: number;
+  findings: { text: string; action: string | null; doneOn: string | null }[];
+  open: number;
 }
 
 export interface TrlMobileUnit {

@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TrlPaid, TrlRenewalQuote } from '../../../../core/models/trl.model';
 import { TrlService } from '../../../../core/services/trl.service';
@@ -6,7 +6,8 @@ import { dateText } from '../../../../shared/format/pj-format';
 import { SidePanelComponent, SkeletonComponent } from '../../../../shared/ui';
 import { TrlPayBoxComponent } from '../../portal/trl-pay-box.component';
 import { TrlSumComponent } from '../../shared/trl-sum.component';
-import { TrlTotalComponent } from '../../shared/trl-total.component';
+import { TrlTotalComponent, rupees } from '../../shared/trl-total.component';
+import { TrlYearsComponent } from '../../shared/trl-years.component';
 import { errorText, lateReason, stepDay } from '../../trl-utils';
 
 /**
@@ -16,7 +17,7 @@ import { errorText, lateReason, stepDay } from '../../trl-utils';
 @Component({
   selector: 'app-trl-renew',
   standalone: true,
-  imports: [FormsModule, SidePanelComponent, SkeletonComponent, TrlPayBoxComponent, TrlSumComponent, TrlTotalComponent],
+  imports: [FormsModule, SidePanelComponent, SkeletonComponent, TrlPayBoxComponent, TrlSumComponent, TrlTotalComponent, TrlYearsComponent],
   template: `
     <pj-side-panel class="trl-wide-panel" [open]="open()" [heading]="'Renew ' + name()" (closed)="closed.emit()">
       @if (quote(); as q) {
@@ -24,11 +25,14 @@ import { errorText, lateReason, stepDay } from '../../trl-utils';
           @if (!q.canRenew) {
             <p class="trl-now-line">{{ q.reason }}</p>
           } @else if (paid()) {
-            <app-trl-pay-box [path]="path()" [amount]="q.total!" [title]="name()" doneHeading="Your licence is renewed" (done)="onPaid($event)" />
+            <app-trl-pay-box [path]="path()" [amount]="choice()!.total" [years]="years()" [title]="name()" doneHeading="Your licence is renewed" (done)="onPaid($event)" />
           } @else {
-            <p class="trl-note">Licence {{ licenceNo() }} for {{ q.yearLabel }}, to {{ date(q.validTo) }}.</p>
+            <p class="trl-note">Renews licence {{ licenceNo() }} to {{ date(choice()!.validTo) }}.</p>
+            @if (q.payBy) { <p class="trl-how fast">This licence renewed by itself. Pay by {{ date(q.payBy) }} and there is no late fee.</p> }
+            <app-trl-years [choices]="q.choices ?? []" [(value)]="years" />
             @if (q.working) { <app-trl-sum [working]="q.working" [answer]="'Fee for ' + q.yearLabel" /> }
-            <app-trl-total [fee]="q.fee!" [lateFee]="q.lateFee!" [latePercent]="q.latePercent!" />
+            <app-trl-total [fee]="q.fee!" [lateFee]="q.lateFee!" [latePercent]="q.latePercent!" [gst]="q.gst ?? 0" [gstPercent]="q.gstPercent ?? 0" [ahead]="(q.ahead ?? []).slice(0, years() - 1)" />
+            @if (years() > 1) { <p class="trl-note">The later years are kept as an advance. If the trade closes first, the city gives back the years not used.</p> }
             @if (q.latePercent) { <p class="trl-note">{{ lateReason(q.lateSteps, q.latePercent) }}@if (firstStep(q); as f) { Renew before {{ f }} next year and there is no late fee.}</p> }
             <fieldset class="trl-fieldset">
               <legend>Confirm nothing has changed</legend>
@@ -37,7 +41,7 @@ import { errorText, lateReason, stepDay } from '../../trl-utils';
             </fieldset>
             <p class="trl-note">If something has changed, renew first; then choose "Change, move or close" on the licence.</p>
             @if (problem()) { <p class="trl-problem" role="alert">{{ problem() }}</p> }
-            <p><button type="button" class="pj-btn pj-btn-main" (click)="next()">Next: pay</button></p>
+            <p><button type="button" class="pj-btn pj-btn-main" (click)="next()">Next: pay {{ money(choice()!.total) }}</button></p>
           }
         </div>
       } @else if (problem()) {
@@ -60,6 +64,12 @@ export class TrlRenewComponent {
   readonly paid = signal(false);
   readonly problem = signal('');
   readonly date = dateText;
+  readonly money = rupees;
+  readonly years = signal(1);
+  readonly choice = computed(() => {
+    const q = this.quote();
+    return q?.choices?.find((c) => c.years === this.years()) ?? (q?.canRenew ? { years: 1, total: q.total!, validTo: q.validTo! } : null);
+  });
   readonly lateReason = lateReason;
   /** The day the first late fee starts: before it, a renewal costs only the fee. */
   firstStep(q: TrlRenewalQuote): string {
@@ -78,6 +88,7 @@ export class TrlRenewComponent {
         if (!open || !no) return;
         this.quote.set(null);
         this.paid.set(false);
+        this.years.set(1);
         this.problem.set('');
         this.same = [false, false];
         this.trl.get<TrlRenewalQuote>(`/portal/licences/${encodeURIComponent(no)}/renewal`).subscribe({

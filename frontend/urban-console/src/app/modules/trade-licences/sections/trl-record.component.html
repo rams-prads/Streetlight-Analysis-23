@@ -43,6 +43,10 @@
           <p class="trl-paid">{{ payText(y) }}@if (y.receiptNo) { Receipt <span class="pj-mono">{{ y.receiptNo }}</span>.}</p>
         }
 
+        @if (r.payBy) { <p class="trl-now-line">It renewed by itself. The fee is to be paid by <b>{{ date(r.payBy) }}</b>, with no late fee until then.</p> }
+        @else if (r.auto.on) { <p class="trl-note">The trader has asked for it to renew by itself each year.</p> }
+        @for (p of r.paidAhead; track p.yearLabel) { <p class="trl-note">{{ p.yearLabel }} is already paid, {{ rupees(p.fee) }}, receipt <span class="pj-mono">{{ p.receiptNo }}</span>.</p> }
+
         @if (r.openCase; as oc) {
           <p class="trl-case-line"><app-icon name="ri-scales-3-line" [size]="20"></app-icon>
             @if (access().permissions.includes('cases.view')) { <button type="button" class="pj-link" (click)="openEvent(oc)">{{ oc.text }}</button> } @else { <span>{{ oc.text }}</span> }</p>
@@ -107,6 +111,7 @@
           </ol>
         </section>
       }
+      <app-trl-place-in [licenceNo]="r.licenceNo" />
     </div>
 
     <aside class="trl-record-side">

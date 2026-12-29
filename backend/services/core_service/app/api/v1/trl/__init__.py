@@ -12,14 +12,23 @@ without a licence matched from other records, and the monthly verification drive
 Phase 5 (street vending): the survey and the Town Vending Committee, zones and the lottery, certificates of vending with ID
 cards, food trucks and night markets, and enforcement with fines, seized goods, moves and disputes (TRL-T22 to T26).
 Phase 6 (oversight): the Commissioner's home and reports of the licensed share by ward, trade and road width (TRL-T20).
+After the phases: what other modules are told of each licence (publish), years ahead and self-renewal (ahead), enterprises and the state
+single window (enterprise), the vending survey, committee, charter and audits (vend_more), and what runs each night (jobs).
 On the map (GIS phases G1, G2, G4 and G5): where each trade stands, drives picked on the map and what is near an officer, an
 inspector's route for the day and proof that a visit was made at the place; the layers live on the City Map (app/api/v1/gis).
 """
 from fastapi import APIRouter
 
+from .jobs import daily  # noqa: F401
+
+from . import ahead, enterprise, jobs, publish, vend_more
 from . import applications, cases, changes, fees, field, gaps, oversight, places, portal, public, register, renewals, unlicensed, vending, vending_map, visits
 
 router = APIRouter(prefix="/trl")
+router.include_router(publish.router, tags=["Trade Licences - Told to other modules"])
+router.include_router(ahead.router, tags=["Trade Licences - Years ahead and options"])
+router.include_router(enterprise.router, tags=["Trade Licences - Enterprises and the single window"])
+router.include_router(jobs.router, tags=["Trade Licences - Nightly work"])
 router.include_router(register.router, tags=["Trade Licences - Register"])
 router.include_router(fees.router, tags=["Trade Licences - Fees"])
 router.include_router(applications.router, tags=["Trade Licences - Applications"])
@@ -32,6 +41,7 @@ router.include_router(cases.router, tags=["Trade Licences - Hearings"])
 router.include_router(visits.router, tags=["Trade Licences - Planned and proven visits"])
 router.include_router(field.router, tags=["Trade Licences - Inspections"])
 router.include_router(unlicensed.router, tags=["Trade Licences - Unlicensed trades"])
+router.include_router(vend_more.router, tags=["Trade Licences - Vending survey, committee and charter"])
 router.include_router(vending.router, tags=["Trade Licences - Street vending"])
 router.include_router(vending_map.router, tags=["Trade Licences - Vending zones on the map"])
 router.include_router(oversight.router, tags=["Trade Licences - Reports"])

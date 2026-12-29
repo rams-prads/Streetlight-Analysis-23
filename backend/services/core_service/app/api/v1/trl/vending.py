@@ -91,8 +91,9 @@ async def vending_summary(ctx: TrlContext = Depends(trl_context), db: AsyncSessi
     rows = (await db.execute(certified)).scalars().all()
     zones = (await db.execute(select(TrlVendZone).where(TrlVendZone.tenant_id == ctx.tenant_id, TrlVendZone.is_active.is_(True)))).scalars().all()
     survey_year = await db.scalar(select(func.max(V.survey_year)).where(V.tenant_id == ctx.tenant_id))
-    members = (await db.execute(select(TrlTvcMember).where(TrlTvcMember.tenant_id == ctx.tenant_id))).scalars().all()
-    committee = await get_setting(db, ctx.tenant_id, "vending.committee") or {}
+    members = (await db.execute(select(TrlTvcMember).where(TrlTvcMember.tenant_id == ctx.tenant_id, or_(TrlTvcMember.term_to.is_(None), TrlTvcMember.term_to >= now)))).scalars().all()
+    from .vend_more import next_and_last
+    committee = await next_and_last(db, ctx.tenant_id, await get_setting(db, ctx.tenant_id, "vending.committee") or {})
     last_audit = datetime.date.fromisoformat(committee["lastAudit"]) if committee.get("lastAudit") else None
     units = (await db.execute(select(TrlMobileUnit).where(TrlMobileUnit.tenant_id == ctx.tenant_id))).scalars().all()
     every = int(s.get("gasCheckDays") or 42)
@@ -331,6 +332,8 @@ async def vendor_detail(db: AsyncSession, v: TrlVendor) -> Dict:
                 "actions": [{"refNo": a.ref_no, "on": a.on_date, "kind": a.kind, "kindText": ACTION_TEXT[a.kind], "reason": a.reason,
                              "amount": float(a.amount) if a.amount is not None else None, "status": a.status} for a in acts],
                 "disputes": [{"about": d.about, "filedOn": d.filed_on, "status": d.status, "caseRef": d.case_ref} for d in disputes]})
+    from .vend_more import vendor_more
+    out.update(await vendor_more(db, v))
     if v.zone_id:
         z = await db.get(TrlVendZone, v.zone_id)
         out["zone"].update({"kind": z.kind, "hours": z.hours})
@@ -385,7 +388,9 @@ async def list_decisions(search: Optional[str] = Query(None), skip: int = Query(
         q = f"%{search.strip()}%"
         stmt = stmt.where(or_(TrlTvcDecision.text.ilike(q), TrlTvcDecision.ref_no.ilike(q)))
     rows, total = await paginate(db, stmt.order_by(TrlTvcDecision.decided_on.desc(), TrlTvcDecision.ref_no.desc()), skip, limit)
-    return page([{"refNo": d.ref_no, "on": d.decided_on, "kind": d.kind, "text": d.text} for (d,) in rows], total, skip, limit)
+    from .vend_more import reasons_of
+    why = await reasons_of(db, [d.id for (d,) in rows])
+    return page([{"refNo": d.ref_no, "on": d.decided_on, "kind": d.kind, "text": d.text, **why.get(d.id, {"reason": None, "meetingNo": None})} for (d,) in rows], total, skip, limit)
 
 
 @router.get("/vending/members")
@@ -393,12 +398,12 @@ async def list_members(search: Optional[str] = Query(None), skip: int = Query(0,
                        ctx: TrlContext = Depends(trl_context), db: AsyncSession = Depends(get_read_db)):
     """The committee's members: the chair, officials, vendors' elected members and others."""
     ctx.require("vending.view")
-    stmt = select(TrlTvcMember).where(TrlTvcMember.tenant_id == ctx.tenant_id)
+    stmt = select(TrlTvcMember).where(TrlTvcMember.tenant_id == ctx.tenant_id, or_(TrlTvcMember.term_to.is_(None), TrlTvcMember.term_to >= today()))
     if search and search.strip():
         stmt = stmt.where(TrlTvcMember.name.ilike(f"%{search.strip()}%"))
     order = {"CHAIR": 0, "OFFICIAL": 1, "VENDOR": 2, "CIVIL": 3}
     rows, total = await paginate(db, stmt.order_by(TrlTvcMember.role, TrlTvcMember.name), skip, limit)
-    items = sorted([{"name": m.name, "role": m.role, "isWoman": m.is_woman, "termTo": m.term_to} for (m,) in rows], key=lambda m: order.get(m["role"], 9))
+    items = sorted([{"id": m.id, "name": m.name, "role": m.role, "isWoman": m.is_woman, "termTo": m.term_to} for (m,) in rows], key=lambda m: order.get(m["role"], 9))
     return page(items, total, skip, limit)
 
 

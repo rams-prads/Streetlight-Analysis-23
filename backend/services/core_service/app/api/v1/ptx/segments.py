@@ -3,10 +3,11 @@ Part of a floor or roof used differently: a shop in a home, a tower on the roof 
 owner (PTX-FR-036); and trade licences on homes still taxed as homes (PTX-FR-011).
 """
 import datetime
+import logging
 from decimal import Decimal
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +26,7 @@ from .common import (
 from .revise import actor_name, day, reassess_now, tell_owners
 
 router = APIRouter(route_class=PtxAPIRoute)
+log = logging.getLogger(__name__)
 
 
 def _is_row(s: PtxSegment, f: Dict) -> bool:
@@ -207,6 +209,74 @@ async def end_segment(number: str, payload: SegmentEnd, ctx: PtxContext = Depend
     return segment_dict(s)
 
 
+async def trade_changed(db: AsyncSession, tenant_id: str, t: Dict) -> Tuple[str, str]:
+    """
+    Called by Trade Licences as a licence is issued, changed, moved or ended (SRS TRL-FR-002, 009, 011, 018): the part it uses is opened, replaced or ended the
+    same minute. Returns (state, what was done): DONE, NONE (nothing to change) or WAIT (a person has to look). Never stops the licence: what fails here is
+    undone on its own. `t`: licenceNo, propertyId, live, areaSqft, use, rooftopType, floorNo, occupant, mobile, tenant, home.
+    """
+    ctx = PtxContext(tenant_id=tenant_id, sub_tenant_id=None, user={}, username="trade-licence-link", roles={"super_admin"}, ip=None)
+    old = await db.scalar(select(PtxSegment).where(PtxSegment.tenant_id == tenant_id, PtxSegment.licence_no == t["licenceNo"], PtxSegment.status == "ACTIVE").with_for_update())
+    prop = await db.scalar(select(PtxProperty).where(PtxProperty.tenant_id == tenant_id, PtxProperty.id == t["propertyId"]).with_for_update()) if t["propertyId"] else None
+    done = ""
+    if old is not None and (not t["live"] or prop is None or old.property_id != prop.id):
+        where = await db.scalar(select(PtxProperty.upin).where(PtxProperty.id == old.property_id))
+        try:
+            async with db.begin_nested():
+                await end_one(db, ctx, old, f"Trade licence {t['licenceNo']} " + ("moved to another property" if t["live"] else "ended"))
+            done, old = f"Part {old.segment_no} of {where} ended", None
+        except Exception as e:  # noqa: BLE001
+            return "WAIT", f"Part {old.segment_no} of {where} could not be ended: {_said(e)}"
+    if not t["live"]:
+        return ("DONE", f"{done}.") if done else ("NONE", "It had no part of its own there.")
+    if prop is None:
+        return "WAIT" if done else "NONE", f"{done}. The new place is not matched to a property." if done else "The licence is not matched to a property."
+    lead = f"{done}. " if done else ""
+    if t["home"]:
+        return "DONE" if done else "NONE", f"{lead}A business run from home: {prop.upin} stays taxed as a home."
+    floors = await current_floors(db, prop.id)
+    roof, area = bool(t["rooftopType"]), money(t["areaSqft"] or 0)
+    own = [f for f in floors if f["portion"] == "FULL" and not f["declaredAccommodation"]]
+    levels = sorted({f["floorNo"] for f in own})
+    floor = max(levels, default=0) if roof else t["floorNo"] if t["floorNo"] is not None else levels[0] if len(levels) == 1 else None
+    if old is not None and floor is None:
+        floor = old.floor_no
+    if old is not None and old.floor_no == floor and money(old.area_sqft) == area and (old.rooftop_type == t["rooftopType"] if roof else old.usage_code == t["use"]):
+        if (old.occupant, old.occupant_mobile) != (t["occupant"], t["mobile"]):
+            old.occupant, old.occupant_mobile = t["occupant"], t["mobile"]
+            return "DONE", f"{lead}Part {old.segment_no} of {prop.upin} now names {t['occupant']}."
+        return "NONE", f"Part {old.segment_no} of {prop.upin} already records it."
+    if old is None and not roof:
+        here = [f for f in own if floor is None or f["floorNo"] == floor]
+        if here and all(f["usageCode"] == t["use"] for f in here) or (floor is None and any(f["usageCode"] == t["use"] for f in here)):
+            return "DONE" if done else "NONE", f"{lead}{prop.upin} is already taxed for this use."
+    if floor is None:
+        return "WAIT", f"{lead}Say which floor of {prop.upin} the trade is on, so that part can be taxed for its use."
+    if area <= 0:
+        return "WAIT", f"{lead}The licence is by the number of beds or rooms: measure the area it uses in {prop.upin}."
+    try:
+        async with db.begin_nested():  # a changed part is replaced in one step, so a refusal leaves the old one standing
+            if old is not None:
+                await end_one(db, ctx, old, f"Trade licence {t['licenceNo']} changed")
+                done = f"Part {old.segment_no} ended"
+            s = PtxSegment(tenant_id=tenant_id, segment_no=await new_doc_no(db, tenant_id, "PSG", "segment"), property_id=prop.id, ward_id=prop.ward_id, kind="ROOFTOP" if roof else "PART", floor_no=floor,
+                           area_sqft=area, usage_code="" if roof else t["use"], rooftop_type=t["rooftopType"], occupancy="TENANT" if t["tenant"] else "OWNER", occupant=t["occupant"], occupant_mobile=t["mobile"],
+                           licence_no=t["licenceNo"], start_on=today(), created_by=ctx.username)
+            await _add(db, ctx, prop, s, "Rooftop installation under a trade licence" if roof else "Part of the building under a trade licence")
+            number = s.segment_no
+    except Exception as e:  # noqa: BLE001
+        return "WAIT", f"{lead}{prop.upin} could not take the part: {_said(e)}"
+    lead = f"{done}. " if done else ""
+    return "DONE", f"{lead}Part {number} of {prop.upin} opened: {float(area):,.10g} sq ft on {'the roof' if roof else f'floor {floor}'}, taxed from this period."
+
+
+def _said(e: Exception) -> str:
+    if isinstance(e, HTTPException):
+        return str(e.detail)
+    log.exception("Property Tax could not follow a trade licence")
+    return "Property Tax could not record it. Record it there by hand."
+
+
 async def drop_lost_segments(db: AsyncSession, actor: str, prop: PtxProperty, floors: List[Dict], reason: str) -> None:
     """The floors were replaced by a case or an order: a part that is no longer among them has ended."""
     rows = list(floors)
@@ -226,7 +296,7 @@ async def run_segment_checks(db: AsyncSession, ctx: PtxContext) -> Dict:
             PtxSegment.tenant_id == ctx.tenant_id, PtxSegment.status == "ACTIVE"))).all():
         if s.end_on and s.end_on < today():
             await end_one(db, ctx, s, f"Its last date was {day(s.end_on)}")
-        elif s.licence_no and status != "IN_FORCE":
+        elif s.licence_no and status not in ("IN_FORCE", "SUSPENDED"):  # a trade suspended for some days still has its room
             await end_one(db, ctx, s, f"Trade licence {s.licence_no} is no longer in force")
         else:
             continue

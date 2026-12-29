@@ -22,9 +22,10 @@ from app.core.trl_calc import (
 from app.db.models import Ward
 from app.db.session import get_read_db, get_write_db
 from app.db.trl_models import TrlDayClose, TrlEstablishment, TrlInspection, TrlLedger, TrlLicenceYear, TrlNotice, TrlReceipt, TrlTradeCategory, TrlTradeClass
+from app.db.trl_more_models import TrlAutoYear, TrlPrepaidYear
 from app.schemas.trl import CounterPayIn, DayCloseIn, DayCloseVerifyIn
 
-from .common import TrlContext, account_head, audit, channel_text, get_setting, new_notice_no, new_receipt_no, person_name, trl_context
+from .common import TrlContext, account_head, audit, channel_text, get_setting, gst_on_fee, renewal_settings, new_notice_no, new_receipt_no, person_name, trl_context
 from .fees import schedule_on
 
 router = APIRouter()
@@ -49,8 +50,10 @@ async def renewal_quote(db: AsyncSession, est: TrlEstablishment, on: Optional[da
     that cannot be renewed today says why.
     """
     on = on or today()
-    settings = await get_setting(db, est.tenant_id, "renewal")
-    year = renewal_year(est.status, est.valid_to, on, settings.get("opensOn") or "01-01")
+    settings = await renewal_settings(db, est.tenant_id)
+    # a licence that renewed by itself has its fee to pay until its last date
+    owed = await db.scalar(select(TrlAutoYear).where(TrlAutoYear.establishment_id == est.id, TrlAutoYear.state == "DUE")) if est.status == "IN_FORCE" else None
+    year = owed.year if owed else renewal_year(est.status, est.valid_to, on, settings.get("opensOn") or "01-01")
     if year is None:
         if est.status == "IN_FORCE":
             opens = renewal_opens(licence_year_of(on) + 1, settings.get("opensOn") or "01-01")
@@ -60,31 +63,57 @@ async def renewal_quote(db: AsyncSession, est: TrlEstablishment, on: Optional[da
     stop = await fire_stop(db, est)
     if stop:
         return {"canRenew": False, "reason": stop}
-    schedule = await schedule_on(db, est.tenant_id, year_start(year))
-    if schedule is None:
-        return {"canRenew": False, "reason": "No fee schedule covers that licence year."}
+    try:
+        fee, working, schedule = await year_fee(db, est, year)
+    except FeeError as e:
+        return {"canRenew": False, "reason": str(e)}
     rules = loads(schedule.rules_json, {})
-    row = await db.scalar(select(TrlLicenceYear).where(TrlLicenceYear.establishment_id == est.id, TrlLicenceYear.year == year))
-    if row is not None and row.fee and row.working_json:
-        fee, working = rupees(row.fee), loads(row.working_json, {})
-    else:
-        cat = await db.get(TrlTradeCategory, est.category_id)
-        cls = await db.scalar(select(TrlTradeClass).where(TrlTradeClass.tenant_id == est.tenant_id, TrlTradeClass.code == cat.class_code))
-        try:
-            w = work_out(rules, cls.basis, cls.code, area=est.area_sqft, width=est.road_width_ft, units=est.units,
-                         concession=concession_applies(rules, est.is_msme, est.first_year, year))
-        except FeeError as e:
-            return {"canRenew": False, "reason": str(e)}
-        fee, working = w["total"], working_json(w)
-    percent = late_percent(rules, year, on)
+    percent = 0 if owed and on <= owed.pay_by else late_percent(rules, year, on)
     late = rupees(fee * percent / 100)
+    kind = await _spot_kind(db, est)
+    gst_percent, gst = await gst_on_fee(db, est.tenant_id, "LICENCE_FEE", fee, kind)
+    total = fee + late + gst
+    # several years in one payment, for the risks the city allows; each later year at the fee known today
+    ahead, choices = [], [{"years": 1, "total": float(total), "validTo": year_end(year)}]
+    cat = await db.get(TrlTradeCategory, est.category_id)
+    if cat is not None and cat.risk in (settings.get("forRisks") or []):
+        try:
+            for later in range(year + 1, year + int(settings.get("maxYears") or 1)):
+                f, w, sch = await year_fee(db, est, later)
+                tax = (await gst_on_fee(db, est.tenant_id, "LICENCE_FEE", f, kind))[1]
+                ahead.append({"year": later, "yearLabel": year_label(later), "fee": float(f), "gst": float(tax), "working": w, "scheduleId": sch.id})
+                choices.append({"years": len(ahead) + 1, "total": float(total + sum((Decimal(str(a["fee"])) + Decimal(str(a["gst"])) for a in ahead), Decimal("0"))), "validTo": year_end(later)})
+        except FeeError:
+            pass
     return {"canRenew": True, "year": year, "yearLabel": year_label(year), "fee": float(fee), "latePercent": percent, "lateFee": float(late),
-            "total": float(fee + late), "working": working, "validTo": year_end(year), "scheduleId": schedule.id,
+            "gst": float(gst), "gstPercent": float(gst_percent), "total": float(total), "working": working, "validTo": year_end(year), "scheduleId": schedule.id,
+            "ahead": ahead, "choices": choices, "payBy": owed.pay_by if owed else None,
             "schedule": {"reference": schedule.reference, "source": schedule.source}, "lateSteps": rules.get("lateSteps") or []}
 
 
+async def _spot_kind(db: AsyncSession, est: TrlEstablishment) -> Optional[str]:
+    from .publish import spot_of
+    spot = await spot_of(db, est.id)
+    return spot.kind if spot else None
+
+
+async def year_fee(db: AsyncSession, est: TrlEstablishment, year: int):
+    """(fee, its working, the schedule) of one licence year: as already billed, or worked out on the rates in force when it starts."""
+    schedule = await schedule_on(db, est.tenant_id, year_start(year))
+    if schedule is None:
+        raise FeeError("No fee schedule covers that licence year.")
+    row = await db.scalar(select(TrlLicenceYear).where(TrlLicenceYear.establishment_id == est.id, TrlLicenceYear.year == year))
+    if row is not None and row.fee and row.working_json:
+        return rupees(row.fee), loads(row.working_json, {}), schedule
+    cat = await db.get(TrlTradeCategory, est.category_id)
+    cls = await db.scalar(select(TrlTradeClass).where(TrlTradeClass.tenant_id == est.tenant_id, TrlTradeClass.code == cat.class_code))
+    rules = loads(schedule.rules_json, {})
+    w = work_out(rules, cls.basis, cls.code, area=est.area_sqft, width=est.road_width_ft, units=est.units, concession=concession_applies(rules, est.is_msme, est.first_year, year))
+    return w["total"], working_json(w), schedule
+
+
 async def renew(db: AsyncSession, est: TrlEstablishment, *, actor: str, mode: str, channel: str, idempotency_key: str,
-                gateway_txn_id: Optional[str] = None) -> Dict:
+                gateway_txn_id: Optional[str] = None, years: int = 1) -> Dict:
     """
     Takes the renewal fee and renews the licence the same moment: the receipt, the fee and any late fee billed and paid in the
     ledger (for Finance), and the licence year. Paying twice with the same key gives the first receipt back.
@@ -100,14 +129,19 @@ async def renew(db: AsyncSession, est: TrlEstablishment, *, actor: str, mode: st
     quote = await renewal_quote(db, est)
     if not quote["canRenew"]:
         raise conflict(quote["reason"])
+    if years > len(quote["choices"]):
+        raise bad_request("This licence can be renewed for one year at a time." if len(quote["choices"]) == 1 else f"This licence can be renewed for at most {len(quote['choices'])} years together.")
     now, year = today(), quote["year"]
-    fee, late = Decimal(str(quote["fee"])), Decimal(str(quote["lateFee"]))
+    fee, late, gst = Decimal(str(quote["fee"])), Decimal(str(quote["lateFee"])), Decimal(str(quote["gst"]))
+    later = quote["ahead"][:years - 1]
+    held = sum((Decimal(str(a["fee"])) + Decimal(str(a["gst"])) for a in later), Decimal("0"))
+    total = fee + late + gst + held
     receipt_no = await new_receipt_no(db, est.tenant_id, licence_year_of(now))
-    receipt = TrlReceipt(tenant_id=est.tenant_id, receipt_no=receipt_no, establishment_id=est.id, ward_id=est.ward_id, amount=fee + late,
+    receipt = TrlReceipt(tenant_id=est.tenant_id, receipt_no=receipt_no, establishment_id=est.id, ward_id=est.ward_id, amount=total,
                          payment_mode=mode, channel=channel, gateway_txn_id=gateway_txn_id, idempotency_key=idempotency_key,
                          payer_name=est.owner_name, payer_mobile=est.owner_mobile,
-                         allocation_json=json.dumps({"LICENCE_FEE": float(fee), "LATE_FEE": float(late)}),
-                         verification_code=document_code("TRL_RECEIPT", receipt_no, fee + late), collected_by=actor, receipt_date=now)
+                         allocation_json=json.dumps({"LICENCE_FEE": float(fee), "LATE_FEE": float(late), **({"GST": float(gst)} if gst else {}), **({"ADVANCE": float(held)} if held else {})}),
+                         verification_code=document_code("TRL_RECEIPT", receipt_no, total), collected_by=actor, receipt_date=now)
     db.add(receipt)
     await db.flush()
     row = await db.scalar(select(TrlLicenceYear).where(TrlLicenceYear.establishment_id == est.id, TrlLicenceYear.year == year))
@@ -118,7 +152,13 @@ async def renew(db: AsyncSession, est: TrlEstablishment, *, actor: str, mode: st
     row.fee, row.late_percent, row.late_fee, row.paid = fee, quote["latePercent"], late, fee + late
     row.paid_on, row.receipt_no, row.pay_mode, row.schedule_id = now, receipt_no, mode, quote["scheduleId"]
     row.working_json = json.dumps(quote["working"])
-    est.status, est.valid_to = "IN_FORCE", year_end(year)
+    est.status, est.valid_to = "IN_FORCE", year_end(year + len(later))
+    for a in later:
+        db.add(TrlPrepaidYear(tenant_id=est.tenant_id, establishment_id=est.id, year=a["year"], fee=Decimal(str(a["fee"])), gst=Decimal(str(a["gst"])), working_json=json.dumps(a["working"]),
+                              schedule_id=a["scheduleId"], receipt_no=receipt_no, pay_mode=mode))
+    owed = await db.scalar(select(TrlAutoYear).where(TrlAutoYear.establishment_id == est.id, TrlAutoYear.year == year))
+    if owed is not None:
+        owed.state = "PAID"
     # a drive visit set because the licence was not renewed is no longer needed
     for visit in (await db.execute(select(TrlInspection).where(TrlInspection.establishment_id == est.id, TrlInspection.status == "DUE",
                                                                TrlInspection.kind == "DRIVE_LAPSED"))).scalars().all():
@@ -135,7 +175,17 @@ async def renew(db: AsyncSession, est: TrlEstablishment, *, actor: str, mode: st
                          reference_no=est.licence_no, narration=f"Late fee of {quote['latePercent']}% for {year_label(year)}, {est.name}"))
         db.add(TrlLedger(**common, txn_type="PAYMENT", component="LATE_FEE", bucket="PENALTY", account_head=late_head, amount=-late,
                          payment_mode=mode, receipt_id=receipt.id, reference_no=receipt_no, narration=f"Late fee paid {PAY_WORDS[mode]}, {est.licence_no}"))
-    return {"receiptNo": receipt_no, "licenceNo": est.licence_no, "amount": float(fee + late), "fee": float(fee), "lateFee": float(late),
+    if gst > 0:
+        head = await account_head(db, est.tenant_id, "GST")
+        db.add(TrlLedger(**common, txn_type="DEMAND", component="GST", bucket="CURRENT", account_head=head, amount=gst, reference_no=est.licence_no, narration=f"GST of {quote['gstPercent']:g}% on the licence fee, {est.name}"))
+        db.add(TrlLedger(**common, txn_type="PAYMENT", component="GST", bucket="CURRENT", account_head=head, amount=-gst, payment_mode=mode, receipt_id=receipt.id, reference_no=receipt_no,
+                         narration=f"GST paid {PAY_WORDS[mode]}, {est.licence_no}"))
+    if held > 0:
+        db.add(TrlLedger(**common, txn_type="PAYMENT", component="ADVANCE", bucket="ADVANCE", account_head=await account_head(db, est.tenant_id, "ADVANCE"), amount=-held, payment_mode=mode, receipt_id=receipt.id,
+                         reference_no=receipt_no, narration=f"Paid ahead for {', '.join(a['yearLabel'] for a in later)}, {est.licence_no}"))
+    from .publish import publish
+    await publish(db, est, actor, "RENEWED")
+    return {"receiptNo": receipt_no, "licenceNo": est.licence_no, "amount": float(total), "fee": float(fee), "lateFee": float(late), "gst": float(gst), "ahead": float(held), "years": years,
             "latePercent": quote["latePercent"], "paidOn": now, "mode": mode, "validTo": est.valid_to, "yearLabel": year_label(year)}
 
 
@@ -163,7 +213,7 @@ async def renew_at_counter(licence_no: str, payload: CounterPayIn, ctx: TrlConte
     if payload.mode not in await get_setting(db, ctx.tenant_id, "counter.modes"):
         raise bad_request("The counter does not take that way of paying.")
     est = await _est(db, ctx.tenant_id, licence_no, lock=True)
-    result = await renew(db, est, actor=ctx.username, mode=payload.mode, channel="COUNTER", idempotency_key=payload.idempotency_key)
+    result = await renew(db, est, actor=ctx.username, mode=payload.mode, channel="COUNTER", idempotency_key=payload.idempotency_key, years=payload.years)
     audit(db, ctx, "RENEW", "establishment", est.id, None, result)
     await db.commit()
     return result
@@ -207,7 +257,7 @@ async def season_summary(ctx: TrlContext = Depends(trl_context), db: AsyncSessio
                                                                or_(E.owner_mobile.is_(None), E.owner_mobile == ""))) or 0
     notices = (await db.execute(select(func.max(TrlNotice.issued_on), func.count(TrlNotice.id)).where(
         TrlNotice.tenant_id == ctx.tenant_id, TrlNotice.kind == "RENEWAL", TrlNotice.issued_on >= year_start(year)))).one()
-    settings = await get_setting(db, ctx.tenant_id, "renewal")
+    settings = await renewal_settings(db, ctx.tenant_id)
     schedule = await schedule_on(db, ctx.tenant_id, year_start(year))
     steps = (loads(schedule.rules_json, {}) if schedule else {}).get("lateSteps") or []
     owed = rupees(Decimal(str(owed_fee)) * (100 + pct_now) / 100)
@@ -229,7 +279,7 @@ async def season_curve(ctx: TrlContext = Depends(trl_context), db: AsyncSession 
     ctx.require("renewals.view")
     now = today()
     year = licence_year_of(now)
-    settings = await get_setting(db, ctx.tenant_id, "renewal")
+    settings = await renewal_settings(db, ctx.tenant_id)
     start = renewal_opens(year, settings.get("opensOn") or "01-01")
     Y = TrlLicenceYear
     per_day = dict((await db.execute(select(Y.paid_on, func.count(Y.id)).where(Y.tenant_id == ctx.tenant_id, Y.year == year,
@@ -302,7 +352,7 @@ async def notices_preview(ctx: TrlContext = Depends(trl_context), db: AsyncSessi
     year = licence_year_of(now)
     targets = await _notice_targets(db, ctx.tenant_id, year, now)
     pct = await _late_now(db, ctx.tenant_id, year, now)
-    days = (await get_setting(db, ctx.tenant_id, "renewal")).get("noticeReplyDays") or 15
+    days = (await renewal_settings(db, ctx.tenant_id)).get("noticeReplyDays") or 15
     owed = sum((rupees(y.fee) + rupees(Decimal(str(y.fee)) * pct / 100) for _, y in targets), Decimal("0"))
     sms = sum(1 for e, _ in targets if e.owner_mobile)
     example = None
@@ -325,7 +375,7 @@ async def send_notices(ctx: TrlContext = Depends(trl_context), db: AsyncSession 
     if not targets:
         raise conflict("Every trade not renewed has had a notice today.")
     pct = await _late_now(db, ctx.tenant_id, year, now)
-    days = (await get_setting(db, ctx.tenant_id, "renewal")).get("noticeReplyDays") or 15
+    days = (await renewal_settings(db, ctx.tenant_id)).get("noticeReplyDays") or 15
     sms = 0
     for est, y in targets:
         owes = rupees(y.fee) + rupees(Decimal(str(y.fee)) * pct / 100)

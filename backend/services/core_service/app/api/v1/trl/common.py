@@ -6,7 +6,8 @@ import datetime
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional, Set
+from decimal import Decimal
+from typing import Any, Dict, Optional, Set, Tuple
 
 from fastapi import Depends, Request
 from sqlalchemy import func, select
@@ -16,6 +17,7 @@ from app.core.auth import get_current_tenant, get_current_user
 from app.core.module_kit import dumps, forbidden, today
 from app.core.permission_overrides import get_overrides
 from app.core.trl_calc import year_label
+from app.core.uch_calc import gst_on
 from app.db.models import User
 from app.db.session import get_read_db
 from app.db.trl_models import TrlAuditLog, TrlCounter, TrlLicenceYear, TrlSetting
@@ -66,6 +68,15 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "vending.view": OFFICER | INSPECTOR | COMMISSIONER,
     "vending.manage": OFFICER,
     "vending.enforce": OFFICER | INSPECTOR,
+    # what other modules were told of each licence, and trying again (TRL-FR-018)
+    "publish.view": OFFICER | COMMISSIONER | REVENUE,
+    "publish.manage": OFFICER,
+    # how renewals, GST and concessions are set: changed by the Commissioner from a date
+    "options.view": OFFICER | COMMISSIONER,
+    "options.manage": COMMISSIONER,
+    # industries and startups: their numbers looked up, and applications of the state single window (TRL-FR-020)
+    "enterprise.view": OFFICER | COMMISSIONER,
+    "enterprise.manage": OFFICER,
     # oversight (TRL-T20): reports by ward, trade and road width, and the Commissioner's home, the city by licensed share
     "reports.view": OFFICER | COMMISSIONER,
     "home.city": COMMISSIONER,
@@ -152,14 +163,48 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "accountHeads": {
         "LICENCE_FEE": "AH-TRL-1101", "TEMPORARY_FEE": "AH-TRL-1102", "LATE_FEE": "AH-TRL-1201", "ADVANCE": "AH-TRL-3402",
         "REFUND": "AH-TRL-3403", "WAIVER": "AH-TRL-2101", "UNLICENSED_PENALTY": "AH-TRL-1202",
-        "VENDING_FINE": "AH-TRL-1203",
+        "VENDING_FINE": "AH-TRL-1203", "VENDING_RENEWAL": "AH-TRL-1104", "GST": "AH-TRL-3301",
     },
+    # GST, in percent, on what the city charges here (SRS TRL-FR-019). A licence is a statutory duty of the city and carries none; space given to a tower or a
+    # hoarding does. The city's finance section confirms each rate.
+    "gst": {"components": {"LICENCE_FEE": 0, "TEMPORARY_FEE": 0, "VENDING_RENEWAL": 0}, "parts": {"TOWER": 18, "HOARDING": 18}},
+    # what may be licensed in part of a building (TRL-FR-002). `roof`: always on the roof; `rooftopType`: its name in Property Tax's list.
+    "spotKinds": [
+        {"code": "ATM", "name": "ATM"}, {"code": "KIOSK", "name": "Kiosk or counter"}, {"code": "ROOM", "name": "One-room clinic, office or shop"},
+        {"code": "TOWER", "name": "Telecom tower or antenna", "roof": True, "rooftopType": "MOBILE_TOWER"},
+        {"code": "HOARDING", "name": "Hoarding on the roof", "roof": True, "rooftopType": "HOARDING"},
+        {"code": "OTHER", "name": "Something else"},
+    ],
+    # the use Property Tax records for a licensed trade, by fee class
+    "taxUse": {"default": "COMMERCIAL", "byClass": {"E": "INDUSTRIAL"}},
+    # industries, small enterprises, startups, IT offices and home businesses (TRL-FR-020). `lets`: what a kind or a size is let off, never for a high-risk
+    # trade: an at-once licence on its own word, the first years without routine visits, and the fee concession of the fee schedule.
+    "enterprise": {
+        "kinds": [
+            {"code": "INDUSTRY", "name": "Factory, mill or workshop", "asks": ["scale", "udyam"]},
+            {"code": "MSME_SERVICE", "name": "Small service business", "asks": ["scale", "udyam"]},
+            {"code": "STARTUP", "name": "Recognised startup", "asks": ["startup"]},
+            {"code": "IT_OFFICE", "name": "IT or IT-enabled office", "asks": ["scale", "udyam"]},
+            {"code": "HOME_BASED", "name": "Business run from home", "asks": ["udyam"]},
+        ],
+        "scales": [{"code": "MICRO", "name": "Micro"}, {"code": "SMALL", "name": "Small"}, {"code": "MEDIUM", "name": "Medium"}, {"code": "LARGE", "name": "Large"}],
+        "startupPattern": "^DIPP[0-9]{4,7}$", "startupHint": "A startup recognition number looks like DIPP12345.",
+        "lets": {"STARTUP": {"ownWord": True, "noVisitYears": 3, "concession": True}, "MICRO": {"ownWord": True, "noVisitYears": 2, "concession": True},
+                 "SMALL": {"noVisitYears": 1, "concession": True}, "MEDIUM": {"concession": True}},
+    },
+    # applications from the state's industrial single window are decided within these days (I-27)
+    "singleWindow": {"name": "State single window", "decideDays": 30},
+    # renewing a certificate of vending: its fee, and how many days before the end it opens
+    "vending.renewal": {"fee": 100, "opensDays": 90, "source": "SAMPLE"},
+    # the committee may decide only when this share of its members came
+    "vending.meeting": {"quorumPercent": 50, "vendorSharePercent": 40, "vendorWomenPercent": 33},
     # registrations from other authorities a trade may need before its licence (TRL-T16, T17)
     "registrationKinds": [
         {"code": "FIRE_NOC", "name": "Fire NOC", "issuedBy": "Fire department", "example": "FN-2026-0291"},
         {"code": "FOOD_SAFETY", "name": "Food safety registration", "issuedBy": "Food safety authority", "example": "23626012000123",
          "pattern": "^[0-9]{14}$", "patternHint": "A food safety (FSSAI) number has 14 digits."},
         {"code": "DRUG_LICENCE", "name": "Retail drug licence", "issuedBy": "Drugs control administration", "example": "RLF20B-1234"},
+        {"code": "HAZARDOUS_WASTE", "name": "Hazardous waste authorisation", "issuedBy": "State pollution control board", "example": "HWA-2026-0077"},
         {"code": "POLLUTION", "name": "Pollution control consent", "issuedBy": "State pollution control board", "example": "CTO-2026-0418"},
         {"code": "PETROLEUM", "name": "Petroleum storage licence", "issuedBy": "Petroleum and explosives safety organisation", "example": "P/SC/TS/14/1234"},
         {"code": "POLICE", "name": "Police registration", "issuedBy": "Local police station", "example": "PS-HNK-2026-118"},
@@ -185,7 +230,10 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     ],
     "certificate": {"signerTitle": "Commissioner", "display": "Display this licence where customers can see it. Scan the code to check it is genuine."},
     # renewals open on this day (month-day) before the licence year starts; a renewal notice asks for payment within these days
-    "renewal": {"opensOn": "01-01", "noticeReplyDays": 15, "autoRenewal": False},
+    "renewal": {"opensOn": "01-01", "noticeReplyDays": 15, "autoRenewal": False,
+                # reminders before a licence ends; and, for these risks only, how many years may be paid for together and the days to pay the fee
+                # of a licence that renewed by itself (TRL-FR-007)
+                "remindDays": [60, 30, 7], "maxYears": 1, "forRisks": ["LOW"], "autoPayDays": 30},
     # a change of trade, area, partners or owner, or a move, is decided within these days; closing a trade sooner
     "change": {"decideDays": 7},
     "surrender": {"decideDays": 3},
@@ -264,7 +312,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
             {"code": "AFTER_HOURS", "reason": "Vending outside the zone's hours", "amount": 250},
             {"code": "WASTE", "reason": "Leaving waste at the spot", "amount": 200},
         ],
-        "prefixes": {"certificate": "CV", "action": "VA", "decision": "TVC", "survey": "SV"},
+        "prefixes": {"certificate": "CV", "action": "VA", "decision": "TVC", "survey": "SV", "meeting": "TM", "audit": "SA"},
     },
     # where a trade is (GIS phase G3): how far from the plot its road may be, whether a mismatch with an approximate road
     # sends an application to the desk, the width taken for an OpenStreetMap road of each class (feet), and the master plan's
@@ -396,7 +444,15 @@ async def get_setting(db: AsyncSession, tenant_id: str, key: str, as_of: Optiona
 
 async def account_head(db: AsyncSession, tenant_id: str, component: str) -> str:
     heads = await get_setting(db, tenant_id, "accountHeads")
-    return heads.get(component) or "AH-TRL-UNMAPPED"
+    # a component added after the city stored its own list keeps the shipped code
+    return heads.get(component) or DEFAULT_SETTINGS["accountHeads"].get(component) or "AH-TRL-UNMAPPED"
+
+
+async def gst_on_fee(db: AsyncSession, tenant_id: str, component: str, amount: Any, spot_kind: Optional[str] = None) -> Tuple[Decimal, Decimal]:
+    """(percent, tax) on a fee, to the paisa. The kind of part licensed goes before the kind of fee."""
+    rules = await get_setting(db, tenant_id, "gst")
+    percent = (rules.get("parts") or {}).get(spot_kind or "") or (rules.get("components") or {}).get(component) or 0
+    return Decimal(str(percent)), gst_on({"percent": percent}, amount)[1]
 
 
 async def new_doc_no(db: AsyncSession, tenant_id: str, prefix: str, counter: str) -> str:
@@ -475,3 +531,8 @@ async def new_case_no(db: AsyncSession, tenant_id: str) -> str:
     year = today().year
     prefix = await get_setting(db, tenant_id, "cases.prefix")
     return f"{prefix}-{year}-{await next_number(db, tenant_id, f'case:{year}'):04d}"
+
+
+async def renewal_settings(db: AsyncSession, tenant_id: str) -> Dict[str, Any]:
+    """The renewal rules in force; anything the city's own list does not name keeps the shipped value."""
+    return {**DEFAULT_SETTINGS["renewal"], **(await get_setting(db, tenant_id, "renewal") or {})}

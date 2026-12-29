@@ -59,6 +59,10 @@ export const TRL_NAV: TrlNavGroup[] = [
         hint: 'Show-cause notices and revision petitions, heard by the Commissioner' },
       { section: 'counter', icon: 'ri-safe-2-line', en: 'Counter', te: 'కౌంటర్', permission: ['counter.collect', 'dayclose.verify'],
         hint: 'Fees taken at the licensing counter today, and the day-end close of its cash' },
+      { section: 'enterprises', icon: 'ri-building-4-line', en: 'Enterprises', te: 'పరిశ్రమలు, స్టార్టప్‌లు', permission: 'enterprise.view',
+        hint: 'Registration numbers to look up, and applications from the state single window' },
+      { section: 'shared', icon: 'ri-share-forward-line', en: 'Told to departments', te: 'ఇతర విభాగాలకు సమాచారం', permission: 'publish.view',
+        hint: 'What Property Tax, Water, Fire NOC and User Charges did with each licence' },
     ],
   },
   {
@@ -79,6 +83,8 @@ export const TRL_NAV: TrlNavGroup[] = [
     items: [
       { section: 'fees', icon: 'ri-table-line', en: 'Fee schedule', te: 'రుసుము పట్టిక', permission: 'fees.view',
         hint: 'What a trade pays and why: the rates in force, the rates to come, and a calculator' },
+      { section: 'options', icon: 'ri-settings-3-line', en: 'Renewals and GST', te: 'పునరుద్ధరణ, జీఎస్టీ', permission: 'options.view',
+        hint: 'Self-renewal, paying for several years, reminders, and GST on each fee' },
       { section: 'classes', icon: 'ri-list-settings-line', en: 'Trades and classes', te: 'వ్యాపార తరగతులు', permission: 'fees.view',
         hint: 'The trades the city licenses, the fee class of each, and how its licence is decided' },
       { section: 'reports', icon: 'ri-bar-chart-box-line', en: 'Reports', te: 'నివేదికలు', permission: 'reports.view',

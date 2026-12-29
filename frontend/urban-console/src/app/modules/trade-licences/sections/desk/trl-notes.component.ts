@@ -5,6 +5,8 @@ import { TrlService } from '../../../../core/services/trl.service';
 import { dateText, timeText } from '../../../../shared/format/pj-format';
 import { IconComponent } from '../../../../shared/components/icon/icon.component';
 import { ConfirmationComponent } from '../../../../shared/ui';
+import { Ask, AskDialogComponent } from '../../../../shared/register';
+import { counterAsk } from '../../trl-steps';
 import { errorText } from '../../trl-utils';
 
 type Decision = 'APPROVE' | 'RETURN' | 'REJECT';
@@ -17,7 +19,7 @@ type Decision = 'APPROVE' | 'RETURN' | 'REJECT';
 @Component({
   selector: 'app-trl-notes',
   standalone: true,
-  imports: [FormsModule, IconComponent, ConfirmationComponent],
+  imports: [FormsModule, IconComponent, AskDialogComponent, ConfirmationComponent],
   template: `
     @let a = app();
     <aside class="trl-notes" aria-labelledby="trl-notes-h">
@@ -74,7 +76,14 @@ type Decision = 'APPROVE' | 'RETURN' | 'REJECT';
           }
         </form>
       }
+      @if (toTake()) {
+        <div class="trl-decide">
+          <p class="trl-note">The fee is still to be paid. The trader can pay it here instead of online.</p>
+          <button type="button" class="pj-btn" [class.pj-btn-main]="!outcome()" [class.pj-btn-secondary]="!!outcome()" (click)="take()">Take the fee at the counter</button>
+        </div>
+      }
     </aside>
+    @if (asking(); as x) { <pj-ask [ask]="x" [api]="trl.forms" (closed)="taken($event)" /> }
   `,
 })
 export class TrlNotesComponent {
@@ -83,7 +92,8 @@ export class TrlNotesComponent {
   readonly hasNext = input(false);
   readonly changed = output<TrlApplication>();
   readonly next = output<void>();
-  private trl = inject(TrlService);
+  readonly trl = inject(TrlService);
+  readonly asking = signal<Ask | null>(null);
   readonly date = dateText;
   readonly time = timeText;
 
@@ -96,6 +106,21 @@ export class TrlNotesComponent {
   readonly open = computed(() => ['WITH_DESK', 'RETURNED'].includes(this.app().status));
   readonly canDecide = computed(() => this.app().status === 'WITH_DESK' && this.permissions().includes('applications.decide'));
   readonly canNote = computed(() => this.open() && this.permissions().includes('applications.note'));
+
+  /** What the counter may take: the whole fee with its GST, once approved. */
+  readonly toTake = computed(() => (this.app().status === 'PAYMENT_DUE' && this.permissions().includes('counter.collect') ? this.app().toPay || 0 : 0));
+
+  take(): void {
+    const a = this.app();
+    this.asking.set(counterAsk('Take the fee', `/applications/${encodeURIComponent(a.applicationNo)}/pay-at-counter`, this.toTake(), `${a.title}, for ${a.who}. The licence is issued at once.`));
+  }
+
+  taken(r: { text: string; answer: { application: TrlApplication } } | null): void {
+    this.asking.set(null);
+    if (!r) return;
+    this.outcome.set({ heading: 'Fee taken', text: r.text });
+    this.changed.emit(r.answer.application);
+  }
 
   constructor() {
     // a different application clears the form and any earlier outcome

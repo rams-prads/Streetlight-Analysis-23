@@ -64,6 +64,24 @@ async def fire_stop(db: AsyncSession, est: TrlEstablishment) -> Optional[str]:
     return f"The Fire NOC {x['why']}. Renew the Fire NOC first, then this licence." if needs and x["stops"] and not x["newer"] else None
 
 
+async def trade_changed(db: AsyncSession, tenant_id: str, est: TrlEstablishment, live: bool) -> str:
+    """The building or floor on the fire register that this licence runs in follows it: its name while it trades, and off the register when a part of a building closes."""
+    B, N = FncBuilding, TrlCategoryNeed
+    b = await db.scalar(select(B).where(B.tenant_id == tenant_id, B.licence_no == est.licence_no, B.state != "GONE").limit(1))
+    if b is not None and not live:
+        if b.part and b.state == "OK":
+            b.state = "GONE"
+            return f"{b.building_no} is taken off the fire register."
+        b.licence_no = None
+        return f"{b.building_no} stays on the fire register without this trade."
+    if b is not None:
+        b.name, b.owner_mobile = est.name if b.part else b.name, est.owner_mobile or b.owner_mobile
+        return f"{b.building_no} on the fire register follows this licence."
+    if live and await db.scalar(select(N.id).where(N.category_id == est.category_id, N.kind == "FIRE_NOC", or_(N.above_area.is_(None), N.above_area < est.area_sqft), or_(N.above_units.is_(None), N.above_units < est.units)).limit(1)):
+        return "On the fire cell's list of trades that need a Fire NOC."
+    return "No Fire NOC is needed for this trade at this size." if live else "It had no building on the fire register."
+
+
 async def trades_needing(db: AsyncSession, tenant_id: str, search: Optional[str] = None) -> List[Dict[str, Any]]:
     """Every licensed trade whose kind and size ask for a Fire NOC, with what the register has for it."""
     E, C, N, A, B, R, P, now = TrlEstablishment, TrlTradeCategory, TrlCategoryNeed, FncApplication, FncBuilding, TrlRegistration, PtxProperty, utcnow()

@@ -7,6 +7,7 @@ import { IconComponent } from '../../../../shared/components/icon/icon.component
 import { dateText, moneyWhole } from '../../../../shared/format/pj-format';
 import { TagComponent } from '../../../../shared/ui';
 import { TrlSumComponent } from '../../shared/trl-sum.component';
+import { rupees } from '../../shared/trl-total.component';
 import { CHECK_TEXT, appStatusOf, clockText, errorText } from '../../trl-utils';
 
 /**
@@ -22,7 +23,8 @@ import { CHECK_TEXT, appStatusOf, clockText, errorText } from '../../trl-utils';
     <article class="trl-paper" aria-labelledby="trl-paper-h">
       <p class="trl-paper-kind"><span>{{ a.kindText }}</span><span class="pj-mono">{{ a.applicationNo }}</span><span>received {{ date(a.receivedOn) }}</span></p>
       <h2 id="trl-paper-h" class="trl-paper-title">{{ a.title }}</h2>
-      <p class="trl-paper-who">{{ a.who }}@if (a.channel === 'SINGLE_WINDOW') {, through the state single window}<br />{{ a.where }}</p>
+      <p class="trl-paper-who">{{ a.who }}@if (a.channel === 'SINGLE_WINDOW') {, through the state single window}<br />{{ a.where }}@if (!a.change && inBuilding(); as w) {, {{ w }}}</p>
+      @if (a.window; as w) { <p class="trl-note">State number <span class="pj-mono">{{ w.ref }}</span>. The state expects an answer by <b>{{ date(w.decideBy) }}</b>.</p> }
 
       @if (a.clock; as c) {
         <div class="trl-limit" [class]="'trl-limit ' + c.state">
@@ -68,6 +70,7 @@ import { CHECK_TEXT, appStatusOf, clockText, errorText } from '../../trl-utils';
           @if (a.change; as ch) {
             <p class="trl-extra">Already paid this year {{ money(ch.paidThisYear) }}, so <b>{{ ch.extra ? money(ch.extra) + ' more to pay' : 'nothing more to pay' }}</b>.@if (!ch.extra) { A change that costs less is not refunded.}</p>
           }
+          @if (a.gst) { <p class="trl-extra">GST of {{ a.gstPercent }}% adds {{ rupees(a.gst) }}, so <b>{{ rupees(a.toPay || 0) }}</b> to pay.</p> }
           @if (a.schedule) { <p class="trl-note">Under {{ a.schedule.reference }}.</p> }
           @if (canMeasure() && measurable()) {
             <form class="trl-measure no-print" (submit)="$event.preventDefault(); measure()" novalidate>
@@ -78,6 +81,16 @@ import { CHECK_TEXT, appStatusOf, clockText, errorText } from '../../trl-utils';
             @if (measured()) { <p class="trl-note" role="status">{{ measured() }}</p> }
             @if (measureProblem()) { <p class="trl-problem" role="alert">{{ measureProblem() }}</p> }
           }
+        </section>
+      }
+
+      @if (a.enterprise; as e) {
+        <section class="trl-paper-sect" aria-labelledby="trl-ent-h">
+          <h3 id="trl-ent-h" class="trl-h3">Enterprise</h3>
+          <p>{{ e.kindName }}{{ e.scaleName ? ', ' + e.scaleName.toLowerCase() : '' }}@if (e.number) {, {{ e.register }} number <span class="pj-mono">{{ e.number }}</span>}
+            <pj-tag [tone]="e.checkState === 'FOUND' ? 'done' : e.checkState === 'NOT_FOUND' ? 'problem' : 'neutral'">{{ e.checkText }}</pj-tag></p>
+          @if (e.note) { <p class="trl-note">{{ e.note }}</p> }
+          @if (e.noVisitsUntil) { <p class="trl-note">No routine visits until {{ date(e.noVisitsUntil) }}.</p> }
         </section>
       }
 
@@ -162,6 +175,12 @@ export class TrlSheetComponent {
   readonly docProblem = signal('');
 
   readonly money = moneyWhole;
+  readonly rupees = rupees;
+  /** The part of the building it uses: "mobile tower, on the roof". */
+  readonly inBuilding = computed(() => {
+    const s = this.app().spot;
+    return s ? [s.kindName, s.where].filter(Boolean).join(', ').toLowerCase() : '';
+  });
   readonly status = computed(() => appStatusOf(this.app().status));
 
   /** For a change or a move: only the lines that differ, as the licence has them and as asked. */
@@ -178,7 +197,8 @@ export class TrlSheetComponent {
       ['Owner', (s) => s.ownerName],
       ['Place', (s) => s.place || 'Not linked to a property'],
     ];
-    return lines.map(([label, read]) => ({ label, before: read(ch.before), after: read(ch.after) })).filter((r) => r.before !== r.after);
+    const spot = this.inBuilding();
+    return [...lines.map(([label, read]) => ({ label, before: read(ch.before), after: read(ch.after) })).filter((r) => r.before !== r.after), ...(spot ? [{ label: 'In the building', before: '', after: spot }] : [])];
   });
   readonly sumLabel = computed(() => {
     const a = this.app();

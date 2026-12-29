@@ -55,6 +55,9 @@
                   </dl>
                 }
               </div>
+              @if (place() && (kind() === 'PART_AREA' || floors().length > 1)) {
+                <app-trl-spot [kinds]="setup()?.spotKinds ?? []" [floors]="floors()" [part]="kind() === 'PART_AREA'" [(value)]="spot" />
+              }
               @if (tenure() === 'RENT') { <p class="trl-note">You rent this place, so the rent agreement and the owner's consent are asked for with the trade, in the next step.</p> }
             </fieldset>
           } @else {
@@ -123,7 +126,31 @@
                     </div>
                   }
                 </div>
-                @if (setup()?.msmePercent) {
+                <pj-field label="Is it one of these?" hint="Optional. With its registration number, a small enterprise or a startup is let off some of the steps">
+                  <select class="pj-input" name="enterprise" [(ngModel)]="form.enterprise" (ngModelChange)="requote()">
+                    <option value="">None of these</option>
+                    @for (k of setup()?.enterprise?.kinds ?? []; track k.code) { <option [value]="k.code">{{ k.name }}</option> }
+                  </select>
+                </pj-field>
+                @if (form.enterprise) {
+                  <div class="trl-grid2">
+                    @if (asks('scale')) {
+                      <pj-field label="Size of the enterprise" hint="As on its Udyam certificate">
+                        <select class="pj-input" name="scale" [(ngModel)]="form.scale" (ngModelChange)="requote()">
+                          <option value="">Choose one</option>
+                          @for (s of setup()?.enterprise?.scales ?? []; track s.code) { <option [value]="s.code">{{ s.name }}</option> }
+                        </select>
+                      </pj-field>
+                    }
+                    @if (asks('udyam')) {
+                      <pj-field label="Udyam registration number" hint="Leave it empty if there is none"><input class="pj-input" name="udyam2" maxlength="40" autocomplete="off" [(ngModel)]="form.udyam" (ngModelChange)="requote()" placeholder="UDYAM-TS-09-0031872" /></pj-field>
+                    }
+                    @if (asks('startup')) {
+                      <pj-field label="Startup recognition number" hint="Leave it empty if there is none"><input class="pj-input" name="startup" maxlength="40" autocomplete="off" [(ngModel)]="form.startup" (ngModelChange)="requote()" placeholder="DIPP12345" /></pj-field>
+                    }
+                  </div>
+                  @if (lets()) { <p class="trl-how fast" role="status">{{ lets() }}</p> }
+                } @else if (setup()?.msmePercent) {
                   <label class="pj-choice"><input type="checkbox" name="msme" [(ngModel)]="form.msme" (ngModelChange)="requote()" /><span>My business is a small or micro enterprise, registered on Udyam<span class="trl-sub">{{ setup()!.msmePercent }}% off the fee for the first {{ setup()!.msmeYears }} years</span></span></label>
                   @if (form.msme) { <pj-field label="Udyam registration number"><input class="pj-input" name="udyam" maxlength="40" [(ngModel)]="form.udyam" placeholder="UDYAM-TS-09-0031872" /></pj-field> }
                 }
@@ -177,7 +204,7 @@
 
         @case (4) {
           @if (sent(); as s) {
-            <app-trl-pay-box [applicationNo]="s.application.applicationNo" [amount]="s.application.fee" (done)="paid.set($event)" />
+            <app-trl-pay-box [applicationNo]="s.application.applicationNo" [amount]="s.application.toPay ?? s.application.fee" (done)="paid.set($event)" />
             @if (paid()) {
               <p class="trl-row-actions"><button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit('mine')">Go to my licences</button>
                 <button type="button" class="pj-btn pj-btn-secondary" (click)="again()">Apply for another</button></p>
@@ -218,7 +245,8 @@
         @if (quote(); as q) {
           <app-trl-sum [working]="q.working" [className]="temporary() ? 'Temporary stall' : trade() ? 'Class ' + trade()!.classCode : ''" [unit]="trade()?.unit ?? null"
             [answer]="temporary() ? 'Fee for the stall' : 'Fee to ' + date(q.validTo)" />
-          <p class="trl-how" [class.fast]="q.instant">{{ q.instant ? 'A general trade: your licence is issued the moment you pay.'
+          @if (q.gst) { <app-trl-total [fee]="q.fee" [gst]="q.gst" [gstPercent]="q.gstPercent" /> }
+          <p class="trl-how" [class.fast]="q.instant">{{ q.instant ? 'Your licence is issued the moment you pay.'
             : 'The licensing section decides within ' + q.decideDays + ' days. You pay after it is approved, and the licence is issued the moment you pay.' }}</p>
         }
         <fieldset class="trl-fieldset">
@@ -240,7 +268,7 @@
           @if (temporary() ? step() === 1 : step() < 3) {
             <button type="button" class="pj-btn pj-btn-main" [disabled]="busy()" (click)="next()">Next: {{ lower(steps()[step()]) }}</button>
           } @else {
-            <button type="button" class="pj-btn pj-btn-main" [disabled]="busy()" (click)="send()">{{ quote()?.instant ? 'Next: pay ' + money(quote()!.fee) : 'Send the application' }}</button>
+            <button type="button" class="pj-btn pj-btn-main" [disabled]="busy()" (click)="send()">{{ quote()?.instant ? 'Next: pay ' + money(quote()!.toPay) : 'Send the application' }}</button>
           }
         </div>
       }
@@ -248,8 +276,9 @@
 
     <aside class="trl-sumcard" aria-label="Your licence">
       <h2 class="trl-h3">Your licence</h2>
-      <p class="trl-sumcard-fee">{{ quote() ? money(quote()!.fee) : '₹ —' }}</p>
+      <p class="trl-sumcard-fee">{{ quote() ? money(quote()!.toPay) : '₹ —' }}</p>
       <p class="trl-note">{{ sumLine() }}</p>
+      @if (quote()?.gst) { <p class="trl-note">With {{ quote()!.gstPercent }}% GST of {{ money(quote()!.gst) }}.</p> }
       <dl class="trl-sumcard-list">
         @if (temporary()) {
           <dt>Stall</dt><dd>{{ temp.tradeName || 'Not named' }}</dd>
@@ -259,7 +288,7 @@
           <dt>Trade</dt><dd>{{ trade()?.name || 'Not chosen' }}</dd>
           <dt>Valid to</dt><dd>{{ quote() ? date(quote()!.validTo) : (setup() ? date(setup()!.yearEnds) : '') }}</dd>
         }
-        <dt>Issued</dt><dd>{{ quote() ? (quote()!.instant ? 'When you pay' : 'Within ' + quote()!.decideDays + ' days, after you pay') : '—' }}</dd>
+        <dt>Issued</dt><dd>{{ quote() ? (quote()!.instant ? 'When you pay' : 'Decided within ' + quote()!.decideDays + ' days, then issued when you pay') : '—' }}</dd>
       </dl>
       @if (setup()?.feeSource === 'SAMPLE') { <p class="trl-note">Sample rates, for review.</p> }
     </aside>

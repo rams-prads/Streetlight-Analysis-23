@@ -1,13 +1,16 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { TrlAccess, TrlMobileUnit, TrlVendingSummary, TrlVendorRow, TrlZone } from '../../../../core/models/trl.model';
 import { TrlService } from '../../../../core/services/trl.service';
+import { IconComponent } from '../../../../shared/components/icon/icon.component';
 import { dateText } from '../../../../shared/format/pj-format';
+import { Ask, AskDialogComponent } from '../../../../shared/register';
 import {
   EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent, PjPage, PjRegister, PjTone, SkeletonRowsComponent,
   TagComponent,
 } from '../../../../shared/ui';
 import { TrlUnitComponent } from '../../dialogs/unit/trl-unit.component';
 import { TrlVendorComponent } from '../../dialogs/vendor/trl-vendor.component';
+import { surveyAsk } from '../../trl-steps';
 
 const VIEWS = [
   { key: 'CERTIFIED', label: 'Certified', noun: ['certified vendor', 'certified vendors'] },
@@ -17,44 +20,22 @@ const VIEWS = [
 ] as const;
 
 /**
- * Vendors and the committee (TRL-T22, T24, T25): the survey in one bar, the register of vendors opening to each ID card, food
- * trucks and night markets with their gas checks, and the Town Vending Committee with what it decided.
+ * Vendors (TRL-T22, T24, T25): the register of vendors opening to each ID card, counting one in the street with a photo and the
+ * place, the survey in one bar, and food trucks and night markets with their gas checks.
  */
 @Component({
   selector: 'app-trl-vend-people',
   standalone: true,
-  imports: [EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent, SkeletonRowsComponent, TagComponent,
+  imports: [AskDialogComponent, IconComponent, EmptyStateComponent, ErrorStateComponent, FieldComponent, FilterBarComponent, PaginationComponent, SkeletonRowsComponent, TagComponent,
     TrlVendorComponent, TrlUnitComponent],
   template: `
     <div class="trl-ren">
       <div class="trl-record-main">
-        <section class="trl-card" aria-labelledby="trl-survey-h">
-          <div class="trl-card-head">
-            <h2 id="trl-survey-h" class="trl-h">Survey of street vendors, {{ summary().surveyYear }}</h2>
-            <span class="trl-note">Once every five years; the next in {{ summary().nextSurvey }}</span>
-          </div>
-          <p class="trl-note">{{ n(summary().counted) }} vendors were counted. Each certified vendor holds a certificate of vending and an ID card; the rest wait in order for a spot.</p>
-          <div class="trl-survey" role="img" [attr.aria-label]="surveySpoken()">
-            <i class="ok" [style.flex]="summary().certified"></i><i class="wait" [style.flex]="summary().waiting"></i><i class="none" [style.flex]="summary().notEligible"></i>
-          </div>
-          <ul class="trl-survey-keys">
-            <li><i class="ok"></i>Certified<b>{{ n(summary().certified) }}</b></li>
-            <li><i class="wait"></i>Waiting for a spot<b>{{ n(summary().waiting) }}</b></li>
-            <li><i class="none"></i>Not eligible<b>{{ n(summary().notEligible) }}</b></li>
-          </ul>
-          <div class="trl-grid2">
-            <dl class="pj-summary trl-tight">
-              @for (k of summary().byKind; track k.kind) { <div class="pj-summary-row"><dt>{{ k.text }}</dt><dd>{{ n(k.count) }}</dd></div> }
-            </dl>
-            <dl class="pj-summary trl-tight">
-              @for (g of summary().groups; track g.label) { <div class="pj-summary-row"><dt>{{ g.label }}</dt><dd>{{ n(g.count) }}</dd></div> }
-            </dl>
-          </div>
-        </section>
-
         @let r = vendors;
         <section class="ptx-register" aria-labelledby="trl-vendors-h">
-          <h2 id="trl-vendors-h" class="trl-h">Vendors</h2>
+          <div class="trl-card-head"><h2 id="trl-vendors-h" class="trl-h">Vendors</h2>
+            @if (canCount()) { <button type="button" class="pj-btn pj-btn-main" (click)="asking.set(count(zones()))"><app-icon name="ri-add-line" [size]="18"></app-icon> Count a vendor</button> }</div>
+          @if (said()) { <p class="trl-done" role="status">{{ said() }}</p> }
           <div class="trl-quick" role="group" aria-label="Show">
             @for (v of views; track v.key) { <button type="button" [attr.aria-pressed]="view() === v.key" (click)="setView(v.key)">{{ v.label }}</button> }
           </div>
@@ -136,28 +117,34 @@ const VIEWS = [
       </div>
 
       <aside class="trl-record-side">
-        <section class="trl-card trl-next" aria-labelledby="trl-tvc-h">
-          <h2 id="trl-tvc-h" class="trl-h">Town Vending Committee</h2>
-          <dl class="pj-summary">
-            <div class="pj-summary-row"><dt>Members, chaired by the {{ summary().committee.chair || 'Commissioner' }}</dt><dd>{{ summary().committee.members }}</dd></div>
-            <div class="pj-summary-row"><dt>Elected by vendors</dt><dd>{{ summary().committee.vendorMembers }}, {{ summary().committee.vendorWomen }} women</dd></div>
-            @if (summary().committee.nextMeeting) { <div class="pj-summary-row"><dt>Next meeting</dt><dd>{{ date(summary().committee.nextMeeting) }}</dd></div> }
-            @if (summary().committee.lastAudit) { <div class="pj-summary-row"><dt>Last social audit</dt><dd>{{ date(summary().committee.lastAudit) }}</dd></div> }
-            @if (summary().committee.nextAudit) { <div class="pj-summary-row"><dt>Next social audit due</dt><dd>{{ date(summary().committee.nextAudit) }}</dd></div> }
-          </dl>
-        </section>
-        <section class="trl-card" aria-labelledby="trl-tvcd-h">
-          <h2 id="trl-tvcd-h" class="trl-h">What the committee decided</h2>
-          <ol class="trl-timeline">
-            @for (d of decisions(); track d.refNo) {
-              <li [class.warn]="d.kind === 'ZONE' || d.kind === 'RELOCATION'"><time [attr.datetime]="d.on">{{ date(d.on) }}</time>{{ d.text }}</li>
-            } @empty { <li>No decisions recorded yet.</li> }
-          </ol>
+        <section class="trl-card" aria-labelledby="trl-survey-h">
+          <div class="trl-card-head">
+            <h2 id="trl-survey-h" class="trl-h">Survey of street vendors, {{ summary().surveyYear }}</h2>
+            <span class="trl-note">Once every five years; the next in {{ summary().nextSurvey }}</span>
+          </div>
+          <p class="trl-note">{{ n(summary().counted) }} vendors were counted. Each certified vendor holds a certificate of vending and an ID card; the rest wait in order for a spot.</p>
+          <div class="trl-survey" role="img" [attr.aria-label]="surveySpoken()">
+            <i class="ok" [style.flex]="summary().certified"></i><i class="wait" [style.flex]="summary().waiting"></i><i class="none" [style.flex]="summary().notEligible"></i>
+          </div>
+          <ul class="trl-survey-keys">
+            <li><i class="ok"></i>Certified<b>{{ n(summary().certified) }}</b></li>
+            <li><i class="wait"></i>Waiting for a spot<b>{{ n(summary().waiting) }}</b></li>
+            <li><i class="none"></i>Not eligible<b>{{ n(summary().notEligible) }}</b></li>
+          </ul>
+          <div class="trl-grid2">
+            <dl class="pj-summary trl-tight">
+              @for (k of summary().byKind; track k.kind) { <div class="pj-summary-row"><dt>{{ k.text }}</dt><dd>{{ n(k.count) }}</dd></div> }
+            </dl>
+            <dl class="pj-summary trl-tight">
+              @for (g of summary().groups; track g.label) { <div class="pj-summary-row"><dt>{{ g.label }}</dt><dd>{{ n(g.count) }}</dd></div> }
+            </dl>
+          </div>
         </section>
       </aside>
     </div>
     <app-trl-vendor [open]="!!openNo()" [vendorNo]="openNo()" [tenantId]="access().tenantId" [permissions]="access().permissions" (closed)="openNo.set('')"
       (changed)="vendors.load(); changed.emit()" />
+    @if (asking(); as a) { <pj-ask [ask]="a" [api]="trl.forms" (closed)="counted($event)" /> }
     <app-trl-unit [open]="!!unit()" [unit]="unit()" [permissions]="access().permissions" (closed)="unit.set(null)" (changed)="units.load(); changed.emit()" />
   `,
 })
@@ -165,14 +152,16 @@ export class TrlVendPeopleComponent implements OnInit {
   readonly access = input.required<TrlAccess>();
   readonly summary = input.required<TrlVendingSummary>();
   readonly changed = output<void>();
-  private trl = inject(TrlService);
+  readonly trl = inject(TrlService);
+  readonly asking = signal<Ask | null>(null);
+  readonly said = signal('');
+  readonly count = surveyAsk;
+  readonly canCount = computed(() => this.access().permissions.includes('vending.enforce'));
   readonly views = VIEWS;
   readonly view = signal<string>('CERTIFIED');
   readonly openNo = signal('');
   readonly unit = signal<TrlMobileUnit | null>(null);
   readonly zones = signal<TrlZone[]>([]);
-  readonly decisions = signal<{ refNo: string; on: string; kind: string; text: string }[]>([]);
-  readonly date = dateText;
   readonly n = (v: number) => (v ?? 0).toLocaleString('en-IN');
   private zoneLabels: Record<string, string> = {};
   readonly vendors = new PjRegister<TrlVendorRow, { zone: string }>(
@@ -194,7 +183,15 @@ export class TrlVendPeopleComponent implements OnInit {
         this.zoneLabels = Object.fromEntries(p.items.map((z) => [z.code, z.name]));
       },
     });
-    this.trl.get<PjPage<{ refNo: string; on: string; kind: string; text: string }>>('/vending/decisions', { limit: 6 }).subscribe({ next: (p) => this.decisions.set(p.items) });
+  }
+
+  counted(r: { text: string; answer: { surveyNo: string } } | null): void {
+    this.asking.set(null);
+    if (!r) return;
+    this.said.set(r.text);
+    this.vendors.load();
+    this.changed.emit();
+    this.openNo.set(r.answer.surveyNo);
   }
 
   setView(key: string): void {

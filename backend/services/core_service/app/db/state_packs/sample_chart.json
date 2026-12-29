@@ -42,7 +42,7 @@
       "BUCKET:CURRENT": "4316001", "BUCKET:ARREAR": "4316001", "BUCKET:FEE": "4316001", "BUCKET:PENALTY": "4316002", "BUCKET:ADVANCE": "3504101",
       "MODE:CASH": "4501001", "MODE:CHEQUE": "4501002", "MODE:ONLINE": "4501003", "OPENING": "3101001", "REFUNDS_PAYABLE": "3508001", "SUSPENSE": "3509001",
       "AH-TRL-1101": "1402001", "AH-TRL-1102": "1402003", "AH-TRL-1201": "1402002", "AH-TRL-2101": "2701003", "AH-TRL-3402": "3504101",
-      "AH-TRL-3403": "3508001", "AH-TRL-1202": "1402004", "AH-TRL-1203": "1402005"
+      "AH-TRL-3403": "3508001", "AH-TRL-1202": "1402004", "AH-TRL-1203": "1402005", "AH-TRL-1104": "1402006", "AH-TRL-3301": "3503006"
     }},
     "UCH": {"fund": "GEN", "function": "REV", "bankHead": "4502101", "heads": {
       "BUCKET:CURRENT": "4317001", "BUCKET:ARREAR": "4317002", "BUCKET:FEE": "4317003", "BUCKET:PENALTY": "4317004", "BUCKET:ADVANCE": "3504101",
@@ -169,6 +169,7 @@
     ["1402003", "Temporary trade licence fees", "INCOME", "1400000", "", ""],
     ["1402004", "Penalties for trading without a licence", "INCOME", "1400000", "", ""],
     ["1402005", "Street vending fines", "INCOME", "1400000", "", ""],
+    ["1402006", "Fees for renewing certificates of vending", "INCOME", "1400000", "", ""],
     ["1403001", "Waste collection charges", "INCOME", "1400000", "", ""],
     ["1403002", "Street vending fees", "INCOME", "1400000", "", ""],
     ["1403003", "One-time waste pickup charges", "INCOME", "1400000", "", ""],
@@ -275,6 +276,7 @@
     ["3503003", "IGST payable", "LIABILITY", "3500000", "", "PAYABLE"],
     ["3503004", "GST collected on user charges, to be paid", "LIABILITY", "3500000", "", "PAYABLE"],
     ["3503005", "GST collected on planning fees, to be paid", "LIABILITY", "3500000", "", "PAYABLE"],
+    ["3503006", "GST collected on trade licence fees, to be paid", "LIABILITY", "3500000", "", "PAYABLE"],
     ["3504101", "Advance received from taxpayers and consumers", "LIABILITY", "3500000", "", "ADVANCE"],
     ["3504102", "Water deposits billed and not yet held", "LIABILITY", "3500000", "", "DEPOSIT_CLEARING"],
     ["3504103", "Booking deposits billed and not yet held", "LIABILITY", "3500000", "", "DEPOSIT_CLEARING"],

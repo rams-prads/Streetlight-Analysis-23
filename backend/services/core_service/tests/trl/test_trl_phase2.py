@@ -153,7 +153,8 @@ async def scenario():
             mill_sheet = await api.get(f"/applications/{mill['applicationNo']}", OFFICER)
             mill_checks = {c["what"]: c for c in mill_sheet["checks"]}
             assert mill_checks["Fire NOC"]["state"] == "bad", "a Fire NOC is needed above 10,000 sq ft and was not given"
-            assert mill_checks["Udyam registration"]["state"] == "ok" and mill_sheet["working"]["concessionPercent"] == 50
+            assert mill_checks["Udyam registration"]["state"] == "wait", "the officer looks the number up"
+            assert mill_sheet["working"]["concessionPercent"] == 50
             assert mill_sheet["fee"] == 33000 and mill_sheet["channel"] == "SINGLE_WINDOW"
 
             hostel = next(x for x in tray if x["title"] == "Annapurna Ladies Hostel")

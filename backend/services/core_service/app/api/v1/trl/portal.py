@@ -24,13 +24,17 @@ from app.db.trl_models import (
 from app.schemas.trl import ApplicationIn, GstIn, LicenceClaim, PayIn, RegistrationIn, ResendIn
 
 from . import siting
-from .common import TrlContext, audit, get_setting, new_application_no, person_name, trl_context
+from .common import TrlContext, audit, get_setting, gst_on_fee, new_application_no, person_name, trl_context
 from .fees import schedule_on
 from .requirements import business_problem, documents_missing, evaluate
 from .licensing import (
-    GST, add_note, application_detail, application_row, certificate_of, clean_gstin, find_property, gstin_problem_here, issue_on_payment,
+    GST, add_note, application_detail, application_row, certificate_of, clean_gstin, due_on, find_property, gstin_problem_here, issue_on_payment,
     limit_days_of, needed_kinds, needs_of, property_facts, quote_fee, registration_kinds, road_from_address, working_of,
 )
+from app.db.trl_more_models import TrlEnterprise, TrlSpot
+from .ahead import ahead_view
+from .enterprise import _years_on, lets_of, read_enterprise
+from .publish import check_spot, floors_of, spot_of, spot_view
 from .uploads import document_path, store_upload, upload_exists
 
 router = APIRouter(prefix="/portal")
@@ -73,7 +77,8 @@ async def portal_setup(ctx: TrlContext = Depends(trl_context), db: AsyncSession 
         "name": await person_name(db, ctx.username), "today": now, "yearLabel": year_label(year), "yearEnds": year_end(year),
         "feeSource": schedule.source if schedule else "NONE", "roadBands": band_labels(rules) if rules.get("roadBands") else [],
         "minimumFee": rules.get("minimumFee", 0), "temporaryPerDay": rules.get("temporaryPerDay", 0), "msmePercent": rules.get("msmePercent", 0),
-        "msmeYears": rules.get("msmeYears", 0), "registrationKinds": await get_setting(db, ctx.tenant_id, "registrationKinds"),
+        "msmeYears": rules.get("msmeYears", 0), "registrationKinds": list((await registration_kinds(db, ctx.tenant_id)).values()),
+        "spotKinds": await get_setting(db, ctx.tenant_id, "spotKinds"), "enterprise": await get_setting(db, ctx.tenant_id, "enterprise"),
         "declarations": await get_setting(db, ctx.tenant_id, "declarations"), "temporary": await get_setting(db, ctx.tenant_id, "temporary"),
         "partArea": await get_setting(db, ctx.tenant_id, "partArea"),
         "constitutions": [{"code": k["code"], "name": k["name"]} for k in (await get_setting(db, ctx.tenant_id, "requirements")).get("constitutions") or []],
@@ -110,7 +115,7 @@ async def find_place(number: str = Query(..., min_length=3, max_length=60), ctx:
     if prop.id not in own:
         facts["totalDue"] = None  # the owner's dues are the owner's business
     site = await siting.site_of_property(db, ctx.tenant_id, prop, road_from_address(prop))
-    return {**facts, "yours": prop.id in own, "mobile": own[prop.id].mobile_number if prop.id in own else None, "roadName": road_from_address(prop),
+    return {**facts, "yours": prop.id in own, "mobile": own[prop.id].mobile_number if prop.id in own else None, "roadName": road_from_address(prop), "floorNos": await floors_of(db, prop.id),
             "site": {"road": site["road"], "landUse": site["landUse"]} if site else None}
 
 
@@ -143,7 +148,8 @@ async def quote(kind: str = Query("NEW"), category_id: Optional[str] = Query(Non
                 width: float = Query(0, ge=0, le=1000), units: int = Query(0, ge=0, le=10000), msme: bool = Query(False),
                 temp_from: Optional[datetime.date] = Query(None, alias="tempFrom"), temp_to: Optional[datetime.date] = Query(None, alias="tempTo"),
                 property_number: Optional[str] = Query(None, alias="propertyNumber", max_length=60), tenure: Optional[str] = Query(None),
-                constitution: Optional[str] = Query(None, max_length=20),
+                constitution: Optional[str] = Query(None, max_length=20), spot: Optional[str] = Query(None, max_length=20),
+                enterprise: Optional[str] = Query(None, max_length=20), scale: Optional[str] = Query(None, max_length=10), proved: bool = Query(False),
                 ctx: TrlContext = Depends(trl_context), db: AsyncSession = Depends(get_read_db)):
     """
     The fee as the trader fills in the form, shown as the sum, with what the application must satisfy at this size, on this
@@ -158,6 +164,8 @@ async def quote(kind: str = Query("NEW"), category_id: Optional[str] = Query(Non
         if cat is None:
             raise not_found("Choose a trade.")
         cls = await db.scalar(select(TrlTradeClass).where(TrlTradeClass.tenant_id == ctx.tenant_id, TrlTradeClass.code == cat.class_code))
+    lets = lets_of(await get_setting(db, ctx.tenant_id, "enterprise"), enterprise, scale, cat.risk if cat else None, proved)
+    msme = lets["concession"] if enterprise else msme
     w, schedule = await quote_fee(db, ctx.tenant_id, kind=kind, cls=cls, area=area, width=width, units=units, msme=msme,
                                   temp_from=temp_from, temp_to=temp_to)
     prop = await find_property(db, ctx.tenant_id, property_number or "") if property_number and kind != "TEMPORARY" else None
@@ -169,9 +177,10 @@ async def quote(kind: str = Query("NEW"), category_id: Optional[str] = Query(Non
         req["desk"].append(reason)
     probe = TrlApplication(tenant_id=ctx.tenant_id, kind=kind)
     days = await limit_days_of(db, probe, cat)
-    instant = kind == "NEW" and bool(cat and cat.is_general) and not req["desk"]
+    instant = kind == "NEW" and bool(cat and (cat.is_general or lets["ownWord"])) and not req["desk"]
     year = licence_year_of(today())
-    return {"working": working_of(w), "fee": float(w["total"]), "instant": instant, "decideDays": days,
+    percent, gst = await gst_on_fee(db, ctx.tenant_id, "TEMPORARY_FEE" if kind == "TEMPORARY" else "LICENCE_FEE", w["total"], spot)
+    return {"working": working_of(w), "fee": float(w["total"]), "gstPercent": float(percent), "gst": float(gst), "toPay": float(w["total"] + gst), "lets": lets, "instant": instant, "decideDays": days,
             "needs": req["registrations"], "documents": req["documents"], "blocks": req["blocks"], "deskReasons": req["desk"],
             "yearLabel": year_label(year), "validTo": temp_to if kind == "TEMPORARY" else year_end(year),
             "schedule": {"reference": schedule.reference, "source": schedule.source}}
@@ -192,7 +201,9 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
     ctx.require("portal.use")
     now = today()
     kinds = await registration_kinds(db, ctx.tenant_id)
-    cat = cls = prop = facts = None
+    cat = cls = prop = facts = spot = enterprise = None
+    lets = {"ownWord": False, "noVisitYears": 0, "concession": False}
+    msme = payload.is_msme
     if payload.kind == "TEMPORARY":
         if not (payload.activity or "").strip():
             raise bad_request("Say what the stall will sell.")
@@ -236,10 +247,17 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
             raise bad_request(f"Give the number of {cls.unit or 'unit'}s.")
         if cls.basis == "AREA_ROAD" and payload.road_width_ft <= 0:
             raise bad_request("Give the width of the road in front, in feet.")
-        if payload.is_msme:
+        if payload.enterprise:
+            enterprise, lets = await read_enterprise(db, ctx.tenant_id, payload.enterprise, payload.udyam_no, cat.risk)
+            msme = lets["concession"]
+        elif payload.is_msme:
             problem = udyam_problem(payload.udyam_no)
             if problem:
                 raise bad_request(problem)
+        if payload.spot:
+            spot = await check_spot(db, ctx.tenant_id, prop.id, payload.spot)
+        if payload.kind == "PART_AREA" and spot is None:
+            raise bad_request("Say which part of the building the licence is for, and the floor it is on.")
         ward_id, door, road, width = prop.ward_id, prop.door_no, road_from_address(prop), float(payload.road_width_ft or 0)
 
     for doc in payload.documents:
@@ -279,7 +297,7 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
     req = await evaluate(db, ctx.tenant_id, kind=payload.kind, cat=cat, cls=cls, area=payload.area_sqft, units=payload.units,
                          tenure=payload.tenure if prop else None, constitution=payload.constitution if payload.kind != "TEMPORARY" else None,
                          prop=prop, facts=facts, site=site)
-    reason = await siting.width_reason(db, ctx.tenant_id, cls, payload.area_sqft, payload.units, payload.is_msme, width, site)
+    reason = await siting.width_reason(db, ctx.tenant_id, cls, payload.area_sqft, payload.units, msme, width, site)
     if reason:
         req["desk"].append(reason)
     if req["blocks"]:
@@ -289,6 +307,9 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
         raise bad_request("Attach " + (", ".join(absent[:-1]) + " and " + absent[-1] if len(absent) > 1 else absent[0]) + ".")
     instant = payload.kind == "NEW" and bool(cat and cat.is_general) and not req["desk"]
     missing = [r["name"] for r in req["registrations"] if r["kind"] not in given]
+    # a small enterprise or startup may be licensed on its own word; one that has not given every number goes to the desk instead
+    own_word = payload.kind == "NEW" and not instant and lets["ownWord"] and not req["desk"] and not missing
+    instant = instant or own_word
     if instant and missing:
         raise bad_request(f"This trade needs the {' and the '.join(missing)} before the licence can be issued. Give the number and end date.")
 
@@ -298,7 +319,7 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
         raise bad_request("Confirm each statement before sending the application.")
 
     w, schedule = await quote_fee(db, ctx.tenant_id, kind=payload.kind, cls=cls, area=payload.area_sqft, width=width, units=payload.units,
-                                  msme=payload.is_msme, temp_from=payload.temp_from, temp_to=payload.temp_to)
+                                  msme=msme, temp_from=payload.temp_from, temp_to=payload.temp_to)
     from .unlicensed import penalty_for
     penalty = await penalty_for(db, ctx.tenant_id, ward_id, door, road, prop.upin, w["total"]) if payload.kind == "NEW" and prop else None
     app = TrlApplication(
@@ -309,13 +330,17 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
         road_name=road, road_width_ft=width, area_sqft=payload.area_sqft if cls is None or cls.basis != "PER_UNIT" else 0,
         units=payload.units if cls is not None and cls.basis == "PER_UNIT" else 0, place_note=(payload.place_note or "").strip() or None,
         ptx_property_id=prop.id if prop else None, property_upin=prop.upin if prop else None, tenure=payload.tenure if prop else None,
-        is_msme=payload.is_msme, udyam_no=(payload.udyam_no or "").strip().upper() or None if payload.is_msme else None,
+        is_msme=msme, udyam_no=(enterprise["udyam_no"] if enterprise else (payload.udyam_no or "").strip().upper() or None if msme else None),
         temp_from=payload.temp_from if payload.kind == "TEMPORARY" else None, temp_to=payload.temp_to if payload.kind == "TEMPORARY" else None,
         fee=w["total"] + (penalty["amount"] if penalty else 0), working_json=dumps(working_of(w)), schedule_id=schedule.id,
         documents_json=dumps([{"name": d.name.strip(), "ref": d.ref, **({"code": d.code} if d.code else {})} for d in payload.documents]), declarations_json=dumps(statements),
         received_on=now, submitted_by=ctx.username)
     db.add(app)
     await db.flush()
+    if spot:
+        db.add(TrlSpot(tenant_id=ctx.tenant_id, application_id=app.id, **spot))
+    if enterprise:
+        db.add(TrlEnterprise(tenant_id=ctx.tenant_id, application_id=app.id, **enterprise, self_certified=own_word, no_visits_until=_years_on(now, lets["noVisitYears"]) if lets["noVisitYears"] else None))
     if cls is not None and cls.basis == "AREA_ROAD":
         await siting.keep_road(db, ctx.tenant_id, "APPLICATION", app.id, app.application_no, app.ward_id, road, width, site)
     if penalty:
@@ -334,7 +359,8 @@ async def apply(payload: ApplicationIn, ctx: TrlContext = Depends(trl_context), 
                        text=f"Received through the portal. A decision is due by {app.due_on:%d %b %Y}.")
     audit(db, ctx, "APPLY", "application", app.id, None, {"no": app.application_no, "kind": app.kind, "status": app.status, "fee": float(app.fee)})
     await db.commit()
-    fee = f"₹{int(app.fee):,}"
+    to_pay = (await due_on(db, app))["toPay"]
+    fee = f"₹{to_pay:,.0f}" if to_pay == to_pay.to_integral_value() else f"₹{to_pay:,.2f}"
     extra = (f"The fee includes a one-time penalty of ₹{int(penalty['amount']):,}, {penalty['percent']}% of the year's fee, for trading here "
              f"without a licence. " if penalty else "")
     message = extra + (f"Pay {fee} and your licence is issued at once." if instant
@@ -442,13 +468,14 @@ async def my_licences(search: Optional[str] = Query(None), skip: int = Query(0, 
                       "place": ", ".join(x for x in (est.door_no, est.road_name, f"Ward {ward.ward_number}, {ward.ward_name}" if ward else None) if x),
                       "fee": float(this_year.fee) if this_year else None, "paid": float(this_year.paid) if this_year else 0.0,
                       "lateFee": float(this_year.late_fee) if this_year and this_year.paid else 0.0, "yearLabel": year_label(year), "year": year,
-                      "renewal": {"canRenew": quote["canRenew"], "total": quote.get("total"), "latePercent": quote.get("latePercent"),
+                      "spot": await spot_view(db, ctx.tenant_id, await spot_of(db, est.id)), **await ahead_view(db, est),
+                      "renewal": {"canRenew": quote["canRenew"], "total": quote.get("total"), "years": len(quote.get("choices") or []), "latePercent": quote.get("latePercent"),
                                   "yearLabel": quote.get("yearLabel"), "reason": quote.get("reason")},
                       "petition": {"caseNo": petition.case_no, "status": petition.status, "decision": petition.decision} if petition else None,
                       "openChange": open_change,
                       # as the licence stands, so a change starts from it
                       "categoryId": est.category_id, "areaSqft": est.area_sqft, "units": est.units, "roadWidthFt": est.road_width_ft,
-                      "ownerName": est.owner_name, "gstin": gst.get(est.id)})
+                      "ownerName": est.owner_name, "propertyUpin": est.property_upin, "gstin": gst.get(est.id)})
     return page(items, total, skip, limit)
 
 

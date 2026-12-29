@@ -1,7 +1,7 @@
 import { PjTone } from '../../shared/ui';
 import { dateText, moneyWhole } from '../../shared/format/pj-format';
 import {
-  TrlAppStatus, TrlBasis, TrlCategory, TrlCheckState, TrlClock, TrlRisk, TrlStatus, TrlTradeRow, TrlWorking, TrlYear,
+  TrlAppStatus, TrlBasis, TrlCategory, TrlCheckState, TrlClock, TrlLets, TrlRisk, TrlStatus, TrlTradeRow, TrlWorking, TrlYear,
 } from '../../core/models/trl.model';
 
 export { errorText } from '../property-tax/ptx-utils';
@@ -130,6 +130,17 @@ export function penaltyText(steps: { withinDays?: number; percent: number }[]): 
 /** "Women" becomes "women" inside a sentence, but "SC and ST vendors" keeps its capitals. */
 export function inSentence(label: string): string {
   return /^[A-Z]{2}/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+/** What a small enterprise or a startup is let off, in one sentence; empty when nothing. */
+export function letsText(l: TrlLets, atOnce: boolean, percent: number): string {
+  const said = [
+    ...(atOnce ? ['the licence is issued the moment you pay, on your own word'] : []),
+    ...(l.noVisitYears ? [`there are no routine visits for the first ${l.noVisitYears === 1 ? 'year' : `${l.noVisitYears} years`}`] : []),
+    ...(l.concession && percent ? [`the fee is ${percent}% less`] : []),
+  ];
+  if (!said.length) return '';
+  return `With this number, ${said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0]}.`;
 }
 
 const BASE36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';

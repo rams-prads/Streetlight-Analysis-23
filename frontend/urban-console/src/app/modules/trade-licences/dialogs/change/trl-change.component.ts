@@ -1,14 +1,15 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TrlApplication, TrlChangeQuote, TrlMyLicence, TrlPlace, TrlPortalTrade } from '../../../../core/models/trl.model';
+import { TrlApplication, TrlChangeQuote, TrlMyLicence, TrlPlace, TrlPortalTrade, TrlSpotGiven, TrlSpotKind } from '../../../../core/models/trl.model';
 import { TrlService } from '../../../../core/services/trl.service';
-import { moneyWhole } from '../../../../shared/format/pj-format';
 import { ConfirmationComponent, FieldComponent, PjPage, SidePanelComponent } from '../../../../shared/ui';
+import { TrlSpotComponent, spotProblem } from '../../shared/trl-spot.component';
+import { rupees } from '../../shared/trl-total.component';
 import { errorText } from '../../trl-utils';
 
 type Kind = 'CHANGE' | 'SHIFT' | 'SURRENDER';
 const KINDS: { kind: Kind; title: string; text: string }[] = [
-  { kind: 'CHANGE', title: 'Change the trade, the area, the name or the owner', text: 'Decided within 7 days. Only a higher fee this year is asked for.' },
+  { kind: 'CHANGE', title: 'Change the trade, area, floor, name or owner', text: 'Decided within 7 days. Only a higher fee this year is asked for.' },
   { kind: 'SHIFT', title: 'Move to another place', text: 'Decided within 7 days. The licence keeps its number.' },
   { kind: 'SURRENDER', title: 'Close the trade and give up the licence', text: 'Done within 3 days. A part year is not refunded.' },
 ];
@@ -20,7 +21,7 @@ const KINDS: { kind: Kind; title: string; text: string }[] = [
 @Component({
   selector: 'app-trl-change',
   standalone: true,
-  imports: [FormsModule, ConfirmationComponent, FieldComponent, SidePanelComponent],
+  imports: [FormsModule, ConfirmationComponent, FieldComponent, SidePanelComponent, TrlSpotComponent],
   template: `
     <pj-side-panel class="trl-wide-panel" [open]="open()" heading="Change, move or close" (closed)="closed.emit()">
       @if (sent(); as s) {
@@ -49,6 +50,7 @@ const KINDS: { kind: Kind; title: string; text: string }[] = [
               }
               <pj-field label="Owner or partners" hint="As they will appear on the licence"><input class="pj-input" name="owner" maxlength="150" [(ngModel)]="form.ownerName" /></pj-field>
             </div>
+            @if (part() || floors().length > 1) { <app-trl-spot [kinds]="spotKinds()" [floors]="floors()" [part]="part()" [(value)]="spot" /> }
           } @else if (kind() === 'SHIFT') {
             <pj-field label="Property number of the new place" hint="From its property tax bill">
               <div class="trl-inline">
@@ -62,6 +64,7 @@ const KINDS: { kind: Kind; title: string; text: string }[] = [
                 <pj-field label="Area used there, in sq ft"><input class="pj-input short" type="number" min="1" name="sarea" [(ngModel)]="form.area" (ngModelChange)="requote()" /></pj-field>
                 <pj-field label="Width of the road in front, in feet"><input class="pj-input short" type="number" min="1" name="swidth" [(ngModel)]="form.width" (ngModelChange)="requote()" /></pj-field>
               </div>
+              @if (part() || floors().length > 1) { <app-trl-spot [kinds]="spotKinds()" [floors]="floors()" [part]="part()" [(value)]="spot" /> }
               @if (!p.yours) {
                 <label class="pj-btn pj-btn-secondary trl-file-btn">Attach the rent agreement and the owner's consent<input type="file" accept=".pdf,image/*" multiple (change)="attach($event)" /></label>
                 @if (docs().length) { <ul class="trl-doc-list">@for (d of docs(); track d.ref) { <li>{{ d.name }}</li> }</ul> }
@@ -103,7 +106,12 @@ export class TrlChangeComponent {
   readonly sent = signal<{ application: TrlApplication; message: string } | null>(null);
   readonly busy = signal(false);
   readonly problem = signal('');
-  readonly money = moneyWhole;
+  readonly money = rupees;
+  readonly spotKinds = signal<TrlSpotKind[]>([]);
+  readonly spot = signal<TrlSpotGiven | null>(null);
+  readonly floors = signal<number[]>([]);
+  /** The licence is for a part of a building, such as an ATM or a tower. */
+  readonly part = computed(() => !!this.licence()?.spot && this.licence()!.spot!.kind !== 'WHOLE');
   readonly today = signal(new Date().toISOString().slice(0, 10));
   form = { categoryId: '', tradeName: '', area: null as number | null, units: null as number | null, width: null as number | null, ownerName: '',
            propertyNumber: '', closeFrom: '', note: '' };
@@ -129,6 +137,8 @@ export class TrlChangeComponent {
         this.form = { categoryId: l.categoryId, tradeName: l.name, area: l.areaSqft, units: l.units, width: l.roadWidthFt, ownerName: l.ownerName,
                       propertyNumber: '', closeFrom: this.today(), note: '' };
         this.formCategory.set(l.categoryId);
+        this.home(l);
+        if (!this.spotKinds().length) this.trl.get<{ spotKinds: TrlSpotKind[] }>('/portal/setup').subscribe((s) => this.spotKinds.set(s.spotKinds));
         this.trl.get<PjPage<TrlPortalTrade>>('/portal/trades', { limit: 100 }).subscribe((p) => {
           this.trades.set(p.items);
           // a trade no longer offered on the portal falls back to the list's own choice
@@ -139,8 +149,16 @@ export class TrlChangeComponent {
     });
   }
 
+  /** The floors of the building the licence is in now, and the place it has there. */
+  private home(l: TrlMyLicence): void {
+    this.floors.set([]);
+    this.spot.set(l.spot ? { kind: l.spot.kind, floorNo: l.spot.floorNo, onRoof: l.spot.onRoof } : null);
+    if (l.propertyUpin) this.trl.get<TrlPlace>('/portal/property', { number: l.propertyUpin }).subscribe({ next: (p) => this.floors.set(p.floorNos ?? []), error: () => undefined });
+  }
+
   setKind(k: Kind): void {
     this.kind.set(k);
+    if (k === 'CHANGE') this.home(this.licence()!);
     this.quote.set(null);
     this.problem.set('');
     if (k !== 'SURRENDER') this.requote();
@@ -152,6 +170,8 @@ export class TrlChangeComponent {
     this.trl.get<TrlPlace>('/portal/property', { number: no }).subscribe({
       next: (p) => {
         this.place.set(p);
+        this.floors.set(p.floorNos ?? []);
+        this.spot.set(this.part() ? { kind: this.licence()!.spot!.kind, onRoof: this.licence()!.spot!.onRoof, floorNo: null } : null);
         this.problem.set('');
       },
       error: (e) => this.problem.set(errorText(e)),
@@ -186,7 +206,9 @@ export class TrlChangeComponent {
     if (!l) return;
     if (this.form.note.trim().length < 10) return this.problem.set('Say what changes and why, in a sentence or two.');
     const k = this.kind();
-    const body: Record<string, unknown> = { kind: k, note: this.form.note.trim(), documents: this.docs() };
+    const place = k === 'SURRENDER' ? '' : spotProblem(this.spot(), this.part());
+    if (place) return this.problem.set(place);
+    const body: Record<string, unknown> = { kind: k, spot: k === 'SURRENDER' ? null : this.spot(), note: this.form.note.trim(), documents: this.docs() };
     if (k === 'CHANGE') {
       Object.assign(body, { categoryId: this.form.categoryId || null, tradeName: this.form.tradeName.trim() || null, ownerName: this.form.ownerName.trim() || null,
                             areaSqft: this.form.area || null, units: this.form.units || null });

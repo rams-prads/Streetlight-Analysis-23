@@ -6,7 +6,7 @@ import { TrlService } from '../../../../core/services/trl.service';
 import { IconComponent } from '../../../../shared/components/icon/icon.component';
 import { dateText, moneyWhole } from '../../../../shared/format/pj-format';
 import { ConfirmationComponent, FieldComponent, PjTone, SidePanelComponent, SkeletonComponent, TagComponent } from '../../../../shared/ui';
-import { SOURCE_ICON, errorText, penaltyText } from '../../trl-utils';
+import { SOURCE_ICON, errorText, inSentence, penaltyText } from '../../trl-utils';
 
 /**
  * One place that may be trading without a licence (TRL-T13): which of the five records agree and what each says, the
@@ -61,7 +61,7 @@ import { SOURCE_ICON, errorText, penaltyText } from '../../trl-utils';
           <h3 class="trl-h3">If it is a trade</h3>
           <p>
             @if (k.estimate; as e) {
-              A licence for {{ e.trade.toLowerCase() }} here costs about <b>{{ money(e.fee) }}</b> a year, on the {{ e.areaSqft.toLocaleString('en-IN') }} sq ft
+              A licence for {{ inSentence(e.trade) }} here costs about <b>{{ money(e.fee) }}</b> a year, on the {{ e.areaSqft.toLocaleString('en-IN') }} sq ft
               Property Tax records for trade use.
             } @else {
               The fee is worked out on the trade and the area found at the visit.
@@ -114,6 +114,7 @@ export class TrlEvidenceComponent {
   readonly problem = signal('');
   readonly closedMsg = signal('');
   readonly icon = SOURCE_ICON;
+  readonly inSentence = inSentence;
   readonly money = moneyWhole;
   readonly date = dateText;
   reason = '';

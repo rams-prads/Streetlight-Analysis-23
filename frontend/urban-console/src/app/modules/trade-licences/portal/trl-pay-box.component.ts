@@ -1,9 +1,9 @@
 import { Component, inject, input, output, signal } from '@angular/core';
 import { TrlPaid } from '../../../core/models/trl.model';
 import { TrlService } from '../../../core/services/trl.service';
-import { moneyWhole } from '../../../shared/format/pj-format';
 import { ConfirmationComponent } from '../../../shared/ui';
 import { TrlCertificateComponent } from '../shared/trl-certificate.component';
+import { rupees } from '../shared/trl-total.component';
 import { GrvRateComponent } from '../../grievance/parts/grv-rate.component';
 import { errorText } from '../trl-utils';
 
@@ -50,6 +50,8 @@ export class TrlPayBoxComponent {
   readonly applicationNo = input<string>('');
   readonly path = input<string>('');
   readonly amount = input.required<number>();
+  /** Licence years paid for together, for a renewal. */
+  readonly years = input(1);
   /** What is paid for, named in the confirmation. */
   readonly title = input<string>('');
   readonly doneHeading = input<string>('Your licence is issued');
@@ -60,14 +62,14 @@ export class TrlPayBoxComponent {
   readonly busy = signal(false);
   readonly problem = signal('');
   readonly paid = signal<TrlPaid | null>(null);
-  readonly money = moneyWhole;
+  readonly money = rupees;
   private key = crypto.randomUUID();
 
   pay(): void {
     this.busy.set(true);
     this.problem.set('');
     const path = this.path() || `/portal/applications/${encodeURIComponent(this.applicationNo())}/pay`;
-    this.trl.post<TrlPaid>(path, { mode: this.mode(), idempotencyKey: this.key }).subscribe({
+    this.trl.post<TrlPaid>(path, { mode: this.mode(), idempotencyKey: this.key, ...(this.years() > 1 ? { years: this.years() } : {}) }).subscribe({
       next: (p) => {
         this.busy.set(false);
         this.paid.set(p);

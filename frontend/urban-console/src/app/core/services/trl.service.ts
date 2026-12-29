@@ -6,6 +6,7 @@ import { KeycloakAuthService } from './keycloak.service';
 import { environment } from '../../../environments/environment';
 import { TrlAccess, TrlCategory, TrlClass, TrlWard } from '../models/trl.model';
 import { PjPage } from '../../shared/ui/register';
+import type { RegisterApi } from '../../shared/register';
 
 /**
  * Module 5 (TRL) API client, the same shape as Property Tax, Water and Finance: bearer token, X-Tenant-ID and X-Sub-Tenant-ID
@@ -60,6 +61,12 @@ export class TrlService {
   remove<T = any>(path: string): Observable<T> {
     return this.track(this.http.delete<T>(`${this.baseUrl}${path}`, { headers: this.headers() }));
   }
+
+  /** This client as the shared lists and forms use it; a form says where its photos go. */
+  readonly forms: RegisterApi = {
+    get: (path, query) => this.get(path, query), post: (path, body) => this.post(path, body), put: (path, body) => this.put(path, body),
+    upload: (blob, name, to) => this.upload(new File([blob], name, { type: blob.type }), to || undefined),
+  };
 
   /** Sends a file (a photo or a PDF), for an application or an inspection report; the answer names it by a reference. */
   upload(file: File, path = '/portal/uploads'): Observable<{ ref: string; fileName: string; sizeBytes: number }> {

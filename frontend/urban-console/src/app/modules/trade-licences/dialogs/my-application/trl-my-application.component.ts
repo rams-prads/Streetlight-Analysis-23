@@ -2,10 +2,11 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { FormsModule } from '@angular/forms';
 import { TrlApplication, TrlPaid } from '../../../../core/models/trl.model';
 import { TrlService } from '../../../../core/services/trl.service';
-import { dateText, moneyWhole } from '../../../../shared/format/pj-format';
+import { dateText } from '../../../../shared/format/pj-format';
 import { SidePanelComponent, SkeletonComponent, TagComponent } from '../../../../shared/ui';
 import { TrlPayBoxComponent } from '../../portal/trl-pay-box.component';
 import { TrlSumComponent } from '../../shared/trl-sum.component';
+import { TrlTotalComponent, rupees } from '../../shared/trl-total.component';
 import { appStatusOf, errorText } from '../../trl-utils';
 
 /**
@@ -15,7 +16,7 @@ import { appStatusOf, errorText } from '../../trl-utils';
 @Component({
   selector: 'app-trl-my-application',
   standalone: true,
-  imports: [FormsModule, SidePanelComponent, SkeletonComponent, TagComponent, TrlPayBoxComponent, TrlSumComponent],
+  imports: [FormsModule, SidePanelComponent, SkeletonComponent, TagComponent, TrlPayBoxComponent, TrlSumComponent, TrlTotalComponent],
   template: `
     <pj-side-panel class="trl-wide-panel" [open]="open()" [heading]="app()?.title || 'Application ' + applicationNo()" (closed)="closed.emit()">
       @if (app()) { <pj-tag pjPanelTag [tone]="status().tone">{{ status().text }}</pj-tag> }
@@ -25,7 +26,9 @@ import { appStatusOf, errorText } from '../../trl-utils';
           <p class="trl-now-line">{{ nextStep() }}</p>
           @if (a.working; as w) {
             <app-trl-sum [working]="w" [className]="a.kind === 'TEMPORARY' ? 'Temporary stall' : a.tradeClass ? 'Class ' + a.tradeClass.code : ''" [unit]="a.tradeClass?.unit ?? null" [answer]="'Fee'" />
+            @if (a.gst) { <app-trl-total [fee]="a.fee" [gst]="a.gst" [gstPercent]="a.gstPercent" /> }
           }
+          @if (a.enterprise; as e) { <p class="trl-note">{{ e.kindName }}@if (e.number) {, <span class="pj-mono">{{ e.number }}</span>}: {{ e.checkText }}.</p> }
           @if (a.conditions.length) {
             <h3 class="trl-h3">Conditions on the licence</h3>
             <ol class="trl-steps">@for (c of a.conditions; track $index) { <li>{{ c }}</li> }</ol>
@@ -36,7 +39,7 @@ import { appStatusOf, errorText } from '../../trl-utils';
           }
 
           @if (a.status === 'PAYMENT_DUE') {
-            <app-trl-pay-box [applicationNo]="a.applicationNo" [amount]="a.fee" (done)="onPaid($event)" />
+            <app-trl-pay-box [applicationNo]="a.applicationNo" [amount]="a.toPay ?? a.fee" (done)="onPaid($event)" />
           } @else if (a.status === 'RETURNED') {
             <form class="pj-form-stack" (submit)="$event.preventDefault(); resend()" novalidate>
               <label class="pj-field-label" for="trl-answer">Your answer</label>
@@ -80,7 +83,7 @@ export class TrlMyApplicationComponent {
   readonly nextStep = computed(() => {
     const a = this.app();
     if (!a) return '';
-    const fee = moneyWhole(a.fee);
+    const fee = rupees(a.toPay ?? a.fee);
     switch (a.status) {
       case 'PAYMENT_DUE':
         return a.decidedOn ? `Approved on ${dateText(a.decidedOn)}. Pay ${fee} and the licence is issued at once.` : `Pay ${fee} and the licence is issued at once.`;

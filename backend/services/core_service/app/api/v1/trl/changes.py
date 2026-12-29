@@ -19,6 +19,7 @@ from app.db.session import get_read_db, get_write_db
 from app.db.trl_models import (
     TrlApplication, TrlCase, TrlChangeRequest, TrlCitizenLink, TrlEstablishment, TrlLicenceYear, TrlTradeCategory, TrlTradeClass,
 )
+from app.db.trl_more_models import TrlSpot
 from app.schemas.trl import ChangeIn, PayIn, PetitionIn
 
 from .common import TrlContext, audit, get_setting, new_application_no, new_case_no, trl_context
@@ -26,6 +27,7 @@ from .fees import schedule_on
 from .licensing import (
     CHANGE_KINDS, add_note, application_detail, certificate_of, find_property, limit_days_of, property_facts, road_from_address,
 )
+from .publish import check_spot, spot_of
 from .renewals import renew, renewal_quote
 from .uploads import upload_exists
 
@@ -65,7 +67,7 @@ async def renew_online(licence_no: str, payload: PayIn, ctx: TrlContext = Depend
     ctx.require("portal.use")
     est = await own_licence(db, ctx, licence_no, lock=True)
     result = await renew(db, est, actor=ctx.username, mode=payload.mode, channel="PORTAL", idempotency_key=payload.idempotency_key,
-                         gateway_txn_id=f"SAMPLE-{uuid.uuid4().hex[:12].upper()}")
+                         gateway_txn_id=f"SAMPLE-{uuid.uuid4().hex[:12].upper()}", years=payload.years)
     audit(db, ctx, "RENEW", "establishment", est.id, None, result)
     await db.commit()
     return {**result, "certificate": await certificate_of(db, ctx.tenant_id, est=est)}
@@ -141,7 +143,7 @@ async def ask_change(licence_no: str, payload: ChangeIn, ctx: TrlContext = Depen
     before = await _snapshot(db, est)
     place = {"ward_id": est.ward_id, "door_no": est.door_no, "road_name": est.road_name, "road_width_ft": est.road_width_ft,
              "ptx_property_id": est.ptx_property_id, "property_upin": est.property_upin, "tenure": None}
-    close_from = None
+    close_from = spot = None
     if payload.kind == "SURRENDER":
         close_from = payload.close_from or now
         if close_from > now or close_from < now - datetime.timedelta(days=30):
@@ -164,15 +166,21 @@ async def ask_change(licence_no: str, payload: ChangeIn, ctx: TrlContext = Depen
             place = {"ward_id": prop.ward_id, "door_no": prop.door_no, "road_name": road_from_address(prop),
                      "road_width_ft": payload.road_width_ft or est.road_width_ft, "ptx_property_id": prop.id, "property_upin": prop.upin,
                      "tenure": payload.tenure}
+            spot = await check_spot(db, ctx.tenant_id, prop.id, payload.spot) if payload.spot else None
             if payload.area_sqft and facts["builtSqft"] and payload.area_sqft > facts["builtSqft"]:
                 raise bad_request(f"The area cannot be more than the {facts['builtSqft']:,} sq ft built at the new place.")
+        elif payload.spot:
+            spot = await check_spot(db, ctx.tenant_id, est.ptx_property_id, payload.spot)
+            here = await spot_of(db, est.id)
+            if here is not None and (here.kind, here.on_roof, here.floor_no) == (spot["kind"], spot["on_roof"], spot["floor_no"]):
+                spot = None
         cat, cls, w, schedule, paid, fee = await _quote(db, est, category_id=payload.category_id, area=payload.area_sqft, units=payload.units,
                                                         width=place["road_width_ft"])
         trade_name, owner = (payload.trade_name or est.name).strip(), (payload.owner_name or est.owner_name).strip()
         after = {"tradeName": trade_name, "categoryId": cat.id, "trade": cat.name, "areaSqft": w["quantity"] if cls.basis != "PER_UNIT" else est.area_sqft,
                  "units": w["quantity"] if cls.basis == "PER_UNIT" else est.units, "roadWidthFt": place["road_width_ft"], "ownerName": owner,
                  "propertyUpin": place["property_upin"], "place": before["place"] if payload.kind == "CHANGE" else None}
-        if payload.kind == "CHANGE" and all(after[k] == before[k] for k in ("tradeName", "categoryId", "areaSqft", "units", "ownerName")):
+        if payload.kind == "CHANGE" and spot is None and all(after[k] == before[k] for k in ("tradeName", "categoryId", "areaSqft", "units", "ownerName")):
             raise bad_request("Nothing is different from the licence as it is. Change the trade, the area, the name or the owner.")
         working, schedule_id = dumps(working_json(w)), schedule.id
     app = TrlApplication(
@@ -186,6 +194,8 @@ async def ask_change(licence_no: str, payload: ChangeIn, ctx: TrlContext = Depen
     db.add(app)
     await db.flush()
     app.due_on = due_date(now, await limit_days_of(db, app, cat))
+    if spot is not None:
+        db.add(TrlSpot(tenant_id=ctx.tenant_id, application_id=app.id, **spot))
     if payload.kind == "SHIFT":
         after["place"] = ", ".join(x for x in (app.door_no, app.road_name) if x)
     db.add(TrlChangeRequest(tenant_id=ctx.tenant_id, application_id=app.id, establishment_id=est.id, before_json=dumps(before),

@@ -68,6 +68,20 @@ class DocumentIn(CamelModel):
     code: Optional[str] = Field(None, pattern=r"^[A-Z_]{2,30}$")
 
 
+class SpotIn(CamelModel):
+    """Where in the building: WHOLE for an ordinary shop, or the code of what a part holds (SRS TRL-FR-002)."""
+    kind: str = Field("WHOLE", pattern=r"^[A-Z_]{2,20}$")
+    floor_no: Optional[int] = Field(None, ge=-3, le=100)
+    on_roof: bool = False
+
+
+class EnterpriseIn(CamelModel):
+    """An industry, small service business, startup, IT office or home business (TRL-FR-020)."""
+    kind: str = Field(..., pattern=r"^[A-Z_]{2,20}$")
+    scale: Optional[Literal["MICRO", "SMALL", "MEDIUM", "LARGE"]] = None
+    startup_no: Optional[str] = Field(None, max_length=40)
+
+
 class ApplicationIn(CamelModel):
     kind: Literal["NEW", "PART_AREA", "TEMPORARY"] = "NEW"
     category_id: Optional[str] = Field(None, max_length=36)
@@ -80,6 +94,8 @@ class ApplicationIn(CamelModel):
     units: int = Field(0, ge=0, le=10000)
     is_msme: bool = False
     udyam_no: Optional[str] = Field(None, max_length=40)
+    spot: Optional[SpotIn] = None
+    enterprise: Optional[EnterpriseIn] = None
     # the business's GST number (GSTIN), when it is registered for GST
     gstin: Optional[str] = Field(None, max_length=20)
     # what kind of business holds the licence, and its PAN
@@ -99,6 +115,7 @@ class ApplicationIn(CamelModel):
 class PayIn(CamelModel):
     mode: Literal["UPI", "CARD", "NETBANKING"]
     idempotency_key: str = Field(..., min_length=8, max_length=80)
+    years: int = Field(1, ge=1, le=5)  # a renewal may pay for several licence years where the city allows it
 
 
 class NoteIn(CamelModel):
@@ -132,6 +149,7 @@ class LicenceClaim(CamelModel):
 class CounterPayIn(CamelModel):
     mode: Literal["CASH", "UPI", "CARD"]
     idempotency_key: str = Field(..., min_length=8, max_length=80)
+    years: int = Field(1, ge=1, le=5)
 
 
 class DayCloseIn(CamelModel):
@@ -153,6 +171,7 @@ class ChangeIn(CamelModel):
     road_width_ft: Optional[float] = Field(None, gt=0, le=1000)
     property_number: Optional[str] = Field(None, max_length=60)
     tenure: Optional[Literal["OWN", "RENT"]] = None
+    spot: Optional[SpotIn] = None
     close_from: Optional[datetime.date] = None
     note: str = Field(..., min_length=10, max_length=1000)
     documents: List[DocumentIn] = Field(default_factory=list, max_length=12)

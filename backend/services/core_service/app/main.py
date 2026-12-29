@@ -144,6 +144,23 @@ async def _fire_jobs() -> None:
             logger.exception("Fire NOC jobs failed; trying again next time.")
 
 
+async def _trade_jobs() -> None:
+    """Every six hours: licences renewed or ended with their year, reminders before the last day, and other modules told again of what still waits."""
+    from sqlalchemy import select
+    from app.api.v1.trl import daily
+    from app.db.trl_models import TrlEstablishment
+    while True:
+        await asyncio.sleep(6 * 3600)
+        try:
+            async with AsyncSessionLocal() as session:
+                for tenant in (await session.execute(select(TrlEstablishment.tenant_id).distinct())).scalars().all():
+                    logger.info("Trade Licences jobs for %s: %s", tenant, await daily(session, tenant))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Trade Licences jobs failed; trying again next time.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Initializing Urban Core Service...")
@@ -288,8 +305,12 @@ async def lifespan(app: FastAPI):
     tpl_jobs = asyncio.create_task(_town_planning_jobs()) if os.getenv("TPL_AUTO_JOBS", "1") != "0" else None
     fnc_jobs = asyncio.create_task(_fire_jobs()) if os.getenv("FNC_AUTO_JOBS", "1") != "0" else None
 
+    trl_jobs = asyncio.create_task(_trade_jobs()) if os.getenv("TRL_AUTO_JOBS", "1") != "0" else None
+
     yield
 
+    if trl_jobs:
+        trl_jobs.cancel()
     if grv_jobs:
         grv_jobs.cancel()
     if bpm_jobs:

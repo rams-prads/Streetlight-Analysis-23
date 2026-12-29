@@ -4,26 +4,28 @@ import { TrlAccess, TrlVendingSummary } from '../../../../core/models/trl.model'
 import { TrlService } from '../../../../core/services/trl.service';
 import { ErrorStateComponent, SkeletonComponent } from '../../../../shared/ui';
 import { errorText } from '../../trl-utils';
+import { TrlVendCommitteeComponent } from './trl-vend-committee.component';
 import { TrlVendEnforceComponent } from './trl-vend-enforce.component';
 import { TrlVendPeopleComponent } from './trl-vend-people.component';
 import { TrlVendZonesComponent } from './trl-vend-zones.component';
 
-type Tab = 'zones' | 'people' | 'enforce';
+type Tab = 'zones' | 'people' | 'committee' | 'enforce';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'zones', label: 'Zones and lottery' },
-  { key: 'people', label: 'Vendors and committee' },
+  { key: 'people', label: 'Vendors' },
+  { key: 'committee', label: 'Committee and charter' },
   { key: 'enforce', label: 'Enforcement' },
 ];
 
 /**
- * Street vending (TRL-T22 to T26): one sentence on how many vend and how many the Act allows, then three tabs: the zones the
- * Town Vending Committee set and the lottery for their spots; the vendors, the committee, food trucks and night markets; and
- * enforcement in the street.
+ * Street vending (TRL-T22 to T26): one sentence on how many vend and how many the Act allows, then four tabs: the zones the
+ * Town Vending Committee set and the lottery for their spots; the vendors, food trucks and night markets; the committee,
+ * its meetings, audits and charter; and enforcement in the street.
  */
 @Component({
   selector: 'app-trl-vending',
   standalone: true,
-  imports: [ErrorStateComponent, SkeletonComponent, TrlVendZonesComponent, TrlVendPeopleComponent, TrlVendEnforceComponent],
+  imports: [ErrorStateComponent, SkeletonComponent, TrlVendZonesComponent, TrlVendPeopleComponent, TrlVendCommitteeComponent, TrlVendEnforceComponent],
   template: `
     @if (failed()) {
       <pj-error-state heading="We could not load street vending" [todo]="failed()" (retry)="load()" />
@@ -40,6 +42,7 @@ const TABS: { key: Tab; label: string }[] = [
         @switch (tab()) {
           @case ('zones') { <app-trl-vend-zones [access]="access()" [summary]="k" (changed)="load()" /> }
           @case ('people') { <app-trl-vend-people [access]="access()" [summary]="k" (changed)="load()" /> }
+          @case ('committee') { <app-trl-vend-committee [access]="access()" [summary]="k" (changed)="load()" /> }
           @case ('enforce') { <app-trl-vend-enforce [access]="access()" [summary]="k" [start]="start" (changed)="load()" /> }
         }
       </div>

@@ -410,6 +410,8 @@ async def seed_trl_data(db: AsyncSession) -> None:
     await seed_phase5(db)
     from app.db.trl_seed_desk import seed_gst
     await seed_gst(db)
+    from app.db.trl_seed_more import seed_more
+    await seed_more(db)
     await seed_module_posting(db, "TRL")
 
 

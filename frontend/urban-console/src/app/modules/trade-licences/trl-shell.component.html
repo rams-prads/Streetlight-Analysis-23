@@ -80,6 +80,9 @@
               @case ('unlicensed') { <app-trl-unlicensed [access]="a" /> }
               @case ('inspections') { <app-trl-inspections [access]="a" /> }
               @case ('vending') { <app-trl-vending [access]="a" /> }
+              @case ('enterprises') { <app-trl-enterprises [access]="a" (navigate)="go($event)" /> }
+              @case ('shared') { <app-trl-shared [access]="a" (navigate)="go($event)" /> }
+              @case ('options') { <app-trl-options [access]="a" /> }
               @case ('fees') { <app-trl-fees [access]="a" (navigate)="go($event)" /> }
               @case ('classes') { <app-trl-classes [access]="a" /> }
               @case ('reports') { <app-trl-reports [access]="a" (navigate)="go($event)" /> }

@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, input, output, signal } from '@ang
 import { TrlAccess, TrlApplicationRow, TrlMyLicence } from '../../../core/models/trl.model';
 import { TrlService } from '../../../core/services/trl.service';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
-import { dateText, moneyWhole } from '../../../shared/format/pj-format';
+import { dateText } from '../../../shared/format/pj-format';
 import { EmptyStateComponent, ErrorStateComponent, FilterBarComponent, PaginationComponent, PjPage, PjRegister, PjTone, SkeletonRowsComponent, TagComponent } from '../../../shared/ui';
 import { TrlCertificatePanelComponent } from '../dialogs/certificate-panel/trl-certificate-panel.component';
 import { TrlClaimComponent } from '../dialogs/claim/trl-claim.component';
@@ -12,6 +12,8 @@ import { TrlPayPanelComponent } from '../dialogs/pay-panel/trl-pay-panel.compone
 import { TrlRenewComponent } from '../dialogs/renew/trl-renew.component';
 import { TrlChangeComponent } from '../dialogs/change/trl-change.component';
 import { TrlPetitionComponent } from '../dialogs/petition/trl-petition.component';
+import { TrlAutoComponent } from '../dialogs/auto/trl-auto.component';
+import { rupees } from '../shared/trl-total.component';
 import { appStatusOf, clockText, statusOf } from '../trl-utils';
 
 /** The box on a card that says how it stands and what happens next, coloured by that. */
@@ -38,7 +40,7 @@ interface TrackStep {
   standalone: true,
   imports: [IconComponent, EmptyStateComponent, ErrorStateComponent, FilterBarComponent, PaginationComponent, SkeletonRowsComponent, TagComponent,
     TrlCertificatePanelComponent, TrlClaimComponent, TrlMyApplicationComponent, TrlPayPanelComponent, TrlRenewComponent, TrlChangeComponent,
-    TrlPetitionComponent, TrlGstComponent],
+    TrlPetitionComponent, TrlGstComponent, TrlAutoComponent],
   template: `
     <section class="trl-me-hero" aria-labelledby="trl-me-title">
       <div class="trl-me-hero-text">
@@ -56,7 +58,7 @@ interface TrackStep {
       </div>
       <div class="trl-me-hero-acts">
         <button type="button" class="pj-btn trl-btn-light trl-big" (click)="navigate.emit('apply')"><app-icon name="ri-add-line" [size]="20"></app-icon> Apply for a licence</button>
-        <button type="button" class="pj-btn trl-btn-ghost trl-big" (click)="claimOpen.set(true)"><app-icon name="ri-links-line" [size]="20"></app-icon> Add a licence you hold</button>
+        <button type="button" class="pj-btn trl-btn-ghost trl-big" (click)="claimOpen.set(true)"><app-icon name="ri-links-line" [size]="20"></app-icon> Add one you hold</button>
       </div>
     </section>
 
@@ -87,7 +89,7 @@ interface TrackStep {
               </div>
               <div class="trl-me-acts">
                 @if (x.status === 'PAYMENT_DUE') {
-                  <button type="button" class="pj-btn pj-btn-main trl-big" (click)="payNo.set(x.applicationNo)"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ money(x.fee) }}</button>
+                  <button type="button" class="pj-btn pj-btn-main trl-big" (click)="payNo.set(x.applicationNo)"><app-icon name="ri-secure-payment-line" [size]="20"></app-icon> Pay {{ money(x.toPay ?? x.fee) }}</button>
                   <button type="button" class="pj-btn pj-btn-secondary trl-big" (click)="openApp.set(x.applicationNo)">See the application</button>
                 } @else if (x.status === 'RETURNED') {
                   <button type="button" class="pj-btn pj-btn-main trl-big" (click)="openApp.set(x.applicationNo)"><app-icon name="ri-reply-line" [size]="20"></app-icon> Read the note and answer</button>
@@ -161,6 +163,12 @@ interface TrackStep {
 
                 @if (x.status !== 'CLOSED' && x.status !== 'CANCELLED') {
                   <footer class="trl-me-foot">
+                    @if (x.auto.on) {
+                      <span>Renews by itself <button type="button" class="pj-link" (click)="autoOf.set(x)">Change<span class="pj-sr-only"> how {{ x.name }} renews</span></button></span>
+                    } @else if (x.auto.offered) {
+                      <span>Renewed by hand <button type="button" class="pj-link" (click)="autoOf.set(x)">Let it renew by itself<span class="pj-sr-only">, {{ x.name }}</span></button></span>
+                    }
+                    @if (x.paidAhead.length) { <span>Paid ahead to {{ x.paidAhead[x.paidAhead.length - 1].yearLabel }}</span> }
                     <span>GST
                       @if (x.gstin) { <span class="pj-mono">{{ x.gstin }}</span> <button type="button" class="pj-link" (click)="gstOf.set(x)">Change<span class="pj-sr-only"> the GST number of {{ x.name }}</span></button> }
                       @else { not given <button type="button" class="pj-link" (click)="gstOf.set(x)">Add it<span class="pj-sr-only"> for {{ x.name }}</span></button> }
@@ -237,14 +245,15 @@ interface TrackStep {
     <app-trl-change [open]="!!changeOf()" [licence]="changeOf()" (closed)="changeOf.set(null)" (done)="changeOf.set(null); refresh()" />
     <app-trl-petition [open]="!!petitionOf()" [licence]="petitionOf()" (closed)="petitionOf.set(null)" (filed)="refresh()" />
     <app-trl-gst [open]="!!gstOf()" [licence]="gstOf()" (closed)="gstOf.set(null)" (saved)="gstOf.set(null); done.set($event); licences.load()" />
-    <app-trl-claim [open]="claimOpen()" (closed)="claimOpen.set(false)" (saved)="claimOpen.set(false); done.set($event); licences.load()" />
+    <app-trl-auto [open]="!!autoOf()" [licence]="autoOf()" (closed)="autoOf.set(null)" (saved)="autoOf.set(null); done.set($event); licences.load()" />
+    <app-trl-claim [open]="claimOpen()" (closed)="claimOpen.set(false)" (saved)="claimOpen.set(false); done.set($event); refresh()" />
   `,
 })
 export class TrlMyComponent implements OnInit {
   readonly access = input.required<TrlAccess>();
   readonly navigate = output<string>();
   private trl = inject(TrlService);
-  readonly money = moneyWhole;
+  readonly money = rupees;
   readonly date = dateText;
 
   readonly licences = new PjRegister<TrlMyLicence>((q) => this.trl.get<PjPage<TrlMyLicence>>('/portal/licences', q), {});
@@ -261,9 +270,13 @@ export class TrlMyComponent implements OnInit {
   readonly changeOf = signal<TrlMyLicence | null>(null);
   readonly petitionOf = signal<TrlMyLicence | null>(null);
   readonly gstOf = signal<TrlMyLicence | null>(null);
+  readonly autoOf = signal<TrlMyLicence | null>(null);
   readonly done = signal('');
 
-  readonly payAmount = computed(() => this.open().find((x) => x.applicationNo === this.payNo())?.fee ?? 0);
+  readonly payAmount = computed(() => {
+    const x = this.open().find((a) => a.applicationNo === this.payNo());
+    return x?.toPay ?? x?.fee ?? 0;
+  });
 
   /** The line in the hero: how many licences, and how many need the trader. */
   readonly counts = computed(() => {
@@ -280,7 +293,7 @@ export class TrlMyComponent implements OnInit {
   /** Licences that need the trader first: to renew, suspended, waiting on a request, renewal open, then the rest. */
   readonly ordered = computed(() => {
     const rank = (x: TrlMyLicence) =>
-      x.status === 'NOT_RENEWED' && x.renewal.canRenew ? 0 : x.status === 'SUSPENDED' ? 1 : x.openChange || (x.petition && x.petition.status !== 'DECIDED') ? 2
+      x.status === 'NOT_RENEWED' && x.renewal.canRenew ? 0 : x.status === 'SUSPENDED' ? 1 : x.payBy || x.openChange || (x.petition && x.petition.status !== 'DECIDED') ? 2
         : x.status === 'IN_FORCE' && x.renewal.canRenew ? 3 : x.status === 'IN_FORCE' ? 4 : 5;
     return [...this.licences.rows()].sort((a, b) => rank(a) - rank(b));
   });
@@ -308,12 +321,12 @@ export class TrlMyComponent implements OnInit {
     if (x.status === 'NOT_RENEWED') {
       if (!r.canRenew) return { tone: 'problem', icon: 'ri-error-warning-line', title: 'This licence has ended', text: r.reason ?? undefined };
       const total = r.total ?? 0;
-      const fee = r.latePercent ? Math.round(total / (1 + r.latePercent / 100)) : total;
       return { tone: 'problem', icon: 'ri-alarm-warning-line', title: `Renew for ${r.yearLabel}`,
-               text: `It ended on ${dateText(x.validTo)}. ` + (r.latePercent ? `${moneyWhole(fee)} fee + ${moneyWhole(total - fee)} late fee (${r.latePercent}%).` : `${moneyWhole(total)} to pay.`) };
+               text: `It ended on ${dateText(x.validTo)}. ` + `${rupees(total)} to pay` + (r.latePercent ? `, with a late fee of ${r.latePercent}%.` : '.') };
     }
     if (x.status === 'SUSPENDED') return { tone: 'problem', icon: 'ri-forbid-line', title: 'This licence is suspended', text: 'Ask the licensing section what is needed to lift it.' };
     if (x.status === 'CLOSED' || x.status === 'CANCELLED') return { tone: 'neutral', icon: 'ri-archive-line', title: x.status === 'CLOSED' ? 'This licence is closed' : 'This licence was cancelled' };
+    if (x.payBy) return { tone: 'pending', icon: 'ri-wallet-3-line', title: `Pay by ${dateText(x.payBy)}`, text: `The licence renewed by itself for ${r.yearLabel ?? x.yearLabel}. Pay by then and no late fee is added.` };
     if (x.openChange) return { tone: 'info', icon: 'ri-time-line', title: 'Your change is with the licensing section', text: `Application ${x.openChange}.` };
     if (x.petition) {
       return x.petition.status === 'DECIDED'
@@ -339,7 +352,7 @@ export class TrlMyComponent implements OnInit {
   }
 
   appNext(x: TrlApplicationRow): NextStep {
-    if (x.status === 'PAYMENT_DUE') return { tone: 'info', icon: 'ri-wallet-3-line', title: `${moneyWhole(x.fee)} to pay`, text: 'Approved. Pay and the licence is issued at once.' };
+    if (x.status === 'PAYMENT_DUE') return { tone: 'info', icon: 'ri-wallet-3-line', title: `${rupees(x.toPay ?? x.fee)} to pay`, text: 'Approved. Pay and the licence is issued at once.' };
     if (x.status === 'RETURNED') return { tone: 'pending', icon: 'ri-reply-line', title: 'Sent back to you', text: 'Read the note from the licensing section and answer it.' };
     const c = x.clock;
     return { tone: c && c.daysLeft < 0 ? 'pending' : 'neutral', icon: 'ri-time-line', title: 'With the licensing section',

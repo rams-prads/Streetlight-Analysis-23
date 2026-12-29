@@ -120,6 +120,8 @@ export const WATER_NAV: WaterNavGroup[] = [
         hint: 'Find any connection by number, name, mobile, address or UPIN' },
       { section: 'apartments', icon: 'ri-building-2-line', en: 'Apartment buildings', anyOf: ['bulk.read'],
         hint: 'Buildings on one bulk connection, the homes in each, and how the bill is shared' },
+      { section: 'trades', icon: 'ri-store-2-line', en: 'Trades on home connections', anyOf: ['connection.view'],
+        hint: 'Licensed trades in buildings whose water is still billed as a home' },
       { section: 'service', view: 'temporary', icon: 'ri-time-line', en: 'Temporary connections', anyOf: ['connection.edit', 'reports.view'],
         hint: 'Building work and events: when each ends, more time, and closing with the refund' },
       { section: 'map', icon: 'ri-map-2-line', labelKey: 'map', en: 'GIS map', anyOf: ['connection.view'], hint: 'Connections and collection on the city map' },

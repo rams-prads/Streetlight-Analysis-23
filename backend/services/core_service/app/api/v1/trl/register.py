@@ -229,6 +229,8 @@ async def establishment_record(licence_no: str, ctx: TrlContext = Depends(trl_co
                                                            TrlApplication.kind.in_(["NEW", "PART_AREA"]))
                               .order_by(TrlApplication.created_at.desc()).limit(1))
     events = await _events(db, est)
+    from .ahead import ahead_view
+    from .enterprise import enterprise_view
     from .field import record_inspections
     visits = await record_inspections(db, est)
     events = sorted(events + visits["events"], key=lambda e: e["on"], reverse=True)
@@ -249,6 +251,7 @@ async def establishment_record(licence_no: str, ctx: TrlContext = Depends(trl_co
         "application": {"applicationNo": issuing.application_no, "kind": issuing.kind, "channel": issuing.channel, "receivedOn": issuing.received_on,
                         "decidedBy": issuing.decided_by, "conditions": loads(issuing.conditions_json, [])} if issuing else None,
         "events": events,
+        "enterprise": await enterprise_view(db, ctx.tenant_id, establishment_id=est.id), **await ahead_view(db, est),
         "openCase": next((e for e in events if e["type"] == "CASE" and e["open"]), None),
         "nextInspection": visits["next"],
     }
@@ -259,7 +262,7 @@ async def _events(db: AsyncSession, est: TrlEstablishment) -> List[Dict]:
     from app.db.trl_models import TrlCase, TrlNotice
     out: List[Dict] = []
     for n in (await db.execute(select(TrlNotice).where(TrlNotice.establishment_id == est.id))).scalars().all():
-        what = "Renewal notice" if n.kind == "RENEWAL" else "Show-cause notice"
+        what = {"RENEWAL": "Renewal notice", "REMINDER": "Reminder"}.get(n.kind, "Show-cause notice")
         out.append({"type": "NOTICE", "on": n.issued_on, "tone": "pending", "open": False, "ref": n.notice_no,
                     "text": f"{what} {n.notice_no} sent by {channel_text(n.channel)}" + (f"; reply by {n.reply_by:%d %b %Y}" if n.reply_by else "")})
     for c in (await db.execute(select(TrlCase).where(TrlCase.establishment_id == est.id))).scalars().all():

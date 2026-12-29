@@ -614,6 +614,7 @@ app-trl-my { display: flex; flex-direction: column; gap: var(--pj-space-6); min-
   // the tray, the paper and the note sheet side by side
   .trl-desk { grid-template-columns: 17rem minmax(0, 1fr) 19rem; }
   .trl-desk-notes { grid-column: auto; position: sticky; top: var(--pj-space-4); }
+  .trl-desk-notes:has(.ptx-modal) { z-index: 1100; } // a box asked from here covers the whole page, header too
 }
 
 @media print {
@@ -670,3 +671,23 @@ app-trl-my { display: flex; flex-direction: column; gap: var(--pj-space-6); min-
 .trl-measure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pj-space-2); margin-top: var(--pj-space-3);
   input { max-width: 8rem; } }
 
+.trl-stack { display: flex; flex-direction: column; gap: var(--pj-space-4); }
+.trl-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--pj-space-4); align-items: start; margin: var(--pj-space-4) 0; }
+.trl-fold summary { display: flex; align-items: center; min-height: var(--pj-touch-min); color: var(--pj-teal-ink); font-weight: var(--pj-weight-bold); cursor: pointer; }
+.trl-fold summary::marker, .trl-fold summary::-webkit-details-marker { display: none; content: ''; }
+.trl-fold summary::after { content: ''; width: 8px; height: 8px; margin: -4px 0 0 var(--pj-space-3); border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.trl-fold[open] summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.trl-fold summary:focus-visible { outline: var(--pj-focus-ring); outline-offset: 2px; }
+.trl .pj-table .pj-cell-sub { white-space: nowrap; }
+.trl-over { margin-bottom: var(--pj-space-3); }
+.trl-lines { white-space: pre-line; }
+// a short list with something at the end of each row: departments told, members, promises
+.trl-told, .trl-promises { margin: 0; padding: 0; list-style: none; }
+.trl-told li, .trl-promises li {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--pj-space-3); padding: var(--pj-space-2) 0; border-top: 1px solid var(--pj-line-soft);
+  > :first-child { flex: 1 1 auto; min-width: 0; }
+  > :last-child:not(:first-child) { flex: none; }
+}
+.trl-told li:first-child, .trl-promises li:first-child { border-top: 0; }
+.trl-idcard-face { overflow: hidden; img { width: 100%; height: 100%; object-fit: cover; } }
+.trl-vendor-photo { width: 8rem; height: 10rem; border-radius: var(--pj-radius-sm); object-fit: cover; }

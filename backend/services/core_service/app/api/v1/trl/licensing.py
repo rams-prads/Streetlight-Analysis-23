@@ -24,7 +24,8 @@ from app.db.trl_models import (
     TrlApplication, TrlApplicationNote, TrlCategoryNeed, TrlChangeRequest, TrlCitizenLink, TrlEstablishment, TrlFeeSchedule, TrlLedger,
     TrlLicenceYear, TrlReceipt, TrlRegistration, TrlTradeCategory, TrlTradeClass, TrlBusinessProfile)
 
-from .common import account_head, get_setting, new_receipt_no, new_temporary_no, next_number, person_label
+from app.db.trl_more_models import TrlEnterprise
+from .common import DEFAULT_SETTINGS, account_head, get_setting, gst_on_fee, new_receipt_no, new_temporary_no, next_number, person_label
 from .fees import schedule_on
 
 KIND_TEXT = {"NEW": "New licence", "PART_AREA": "Part of a building", "TEMPORARY": "Temporary licence",
@@ -53,7 +54,9 @@ def _plural(n: int, one: str, many: Optional[str] = None) -> str:
 # ------------------------------------------------------------------------------------------------
 
 async def registration_kinds(db: AsyncSession, tenant_id: str) -> Dict[str, Dict]:
-    return {k["code"]: k for k in await get_setting(db, tenant_id, "registrationKinds")}
+    kinds = {k["code"]: k for k in await get_setting(db, tenant_id, "registrationKinds")}
+    # a kind added since the city stored its own list
+    return {**{k["code"]: k for k in DEFAULT_SETTINGS["registrationKinds"] if k["code"] == "HAZARDOUS_WASTE"}, **kinds}
 
 
 #: The registration kind that holds a business's GST number.
@@ -312,7 +315,10 @@ async def checks_for(db: AsyncSession, app: TrlApplication, cat: Optional[TrlTra
 
     out.extend(await _rule_checks(db, app, req, profile))
 
-    if app.is_msme:
+    from .enterprise import desk_checks as enterprise_checks
+    said = await enterprise_checks(db, app)
+    out.extend(said)
+    if app.is_msme and not said:
         problem = udyam_problem(app.udyam_no)
         out.append(_check("bad" if problem else "ok", "Udyam registration",
                           problem or f"{app.udyam_no}: in the right form. The Udyam portal is not linked yet."))
@@ -449,7 +455,7 @@ async def application_row(db: AsyncSession, app: TrlApplication, cat: Optional[T
         "line": f"{trade}, {size}" if size else trade, "applicant": app.applicant_name, "status": app.status,
         "statusText": "Done" if app.kind in CHANGE_KINDS and app.status == "ISSUED" else STATUS_TEXT.get(app.status, app.status),
         "receivedOn": app.received_on, "decidedOn": app.decided_on,
-        "fee": float(app.fee or 0), "licenceNo": app.licence_no, "isGeneral": bool(cat.is_general) if cat else False,
+        "fee": float(app.fee or 0), "toPay": float((await due_on(db, app))["toPay"]) if app.status == "PAYMENT_DUE" else None, "licenceNo": app.licence_no, "isGeneral": bool(cat.is_general) if cat else False,
         "wardNumber": ward.ward_number if ward else None, "wardName": ward.ward_name if ward else None,
         "clock": clock(app, await limit_days_of(db, app, cat)),
     }
@@ -473,7 +479,11 @@ async def application_detail(db: AsyncSession, app: TrlApplication, *, for_trade
     if for_trader:  # the trader sees their own notes and the desk's decisions, not the desk's working notes
         notes = [n for n in notes if n.kind in ("APPLICANT", "DECISION", "SYSTEM")]
     where = [app.door_no, app.road_name or app.place_note, f"Ward {ward.ward_number}, {ward.ward_name}" if ward else None]
+    from .enterprise import enterprise_view, window_view
+    from .publish import spot_of, spot_view
     row.update({
+        **{k: float(v) for k, v in (await due_on(db, app)).items()}, "spot": await spot_view(db, app.tenant_id, await spot_of(db, app_id=app.id)),
+        "enterprise": await enterprise_view(db, app.tenant_id, application_id=app.id), "window": await window_view(db, app),
         "who": app.applicant_name, "mobile": app.applicant_mobile if for_trader else _mask(app.applicant_mobile),
         "where": ", ".join(x for x in where if x), "activity": app.activity, "placeNote": app.place_note,
         "category": {"id": cat.id, "code": cat.code, "name": cat.name, "risk": cat.risk, "isGeneral": cat.is_general, "decideDays": cat.decide_days} if cat else None,
@@ -526,7 +536,7 @@ async def apply_change(db: AsyncSession, app: TrlApplication) -> str:
         est.status, est.closed_on = "CLOSED", req.close_from or today()
         from .field import cancel_visits
         await cancel_visits(db, est.id)
-        return f"Licence {est.licence_no} is closed from {_day(est.closed_on)}. Other departments read the closing from the register."
+        return f"Licence {est.licence_no} is closed from {_day(est.closed_on)}. "
     after = loads(req.after_json, {})
     est.category_id, est.name = app.category_id or est.category_id, app.trade_name
     est.owner_name = after.get("ownerName") or est.owner_name
@@ -534,6 +544,7 @@ async def apply_change(db: AsyncSession, app: TrlApplication) -> str:
     if app.kind == "SHIFT":
         est.ward_id, est.door_no, est.road_name = app.ward_id, app.door_no, app.road_name or est.road_name
         est.ptx_property_id, est.property_upin = app.ptx_property_id, app.property_upin
+    await _take_place(db, app, est, app.kind == "SHIFT")
     # this year's licence carries the new working when it costs more; nothing is refunded for a cheaper change
     row = await db.scalar(select(TrlLicenceYear).where(TrlLicenceYear.establishment_id == est.id, TrlLicenceYear.year == licence_year_of(today())))
     new = loads(app.working_json, None)
@@ -545,11 +556,24 @@ async def apply_change(db: AsyncSession, app: TrlApplication) -> str:
             else f"Licence {est.licence_no} now shows {est.door_no + ', ' if est.door_no else ''}{est.road_name}. The old place is no longer licensed.")
 
 
-async def tell_user_charges(db: AsyncSession, est: TrlEstablishment, actor: str) -> None:
-    """The waste charge account of this licence opens, changes or closes with it (SRS UCH-FR-001, link I-22)."""
-    from app.api.v1.uch.users import registers_changed
-    await db.flush()
-    await registers_changed(db, est.tenant_id, actor, trades=[est.id])
+async def due_on(db: AsyncSession, app: TrlApplication) -> Dict[str, Any]:
+    """What paying this application takes: its fee, the GST on it (never on a penalty) and both together."""
+    from app.db.trl_models import TrlSuspect
+    from .publish import spot_of
+    fee, spot = Decimal(str(app.fee or 0)), await spot_of(db, app_id=app.id) or (await spot_of(db, app.establishment_id) if app.establishment_id else None)
+    penalty = Decimal(str(await db.scalar(select(TrlSuspect.penalty).where(TrlSuspect.application_id == app.id).limit(1)) or 0))
+    percent, gst = await gst_on_fee(db, app.tenant_id, "TEMPORARY_FEE" if app.kind == "TEMPORARY" else "LICENCE_FEE", fee - penalty, spot.kind if spot else None)
+    return {"gstPercent": percent, "gst": gst, "toPay": fee + gst}
+
+
+async def _take_place(db: AsyncSession, app: TrlApplication, est: TrlEstablishment, moved: bool = False) -> None:
+    """The licence takes the place in the building its application gave; the place it had is kept as past."""
+    from .publish import spot_of
+    new, old = await spot_of(db, app_id=app.id), await spot_of(db, est.id)
+    if old is not None and (new is not None or moved) and old is not new:
+        old.is_current = False
+    if new is not None:
+        new.establishment_id = est.id
 
 
 def _mask(mobile: Optional[str]) -> Optional[str]:
@@ -595,13 +619,15 @@ async def issue_on_payment(db: AsyncSession, app: TrlApplication, *, actor: str,
     case = await db.scalar(select(TrlSuspect).where(TrlSuspect.application_id == app.id)) if app.kind == "NEW" else None
     penalty = Decimal(str(case.penalty)) if case is not None and case.penalty else Decimal("0")
     licence_fee = fee - penalty
+    due = await due_on(db, app)
+    gst, total = due["gst"], due["toPay"]
     receipt_no = await new_receipt_no(db, app.tenant_id, year)
-    receipt = TrlReceipt(tenant_id=app.tenant_id, receipt_no=receipt_no, application_id=app.id, ward_id=app.ward_id, amount=fee,
+    receipt = TrlReceipt(tenant_id=app.tenant_id, receipt_no=receipt_no, application_id=app.id, ward_id=app.ward_id, amount=total,
                          payment_mode=mode, channel=channel, gateway_txn_id=gateway_txn_id, idempotency_key=idempotency_key,
                          payer_name=app.applicant_name, payer_mobile=app.applicant_mobile,
                          allocation_json=dumps({"TEMPORARY_FEE" if app.kind == "TEMPORARY" else "LICENCE_FEE": float(licence_fee),
-                                                **({"UNLICENSED_PENALTY": float(penalty)} if penalty else {})}),
-                         verification_code=document_code("TRL_RECEIPT", receipt_no, fee), collected_by=actor, receipt_date=now)
+                                                **({"UNLICENSED_PENALTY": float(penalty)} if penalty else {}), **({"GST": float(gst)} if gst else {})}),
+                         verification_code=document_code("TRL_RECEIPT", receipt_no, total), collected_by=actor, receipt_date=now)
     db.add(receipt)
     await db.flush()
 
@@ -633,6 +659,10 @@ async def issue_on_payment(db: AsyncSession, app: TrlApplication, *, actor: str,
             reg.establishment_id = est.id
         for profile in (await db.execute(select(TrlBusinessProfile).where(TrlBusinessProfile.application_id == app.id))).scalars().all():
             profile.establishment_id = est.id
+        await _take_place(db, app, est)
+        enterprise = await db.scalar(select(TrlEnterprise).where(TrlEnterprise.application_id == app.id))
+        if enterprise is not None:
+            enterprise.establishment_id = est.id
         receipt.establishment_id = est.id
         if channel == "PORTAL" and await db.scalar(select(TrlCitizenLink.id).where(
                 TrlCitizenLink.tenant_id == app.tenant_id, TrlCitizenLink.username == app.submitted_by, TrlCitizenLink.establishment_id == est.id)) is None:
@@ -641,7 +671,8 @@ async def issue_on_payment(db: AsyncSession, app: TrlApplication, *, actor: str,
         from .unlicensed import licensed_at
         await licensed_at(db, est, app.id)
         if cat is not None:
-            await schedule_routine(db, est, cat.risk, after=now, actor=actor)
+            free = enterprise.no_visits_until if enterprise is not None else None
+            await schedule_routine(db, est, cat.risk, after=max(now, free) if free else now, actor=actor)
 
     component = "TEMPORARY_FEE" if app.kind == "TEMPORARY" else "LICENCE_FEE"
     head = await account_head(db, app.tenant_id, component)
@@ -653,6 +684,10 @@ async def issue_on_payment(db: AsyncSession, app: TrlApplication, *, actor: str,
     db.add(TrlLedger(**common, txn_type="DEMAND", amount=licence_fee, reference_no=app.application_no, narration=what))
     db.add(TrlLedger(**common, txn_type="PAYMENT", amount=-licence_fee, payment_mode=mode, receipt_id=receipt.id, reference_no=receipt_no,
                      narration=f"Paid {PAY_MODES[mode]}, {licence_no}"))
+    if gst:
+        tax = dict(common, component="GST", account_head=await account_head(db, app.tenant_id, "GST"))
+        db.add(TrlLedger(**tax, txn_type="DEMAND", amount=gst, reference_no=app.application_no, narration=f"GST of {due['gstPercent']:g}% on the fee, {app.trade_name}"))
+        db.add(TrlLedger(**tax, txn_type="PAYMENT", amount=-gst, payment_mode=mode, receipt_id=receipt.id, reference_no=receipt_no, narration=f"GST paid {PAY_MODES[mode]}, {licence_no}"))
     if penalty:
         pen = dict(common, component="UNLICENSED_PENALTY", bucket="PENALTY", account_head=await account_head(db, app.tenant_id, "UNLICENSED_PENALTY"))
         db.add(TrlLedger(**pen, txn_type="PENALTY", amount=penalty, reference_no=case.ref_no,
@@ -663,11 +698,12 @@ async def issue_on_payment(db: AsyncSession, app: TrlApplication, *, actor: str,
     app.status, app.paid_on, app.receipt_no, app.licence_no = "ISSUED", now, receipt_no, licence_no
     app.establishment_id = est.id if est else None
     await add_note(db, app, kind="SYSTEM", username="system", label="System",
-                   text=f"Paid {_rs(fee)} {PAY_MODES[mode]}, receipt {receipt_no}. " +
+                   text=f"Paid {_rs(total)} {PAY_MODES[mode]}, receipt {receipt_no}. " +
                         (done if done else f"Licence {licence_no} issued, in force to {_day(valid_to)}."))
     if est is not None:
-        await tell_user_charges(db, est, actor)
-    return {"receiptNo": receipt_no, "licenceNo": licence_no, "amount": float(fee), "paidOn": now, "mode": mode, "validTo": valid_to}
+        from .publish import publish
+        await publish(db, est, actor, {"CHANGE": "CHANGED", "SHIFT": "MOVED"}.get(app.kind, "ISSUED"))
+    return {"receiptNo": receipt_no, "licenceNo": licence_no, "amount": float(total), "paidOn": now, "mode": mode, "validTo": valid_to}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -695,6 +731,7 @@ async def certificate_of(db: AsyncSession, tenant_id: str, *, est: Optional[TrlE
     base = {"city": await city_name(db, tenant_id), "tenantId": tenant_id, "signerTitle": certificate.get("signerTitle"),
             "display": certificate.get("display")}
     if est is not None:
+        from .publish import spot_of, spot_view
         if est.status != "IN_FORCE":
             return None
         cat = await db.get(TrlTradeCategory, est.category_id)
@@ -715,7 +752,8 @@ async def certificate_of(db: AsyncSession, tenant_id: str, *, est: Optional[TrlE
         working = loads(year_row.working_json, None)
         place = ", ".join(x for x in (est.door_no, est.road_name, f"Ward {ward.ward_number}, {ward.ward_name}" if ward else None) if x)
         return {**base, "kind": "PART_AREA" if issuing and issuing.kind == "PART_AREA" else "YEAR", "licenceNo": est.licence_no,
-                "title": f"Trade licence for the year {year_label(year_row.year)}", "tradeName": est.name, "licensee": est.owner_name,
+                "title": f"Trade licence for the year {year_label(year_row.year)}" if not est.valid_to or est.valid_to <= year_end(year_row.year)
+                else f"Trade licence for {year_label(year_row.year)} to {year_label(licence_year_of(est.valid_to))}", "spot": await spot_view(db, tenant_id, await spot_of(db, est.id)), "tradeName": est.name, "licensee": est.owner_name,
                 "trade": cat.name if cat else "", "place": place, "licensedFor": licensed_for(working, cls.unit if cls else None, est.road_width_ft),
                 "partOfBuilding": bool(issuing and issuing.kind == "PART_AREA"),
                 "feePaid": float(year_row.paid), "lateFee": float(year_row.late_fee or 0), "receiptNo": year_row.receipt_no,

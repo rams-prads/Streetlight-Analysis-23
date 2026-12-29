@@ -121,6 +121,8 @@ export const routes: Routes = [
   // check a trade licence, open to anyone: where the code on a licence leads (TRL-T01)
   { path: 'public/licence', loadComponent: () => import('./modules/trade-licences/public/trl-public-check.component').then((m) => m.TrlPublicCheckComponent) },
   { path: 'public/licence/:no', loadComponent: () => import('./modules/trade-licences/public/trl-public-check.component').then((m) => m.TrlPublicCheckComponent) },
+  // what the city promises street vendors, open to anyone (Trade Licences)
+  { path: 'public/vending-charter', loadComponent: () => import('./modules/trade-licences/public/trl-public-charter.component').then((m) => m.TrlPublicCharterComponent) },
   // check a receipt or a road permit, open to anyone: where the code printed on it leads
   { path: 'public/charge', loadComponent: () => import('./modules/user-charges/public/uch-public-check.component').then((m) => m.UchPublicCheckComponent) },
   // the QR code at a parking place (User Charges)

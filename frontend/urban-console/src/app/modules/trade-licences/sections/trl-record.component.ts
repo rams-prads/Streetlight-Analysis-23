@@ -7,6 +7,8 @@ import { IconComponent } from '../../../shared/components/icon/icon.component';
 import { ErrorStateComponent, PjSummaryRow, SkeletonComponent, SummaryListComponent, TagComponent } from '../../../shared/ui';
 import { TrlSumComponent } from '../shared/trl-sum.component';
 import { TrlPlaceCardComponent } from '../shared/trl-place-card.component';
+import { TrlPlaceInComponent } from '../shared/trl-place-in.component';
+import { rupees } from '../shared/trl-total.component';
 import { TrlCertificatePanelComponent } from '../dialogs/certificate-panel/trl-certificate-panel.component';
 import { TrlCounterRenewComponent } from '../dialogs/counter-renew/trl-counter-renew.component';
 import { TrlShowCauseComponent } from '../dialogs/show-cause/trl-show-cause.component';
@@ -19,7 +21,7 @@ const WATER_STATUS: Record<string, string> = { ACTIVE: 'in use', TEMP_DISCONNECT
 @Component({
   selector: 'app-trl-record',
   standalone: true,
-  imports: [RouterLink, IconComponent, ErrorStateComponent, SkeletonComponent, SummaryListComponent, TagComponent, TrlSumComponent, TrlPlaceCardComponent, TrlCertificatePanelComponent,
+  imports: [RouterLink, IconComponent, ErrorStateComponent, SkeletonComponent, SummaryListComponent, TagComponent, TrlSumComponent, TrlPlaceCardComponent, TrlPlaceInComponent, TrlCertificatePanelComponent,
     TrlCounterRenewComponent, TrlShowCauseComponent, TrlCasePanelComponent],
   templateUrl: './trl-record.component.html',
 })
@@ -39,6 +41,7 @@ export class TrlRecordComponent implements OnInit {
   /** The case open in the side panel. */
   readonly caseOpen = signal('');
   readonly money = moneyWhole;
+  readonly rupees = rupees;
   readonly date = dateText;
   readonly outcomeText = outcomeText;
   readonly yearTone = yearTone;
@@ -105,6 +108,12 @@ export class TrlRecordComponent implements OnInit {
     else rows.push({ label: 'Area of the premises', value: `${r.areaSqft.toLocaleString('en-IN')} sq ft` });
     if (basis === 'AREA_ROAD') rows.push({ label: 'Road in front', value: `${r.roadWidthFt} ft wide` });
     rows.push({ label: 'Small or micro unit (MSME)', value: r.isMsme ? 'Yes' : 'No' });
+    if (r.enterprise) {
+      const e = r.enterprise;
+      rows.push({ label: 'Enterprise', value: [e.kindName, e.scaleName?.toLowerCase()].filter(Boolean).join(', ') });
+      if (e.number) rows.push({ label: `${e.register} number`, value: `${e.number}. ${e.checkText}` });
+      if (e.noVisitsUntil) rows.push({ label: 'No routine visits until', value: dateText(e.noVisitsUntil) });
+    }
     if (r.business) rows.push({ label: 'Kind of business', value: r.business.name + (r.business.pan ? `, PAN ${r.business.pan}` : '') });
     if (r.nextInspection) rows.push({ label: 'Next inspection', value: `${dateText(r.nextInspection.dueOn)}, ${r.nextInspection.inspector}` });
     if (r.closedOn) rows.push({ label: 'Closed on', value: dateText(r.closedOn) });

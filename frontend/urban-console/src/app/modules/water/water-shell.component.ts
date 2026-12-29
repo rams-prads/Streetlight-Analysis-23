@@ -49,6 +49,7 @@ import { WaterTanksComponent } from './sections/trips/water-tanks.component';
 import { WaterApartmentsComponent } from './sections/service/water-apartments.component';
 import { WaterDoorBillComponent } from './sections/service/water-door-bill.component';
 import { WaterServiceListComponent } from './sections/service/water-service-list.component';
+import { WaterTradesComponent } from './sections/water-trades.component';
 import { WaterPerformanceComponent } from './sections/water-performance.component';
 
 /** Shared by every sidebar: '1' when the person has pinned the menu open; otherwise it stays as icons and opens on hover. */
@@ -64,7 +65,7 @@ const PIN_KEY = 'urban_nav_pinned';
   standalone: true,
   encapsulation: ViewEncapsulation.None,
   imports: [
-    CommonModule, IconComponent, PageHeaderComponent, WaterOverviewComponent, WaterConnectionsComponent, WaterApplicationsComponent,
+    CommonModule, IconComponent, PageHeaderComponent, WaterTradesComponent, WaterOverviewComponent, WaterConnectionsComponent, WaterApplicationsComponent,
     WaterReadingsComponent, WaterBillingComponent, WaterCollectionComponent, WaterArrearsComponent, WaterComplaintsComponent,
     WaterMapComponent, WaterReportsComponent, WaterApprovalsComponent, WaterAdminComponent, WaterCitizenComponent, WaterFieldComponent,
     WaterIncidentsComponent, WaterCrewsComponent, WaterCallTypesComponent,

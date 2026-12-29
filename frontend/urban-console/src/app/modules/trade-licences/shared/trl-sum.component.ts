@@ -39,13 +39,14 @@ export class TrlSumComponent {
     const out: Part[] = [
       { label: 'Licensed for', value: quantityText(w, this.unit()) }, '×', { label: basis || 'Rate', value: rateText(w.rate, w.basis, this.unit()) },
     ];
-    const last = !w.concessionPercent;
+    const off = !!w.concessionPercent && Number(w.total) < Number(w.fee); // the smallest fee is never lowered, so there may be nothing to take off
+    const last = !off;
     if (w.raisedToMinimum) {
       out.push('=', { label: 'Works out to', value: moneyWhole(w.worksOut) }, '→', { label: 'Smallest fee', value: moneyWhole(w.fee), total: last });
     } else {
       out.push('=', { label: last ? this.answer() : 'Fee', value: moneyWhole(w.fee), total: last });
     }
-    if (w.concessionPercent) {
+    if (off) {
       out.push('−', { label: 'MSME concession', value: `${w.concessionPercent}%` }, '=', { label: this.answer(), value: moneyWhole(w.total), total: true });
     }
     return out;

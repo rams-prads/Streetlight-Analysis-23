@@ -94,10 +94,10 @@ import { shortDate } from '../trl-utils';
           </ol>
           <dl class="pj-summary">
             <div class="pj-summary-row"><dt>Licences that end on {{ date(s.yearEnds) }}</dt><dd>{{ s.next.ending.toLocaleString('en-IN') }}</dd></div>
-            <div class="pj-summary-row"><dt>Low risk and renewed on time: could renew themselves if the council turns auto-renewal on</dt><dd>{{ s.next.lowRiskOnTime.toLocaleString('en-IN') }}</dd></div>
+            <div class="pj-summary-row"><dt>Low risk and renewed on time: {{ s.next.autoRenewal ? 'may renew by themselves if the trader asks' : 'could renew by themselves if the city allows it' }}</dt><dd>{{ s.next.lowRiskOnTime.toLocaleString('en-IN') }}</dd></div>
             <div class="pj-summary-row"><dt>No mobile on record: they get a letter instead</dt><dd>{{ s.next.noMobile.toLocaleString('en-IN') }}</dd></div>
           </dl>
-          <p class="trl-note">Auto-renewal for low-risk trades is a council setting, {{ s.next.autoRenewal ? 'on' : 'off until the council decides' }}.</p>
+          <p class="trl-note">Low-risk licences {{ s.next.autoRenewal ? 'may renew by themselves when the trader asks' : 'do not renew by themselves yet' }}. The Commissioner sets this under Renewals and GST.</p>
         </aside>
       }
     </div>

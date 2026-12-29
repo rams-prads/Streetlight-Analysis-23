@@ -25,6 +25,9 @@ import { TrlUnlicensedComponent } from './sections/trl-unlicensed.component';
 import { TrlVendingComponent } from './sections/vending/trl-vending.component';
 import { TrlCityHomeComponent } from './sections/trl-city-home.component';
 import { TrlReportsComponent } from './sections/trl-reports.component';
+import { TrlEnterprisesComponent } from './sections/trl-enterprises.component';
+import { TrlOptionsComponent } from './sections/trl-options.component';
+import { TrlSharedComponent } from './sections/trl-shared.component';
 import { TrlApplyComponent } from './portal/trl-apply.component';
 import { TrlCheckComponent } from './portal/trl-check.component';
 import { TrlMyComponent } from './portal/trl-my.component';
@@ -43,7 +46,7 @@ const PIN_KEY = 'urban_nav_pinned';
   encapsulation: ViewEncapsulation.None,
   imports: [IconComponent, PageHeaderComponent, ErrorStateComponent, TrlTradesComponent, TrlRecordComponent, TrlFeesComponent, TrlClassesComponent, TrlDeskComponent,
     TrlHomeComponent, TrlRenewalsComponent, TrlHearingsComponent, TrlCounterComponent, TrlInspectionsComponent, TrlUnlicensedComponent,
-    TrlVendingComponent, TrlCityHomeComponent, TrlReportsComponent, TrlMyComponent, TrlApplyComponent, TrlCheckComponent],
+    TrlVendingComponent, TrlCityHomeComponent, TrlReportsComponent, TrlMyComponent, TrlApplyComponent, TrlCheckComponent, TrlEnterprisesComponent, TrlOptionsComponent, TrlSharedComponent],
   templateUrl: './trl-shell.component.html',
   styleUrls: ['../property-tax/ptx.scss', './trade-licences.scss', './trl-portal.scss'],
 })
