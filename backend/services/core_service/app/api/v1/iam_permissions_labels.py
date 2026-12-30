@@ -220,7 +220,7 @@ PERMISSION_LABELS: Dict[str, Dict[str, str]] = {
         "stock.give": "Give material out and take it back", "stock.move": "Move stock between shelves and stores, and set it apart", "correct.ask": "Ask for a write-off or a correction",
         "correct.approve": "Approve write-offs and corrections", "buy.view": "See buying plans, purchases and orders", "buy.manage": "Plan purchases, compare quotations and place orders", "buy.approve": "Approve purchases",
         "goods.receive": "Receive goods from suppliers", "goods.inspect": "Inspect goods received", "fuel.view": "See fuel given and used", "fuel.fill": "Record fuel given to a vehicle", "fuel.manage": "Keep the list of vehicles and look into unusual use",
-        "gear.manage": "Give out safety gear and uniforms", "tools.manage": "Lend tools and take them back", "count.plan": "Plan counts and settle their differences", "count.do": "Count stock", "disposal.view": "See disposals",
+        "workers.view": "See workers, their safety gear and tools", "workers.manage": "Keep the list of workers", "gear.manage": "Give out safety gear and uniforms", "tools.manage": "Lend tools and take them back", "count.plan": "Plan counts and settle their differences", "count.do": "Count stock", "disposal.view": "See disposals",
         "disposal.propose": "Propose what to dispose of", "disposal.decide": "Decide on disposals", "home.view": "See what waits and what is running out", "report.view": "See the report", "activity.view": "See who did what",
         "settings.view": "View the settings", "settings.manage": "Change the settings",
     },

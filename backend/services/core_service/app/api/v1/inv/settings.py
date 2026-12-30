@@ -55,10 +55,12 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         {"kind": "ELECTRICAL", "name": "Electrician", "items": []}, {"kind": "GARDENER", "name": "Gardener", "items": []}, {"kind": "DRIVER", "name": "Driver", "items": []},
     ],
     "tools": {"returnDays": 7, "recoverPercent": 100},
-    "fuel": {"offByPercent": 20, "kinds": [
+    "fuel": {"offByPercent": 20, "tripsAtLeastPercent": 50, "kinds": [
         {"code": "TANKER", "name": "Water tanker"}, {"code": "TIPPER", "name": "Tipper or lorry"}, {"code": "AUTO", "name": "Waste collection auto"}, {"code": "CAR", "name": "Car or jeep"},
         {"code": "MACHINE", "name": "Loader, excavator or generator"}]},
-    "counts": {"monthsA": 1, "monthsB": 3, "monthsC": 12},
+    "counts": {"byItself": True, "monthsA": 1, "monthsB": 3, "monthsC": 12, "atOnce": 20, "days": 7},
+    # these kinds, and anything hazardous, are never auctioned
+    "disposal": {"recyclerOnly": ["ELECTRICAL"], "boardMembers": 3},
     "finance": {"autoVoucher": True, "everySupplyBillNeedsReceipt": False},
 }
 
@@ -74,8 +76,9 @@ SETTING_TEXT: Dict[str, Tuple[str, str]] = {
     "buying": ("Buying rules", "The route for each value, quotations needed, and the penalty for late delivery"),
     "gear": ("Safety gear and uniforms", "What each kind of worker is due, and how often"),
     "tools": ("Tools", "Days a tool may be kept, and how much of its price is recovered when lost"),
-    "fuel": ("Fuel", "How far from normal a vehicle’s fuel use may be before it is marked"),
-    "counts": ("Counting", "Months between counts for A, B and C items"),
+    "fuel": ("Fuel", "How far above normal a vehicle’s fuel use may be before it is marked, and how much of what its meter shows has to be on recorded trips"),
+    "counts": ("Counting", "Months between counts for A, B and C items, and whether the counts that are due are started every night"),
+    "disposal": ("Disposal", "How many sit on the condemnation board, and the kinds of item that only an authorised recycler may take"),
     "finance": ("Working with Finance", "Whether the nightly voucher is prepared, and whether every supply bill needs goods received in Stores"),
 }
 # lists and tables whose rows a city may add to freely

@@ -44,6 +44,8 @@ export interface InvItem {
   isActive: boolean;
   held: number; // everywhere, set apart and on the way included
   kept: number; // aside for requests
+  /** Tools with a number of their own, lent out one by one; not part of `free`. */
+  numbered?: number;
   free: number;
   onOrder: number;
   standing: InvStanding;
@@ -153,6 +155,23 @@ export interface InvRequest extends InvRequestRow {
 
 export interface InvQueue { page: string; view: string | null; text: string; count: number; late: number }
 export interface InvHome { queues: InvQueue[]; short: InvItem[]; counts: Record<string, number>; expiring: number; setApart: number; inStock: number; value?: number }
+export interface InvNamedValue { code: string; name: string; value: number }
+export interface InvReport {
+  from: string; to: string; months: { month: string; text: string; bought: number; given: number; worth: number }[];
+  value: { now: number; items: number; atStart: number; given: number; bought: number; byKind: (InvNamedValue & { items: number })[]; byStore: InvNamedValue[]; byDepartment: InvNamedValue[] };
+  /** `days`: how many of these days ended with none at all; null when it was never in stock. */
+  out: { now: number; vitalNow: number; ranOut: number; watched: number; items: { code: string; name: string; need: 'V' | 'E' | 'D'; days: number | null; outNow: boolean; onOrder: number; unit: string }[] };
+  slow: { after: number; count: number; value: number; items: { code: string; name: string; held: number; unit: string; value: number; lastGiven: string | null }[] };
+  requests: { asked: number; given: number; inTime: number; late: number; waiting: number; refused: number; inTimePercent: number | null; days: number | null; fullPercent: number | null;
+    departments: { code: string; name: string; asked: number; given: number; inTime: number; late: number; waiting: number; percent: number | null }[] };
+  buying: { orders: number; value: number; gemValue: number; gemPercent: number | null; routes: (InvNamedValue & { gem: boolean; orders: number })[]; deliveries: number; lateDeliveries: number; onTimePercent: number | null; penalty: number; lateNow: number };
+  fuel: { litres: number; amount: number; extraLitres: number; toLookInto: number; lookedInto: number; offBy: number;
+    vehicles: { regNo: string; name: string; meter: 'KM' | 'HOURS'; normal: number; perLitre: number | null; offPercent: number | null; litres: number; amount: number; odd: number }[] };
+  checks: { stores: { code: string; name: string; yearlyOn: string | null; thisYear: boolean; due: number }[]; checked: number; lines: number; differ: number; agreePercent: number | null; difference: number; open: number; late: number };
+  disposal: { count: number; earned: number; worth: number; ways: { code: string; name: string; count: number; earned: number; worth: number }[]; beforeBoard: number; toSell: number; toLeave: number };
+  wrong: string[];
+  finance: { on: boolean; items: number; notLinked: number; differences: { code: string; name: string; unit: string; here: number; there: number; valueHere: number; valueThere: number }[] };
+}
 export interface InvScan { kind: 'ITEM' | 'SHELF' | 'REQUEST' | 'SLIP' | 'TRANSFER' | 'TOOL' | 'PURCHASE' | 'ORDER' | 'RECEIPT'; code: string; name: string; store?: string; unit?: string }
 
 // ---- buying ----------------------------------------------------------------------------------------------------------------------
@@ -221,3 +240,75 @@ export interface InvItemBuying {
   prices: { on: string; vendorName: string; orderNo: string; price: number; quantity: number }[];
   contracts: { id: string; contractNo: string; vendorName: string; withTax: number; validTo: string; state: string }[];
 }
+
+// ---- looking after it: expiry, fuel, workers and their gear, tools, counts, disposal -------------------------------------------------
+
+type InvPaperRef = { ref: string; title: string };
+export interface InvExpiryRow extends InvStockRow { aMonth: number; over: number | null; overValue: number | null; waits: number }
+
+export interface InvVehicleRow {
+  regNo: string; name: string; kind: string; kindText: string; department: string; departmentName: string; fuel: string; fuelName: string; meter: 'KM' | 'HOURS'; normal: number; tankLitres: number; cardNo: string | null; monthLimit: number | null;
+  driver: string | null; followed: boolean; isActive: boolean; litres: number; amount: number | null; run: number; perLitre: number | null; offPercent: number | null; odd: number; lastOn: string | null;
+}
+export interface InvFill {
+  fillNo: string; filledOn: string; how: 'CARD' | 'COUPON' | 'STORE'; howText: string; couponNo: string | null; slipNo: string | null; pump: string | null; store: string | null; litres: number; amount: number | null; fullTank: boolean;
+  reading: number | null; newMeter: boolean; run: number | null; burnt: number | null; trackedKm: number | null; perLitre: number | null; offPercent: number | null; odd: string[]; state: 'FINE' | 'ODD' | 'LOOKED'; outcome: string | null;
+  outcomeText: string | null; lookedNote: string | null; lookedBy: string | null; lookedAt: string | null; driver: string | null; givenBy: string; papers: InvPaperRef[]; mayLook: boolean; mayUndo: boolean;
+}
+export type InvFillRow = Omit<InvFill, 'papers' | 'mayLook' | 'mayUndo'> & { regNo: string; vehicle: string; meter: 'KM' | 'HOURS'; normal: number };
+export interface InvVehicle extends Omit<InvVehicleRow, 'litres' | 'amount' | 'run' | 'perLitre' | 'offPercent' | 'odd'> {
+  waterVehicle: string | null; fills: InvFill[]; lastReading: number | null; offBy: number; months: { month: string; litres: number; run: number; perLitre: number | null }[]; history: InvEvent[]; may: { fill: boolean; change: boolean };
+}
+
+export interface InvWorkerRow {
+  workerNo: string; name: string; kind: string | null; kindText: string | null; department: string; departmentName: string; ward: number | null; wardId: string | null; mobile: string | null; sizes: string | null; joinedOn: string; leftOn: string | null;
+  due: { item: string; name: string; unit: string; quantity: number }[]; nextOn: string | null; tools: number;
+}
+export interface InvWorkerGear { item: string; name: string; unit: string; quantity: number; months: number; due: number; lastOn: string | null; nextOn: string | null; free: number }
+export interface InvGiven { item: string; name: string; unit: string; gearNo: string; quantity: number; value: number | null; givenOn: string; dueAgainOn: string; earlyBecause: string | null; store: string; givenBy: string }
+export interface InvWorkerLoan { item: string; name: string; unit: string; loanNo: string; toolNo: string; lentOn: string; dueOn: string; returnedOn: string | null; state: 'OUT' | 'BACK' | 'LOST'; damaged: boolean; recover: number | null; recoveredOn: string | null; late: boolean }
+export interface InvWorker extends InvWorkerRow { gear: InvWorkerGear[]; given: InvGiven[]; loans: InvWorkerLoan[]; history: InvEvent[]; may: { gear: boolean; tools: boolean; change: boolean } }
+
+export interface InvToolRow {
+  toolNo: string; item: string; name: string; unit: string; serialNo: string | null; store: string; storeName: string; bin: string | null; price: number | null; state: 'IN' | 'OUT' | 'REPAIR' | 'LOST' | 'SELL' | 'GONE'; stateText: string;
+  condition: string | null; seenOn: string | null; worker: string | null; workerNo: string | null; loanNo: string | null; lentOn: string | null; dueOn: string | null; late: number; owed: number | null;
+}
+export interface InvToolLoan {
+  loanNo: string; worker: string; workerNo: string; jobRef: string | null; lentOn: string; dueOn: string; lentBy: string; returnedOn: string | null; damaged: boolean; note: string | null; state: 'OUT' | 'BACK' | 'LOST'; recover: number | null;
+  recoveredOn: string | null; recoveredText: string | null; recoveredRef: string | null;
+}
+export interface InvTool extends InvToolRow {
+  seenBy: string | null; correctionNo: string | null; loans: InvToolLoan[]; papers: InvPaperRef[]; history: InvEvent[];
+  may: { lend: boolean; return: boolean; repaired: boolean; lost: boolean; seen: boolean; unnumber: boolean; recovered: boolean; receive: boolean; waive: boolean };
+}
+
+export type InvCountState = 'OPEN' | 'COUNTED' | 'SETTLING' | 'DONE' | 'STOPPED';
+export interface InvCountRow {
+  countNo: string; kind: 'YEARLY' | 'CYCLE' | 'SPOT'; kindText: string; store: string; storeName: string; what: string; dueOn: string; late: boolean; counter: string | null; state: InvCountState; stateText: string; lines: number; counted: number;
+  differences: number | null; value: number | null; plannedBy: string; plannedAt: string; countedBy: string | null; countedAt: string | null; doneAt: string | null; stopReason: string | null; mayCount: boolean;
+}
+/** What the books say is empty until the count is handed in, so that nobody counts to a number. */
+export interface InvCountLine {
+  id: string; lineNo: number; item: string; name: string; nameTe: string | null; unit: string; bin: string | null; binName: string | null; lotNo: string | null; expiresOn: string | null; apart: boolean; foundExtra: boolean; counted: number | null;
+  countedBy: string | null; times: number; again: boolean; note: string | null; recorded: number | null; difference: number | null; value: number | null; reason: string | null; correctionNo: string | null; correctionState: 'ASKED' | 'APPROVED' | 'REFUSED' | null;
+}
+export interface InvCount extends InvCountRow { items: InvCountLine[]; history: InvEvent[]; may: { count: boolean; settle: boolean; stop: boolean } }
+export interface InvCountSetup { people: { value: string; text: string; keeps: string[]; keeper: boolean }[]; stores: { code: string; name: string; due: number; yearlyOn: string | null }[] }
+
+export type InvWay = 'AUCTION' | 'RECYCLER' | 'DESTROY';
+export interface InvDisposalRow {
+  disposalNo: string; title: string; why: string; whyText: string; way: InvWay; wayText: string; state: 'ASKED' | 'APPROVED' | 'SOLD' | 'DONE' | 'REFUSED' | 'STOPPED'; stateText: string; lines: number; bookValue: number; reserve: number;
+  amount: number | null; cost: number | null; askedBy: string; askedAt: string; buyer: string | null; soldOn: string | null; leftOn: string | null;
+}
+type InvVoucherRef = { no: string; state: string } | null;
+export interface InvDisposalLine {
+  lineNo: number; kind: 'STOCK' | 'TOOL' | 'ASSET'; no: string; name: string; unit: string | null; quantity: number; place: string | null; lotNo: string | null; expiresOn: string | null; bookValue: number; reserve: number; soldFor: number | null;
+  cost: number | null; voucher: InvVoucherRef; noAuction: boolean;
+}
+export interface InvDisposal extends InvDisposalRow {
+  reason: string; items: InvDisposalLine[]; board: { name: string; post: string }[]; metOn: string | null; decidedBy: string | null; decidedAt: string | null; decideNote: string | null; saleRef: string | null; buyerPermit: string | null;
+  permitUntil: string | null; soldBy: string | null; paidRef: string | null; paidOn: string | null; vehicleNo: string | null; certificateNo: string | null; doneBy: string | null; stopReason: string | null; voucher: InvVoucherRef; papers: InvPaperRef[];
+  history: InvEvent[]; may: { decide: boolean; sell: boolean; leave: boolean; stop: boolean };
+}
+export interface InvDisposalChoice { stockId?: string; toolNo?: string; assetId?: string; name: string; code: string; unit: string | null; place: string | null; lotNo?: string | null; expiresOn?: string | null; apart: boolean; free: number; each: number; noAuction: boolean }
+export interface InvDisposalSetup { why: InvChoice[]; ways: InvChoice[]; boardMembers: number; assets: boolean }

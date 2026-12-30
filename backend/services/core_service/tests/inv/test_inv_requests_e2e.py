@@ -142,7 +142,7 @@ def test_lists(run):  # noqa: F811
         assert (await api.get("/slips", KEEPER, view="today"))["total"] >= 5 and (await api.get("/slips", KEEPER, search="HDPE", view="out"))["total"] >= 1
         assert (await api.get("/moves", KEEPER, item="PIPE160"))["total"] == 6
         assert (await api.get("/scan", KEEPER, code=got["items"][0]["requestNo"]))["kind"] == "REQUEST"
-        queue = {q["view"] for q in (await api.get("/home", KEEPER))["queues"]}
+        queue = {q["view"] for q in (await api.get("/home", KEEPER))["queues"] if q["page"] == "requests"}
         assert queue <= {"give", "open", "decide"}
         await api.get("/home", CREW, 403)
         assert (await api.get("/messages", OFFICER, search="kept aside"))["total"] >= 3

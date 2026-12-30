@@ -19,7 +19,7 @@ from app.schemas.inv import FileIn, ItemIn, OpeningIn, OpeningLine
 
 from .common import InvContext, audit, bins_of, get_setting, history, inv_context, load_bin, load_item, load_store, named, new_doc_no, note, people, stores_of
 from .finance import held_there, link_item, opening_voucher
-from .ledger import Why, bring_in, free_by_store, free_total, lock_items, usable
+from .ledger import Why, bring_in, free_by_store, free_total, lock_items, numbered, usable
 
 router = APIRouter()
 USED = ("ISSUE", "RETURN")
@@ -36,6 +36,17 @@ def free_sql():
     good = select(func.coalesce(func.sum(InvStock.quantity), 0)).where(InvStock.item_id == InvItem.id, usable()).correlate(InvItem).scalar_subquery()
     held = select(func.coalesce(func.sum(InvHold.quantity), 0)).where(InvHold.item_id == InvItem.id).correlate(InvItem).scalar_subquery()
     return good - held
+
+
+def owned_sql():
+    """What is free, with the tools that have a number of their own: what a level is judged by."""
+    return free_sql() + select(func.coalesce(func.sum(InvStock.quantity), 0)).where(InvStock.item_id == InvItem.id, InvStock.state == "TOOL").correlate(InvItem).scalar_subquery()
+
+
+def idle_sql(slow: datetime.date):
+    """In stock since before that day, and none given out from it on."""
+    had = select(InvMove.id).where(InvMove.item_id == InvItem.id)
+    return (free_sql() > 0) & had.where(InvMove.moved_on < slow).exists() & ~had.where(InvMove.kind == "ISSUE", InvMove.moved_on >= slow).exists()
 
 
 async def on_order(db: AsyncSession, tenant_id: str, ids: Sequence[str]) -> Dict[str, Decimal]:
@@ -76,13 +87,14 @@ async def use_a_day(db: AsyncSession, tenant_id: str, items: Sequence[InvItem]) 
 async def rows_of(db: AsyncSession, ctx: InvContext, items: Sequence[InvItem]) -> List[Dict[str, Any]]:
     ids = [i.id for i in items]
     free, coming, rate, kinds = await free_total(db, ctx.tenant_id, ids), await on_order(db, ctx.tenant_id, ids), await use_a_day(db, ctx.tenant_id, items), await get_setting(db, ctx.tenant_id, "categories")
+    tools = await numbered(db, ctx.tenant_id, ids)
     kept = dict((await db.execute(select(InvHold.item_id, func.sum(InvHold.quantity)).where(InvHold.tenant_id == ctx.tenant_id, InvHold.item_id.in_(ids or [""])).group_by(InvHold.item_id))).all())
     sees = ctx.can("value.view")
     return [{
         "code": i.code, "name": i.name, "nameTe": i.name_te, "unit": i.unit, "category": i.category, "categoryName": (named(kinds, i.category) or {}).get("name") or i.category, "isAsset": i.is_asset,
         "shelfDays": i.shelf_days, "hazardous": i.hazardous, "careNote": i.care_note, "gemCategory": i.gem_category, "hsn": i.hsn, "need": i.need, "minQty": i.min_qty, "reorderQty": i.reorder_qty,
         "maxQty": i.max_qty, "leadDays": i.lead_days, "gstPercent": i.gst_percent, "isActive": i.is_active, "held": i.held_qty, "kept": qty(kept.get(i.id, 0)), "free": free[i.id], "onOrder": coming.get(i.id, NIL),
-        "standing": standing(i, free[i.id], coming.get(i.id, NIL)), "lastsDays": lasts_days(free[i.id], rate[i.id]), "rate": i.rate, "lastMoveAt": i.last_move_at,
+        "numbered": tools.get(i.id, NIL), "standing": standing(i, free[i.id] + tools.get(i.id, NIL), coming.get(i.id, NIL)), "lastsDays": lasts_days(free[i.id], rate[i.id]), "rate": i.rate, "lastMoveAt": i.last_move_at,
         **({"value": i.held_value, "unitCost": unit_cost(i)} if sees else {}),
     } for i in items]
 
@@ -93,10 +105,10 @@ async def list_items(search: Optional[str] = Query(None), category: Optional[str
                      db: AsyncSession = Depends(get_read_db)):
     """Those running out come first. `standing`: SHORT for anything out, low or due to be ordered; or one of OUT, LOW, REORDER, OVER, IDLE."""
     ctx.require("items.view")
-    I, free = InvItem, free_sql()
+    I, free = InvItem, owned_sql()
     limits = (I.min_qty > 0) | (I.reorder_qty > 0)
     out, low, again = limits & (free <= 0), (I.min_qty > 0) & (free <= I.min_qty) & (free > 0), (I.reorder_qty > 0) & (free <= I.reorder_qty) & (free > I.min_qty) & (free > 0)
-    pick = {"OUT": out, "LOW": low, "REORDER": again, "SHORT": out | low | again, "OVER": (I.max_qty > 0) & (free > I.max_qty), "IDLE": free > 0}
+    pick = {"OUT": out, "LOW": low, "REORDER": again, "SHORT": out | low | again, "OVER": (I.max_qty > 0) & (free > I.max_qty), "IDLE": free_sql() > 0}
     base = [I.tenant_id == ctx.tenant_id, I.is_active.is_(not closed)]
     stmt = select(I).where(*base)
     if search and search.strip():
@@ -114,7 +126,7 @@ async def list_items(search: Optional[str] = Query(None), category: Optional[str
         stmt = stmt.where(pick[standing_.upper()])
     if (standing_ or "").upper() == "IDLE":
         slow = today() - datetime.timedelta(days=(await get_setting(db, ctx.tenant_id, "days"))["slowAfter"])
-        stmt = stmt.where(~select(InvMove.id).where(InvMove.item_id == I.id, InvMove.kind == "ISSUE", InvMove.moved_on >= slow).exists())
+        stmt = stmt.where(idle_sql(slow))
     rows, total = await paginate(db, stmt.order_by(case((out, 0), (low, 1), (again, 2), else_=3), I.name, I.code), skip, limit)
     counts = {k.lower(): await db.scalar(select(func.count(I.id)).where(*base, w)) or 0 for k, w in pick.items() if k in ("OUT", "LOW", "REORDER", "SHORT")}
     return {**page(await rows_of(db, ctx, [i for (i,) in rows]), total, skip, limit), "counts": {**counts, "all": await db.scalar(select(func.count(I.id)).where(*base)) or 0}}

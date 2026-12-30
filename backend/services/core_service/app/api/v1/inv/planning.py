@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.inv_calc import NIL, ZERO, abc, lasts_days, levels, money, qty, with_gst
+from app.core.inv_calc import NIL, ZERO, abc, lasts_days, levels, money, qty, qty_text, with_gst
 from app.core.module_kit import bad_request, conflict, counted, not_found, page, today, utcnow
 from app.db.inv_buy_models import InvOrder, InvOrderLine, InvPlan, InvPlanLine, InvPurchase, InvPurchaseLine, InvReceipt, InvReceiptLine
 from app.db.inv_models import InvItem, InvMove, InvRequest, InvRequestLine
@@ -18,7 +18,7 @@ from app.schemas.inv import DecideIn, LevelsIn, PlanIn, PlanLineIn
 from .common import ADMIN, COMMISSIONER, InvContext, audit, departments, forbidden, get_setting, history, inv_context, items_of, named, note, people
 from .finance import accounts_for, budget_on, fund_and_function, is_on
 from .items import USED, on_order, standing, unit_cost, use_a_day
-from .ledger import free_total, lock_items
+from .ledger import free_total, lock_items, numbered
 from .suppliers import contracts_for
 
 router = APIRouter()
@@ -54,9 +54,9 @@ async def to_buy(search: Optional[str] = Query(None), skip: int = Query(0, ge=0)
     items = await active_items(db, ctx.tenant_id, search)
     ids = [i.id for i in items]
     free, coming, asked, waits = await free_total(db, ctx.tenant_id, ids), await on_order(db, ctx.tenant_id, ids), await being_bought(db, ctx.tenant_id, ids), await waiting_for(db, ctx.tenant_id)
-    found = []
+    found, tools = [], await numbered(db, ctx.tenant_id, ids)
     for i in items:
-        there = free[i.id] + coming.get(i.id, NIL) + asked.get(i.id, NIL) - waits.get(i.id, (NIL, 0))[0]
+        there = free[i.id] + tools.get(i.id, NIL) + coming.get(i.id, NIL) + asked.get(i.id, NIL) - waits.get(i.id, (NIL, 0))[0]
         low = bool(i.reorder_qty) and there <= i.reorder_qty
         need = max(i.max_qty or i.reorder_qty, i.reorder_qty) - there if low else -there
         if need > 0:
@@ -69,7 +69,7 @@ async def to_buy(search: Optional[str] = Query(None), skip: int = Query(0, ge=0)
         c, v = agreed.get(i.id, [(None, None)])[0]
         price = with_gst(c.rate, c.gst_percent, 1) if c else money(i.rate) or unit_cost(i)
         out.append({"code": i.code, "name": i.name, "unit": i.unit, "category": i.category, "need": i.need, "free": free[i.id], "onOrder": coming.get(i.id, NIL), "beingBought": asked.get(i.id, NIL),
-                    "waiting": waits.get(i.id, (NIL, 0))[0], "requests": waits.get(i.id, (NIL, 0))[1], "reorderQty": i.reorder_qty, "maxQty": i.max_qty, "standing": standing(i, free[i.id], coming.get(i.id, NIL)),
+                    "waiting": waits.get(i.id, (NIL, 0))[0], "requests": waits.get(i.id, (NIL, 0))[1], "reorderQty": i.reorder_qty, "maxQty": i.max_qty, "standing": standing(i, free[i.id] + tools.get(i.id, NIL), coming.get(i.id, NIL)),
                     "lastsDays": lasts_days(free[i.id], rate[i.id]), "suggested": qty(need), "price": price, "value": money(price * need), "onGem": bool(i.gem_category),
                     "contract": {"contractNo": c.contract_no, "vendorName": v.name, "validTo": c.valid_to} if c else None})
     for i, need in found:
@@ -203,7 +203,7 @@ async def make_plan(db: AsyncSession, ctx: InvContext, p: PlanIn) -> InvPlan:
     if not n:
         raise bad_request("Nothing has been given out yet, so there is no use to plan from. Add the items by hand once the stores have run for a while.")
     audit(db, ctx, "PLAN_MADE", "plan", p.year, None, {"items": n, "growth": p.growth_percent})
-    note(db, ctx, "PLAN", p.year, f"Worked out from {counted(days, 'day')} of use" + (f", with {p.growth_percent:g}% more" if p.growth_percent > 0 else f", with {-p.growth_percent:g}% less" if p.growth_percent < 0 else ""))
+    note(db, ctx, "PLAN", p.year, f"Worked out from {counted(days, 'day')} of use" + (f", with {qty_text(p.growth_percent)}% more" if p.growth_percent > 0 else f", with {-p.growth_percent:g}% less" if p.growth_percent < 0 else ""))
     await db.flush()
     return plan
 

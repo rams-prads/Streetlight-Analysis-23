@@ -51,6 +51,8 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "fuel.view": OFFICE | TRANSPORT | KEEPER,
     "fuel.fill": STORES | KEEPER | TRANSPORT,
     "fuel.manage": STORES | TRANSPORT,
+    "workers.view": OFFICE | KEEPER | HEADS,
+    "workers.manage": STORES,
     "gear.manage": STORES | KEEPER,
     "tools.manage": STORES | KEEPER,
     "count.plan": STORES,

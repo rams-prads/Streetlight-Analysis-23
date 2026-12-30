@@ -73,8 +73,25 @@
               @case ('receipts') {
                 @if (view()) { <app-inv-receipt [o]="o" [no]="view()" (navigate)="go($event)" /> } @else { <app-inv-list kind="receipts" [o]="o" (navigate)="go($event)" /> }
               }
+              @case ('workers') {
+                @if (view()) { <app-inv-worker [o]="o" [no]="view()" (navigate)="go($event)" /> } @else { <app-inv-tabs [on]="section()" (navigate)="go($event)" /><app-inv-list kind="workers" [o]="o" (navigate)="go($event)" /> }
+              }
+              @case ('tools') {
+                @if (view()) { <app-inv-tool [o]="o" [no]="view()" (navigate)="go($event)" /> } @else { <app-inv-tabs [on]="section()" (navigate)="go($event)" /><app-inv-list kind="tools" [o]="o" (navigate)="go($event)" /> }
+              }
+              @case ('vehicles') {
+                @if (view()) { <app-inv-vehicle [o]="o" [no]="view()" (navigate)="go($event)" /> } @else { <app-inv-tabs [on]="section()" (navigate)="go($event)" /><app-inv-list kind="vehicles" [o]="o" (navigate)="go($event)" /> }
+              }
+              @case ('counts') {
+                @if (view()) { <app-inv-count [o]="o" [no]="view()" (navigate)="go($event)" /> } @else { <app-inv-tabs [on]="section()" (navigate)="go($event)" /><app-inv-list kind="counts" [o]="o" (navigate)="go($event)" /> }
+              }
+              @case ('disposals') {
+                @if (view()) { <app-inv-disposal [o]="o" [no]="view()" (navigate)="go($event)" /> } @else { <app-inv-tabs [on]="section()" (navigate)="go($event)" /><app-inv-list kind="disposals" [o]="o" (navigate)="go($event)" /> }
+              }
+              @case ('dispose') { <app-inv-dispose [o]="o" (navigate)="go($event)" /> }
+              @case ('report') { <app-inv-report [o]="o" (navigate)="go($event)" /> }
               @case ('settings') { <app-uch-settings [o]="$any(o)" placeholder="Limits, accounts, days" /> }
-              @default { @if (current() && isList()) { <app-inv-list [kind]="$any(section())" [o]="o" (navigate)="go($event)" /> } }
+              @default { @if (current() && isList()) { <app-inv-tabs [on]="section()" (navigate)="go($event)" /><app-inv-list [kind]="$any(section())" [o]="o" (navigate)="go($event)" /> } }
             }
           }
         </main>

@@ -202,5 +202,5 @@ app-uch-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .uch-print-only .uch-labels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   // what is behind the paper would print as blank pages, and a paper inside a scrolling page would be cut off at one
   body.ptx-printing :has(> :is(.uch-print-only, .wr-paper, .uch-report)) > :not(.uch-print-only, .wr-paper, .uch-report) { display: none; }
-  body.ptx-printing:has(.uch-print-only, .wr-paper, .uch-report) :is(.app-layout, .app-body, .app-content, .ptx.uch, app-uch-shell, app-tpl-shell, .pj-ws, .ptx-main) { position: static; height: auto; min-height: 0; max-height: none; overflow: visible; }
+  body.ptx-printing:has(.uch-print-only, .wr-paper, .uch-report) :is(.app-layout, .app-body, .app-content, .ptx.uch, app-uch-shell, app-tpl-shell, app-inv-shell, .pj-ws, .ptx-main) { position: static; height: auto; min-height: 0; max-height: none; overflow: visible; }
 }

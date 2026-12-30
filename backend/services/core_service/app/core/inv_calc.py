@@ -146,8 +146,36 @@ def late_penalty(value: Any, due: datetime.date, came: datetime.date, percent_a_
 
 # ---- fuel ---------------------------------------------------------------------------------------------------------------
 
-def mileage(run: Any, litres: Any) -> Optional[Decimal]:
-    """Kilometres to the litre, or hours to the litre for a machine that stands still."""
-    if run is None or not litres or Decimal(str(litres)) <= 0:
+def fuel_use(meter: str, run: Any, litres: Any) -> Optional[Decimal]:
+    """Kilometres to the litre; for a machine with an hour meter, litres to the hour."""
+    if run is None or Decimal(str(run)) <= 0 or not litres or Decimal(str(litres)) <= 0:
         return None
-    return (Decimal(str(run)) / Decimal(str(litres))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    run, litres = Decimal(str(run)), Decimal(str(litres))
+    return money(run / litres if meter == "KM" else litres / run)
+
+
+def fuel_more(meter: str, run: Any, litres: Any, normal: Any) -> Optional[Decimal]:
+    """How much more fuel than normal was burnt, in percent. A minus is less."""
+    if fuel_use(meter, run, litres) is None or Decimal(str(normal)) <= 0:
+        return None
+    run, normal = Decimal(str(run)), Decimal(str(normal))
+    expected = run / normal if meter == "KM" else run * normal
+    return ((Decimal(str(litres)) / expected - 1) * 100).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+
+
+def left_over(lots: Sequence[Tuple[int, Any]], a_day: Any) -> List[Decimal]:
+    """(days left, quantity) of each lot, the first to expire first -> how much of each will not be used in time."""
+    used, out = NIL, []
+    for days, quantity in lots:
+        can = max(Decimal(str(a_day)) * max(days + 1, 0) - used, NIL)
+        take = min(can, qty(quantity))
+        used += take
+        out.append(qty(qty(quantity) - take))
+    return out
+
+
+def add_months(day: datetime.date, months: int) -> datetime.date:
+    """The same day some months later; the last of the month when there is no such day."""
+    import calendar
+    year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
+    return datetime.date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1]))

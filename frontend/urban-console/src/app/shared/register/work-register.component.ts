@@ -70,7 +70,8 @@ export interface RegisterSpec<T = any> {
   photo?: (row: T) => string | null | undefined;
   actions?: (row: T) => RegisterAction<T>[];
   /** Buttons beside the search. */
-  add?: { text: string; ask?: () => Ask; run?: () => void }[];
+  /** With an icon of its own it is not something that adds a record, and is drawn quieter. */
+  add?: { text: string; icon?: string; ask?: () => Ask; run?: () => void }[];
   /** Offers the whole list, as it is filtered, as a file and on paper. */
   exports?: boolean;
 }
@@ -115,7 +116,7 @@ export function fact(label: string, value: string | number | null | undefined, m
       }
       <div class="ptx-register-bar">
         <pj-filter-bar [searchLabel]="'Search ' + s.many" [placeholder]="s.placeholder" [(query)]="r.search" (search)="r.reload()" [filters]="chips()" [showFilters]="!!s.filters?.length" (filtersClick)="r.filtersOpen.set(!r.filtersOpen())" (remove)="r.remove($event)" [updatedAt]="r.loadedAt()" (refresh)="r.load()" />
-        @for (b of s.add || []; track b.text; let first = $first) { <button type="button" class="pj-btn" [class.pj-btn-main]="first" [class.pj-btn-secondary]="!first" (click)="b.ask ? asking.set(b.ask()) : b.run?.()">@if (first) { <app-icon name="ri-add-line" [size]="18"></app-icon> } {{ b.text }}</button> }
+        @for (b of s.add || []; track b.text; let first = $first) { <button type="button" class="pj-btn" [class.pj-btn-main]="first && !b.icon" [class.pj-btn-secondary]="!first || b.icon" (click)="b.ask ? asking.set(b.ask()) : b.run?.()">@if (first || b.icon) { <app-icon [name]="b.icon || 'ri-add-line'" [size]="18"></app-icon> } {{ b.text }}</button> }
         @if (!s.groups) { <ng-container [ngTemplateOutlet]="away" /> }
       </div>
       @if (r.filtersOpen()) {

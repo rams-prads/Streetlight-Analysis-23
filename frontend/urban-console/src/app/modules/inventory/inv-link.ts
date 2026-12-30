@@ -16,7 +16,7 @@ export function labelPage(parts: string[]): string {
   if (!codes.length || codes.some((c) => !CODE.test(c))) return '';
   if (kind === 'i' && codes.length === 1) return `items/${codes[0]}`;
   if (kind === 'b' && codes.length === 2) return `stock?store=${codes[0]}&bin=${codes[1]}`;
-  if (kind === 't' && codes.length === 1) return `tools?search=${codes[0]}`;
+  if (kind === 't' && codes.length === 1) return `tools/${codes[0]}`;
   return '';
 }
 

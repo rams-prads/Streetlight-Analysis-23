@@ -24,6 +24,17 @@ router = APIRouter()
 KINDS = {"COUNT": "A count differs", "TRANSIT": "Lost on the way", "DAMAGED": "Damaged", "EXPIRED": "Past its last day", "LOST": "Lost"}
 #: what else has to happen once a correction is decided: ref_type -> what(db, ctx, correction, approved)
 AFTER: Dict[str, Callable[[AsyncSession, InvContext, InvCorrection, bool], Awaitable[Any]]] = {}
+#: who else may not decide it: ref_type -> check(db, ctx, correction), which raises
+BARRED: Dict[str, Callable[[AsyncSession, InvContext, InvCorrection], Awaitable[None]]] = {}
+#: what else waits on stock that is set apart: waits(db, row) -> quantity
+WAITING_ON: List[Callable[[AsyncSession, InvStock], Awaitable[Decimal]]] = []
+
+
+def decider(ctx: InvContext, c: InvCorrection) -> str:
+    """Who decides it, for the person who asks: nobody decides what they asked for."""
+    if c.needs == "COMMISSIONER":
+        return "the Commissioner"
+    return "another stores officer, or the Commissioner" if ctx.can("correct.approve") else "the stores officer"
 
 
 async def ask_correction(db: AsyncSession, ctx: InvContext, *, kind: str, item: InvItem, quantity: Decimal, reason: str, store_id: Optional[str] = None, bin_id: str = "", lot_no: str = "",
@@ -43,7 +54,8 @@ async def ask_correction(db: AsyncSession, ctx: InvContext, *, kind: str, item: 
 async def pending_on(db: AsyncSession, row: InvStock) -> Decimal:
     """How much of the stock set apart on this shelf already waits for a decision."""
     C = InvCorrection
-    return qty(-(await db.scalar(select(func.sum(C.quantity)).where(C.tenant_id == row.tenant_id, C.state == "ASKED", C.from_state == "LOCKED", C.item_id == row.item_id, C.store_id == row.store_id,
+    others = sum([await waits(db, row) for waits in WAITING_ON], NIL)
+    return qty(others - (await db.scalar(select(func.sum(C.quantity)).where(C.tenant_id == row.tenant_id, C.state == "ASKED", C.from_state == "LOCKED", C.item_id == row.item_id, C.store_id == row.store_id,
                                                                      C.bin_id == row.bin_id, C.lot_no == row.lot_no)) or 0))
 
 
@@ -54,6 +66,8 @@ async def write_off_from(db: AsyncSession, ctx: InvContext, stock_id: str, kind:
     row, item, store = await _place(db, ctx, stock_id)
     if kind == "EXPIRED" and not (row.expires_on and row.expires_on < today()):
         raise bad_request("It is not past its last day yet.")
+    if row.state == "TOOL":
+        raise bad_request("This tool has a number of its own. Report it on its page under Tools.")
     free = row.quantity if row.state == "GOOD" else qty(row.quantity - await pending_on(db, row))
     if quantity > free:
         raise bad_request(f"Only {amount(max(free, NIL), item.unit)} of it can be written off." if row.state == "GOOD" else f"{amount(max(free, NIL), item.unit)} is left that does not already wait for a decision.")
@@ -69,6 +83,8 @@ async def decide_correction(db: AsyncSession, ctx: InvContext, c: InvCorrection,
     ctx.not_own(c.asked_by, "asked for this correction")
     if c.state != "ASKED":
         raise conflict(f"{c.correction_no} was decided already.")
+    if c.ref_type in BARRED:
+        await BARRED[c.ref_type](db, ctx, c)
     if c.needs == "COMMISSIONER" and not ctx.roles & (COMMISSIONER | ADMIN):
         raise forbidden("This is above an officer’s limit, so the Commissioner decides it.")
     item = (await lock_items(db, ctx, [c.item_id]))[c.item_id]
@@ -102,7 +118,7 @@ async def write_off(p: CorrectionIn, ctx: InvContext = Depends(inv_context), db:
     c = await write_off_from(db, ctx, p.stock_id, p.kind, p.quantity, p.reason)
     keep_papers(db, ctx, "CORRECTION", c.correction_no, p.papers, "Photo")
     await db.commit()
-    return {"correctionNo": c.correction_no, "message": f"{c.correction_no} is with {'the Commissioner' if c.needs == 'COMMISSIONER' else 'the stores officer'}. The stock is set apart until then."}
+    return {"correctionNo": c.correction_no, "message": f"{c.correction_no} is with {decider(ctx, c)}. The stock is set apart until then."}
 
 
 @router.post("/corrections/{no}/decide")

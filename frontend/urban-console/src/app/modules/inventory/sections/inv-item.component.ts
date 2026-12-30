@@ -9,6 +9,7 @@ import { UchChartComponent, UchColumn } from '../../user-charges/parts/uch-chart
 import { UchHistoryComponent } from '../../user-charges/parts/uch-parts';
 import { InvLevelComponent } from '../parts/inv-level.component';
 import { InvSheetsComponent } from '../parts/inv-sheets.component';
+import { canNumber, numberAsk } from '../inv-care';
 import { itemAsk, sendAsk } from '../inv-registers';
 import { NEED_TEXT, STANDING, can, expiryText, lastsText, qty, rupees } from '../inv-utils';
 
@@ -32,6 +33,7 @@ import { NEED_TEXT, STANDING, can, expiryText, lastsText, qty, rupees } from '..
           @if (may('request.ask')) { <button type="button" class="pj-btn pj-btn-main" (click)="navigate.emit('ask')">Ask for material</button> }
           @if (may('stock.move') && x.free > 0) { <button type="button" class="pj-btn pj-btn-secondary" (click)="asking.set(send(x))">Send to another store</button> }
           @if (may('stock.view')) { <button type="button" class="pj-btn pj-btn-secondary" (click)="sheets.labels([{ path: 'i/' + x.code, name: x.name, te: x.nameTe, code: x.code }])">Print its label</button> }
+          @if (canNumber(o(), x)) { <button type="button" class="pj-btn pj-btn-secondary" (click)="asking.set(number(o(), x))">Number each one</button> }
           @if (may('items.manage')) { <button type="button" class="pj-btn pj-btn-secondary" (click)="asking.set(change(x))">Change</button> }
         </div>
       </header>
@@ -40,6 +42,7 @@ import { NEED_TEXT, STANDING, can, expiryText, lastsText, qty, rupees } from '..
         <div class="uch-side">
           @if (x.stores) {
             <section class="uch-card" aria-labelledby="ii-where"><div class="uch-block-head"><h2 id="ii-where">Where it lies</h2>@if (x.onTheWay) { <p class="ptx-muted">{{ qty(x.onTheWay, x.unit) }} on the way between stores</p> }</div>
+              @if (x.numbered) { <p class="inv-only"><span><b>{{ qty(x.numbered, x.unit) }}</b> kept by number and lent one by one</span>@if (may('tools.manage', 'workers.view')) { <button type="button" class="pj-btn pj-btn-secondary" (click)="navigate.emit('tools?item=' + x.code)">See each one</button> }</p> }
               @for (s of x.stores; track s.code) {
                 <div class="inv-lots"><div class="inv-lots-head"><h3><button type="button" class="pj-row-link" (click)="navigate.emit('stores/' + s.code)">{{ s.name }}</button></h3><span>{{ storeSum(s) }}</span></div>
                   <ul>@for (l of s.lots; track l.id; let i = $index) { <li [class.locked]="l.state === 'LOCKED'"><span class="inv-shelf">{{ l.bin || 'No shelf' }}</span><span>{{ lot(l) }}@if (first(s, l)) { <em>Given first</em> }</span>@if (expiry(l); as e) { <pj-tag [tone]="e.tone">{{ e.text }}</pj-tag> }<b>{{ qty(l.quantity, x.unit) }}</b></li> }</ul></div>
@@ -77,6 +80,8 @@ export class InvItemComponent implements OnInit {
   readonly failed = signal(false);
   readonly done = signal('');
   readonly asking = signal<Ask | null>(null);
+  readonly canNumber = canNumber;
+  readonly number = numberAsk;
   readonly STANDING = STANDING;
   readonly qty = qty;
   readonly rupees = rupees;

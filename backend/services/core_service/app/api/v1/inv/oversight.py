@@ -18,7 +18,7 @@ from app.schemas.inv import SettingIn
 from .common import KEEPER, PERMISSIONS, InvContext, audit, departments, get_setting, inv_context, my_departments, people, stores_of, wards_of
 from .finance import join_all
 from .items import free_sql, list_items
-from .ledger import usable
+from .ledger import apart, usable
 from .requests import JOBS, list_requests
 from .settings import DEFAULT_SETTINGS, OPEN_MAPS, SETTING_TEXT
 from .stores import KINDS
@@ -86,7 +86,7 @@ async def home(ctx: InvContext = Depends(inv_context), db: AsyncSession = Depend
     out: Dict[str, Any] = {
         "queues": await _queues(db, ctx), "short": short["items"], "counts": short["counts"],
         "expiring": await count(db, S.id, S.tenant_id == t, S.quantity > 0, usable(), S.expires_on <= warn, ctx.in_stores(S.store_id)),
-        "setApart": await count(db, S.id, S.tenant_id == t, S.quantity > 0, ~usable(), ctx.in_stores(S.store_id)),
+        "setApart": await count(db, S.id, S.tenant_id == t, S.quantity > 0, apart(), ctx.in_stores(S.store_id)),
         "inStock": await count(db, I.id, I.tenant_id == t, I.is_active.is_(True), free_sql() > 0),
     }
     if ctx.can("value.view"):
@@ -104,11 +104,13 @@ def _check(key: str, value: Any) -> None:
         raise bad_request("Choose AVERAGE or FIFO.")
     if key in ("categories", "departments") and len({r["code"] for r in value}) < len(value):
         raise bad_request("Each code can be there once.")
-    numbers = [x for k in ("approvals", "days", "tools", "counts", "abc") if key == k for x in value.values()]
+    numbers = [x for k in ("approvals", "days", "tools", "counts", "fuel", "disposal", "abc") if key == k for x in value.values()]
     if any(isinstance(x, (int, float)) and x < 0 for x in numbers):
         raise bad_request("A limit or a number of days cannot be below nothing.")
     if key == "days" and not all(value[k] >= 1 for k in ("useLooksBack", "slowAfter")):
         raise bad_request("Looking back takes at least one day.")
+    if key == "counts" and not all(value[k] >= 1 for k in ("monthsA", "monthsB", "monthsC", "atOnce", "days")):
+        raise bad_request("Months, days and items at once start at one.")
     if key == "abc" and not 0 < Decimal(str(value["a"])) < Decimal(str(value["b"])) <= 100:
         raise bad_request("A comes first and B after it, both up to 100.")
 

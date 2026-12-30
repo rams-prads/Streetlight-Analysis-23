@@ -17,7 +17,8 @@ router = APIRouter()
 Say = Callable[[Dict[str, Any], str], str]
 AREAS = {"STOCK": "Items and stock", "REQUESTS": "Requests and slips", "BUYING": "Buying", "CARE": "Fuel, gear and tools", "CHECKS": "Counts and disposal", "SETUP": "Settings and nightly work"}
 # the page that opens each kind of record, under the names the screens use
-PAGES = {"item": "item", "store": "store", "request": "request", "slip": "slip", "transfer": "transfer", "correction": "corrections", "purchase": "purchase", "order": "order", "receipt": "receipt", "plan": "plan"}
+PAGES = {"item": "item", "store": "store", "request": "request", "slip": "slip", "transfer": "transfer", "correction": "corrections", "purchase": "purchase", "order": "order", "receipt": "receipt", "plan": "plan", "vehicle": "vehicle",
+         "worker": "worker", "tool": "tool", "count": "count", "disposal": "disposal"}
 
 
 def why(v: Dict[str, Any], key: str = "reason") -> str:
@@ -68,6 +69,31 @@ ACTIONS: Dict[str, Tuple[str, Say]] = {
     "GOODS_INSPECTED": ("BUYING", lambda v, no: f"Inspected the goods on {no}" + (", some rejected" if v.get("rejected") else "")),
     "GOODS_SENT_BACK": ("BUYING", lambda v, no: f"Sent back what was not accepted on {no}"),
     "RECEIPT_CANCELLED": ("BUYING", lambda v, no: f"Called off {no}{why(v)}"),
+    "EXPIRED_LOCKED": ("STOCK", lambda v, no: f"Expired stock of {no} was set apart"),
+    "VEHICLE_ADDED": ("CARE", lambda v, no: f"Added the vehicle {no}"),
+    "VEHICLE_CHANGED": ("CARE", lambda v, no: f"Changed the vehicle {no}"),
+    "FUEL_GIVEN": ("CARE", lambda v, no: f"Recorded fuel for {no}"),
+    "FUEL_LOOKED_INTO": ("CARE", lambda v, no: f"Looked into the fuel use of {no}{why(v, 'note')}"),
+    "FUEL_TAKEN_BACK": ("CARE", lambda v, no: f"Took back a fuel entry of {no}{why(v)}"),
+    "WORKER_ADDED": ("CARE", lambda v, no: f"Added {v.get('name') or 'a worker'}, {no}"),
+    "WORKER_CHANGED": ("CARE", lambda v, no: f"Changed {v.get('name') or 'a worker'}, {no}"),
+    "GEAR_GIVEN": ("CARE", lambda v, no: f"Gave {v.get('name') or no} safety gear, {v.get('gear') or ''}" + (f", early{why(v, 'early')}" if v.get("early") else "")),
+    "TOOLS_NUMBERED": ("CARE", lambda v, no: f"Numbered {counted(v.get('tools') or 0, 'tool')} of {no} in {v.get('store') or ''}"),
+    "TOOL_LENT": ("CARE", lambda v, no: f"Lent {no} to {v.get('to') or ''}"),
+    "TOOL_RETURNED": ("CARE", lambda v, no: f"Took {no} back from {v.get('from') or ''}" + (", broken" if v.get("damaged") else "")),
+    "TOOL_REPAIRED": ("CARE", lambda v, no: f"{no} was repaired{why(v)}"),
+    "TOOL_UNNUMBERED": ("CARE", lambda v, no: f"Put {no} back into stock without its number{why(v)}"),
+    "TOOL_RECOVERED": ("CARE", lambda v, no: f"Settled the price of {no} with {v.get('from') or ''}: {str(v.get('how') or '').lower()}"),
+    "COUNT_STARTED": ("CHECKS", lambda v, no: f"Started {no}, {str(v.get('kind') or 'a count').lower()} of {v.get('store') or ''}"),
+    "COUNT_HANDED_IN": ("CHECKS", lambda v, no: f"Handed in {no}: " + (f"{counted(v['differences'], 'line')} differ" + ("s" if v["differences"] == 1 else "") if v.get("differences") else "everything agrees")),
+    "COUNT_AGAIN": ("CHECKS", lambda v, no: f"Asked for {counted(v.get('lines') or 0, 'line')} of {no} to be counted again"),
+    "COUNT_SETTLED": ("CHECKS", lambda v, no: f"Explained {counted(v.get('differences') or 0, 'difference')} of {no}"),
+    "COUNT_STOPPED": ("CHECKS", lambda v, no: f"Stopped {no}{why(v)}"),
+    "DISPOSAL_PROPOSED": ("CHECKS", lambda v, no: f"Proposed {no}: {v.get('title') or ''}"),
+    "DISPOSAL_DECIDED": ("CHECKS", lambda v, no: f"{'Approved' if v.get('approve') else 'Refused'} {no}{why(v, 'note')}"),
+    "DISPOSAL_SOLD": ("CHECKS", lambda v, no: f"Recorded the sale of {no} to {v.get('buyer') or ''}"),
+    "DISPOSAL_DONE": ("CHECKS", lambda v, no: f"{no} left: {v.get('title') or ''}"),
+    "DISPOSAL_STOPPED": ("CHECKS", lambda v, no: f"Stopped {no}{why(v)}"),
     "CORRECTION_ASKED": ("CHECKS", lambda v, no: f"Asked for the correction {no} of {v.get('item')}{why(v)}"),
     "CORRECTION_DECIDED": ("CHECKS", lambda v, no: f"{'Approved' if v.get('approve') else 'Refused'} the correction {no} of {v.get('item')}{why(v, 'note')}"),
     "SETTING_CHANGED": ("SETUP", lambda v, no: f"Changed the setting “{SETTING_TEXT[no][0] if no in SETTING_TEXT else no}”{why(v)}"),

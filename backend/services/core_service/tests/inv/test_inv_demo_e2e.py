@@ -12,7 +12,7 @@ from inv_kit import ACCOUNTANT, COMMISSIONER, CREW, KEEPER, OFFICER, WATER, adds
 
 from app.core.inv_calc import amount  # noqa: E402
 
-LISTS = ["items", "stock", "moves", "stores", "requests", "slips", "at-jobs", "transfers", "corrections", "activity", "messages", "to-buy", "levels", "contracts", "suppliers", "purchases", "orders", "receipts"]
+LISTS = ["items", "stock", "moves", "stores", "requests", "slips", "at-jobs", "transfers", "corrections", "activity", "messages", "to-buy", "levels", "contracts", "suppliers", "purchases", "orders", "receipts", "vehicles", "fuel", "workers", "gear", "gear/needed", "tools", "counts", "disposals", "expiry"]
 
 
 def test_amounts_read_as_people_write_them():
@@ -50,4 +50,22 @@ def test_home_levels_and_books(run):
         async with AsyncSessionLocal() as db:
             await seed_inv_data(db)
         assert before == [(await api.get(f"/{p}", OFFICER, limit=1))["total"] for p in LISTS]
+    run(steps)
+
+
+def test_the_report_of_six_months(run):
+    async def steps(api):
+        r, home = await api.get("/report", OFFICER), await api.get("/home", OFFICER)
+        assert r["wrong"] == [] and r["finance"]["differences"] == [] and len(r["months"]) >= 3
+        # the same figures as Home, and every breakdown adds up to its total
+        assert d(r["value"]["now"]) == d(home["value"]) == d(r["months"][-1]["worth"]) and r["out"]["now"] == home["counts"]["out"]
+        for part in ("byKind", "byStore"):
+            assert sum(d(x["value"]) for x in r["value"][part]) == d(r["value"]["now"]), part
+        assert sum(d(x["value"]) for x in r["value"]["byDepartment"]) == d(r["value"]["given"]) == sum(d(m["given"]) for m in r["months"]) > 0
+        assert sum(d(x["value"]) for x in r["buying"]["routes"]) == d(r["buying"]["value"]) > d(r["buying"]["gemValue"]) > 0
+        q = r["requests"]
+        assert q["asked"] == sum(x["asked"] for x in q["departments"]) >= q["given"] > 0 and 0 <= q["inTimePercent"] <= 100
+        assert r["slow"]["count"] == (await api.get("/items", OFFICER, standing="IDLE"))["total"]
+        assert r["fuel"]["vehicles"] and d(r["fuel"]["extraLitres"]) > 0 and r["fuel"]["toLookInto"] > 0
+        assert r["disposal"]["count"] and d(r["disposal"]["earned"]) > 0 and r["checks"]["lines"] > 0
     run(steps)

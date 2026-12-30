@@ -10,7 +10,7 @@ import { InvScanComponent } from '../parts/inv-scan.component';
 import { STANDING, can, lastsText, num, qty, rupees, sum } from '../inv-utils';
 
 /** The key each list keeps its buttons under, when it is not `state`. */
-const GROUP_KEY: Record<string, string> = { requests: 'view', slips: 'view', moves: 'view', purchases: 'view', orders: 'view', receipts: 'view', items: 'standing' };
+const GROUP_KEY: Record<string, string> = { requests: 'view', slips: 'view', moves: 'view', purchases: 'view', orders: 'view', receipts: 'view', expiry: 'view', fuel: 'view', workers: 'view', tools: 'view', counts: 'view', disposals: 'view', items: 'standing' };
 
 /** Where a line of work leads. */
 export function queueLink(q: Pick<InvQueue, 'page' | 'view'>): string {

@@ -14,7 +14,7 @@ from app.schemas.inv import BinIn, LockIn, ShelfIn, StoreIn
 
 from .common import InvContext, audit, bins_of, history, inv_context, load_bin, load_store, note, people, stores_of, wards_of
 from .items import KIND_TEXT, lot_dict, move_dict, store_value
-from .ledger import Why, change_shelf, lock_items, lock_up, usable
+from .ledger import Why, apart, change_shelf, lock_items, lock_up, usable
 
 router = APIRouter()
 KINDS = {"CENTRAL": "Central store", "ZONAL": "Zone store", "WARD": "Ward store", "SITE": "Store at a work"}
@@ -42,7 +42,7 @@ async def list_stores(search: Optional[str] = Query(None), kind: Optional[str] =
     ids = [s.id for s in stores]
     wards, names = await wards_of(db, ctx.tenant_id), await people(db, [k for s in stores for k in loads(s.keepers_json, [])])
     kept = dict((await db.execute(select(InvStock.store_id, func.count(func.distinct(InvStock.item_id))).where(InvStock.store_id.in_(ids or [""]), InvStock.quantity > 0).group_by(InvStock.store_id))).all())
-    locked = dict((await db.execute(select(InvStock.store_id, func.count()).where(InvStock.store_id.in_(ids or [""]), InvStock.quantity > 0, ~usable()).group_by(InvStock.store_id))).all())
+    locked = dict((await db.execute(select(InvStock.store_id, func.count()).where(InvStock.store_id.in_(ids or [""]), InvStock.quantity > 0, apart()).group_by(InvStock.store_id))).all())
     shelves = dict((await db.execute(select(InvBin.store_id, func.count()).where(InvBin.store_id.in_(ids or [""]), InvBin.is_active.is_(True)).group_by(InvBin.store_id))).all())
     values = await store_value(db, ctx.tenant_id) if ctx.can("value.view") else {}
     return page([{**store_dict(s, wards, names), "items": kept.get(s.id, 0), "setApart": locked.get(s.id, 0), "shelves": shelves.get(s.id, 0), **({"value": values.get(s.id, 0)} if values else {})} for s in stores],
@@ -162,7 +162,7 @@ async def list_stock(search: Optional[str] = Query(None), store: Optional[str] =
     if item:
         stmt = stmt.where(func.upper(I.code) == item.upper())
     if state:
-        stmt = stmt.where(usable() if state.upper() == "GOOD" else ~usable())
+        stmt = stmt.where({"GOOD": usable(), "TOOL": S.state == "TOOL"}.get(state.upper(), apart()))
     if within is not None:
         import datetime
         stmt = stmt.where(S.expires_on.is_not(None), S.expires_on <= today() + datetime.timedelta(days=within))
@@ -225,7 +225,7 @@ async def put_back(stock_id: str, p: LockIn, ctx: InvContext = Depends(inv_conte
     from .corrections import pending_on
     waiting = await pending_on(db, row)
     if p.quantity > row.quantity - waiting:
-        raise bad_request(f"{amount(waiting, item.unit)} of it waits for a decision on its write-off.")
+        raise bad_request(f"{amount(waiting, item.unit)} of it waits for a decision.")
     await lock_up(db, ctx, item, row, p.quantity, p.reason, Why("LOCK", store.code, note=p.reason), unlock=True)
     from .requests import fill_waiting
     await fill_waiting(db, ctx, [item.id])

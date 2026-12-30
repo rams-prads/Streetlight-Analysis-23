@@ -9,7 +9,7 @@ The link to the Municipal Property register and the map (I-07, I-26) is a refere
 import calendar
 import datetime
 from decimal import Decimal
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
@@ -356,6 +356,13 @@ async def revalue(asset_id: str, payload: RevalueIn, ctx: FinContext = Depends(f
 @router.post("/assets/{asset_id}/dispose")
 async def dispose(asset_id: str, payload: DisposeIn, ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_write_db)):
     ctx.require("assets.manage")
+    asset, _ = await dispose_asset(db, ctx, asset_id, payload)
+    await db.commit()
+    return await detail(db, ctx, asset)
+
+
+async def dispose_asset(db: AsyncSession, ctx: FinContext, asset_id: str, payload: DisposeIn) -> Tuple[FinAsset, FinVoucher]:
+    """Takes the asset off the register once its voucher is approved. Also used by Stores when a disposal is done (INV-FR-015). The caller commits."""
     asset, cls, standing = await _ready(db, ctx, asset_id)
     if payload.disposal_date < asset.in_use_from or payload.disposal_date > today():
         raise bad_request("A disposal is dated while the asset was held, up to today.")
@@ -378,8 +385,7 @@ async def dispose(asset_id: str, payload: DisposeIn, ctx: FinContext = Depends(f
                          cost_change=-standing["cost"], depreciation_change=-standing["depreciation"], proceeds=proceeds,
                          voucher_id=voucher.id, remark=payload.reason, created_by=ctx.username))
     audit(db, ctx, "ASSET_DISPOSED", "asset", asset.id, None, {"proceeds": float(proceeds)})
-    await db.commit()
-    return await detail(db, ctx, asset)
+    return asset, voucher
 
 
 # ------------------------------------------------------------------------------------------------

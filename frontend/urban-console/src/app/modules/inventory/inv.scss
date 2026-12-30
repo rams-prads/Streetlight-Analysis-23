@@ -29,6 +29,7 @@ app-inv-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   // ---- asking --------------------------------------------------------------------------------------------------------------
   .inv-ask { display: grid; gap: var(--pj-space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
   .inv-basket { display: grid; margin: 0; padding: 0; list-style: none; li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pj-space-2) var(--pj-space-3); align-items: center; padding: var(--pj-space-3) 0; border-top: 1px solid var(--pj-line-soft); &:first-child { border-top: 0; } &.uch-none { display: block; } } }
+  .inv-basket.inv-goes li { display: flex; flex-wrap: wrap; .inv-basket-name { flex: 1 0 100%; } > .pj-btn { margin-left: auto; } }
   .inv-basket-name { grid-column: 1 / -1; display: grid; gap: 2px; min-width: 0; small { color: var(--pj-slate); &.uch-bad { color: var(--pj-problem-ink); } &.inv-care { color: var(--pj-pending-ink); } } }
   // a label that sits beside its box: the shared field style would stack them
   label.inv-basket-n, label.inv-tick, label.inv-n { flex-direction: row; font-size: inherit; font-weight: var(--pj-weight-regular); color: var(--pj-navy); }
@@ -107,7 +108,32 @@ app-inv-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .inv-ins-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--pj-space-2) var(--pj-space-4); > div { flex: 1 1 12rem; min-width: 0; } dl { display: flex; gap: var(--pj-space-4); margin: 0; } dt { color: var(--pj-slate); font-size: var(--pj-text-small); } dd { margin: 0; font-weight: var(--pj-weight-bold); font-variant-numeric: tabular-nums; } .good dd { color: var(--pj-done-ink); } }
   .inv-ins-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: var(--pj-space-3); padding: var(--pj-space-3); border-radius: var(--pj-radius-md); background: var(--pj-canvas); }
 
+  // ---- the report ------------------------------------------------------------------------------------------------------------
+  .inv-stack { display: grid; gap: var(--pj-space-5); align-content: start; min-width: 0; }
+  .inv-off-books { margin: var(--pj-space-2) 0 0; padding-left: var(--pj-space-5); }
+
+  // ---- fuel, gear, tools, counts, disposal -----------------------------------------------------------------------------------
+  .inv-tabs button[aria-current='page'], .inv-tabs button[aria-pressed='true'] { background: var(--pj-navy); border-color: var(--pj-navy); color: var(--pj-on-dark); }
+  .inv-lead { margin: 0; color: var(--pj-navy); font-size: var(--pj-text-lead); font-weight: var(--pj-weight-bold); }
+  .inv-said { margin: 0; padding-left: var(--pj-space-3); border-left: 3px solid var(--pj-line); }
+  .inv-loan { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--pj-space-2); }
+  .inv-fills, .inv-gear, .inv-off, .inv-gone, .inv-choices, .inv-sheet ul { display: grid; margin: 0; padding: 0; list-style: none; small { display: block; color: var(--pj-slate); } > li { padding: var(--pj-space-3) 0; border-top: 1px solid var(--pj-line-soft); &:first-child { border-top: 0; padding-top: 0; } } }
+  .inv-fills > li { display: grid; gap: var(--pj-space-2); &.odd { padding-left: var(--pj-space-3); border-left: 4px solid var(--pj-problem-ink); } .pj-btn-row { margin: 0; } }
+  .inv-fill-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pj-space-1) var(--pj-space-4); align-items: start; > div:nth-child(2) { grid-column: 1 / -1; } > pj-tag { grid-row: 1; grid-column: 2; } }
+  .inv-gear > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pj-space-1) var(--pj-space-4); align-items: center; > div:nth-child(2) { grid-column: 1 / -1; } > pj-tag { grid-row: 1; grid-column: 2; } }
+  .inv-off > li { display: grid; justify-items: stretch; gap: var(--pj-space-2); }
+  .inv-off-top, .inv-gone > li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--pj-space-2) var(--pj-space-4); > div { flex: 1 1 12rem; min-width: 0; } dl { display: flex; flex-wrap: wrap; gap: var(--pj-space-4); margin: 0; } dt { color: var(--pj-slate); font-size: var(--pj-text-small); } dd { margin: 0; font-weight: var(--pj-weight-bold); font-variant-numeric: tabular-nums; } .diff dd { color: var(--pj-problem-ink); } .good dd { color: var(--pj-done-ink); } }
+  .inv-gone .pj-row-link:disabled { color: var(--pj-navy); text-decoration: none; cursor: default; }
+  .inv-why { display: grid; gap: var(--pj-space-1); .pj-input { width: 100%; min-height: var(--pj-touch-min); } }
+  .pj-choice small { display: block; color: var(--pj-slate); font-size: var(--pj-text-small); }
+  .inv-choices { max-height: 30rem; overflow-y: auto; > li { display: flex; align-items: center; gap: var(--pj-space-3); padding-block: var(--pj-space-2); > div { flex: 1; min-width: 0; } > .pj-btn, > pj-tag { flex: none; } } &[aria-busy='true'] { opacity: 0.6; } }
+  .inv-sheet { scroll-margin-top: var(--pj-space-6); &:focus { outline: none; } &:focus-visible { outline: var(--pj-focus-ring); outline-offset: 2px; } h2 { margin: 0; }
+    li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--pj-space-1) var(--pj-space-3); padding-block: var(--pj-space-2); scroll-margin-block: 30vh; > p { grid-column: 1 / -1; margin: 0; } .inv-kept { color: var(--pj-line); } &.done .inv-kept { color: var(--pj-done-ink); } }
+    label.inv-n-box { flex-direction: row; font-size: inherit; .pj-input { width: 6.5rem; } } }
+
   @media (min-width: 768px) {
+    .inv-fill-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto; > div:nth-child(2) { grid-column: auto; } > pj-tag { grid-column: 3; } }
+    .inv-gear > li { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; > div:nth-child(2) { grid-column: auto; } > pj-tag { grid-column: 3; } }
     .inv-rank { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } .inv-split { grid-template-columns: auto minmax(0, 1fr) auto; > .pj-btn { grid-column: auto; } } .inv-ins-form .wide { grid-column: span 2; }
     .inv-basket li { grid-template-columns: minmax(0, 1fr) auto auto; } .inv-basket-name { grid-column: auto; }
     .inv-item-head { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; } .inv-item-level, .inv-item-acts { grid-column: 1 / -1; }

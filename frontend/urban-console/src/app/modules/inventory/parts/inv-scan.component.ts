@@ -14,7 +14,7 @@ export function scanLink(x: InvScan): string {
     case 'SLIP': return linkOf('slip', x.code);
     case 'PURCHASE': case 'ORDER': case 'RECEIPT': return linkOf(x.kind.toLowerCase(), x.code);
     case 'TRANSFER': return linkOf('transfer', x.code);
-    default: return `tools?search=${x.code}`;
+    default: return `tools/${x.code}`;
   }
 }
 
@@ -30,8 +30,8 @@ export function scanLink(x: InvScan): string {
     <form class="inv-scan" [class.big]="big()" (submit)="$event.preventDefault(); find(box.value)">
       <label [for]="id">Scan or type a code</label>
       <div class="inv-scan-row">
-        <input #box class="pj-input" type="text" autocomplete="off" autocapitalize="characters" [id]="id" placeholder="Item, shelf, request or slip" [attr.aria-describedby]="problem() ? id + '-no' : null" [attr.aria-invalid]="!!problem()" (input)="problem.set('')" />
-        <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy()" [attr.aria-busy]="busy()">Open</button>
+        <input #box class="pj-input" type="text" autocomplete="off" autocapitalize="characters" [id]="id" [placeholder]="holder()" [attr.aria-describedby]="problem() ? id + '-no' : null" [attr.aria-invalid]="!!problem()" (input)="problem.set('')" />
+        <button type="submit" class="pj-btn pj-btn-main" [disabled]="busy()" [attr.aria-busy]="busy()">{{ action() }}</button>
         @if (camera) { <button type="button" class="pj-btn pj-btn-secondary" (click)="filming() ? stop() : film()"><app-icon name="ri-qr-scan-2-line" [size]="20"></app-icon> {{ filming() ? 'Stop the camera' : 'Use the camera' }}</button> }
       </div>
       @if (problem()) { <p class="uch-bad" role="alert" [id]="id + '-no'">{{ problem() }}</p> }
@@ -41,9 +41,12 @@ export function scanLink(x: InvScan): string {
 })
 export class InvScanComponent implements OnDestroy {
   readonly big = input(false);
+  readonly holder = input('Item, shelf, request or slip');
+  readonly action = input('Open');
   readonly found = output<string>();
   private api = inject(InvService);
   private view = viewChild.required<ElementRef<HTMLVideoElement>>('view');
+  private box = viewChild.required<ElementRef<HTMLInputElement>>('box');
   readonly id = `inv-scan-${Math.random().toString(36).slice(2, 8)}`;
   readonly busy = signal(false);
   readonly problem = signal('');
@@ -57,7 +60,7 @@ export class InvScanComponent implements OnDestroy {
     if (!code.trim()) { this.problem.set('Scan a label, or type its code'); return; }
     this.busy.set(true);
     this.api.get<InvScan>('/scan', { code: code.trim() }).subscribe({
-      next: (x) => { this.busy.set(false); this.stop(); this.found.emit(scanLink(x)); },
+      next: (x) => { this.busy.set(false); this.stop(); this.box().nativeElement.value = ''; this.found.emit(scanLink(x)); },
       error: (e) => { this.busy.set(false); this.problem.set(refusalText(e)); if (this.filming()) this.look(1500); },
     });
   }

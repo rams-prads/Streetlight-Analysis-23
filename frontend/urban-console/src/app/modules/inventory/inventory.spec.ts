@@ -2,15 +2,20 @@ import { TestBed } from '@angular/core/testing';
 import { UrlSegment } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { invLabel, invPage } from '../../app.routes';
-import { InvItem, InvOptions, InvOrder, InvOrderLine, InvPurchase, InvReceipt, InvReceiptLine, InvRequestLine } from '../../core/models/inv.model';
+import { InvCountLine, InvDisposal, InvItem, InvOptions, InvOrder, InvOrderLine, InvPurchase, InvReceipt, InvReceiptLine, InvRequestLine, InvVehicle, InvWorker, InvReport, InvTool } from '../../core/models/inv.model';
 import { InvService } from '../../core/services/inv.service';
+import { Ask } from '../../shared/register';
 import { tableOf } from '../../shared/register/register-export';
 import { labelPage, rememberLabel, takeLabel } from './inv-link';
 import { INV_NAV } from './inv-nav';
+import { percentText, reportRows } from './inv-report';
 import { INV_LISTS, InvList, arrivedAsk, invSpec, itemAsk, linkOf, lostAsk, returnAsk, sendAsk, storeAsk, usedAsk, writeOffAsk } from './inv-registers';
 import { can, count, expiryText, lastsText, qty, requestTag, sum } from './inv-utils';
 import { InvJobMaterialComponent } from './parts/inv-job-material.component';
 import { InvLevelComponent } from './parts/inv-level.component';
+import { boardAsk, countAsk, fillAsk, gearAsk, offText, rateText, recoverAsk, soldAsk, toolTag, vehicleTag, waysFor } from './inv-care';
+import { shelvesOf } from './sections/inv-count.component';
+import { bookOf } from './sections/inv-dispose.component';
 import { scanLink } from './parts/inv-scan.component';
 import { paperOf } from './parts/inv-sheets.component';
 import { InvCountInComponent, countSays } from './dialogs/inv-count-in.component';
@@ -50,7 +55,7 @@ describe('Stores: pages', () => {
   });
 
   it('describes each list fully, with as many cells as headings', () => {
-    expect(INV_LISTS.size).toBe(16);
+    expect(INV_LISTS.size).toBe(25);
     for (const kind of INV_LISTS) {
       const spec = invSpec(kind as InvList, O, HOOKS);
       expect(spec.path.startsWith('/')).toBe(true);
@@ -78,6 +83,7 @@ describe('Stores: labels', () => {
   it('leads to an item, a shelf or a tool, and nowhere else', () => {
     expect(labelPage(['i', 'pipe110'])).toBe('items/PIPE110');
     expect(labelPage(['b', 'CEN', 'A1'])).toBe('stock?store=CEN&bin=A1');
+    expect(labelPage(['t', 'tl-2612-00004'])).toBe('tools/TL-2612-00004');
     expect(labelPage(['b', 'CEN'])).toBe('');
     expect(labelPage(['i', '../settings'])).toBe('');
     expect(labelPage(['x', 'PIPE110'])).toBe('');
@@ -94,6 +100,7 @@ describe('Stores: labels', () => {
   it('opens what was scanned', () => {
     expect(scanLink({ kind: 'SHELF', code: 'A1', name: '', store: 'CEN' })).toBe('stock?store=CEN&bin=A1');
     expect(scanLink({ kind: 'TRANSFER', code: 'TRF-1', name: '' })).toBe('moves?view=all&search=TRF-1');
+    expect(scanLink({ kind: 'TOOL', code: 'TL-1', name: '' })).toBe('tools/TL-1');
   });
 });
 
@@ -335,5 +342,104 @@ describe('Stores: buying', () => {
     x.lines()[0].counted = 198;
     x.save();
     expect(post).toHaveBeenCalledWith('/orders/PO-1/receipts', expect.objectContaining({ challanNo: 'CH-1', lines: [expect.objectContaining({ lineNo: 1, challanQty: 200, counted: 198 })] }));
+  });
+});
+
+describe('Stores: looking after what there is', () => {
+  const V = { regNo: 'TS03WT1102', name: 'Water tanker', meter: 'KM', normal: 4, lastReading: 52000, lastOn: '2026-12-01', cardNo: 'C-1', driver: null } as unknown as InvVehicle;
+  const wrong = (a: Ask, v: Record<string, any>) => (a.rules?.(v) || []).filter(([bad]) => bad).map(([, key]) => key);
+
+  it('compares fuel with what is normal, for a vehicle and for a machine', () => {
+    expect(rateText('KM', 3.2)).toBe('3.2 km a litre');
+    expect(rateText('HOURS', 4)).toBe('4 litres an hour');
+    expect(rateText('KM', null)).toBe('');
+    expect(offText(36.4)).toBe('36% more fuel than normal');
+    expect(offText(-5)).toBe('5% less fuel than normal');
+    expect(offText(0.2)).toBe('as normal');
+    expect(vehicleTag({ isActive: true, odd: 2, perLitre: 3 }).text).toBe('2 fills to look into');
+  });
+
+  it('asks again when a meter goes back, unless it was changed', () => {
+    const a = fillAsk(O, V), v = { how: 'CARD', reading: '51000', litres: 40 };
+    expect(wrong(a, v)).toEqual(['reading']);
+    expect(wrong(a, { ...v, newMeter: true })).toEqual([]);
+    expect(wrong(a, { ...v, reading: '52400' })).toEqual([]);
+    expect(wrong(a, { ...v, noReading: true })).toEqual([]);
+    const sent = a.body!({ ...v, billNo: 'B-7', filledOn: '2026-12-20' }) as any;
+    expect(sent.slipNo).toBe('B-7');
+    expect('noReading' in sent || 'billNo' in sent).toBe(false);
+    expect(sent.clientKey).toBeTruthy();
+  });
+
+  it('gives only what was entered, and asks why when it is more than is due', () => {
+    const W = { workerNo: 'SE-1', name: 'K. Raju', gear: [{ item: 'BOOT', name: 'Gumboots', unit: 'pair', quantity: 1, months: 12, due: 1, free: 5, lastOn: null, nextOn: null }, { item: 'GLOVE', name: 'Gloves', unit: 'pair', quantity: 2, months: 1, due: 0, free: 9, lastOn: null, nextOn: '2027-01-10' }] } as unknown as InvWorker;
+    const a = gearAsk(O, W), early = a.fields.find((f) => f.key === 'earlyBecause')!;
+    expect(early.when!({ n0: 1, n1: 0 })).toBe(false);
+    expect(early.when!({ n0: 1, n1: 2 })).toBe(true);
+    expect(wrong(a, { n0: 0, n1: 0 })).toEqual(['n0']);
+    expect((a.body!({ store: 'CEN', n0: 1, n1: 0 }) as any).lines).toEqual([{ item: 'BOOT', quantity: 1 }]);
+  });
+
+  it('puts a tool that is late or not paid for first', () => {
+    expect(toolTag({ state: 'OUT', stateText: 'Lent', late: 3, owed: null }).text).toBe('3 days late');
+    const settle = (may: object) => recoverAsk({ worker: 'S. Naveen', name: 'Wrench', toolNo: 'TL-1', loanNo: 'LN-1', owed: 1150, may } as unknown as InvTool).fields;
+    expect(settle({ receive: true, waive: false })[0].options!.map((x) => x.value)).toEqual(['PAY', 'CASH']);
+    expect(settle({ receive: false, waive: true })[0].options!.map((x) => x.value)).toEqual(['WAIVED']);
+    expect(settle({ receive: false, waive: true })[1].label).toBe('Why it is waived');
+    expect(toolTag({ state: 'LOST', stateText: 'Reported lost', late: 5, owed: null }).text).toBe('Reported lost');
+    expect(toolTag({ state: 'GONE', stateText: 'Written off', late: 0, owed: 1150 }).text).toBe('Money to recover');
+    expect(toolTag({ state: 'IN', stateText: 'In the store', late: 0, owed: null }).tone).toBe('done');
+  });
+
+  it('keeps a store’s keeper from making its yearly check', () => {
+    const setup = { people: [{ value: 'keeper', text: 'B. Ramesh', keeps: ['CEN'], keeper: true }, { value: 'acct', text: 'Accountant', keeps: [], keeper: false }], stores: [{ code: 'CEN', name: 'Central', due: 4, yearlyOn: null }, { code: 'WGL', name: 'Zone', due: 0, yearlyOn: null }] };
+    const a = countAsk(O, { get: () => of(setup), post: () => of(null) } as any);
+    a.fields.find((f) => f.key === 'store')!.load!().subscribe();
+    expect(wrong(a, { kind: 'YEARLY', store: 'CEN', counter: 'keeper' })).toEqual(['counter']);
+    expect(wrong(a, { kind: 'YEARLY', store: 'CEN', counter: 'acct' })).toEqual([]);
+    expect(wrong(a, { kind: 'CYCLE', store: 'WGL' })).toEqual(['store']);
+    expect(wrong(a, { kind: 'SPOT', store: 'CEN' })).toEqual(['category']);
+    expect((a.body!({ kind: 'SPOT', store: 'CEN', bin: 'a1', items: ' boot, glove ,' }) as any).items).toEqual(['BOOT', 'GLOVE']);
+  });
+
+  it('lists a count shelf by shelf, with loose stock last', () => {
+    const l = (id: string, bin: string | null) => ({ id, bin, binName: null }) as InvCountLine;
+    expect(shelvesOf([l('1', null), l('2', 'A10'), l('3', 'A2'), l('4', 'A10')]).map((s) => [s.bin, s.lines.length])).toEqual([['A2', 1], ['A10', 2], [null, 1]]);
+  });
+
+  it('never auctions what is dangerous, and holds the board and the price to the rules', () => {
+    const X = { disposalNo: 'DSP-1', title: 'Old pumps', state: 'ASKED', way: 'AUCTION', bookValue: 9000, askedAt: '2026-12-20T05:00:00Z', board: [], items: [{ lineNo: 1, name: 'Pump', quantity: 1, unit: 'nos', bookValue: 9000, reserve: 5000, noAuction: false }] } as unknown as InvDisposal;
+    expect(waysFor([{ noAuction: true }]).map((w) => w.value)).toEqual(['RECYCLER', 'DESTROY']);
+    const a = boardAsk(X, 3), yes = { approve: 'yes', metOn: '2026-12-21', way: 'AUCTION', members: [{ name: 'A', post: 'B' }], r1: '5000' };
+    expect(wrong(a, yes)).toEqual(['members']);
+    expect(wrong(a, { approve: 'no', note: '' })).toEqual(['note']);
+    expect((a.body!(yes) as any).lines).toEqual([{ lineNo: 1, reserve: '5000' }]);
+    expect((a.body!({ ...yes, way: 'DESTROY' }) as any).lines).toEqual([]);
+    expect(soldAsk({ ...X, metOn: '2026-12-21' }).fields.find((f) => f.key === 'a1')!.min).toBe(5000);
+    expect(bookOf({ x: { each: 33.335 }, quantity: 3 })).toBe(100.01);
+  });
+});
+
+describe('Stores: the report', () => {
+  const R = {
+    from: '2026-11-01', to: '2026-12-30', months: [{ month: '2026-12', text: 'Dec 2026', bought: 100, given: 40, worth: 560 }],
+    value: { now: 560, items: 2, atStart: 500, given: 40, bought: 100, byKind: [{ code: 'P', name: 'Pipes', value: 560, items: 2 }], byStore: [], byDepartment: [] },
+    out: { now: 1, vitalNow: 0, ranOut: 1, watched: 3, items: [{ code: 'A', name: 'Bulb', need: 'E', days: null, outNow: true, onOrder: 0, unit: 'no.' }] }, slow: { after: 180, count: 0, value: 0, items: [] },
+    requests: { departments: [{ code: 'W', name: 'Water', asked: 2, given: 0, inTime: 0, late: 0, waiting: 2, percent: null }] },
+    buying: { routes: [], gemPercent: null, deliveries: 0, onTimePercent: null, penalty: 0 }, checks: { stores: [], lines: 0, agreePercent: null, difference: 0 }, disposal: { ways: [] },
+    fuel: { vehicles: [{ regNo: 'TS 03', name: 'Tanker', meter: 'KM', normal: 4, perLitre: 3, offPercent: 33.3, litres: 90, amount: 8000, odd: 1 }, { regNo: 'P 1', name: 'Pump', meter: 'HOURS', normal: 2, perLitre: 2, offPercent: 0, litres: 10, amount: 900, odd: 0 }] },
+  } as unknown as InvReport;
+
+  it('shows a share nobody can work out as a dash, and none as none', () => {
+    expect([percentText(null), percentText(undefined), percentText(0), percentText(50)]).toEqual(['–', '–', '0%', '50%']);
+  });
+
+  it('writes every figure to a line of the file, and leaves out what is not known', () => {
+    const rows = reportRows(R), of = (name: string) => Object.fromEntries(rows.filter((x) => x.name === name).map((x) => [x.measure, x.value]));
+    expect(of('Dec 2026')).toEqual({ 'Bought (₹)': 100, 'Given out (₹)': 40, 'Worth at its end (₹)': 560 });
+    expect(of('Bulb')).toEqual({ 'None to give today': 'Yes' });
+    expect(of('Water')).toEqual({ Asked: 2, Given: 0, Waiting: 2, Late: 0 });
+    expect(of('Tanker, TS 03')['Kilometres a litre']).toBe(3);
+    expect(of('Pump, P 1')).toEqual({ Litres: 10, 'Cost (₹)': 900, 'Litres an hour': 2, 'More than normal (%)': 0 });
   });
 });

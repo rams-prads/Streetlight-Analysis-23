@@ -16,6 +16,13 @@ import { INV_ALIASES, INV_NAV, InvNavGroup, InvNavItem } from './inv-nav';
 import { takeLabel } from './inv-link';
 import { INV_LISTS } from './inv-registers';
 import { can } from './inv-utils';
+import { InvTabsComponent } from './parts/inv-tabs.component';
+import { InvCountComponent } from './sections/inv-count.component';
+import { InvDisposalComponent } from './sections/inv-disposal.component';
+import { InvDisposeComponent } from './sections/inv-dispose.component';
+import { InvToolComponent } from './sections/inv-tool.component';
+import { InvVehicleComponent } from './sections/inv-vehicle.component';
+import { InvWorkerComponent } from './sections/inv-worker.component';
 import { InvAskComponent } from './sections/inv-ask.component';
 import { InvBuyComponent } from './sections/inv-buy.component';
 import { InvCounterComponent } from './sections/inv-counter.component';
@@ -26,6 +33,7 @@ import { InvOrderComponent } from './sections/inv-order.component';
 import { InvPlanComponent } from './sections/inv-plan.component';
 import { InvPurchaseComponent } from './sections/inv-purchase.component';
 import { InvReceiptComponent } from './sections/inv-receipt.component';
+import { InvReportComponent } from './sections/inv-report.component';
 import { InvRequestComponent } from './sections/inv-request.component';
 import { InvStoreComponent } from './sections/inv-store.component';
 
@@ -36,9 +44,14 @@ const PIN_KEY = 'urban_nav_pinned';
 const INNER: InvNavItem[] = [
   { section: 'ask', icon: '', en: 'Ask for material', te: 'సామగ్రి కోరండి', hint: 'What you need, what it is for and when', permission: 'request.ask' },
   { section: 'buy', icon: '', en: 'Start a purchase', te: 'కొనుగోలు ప్రారంభించండి', hint: 'What to buy, why and by when', permission: 'buy.manage' },
+  { section: 'dispose', icon: '', en: 'Propose a disposal', te: 'తొలగింపు ప్రతిపాదన', hint: 'What goes, why and how', permission: 'disposal.propose' },
+  // the other tabs of Safety gear and Fuel
+  { section: 'gear-needed', icon: '', en: 'Safety gear', te: 'భద్రతా సామగ్రి', hint: 'What falls due soon, and whether the stores have enough of it', permission: 'workers.view' },
+  { section: 'gear', icon: '', en: 'Safety gear', te: 'భద్రతా సామగ్రి', hint: 'Everything given to workers, and why some of it was given early', permission: 'workers.view' },
+  { section: 'fuel', icon: '', en: 'Fuel', te: 'ఇంధనం', hint: 'Every fill, and those that took more fuel than they should have', permission: ['fuel.view', 'fuel.fill'] },
 ];
 /** The menu item each of these pages belongs to. */
-const LIT: Record<string, string> = { ask: 'requests', buy: 'purchases' };
+const LIT: Record<string, string> = { ask: 'requests', buy: 'purchases', dispose: 'disposals', 'gear-needed': 'workers', gear: 'workers', fuel: 'vehicles' };
 
 /**
  * Module 17 shell, laid out like the other modules: a sidebar grouped by kind of work and filtered by what the person may do, one page at a
@@ -50,7 +63,7 @@ const LIT: Record<string, string> = { ask: 'requests', buy: 'purchases' };
   encapsulation: ViewEncapsulation.None,
   // the photo, papers, history and settings of User Charges are used here as they are, reading from this module
   providers: [{ provide: UchService, useExisting: InvService }],
-  imports: [IconComponent, PageHeaderComponent, ErrorStateComponent, InvAskComponent, InvBuyComponent, InvCounterComponent, InvHomeComponent, InvItemComponent, InvListComponent, InvOrderComponent, InvPlanComponent, InvPurchaseComponent, InvReceiptComponent, InvRequestComponent, InvStoreComponent, UchSettingsComponent],
+  imports: [IconComponent, PageHeaderComponent, ErrorStateComponent, InvAskComponent, InvBuyComponent, InvCounterComponent, InvHomeComponent, InvItemComponent, InvListComponent, InvOrderComponent, InvPlanComponent, InvPurchaseComponent, InvReceiptComponent, InvReportComponent, InvRequestComponent, InvStoreComponent, InvTabsComponent, InvCountComponent, InvDisposalComponent, InvDisposeComponent, InvToolComponent, InvVehicleComponent, InvWorkerComponent, UchSettingsComponent],
   templateUrl: './inv-shell.component.html',
   styleUrls: ['../property-tax/ptx.scss', '../trade-licences/trl-portal.scss', '../user-charges/uch.scss', '../town-planning/tpl.scss', './inv.scss'],
 })
@@ -86,7 +99,7 @@ export class InvShellComponent implements OnInit, OnDestroy {
   readonly lit = computed(() => LIT[this.section()] ?? this.current()?.section ?? '');
   readonly isList = computed(() => !this.view() && INV_LISTS.has(this.section()));
   /** Pages with a heading of their own. */
-  readonly ownHeading = computed(() => ['home', 'ask', 'buy'].includes(this.section()) || (!!this.view() && this.section() !== 'plan'));
+  readonly ownHeading = computed(() => ['home', 'ask', 'buy', 'dispose'].includes(this.section()) || (!!this.view() && this.section() !== 'plan'));
 
   private sub?: Subscription;
   private tenantHandler = () => this.load();

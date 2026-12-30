@@ -1,10 +1,10 @@
 # Module gap map
 
-What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 29 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 10 and 12 to 19 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 003, 005 to 014, 017, 019, 021 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037; FIN-FR-001, 015, 024 and 027; BPM-FR-002, 004 to 022 and 024; FNC-FR-003 to 009, 011, 013 and 015 to 017; TRL-FR-002, 007, 009, 011, 016, 018 to 021 and 023; and all of UCH and TPL) have been built since and are counted here.
+What is left to build in each of the 19 modules, measured against SRS v0.35 (432 requirements). Checked on 30 December 2026 against branch `feat/next-modules`, which starts at `7079b6a` (v1.52.3, build 170). Batches 1 to 10 and 12 to 19 (GRV-FR-003, 007 to 009, 011, 012 and 014 to 030; WTR-FR-001, 003, 005 to 014, 017, 019, 021 to 031 and 034; PTX-FR-001 to 003, 006, 008, 009, 011 to 016, 018, 022, 026, 027, 031, 032 and 034 to 037; FIN-FR-001, 015, 024 and 027; BPM-FR-002, 004 to 022 and 024; FNC-FR-003 to 009, 011, 013 and 015 to 017; TRL-FR-002, 007, 009, 011, 016, 018 to 021 and 023; and all of UCH, TPL and INV) have been built since and are counted here.
 
 ## 1. Summary
 
-Of the 401 requirements checked, 194 are built, 44 are partly built and 163 are missing. Document Management (31 requirements) is left out, as agreed.
+Of the 401 requirements checked, 206 are built, 49 are partly built and 146 are missing. Document Management (31 requirements) is left out, as agreed.
 
 How to read the marks:
 
@@ -32,12 +32,12 @@ The marks come from reading the code, tables, screens and tests.
 | ENG Engineering Projects | 3 | 2027-07-06 to 2027-12-17 | 213 | 21 | 0 | 0 | 21 |
 | SLM Street Lights | 3 | 2027-07-06 to 2027-12-17 | 137 | 13 | 0 | 0 | 13 |
 | PRK Parks and Horticulture | 3 | 2027-07-06 to 2027-12-17 | 190 | 18 | 0 | 0 | 18 |
-| INV Inventory and Stores | 3 | 2027-07-06 to 2027-12-17 | 147 | 17 | 0 | 0 | 17 |
+| INV Inventory and Stores | 3 | 2027-07-06 to 2027-12-17 | 147 | 17 | 12 | 5 | 0 |
 | HRM Payroll and HR | 4 | 2027-11-05 to 2028-04-19 | 201 | 19 | 0 | 0 | 19 |
 | MPM Municipal Property | 4 | 2027-11-05 to 2028-04-19 | 171 | 15 | 0 | 0 | 15 |
 | LGL Legal Cases | 4 | 2027-11-05 to 2028-04-19 | 161 | 17 | 0 | 0 | 17 |
 | GSC Government Schemes | 4 | 2027-11-05 to 2028-04-19 | 166 | 14 | 0 | 0 | 14 |
-| **Total** | | | | **432** | **194** | **44** | **163** |
+| **Total** | | | | **432** | **206** | **49** | **146** |
 
 ## 2. What to know before choosing the order
 
@@ -85,11 +85,12 @@ The SRS says what to do until a later module exists, so most gaps do not have to
 - **HR (Phase 4):** duty rosters are loaded from Excel each week.
 - **The road register (Phase 3):** Town Planning keeps the road lines and widths, and the City Map shows them, until Engineering has its register.
 - **Parks (Phase 3):** park availability is kept in the User Charges booking calendar.
+- **Workers (Phase 4):** Stores keeps its own list for safety gear and tools until Payroll and HR has one.
 - **Government Schemes (Phase 4):** concessions are entered by hand with proof.
 
 ### 2.5 Needs access or a contract from outside
 
-These can be built only as far as a stand-in until someone provides access: WhatsApp and call centre telephony (GRV-FR-001, 002), a social media listening tool (GRV-FR-004), Swachhata (GRV-FR-005), Prajavani and CPGRAMS (GRV-FR-006), the state property, water and building systems (PTX-FR-003, WTR-FR-033, BPM-FR-001), the state RERA portal (BPM-FR-007, a stand-in today), PFMS and digital signatures (FIN-FR-013), the e-invoice portal (FIN-FR-019), the national platform for city accounts (FIN-FR-027), satellite images (TPL-FR-006, and BPM-FR-013, where a survey file is loaded instead), the national telecom portal (TPL-FR-018), and a platform elevation service (PTX-FR-038, WTR-FR-035, BPM-FR-023, FNC-FR-018, TPL-FR-024).
+These can be built only as far as a stand-in until someone provides access: WhatsApp and call centre telephony (GRV-FR-001, 002), a social media listening tool (GRV-FR-004), Swachhata (GRV-FR-005), Prajavani and CPGRAMS (GRV-FR-006), the state property, water and building systems (PTX-FR-003, WTR-FR-033, BPM-FR-001), the state RERA portal (BPM-FR-007, a stand-in today), PFMS and digital signatures (FIN-FR-013), the e-invoice portal (FIN-FR-019), the national platform for city accounts (FIN-FR-027), satellite images (TPL-FR-006, and BPM-FR-013, where a survey file is loaded instead), the national telecom portal (TPL-FR-018), the GeM buying portal (INV-FR-005), and a platform elevation service (PTX-FR-038, WTR-FR-035, BPM-FR-023, FNC-FR-018, TPL-FR-024).
 
 ### 2.6 Would need a change to an existing table
 
@@ -133,7 +134,7 @@ Tests: three files. Billing, collection and day-to-day operations are complete: 
 |---|---|---|---|---|---|---|
 | WTR-FR-010 | Road-cutting permission | Partly | Must | Small | Permission, the charge and the repair of the road are followed here. Engineering does the repair itself when it is built. | feeds ENG* |
 | WTR-FR-013 | Faulty, stopped or tampered meters | Partly | Must | Small | Average billing, and a show-cause notice and hearing for tampering. Moves to Legal Cases when that is built. | needs LGL* |
-| WTR-FR-029 | Dispatch to the crew on duty | Partly | Must | Small | Goes to the crew on duty by ward and skill; materials, road cutting, photo, place and citizen confirmation are recorded. Duty rosters wait for Payroll and HR, store issues for Inventory, and road repair orders for Engineering. | needs HRM*; feeds INV*, ENG* |
+| WTR-FR-029 | Dispatch to the crew on duty | Partly | Must | Small | Goes to the crew on duty by ward and skill; materials, road cutting, photo, place and citizen confirmation are recorded. Material is asked for from the job and comes from the stores. Duty rosters wait for Payroll and HR, and road repair orders for Engineering. | needs HRM*; feeds INV, ENG* |
 | WTR-FR-032 | Documents in Document Management | Partly | Must | Medium | Kept in the module. Waits for the DMS upgrade. | needs DMS* |
 | WTR-FR-033 | State water platform sync | Missing | Should | Large | Nothing yet. | outside access (2.5) |
 | WTR-FR-035 | Elevation for network design | Missing | Should | Large | Needs a platform elevation service. | outside access (2.5) |
@@ -171,7 +172,7 @@ Phase 1. Plan: build 2026-11-30 to 2027-04-19, go-live 2027-04-22.
 
 Tests: ten files. This is the most complete module. What is left is only outside connections: digital signatures and PFMS, the e-invoice portal, and the national platform for accounts.
 
-**Built:** 001 Chart of accounts (account, function and fund, with functionary and ward by rule. Zone offices keep their own accounts, put together for the city. Every module can read its account codes); 002 Funds and bank accounts; 003 Vendor master; 004 Budget; 005 Budget control and commitments; 006 Grants and utilisation certificates; 007 Automatic journals from modules (property Tax, Water, Trade Licences and User Charges. Building Permission and Fire NOC fees are counted under those modules); 008 Receipt realisation; 009 Deposits; 010 Daily remittance; 011 Bills and pre-audit; 012 Statutory deductions; 014 Advances and imprest; 015 Payroll posting (pension and leave dues are valued, set aside and paid. Payroll arrives as a file, and the payment confirmation goes back as one, until Payroll & HR is built); 016 Fixed assets (the link to Municipal Property waits for that module); 017 Borrowings and investments; 018 Stock value (receipts and issues arrive as a file until Stores is built); 020 GST TDS; 021 GST returns (exported as files); 022 Bank reconciliation (statements are loaded from a file); 023 Month end; 024 Year end (each office's result is shown, and what the offices owe each other cancels out); 025 Financial statements; 026 Audit; 028 Credit rating pack; 029 Municipal bonds; 030 Dashboards and Financial Health Index.
+**Built:** 001 Chart of accounts (account, function and fund, with functionary and ward by rule. Zone offices keep their own accounts, put together for the city. Every module can read its account codes); 002 Funds and bank accounts; 003 Vendor master; 004 Budget; 005 Budget control and commitments; 006 Grants and utilisation certificates; 007 Automatic journals from modules (property Tax, Water, Trade Licences and User Charges. Building Permission and Fire NOC fees are counted under those modules); 008 Receipt realisation; 009 Deposits; 010 Daily remittance; 011 Bills and pre-audit; 012 Statutory deductions; 014 Advances and imprest; 015 Payroll posting (pension and leave dues are valued, set aside and paid. Payroll arrives as a file, and the payment confirmation goes back as one, until Payroll & HR is built); 016 Fixed assets (the link to Municipal Property waits for that module); 017 Borrowings and investments; 018 Stock value (receipts, issues, counts and disposals arrive from Stores by themselves. A city without Stores can load a file); 020 GST TDS; 021 GST returns (exported as files); 022 Bank reconciliation (statements are loaded from a file); 023 Month end; 024 Year end (each office's result is shown, and what the offices owe each other cancels out); 025 Financial statements; 026 Audit; 028 Credit rating pack; 029 Municipal bonds; 030 Dashboards and Financial Health Index.
 
 | ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
 |---|---|---|---|---|---|---|
@@ -235,13 +236,13 @@ No code. Trade and property registers it needs already exist; vehicles and roste
 | SWM-FR-010 | Special waste | Should | Medium | needs UCH |
 | SWM-FR-011 | Public toilets | Must | Medium | nothing else |
 | SWM-FR-012 | Sanitation service requests | Must | Medium | needs GRV; feeds UCH |
-| SWM-FR-013 | Worker safety | Must | Medium | needs HRM*; feeds INV* |
+| SWM-FR-013 | Worker safety | Must | Medium | needs HRM*; feeds INV |
 | SWM-FR-014 | Fines and enforcement | Must | Medium | needs LGL* |
 | SWM-FR-015 | Swachh Survekshan reporting | Must | Large | needs GRV |
 | SWM-FR-016 | Awareness campaigns | Should | Small | nothing else |
 | SWM-FR-017 | Dashboards | Must | Medium | feeds GRV |
 | SWM-FR-018 | Complaints from Grievance | Must | Small | needs GRV |
-| SWM-FR-019 | Material requests to Stores | Should | Small | feeds INV* |
+| SWM-FR-019 | Material requests to Stores | Should | Small | feeds INV |
 
 ### 3.8 HRM Payroll and HR
 
@@ -257,7 +258,7 @@ No code. Other modules load rosters from Excel until it exists.
 | HRM-FR-002 | Employee master and service register | Must | Large | needs DMS* |
 | HRM-FR-003 | Recruitment | Should | Medium | needs DMS* |
 | HRM-FR-004 | Outsourced staff | Must | Medium | feeds FIN |
-| HRM-FR-005 | Attendance and rosters | Must | Large | feeds WTR, SWM*, SLM*, PRK*, INV* |
+| HRM-FR-005 | Attendance and rosters | Must | Large | feeds WTR, SWM*, SLM*, PRK*, INV |
 | HRM-FR-006 | Leave | Must | Medium | nothing else |
 | HRM-FR-007 | Transfers and postings | Must | Medium | nothing else |
 | HRM-FR-008 | Pay structure | Must | Medium | nothing else |
@@ -270,7 +271,7 @@ No code. Other modules load rosters from Excel until it exists.
 | HRM-FR-015 | Training | Could | Small | nothing else |
 | HRM-FR-016 | Retirement and pension | Must | Large | feeds FIN |
 | HRM-FR-017 | Employee self-service | Must | Medium | nothing else |
-| HRM-FR-018 | Welfare | Should | Small | feeds WTR, SWM*, SLM*, PRK*, INV* |
+| HRM-FR-018 | Welfare | Should | Small | feeds WTR, SWM*, SLM*, PRK*, INV |
 | HRM-FR-019 | Dashboards | Must | Medium | feeds GRV |
 
 ### 3.9 DMS Document Management
@@ -300,7 +301,7 @@ No code. The road register (ENG-FR-016) is used by nine other modules.
 | ENG-FR-009 | Quality tests | Must | Medium | needs DMS* |
 | ENG-FR-010 | Safety and environment | Should | Small | nothing else |
 | ENG-FR-011 | Road-cutting permission | Must | Medium | needs WTR |
-| ENG-FR-012 | Running bills | Must | Large | feeds FIN, INV* |
+| ENG-FR-012 | Running bills | Must | Large | feeds FIN, INV |
 | ENG-FR-013 | Price variation | Should | Medium | feeds FIN |
 | ENG-FR-014 | Completion and defect period | Must | Medium | feeds MPM*, PTX, WTR, TRL, UCH, SWM*, BPM, SLM*, TPL, FNC, FIN |
 | ENG-FR-015 | Contractor rating | Should | Medium | nothing else |
@@ -344,7 +345,7 @@ No code.
 | SLM-FR-001 | Pole and panel register | Must | Medium | needs TPL; feeds MPM* |
 | SLM-FR-002 | Lighting standards | Should | Medium | needs ENG* |
 | SLM-FR-003 | Fault tickets | Must | Medium | needs GRV, HRM* |
-| SLM-FR-004 | Repair with photo at the pole | Must | Small | needs DMS*; feeds INV* |
+| SLM-FR-004 | Repair with photo at the pole | Must | Small | needs DMS*; feeds INV |
 | SLM-FR-005 | Planned maintenance | Must | Medium | nothing else |
 | SLM-FR-006 | Controllers (CCMS) | Should | Large | nothing else |
 | SLM-FR-007 | Burning hours and dark spots | Must | Medium | nothing else |
@@ -393,7 +394,7 @@ No code.
 | PRK-FR-005 | Nursery stock | Should | Medium | nothing else |
 | PRK-FR-006 | Avenue and forest projects | Should | Medium | nothing else |
 | PRK-FR-007 | Green budget | Must | Medium | nothing else |
-| PRK-FR-008 | Maintenance | Must | Medium | needs HRM*; feeds INV* |
+| PRK-FR-008 | Maintenance | Must | Medium | needs HRM*; feeds INV |
 | PRK-FR-009 | Play equipment checks | Should | Small | nothing else |
 | PRK-FR-010 | Availability, tickets and feedback | Must | Medium | feeds UCH |
 | PRK-FR-011 | Park adoption | Should | Small | needs DMS* |
@@ -401,7 +402,7 @@ No code.
 | PRK-FR-013 | Tree cutting on private land | Must | Medium | nothing else |
 | PRK-FR-014 | Pre-monsoon tree survey | Should | Small | nothing else |
 | PRK-FR-015 | Compensatory plantation | Must | Medium | nothing else |
-| PRK-FR-016 | Green waste and timber | Should | Small | feeds INV* |
+| PRK-FR-016 | Green waste and timber | Should | Small | feeds INV |
 | PRK-FR-017 | Encroachments | Should | Small | needs GRV |
 | PRK-FR-018 | Dashboards | Must | Medium | feeds GRV |
 
@@ -463,29 +464,21 @@ No code. Eleven modules send it cases, so it should be first in Phase 4.
 
 Phase 3. Plan: build 2027-07-06 to 2027-12-17, go-live 2027-12-22.
 
-0 built, 0 partly built, 17 missing.
+12 built, 5 partly built, 0 missing.
 
-No code. Five field modules draw material from it, so it should be first in Phase 3.
+Tests: nine files. Finance and Water are connected. What is left waits for modules with no code yet, and for a live connection to GeM. Prices, approval limits, entitlements and expected fuel use are samples until the city gives its own.
 
-| ID | Requirement | Priority | Size | Depends on |
-|---|---|---|---|---|
-| INV-FR-001 | Item catalogue | Must | Medium | nothing else |
-| INV-FR-002 | Stores and labels | Must | Medium | nothing else |
-| INV-FR-003 | Stock levels and purchase plan | Should | Medium | nothing else |
-| INV-FR-004 | Requests from modules | Must | Medium | needs WTR, SWM*, ENG*, SLM*, PRK* |
-| INV-FR-005 | Purchase route and GeM | Must | Large | needs DMS* |
-| INV-FR-006 | Purchase orders | Must | Medium | nothing else |
-| INV-FR-007 | Goods receipt | Must | Medium | feeds FIN |
-| INV-FR-008 | Issue and return | Must | Medium | needs WTR, SWM*, ENG*, SLM*, PRK* |
-| INV-FR-009 | Transfers | Should | Small | nothing else |
-| INV-FR-010 | Stock value | Must | Medium | feeds FIN |
-| INV-FR-011 | Fuel | Should | Medium | nothing else |
-| INV-FR-012 | PPE and uniforms | Must | Small | nothing else |
-| INV-FR-013 | Stock checks | Must | Medium | feeds FIN |
-| INV-FR-014 | Expiry | Should | Small | nothing else |
-| INV-FR-015 | Disposal | Must | Medium | feeds FIN |
-| INV-FR-016 | Tools | Should | Small | nothing else |
-| INV-FR-017 | Dashboards | Must | Medium | feeds GRV |
+`docs/PHASE.md` lists 17 different names for this module. Most are covered under another SRS number: gate pass and inspection (V06, V07) are INV-FR-007, issue and transfer (V08) are 008 and 009, return and repair (V09) are 008 and 016, scrap (V10) is 015, yearly check (V12) is 013, valuation (V13) is 010, delivery performance (V15) is 006 and the Finance link (V16) is 007 and 010. Emergency buying and a disaster stockpile (V14) are not in the SRS as a requirement. Safety gear, tools and expiry (012, 014, 016) are in the SRS but not in that list.
+
+**Built:** 001 Item catalogue (code, unit, kind, consumable or asset, shelf life, hazardous and GeM category, one at a time or from a file); 002 Stores and labels (central, zonal, ward and site stores with shelves. QR labels are printed, and the phone's camera opens the item, shelf or tool); 003 Stock levels and purchase plan (levels from real use and delivery time, ranking by money and by need, and the year's plan by department and budget head); 006 Purchase orders (budget set aside in Finance, delivery dates followed, and the penalty for late goods worked out); 007 Goods receipt (inspected by someone else, with rejected, short and extra goods. Finance pays only when the order, the goods and the invoice agree); 009 Transfers (sent, on the way and received, with any shortage explained); 010 Stock value (average cost or first in first out, as the city chooses. Each issue is charged to its job and sent to Finance); 013 Stock checks (the yearly check and monthly counts by scan. The counter does not see the recorded figure, and approved differences go to Finance); 014 Expiry (a warning 60 days before, the earliest to expire given first, and expired stock locked away); 015 Disposal (the board's decision and value, sale by auction or to an authorised recycler, the money sent to Finance and the asset taken off its register. The auction's result is typed in); 016 Tools (who has each one, when it is due back, and recovery or waiver if it is lost); 017 Dashboards (home and a report for any period: value, what ran out, slow items, requests, routes, GeM share, fuel, checks and disposal).
+
+| ID | Requirement | State | Priority | Size of what is left | What is there and what is missing | Depends on |
+|---|---|---|---|---|---|---|
+| INV-FR-004 | Requests from modules | Partly | Must | Small | Approved by value, then kept aside or sent to be bought. Water asks from the complaint it is working on and hears back. Solid Waste, Engineering, Street Lights and Parks have no code yet, so their staff ask on the Stores page with the job's number. | needs WTR, SWM*, ENG*, SLM*, PRK* |
+| INV-FR-005 | Purchase route and GeM | Partly | Must | Medium | The route is proposed with its rule (limits of GFR 2017, July 2024, as settings), offers are compared, minutes kept, and a split purchase is pointed out. GeM has no live connection, so its order number is typed in. Papers are kept here until Document Management exists. | needs DMS*; outside access (2.5) |
+| INV-FR-008 | Issue and return | Partly | Must | Small | Given and returned by scan, with an account of what lies at each work site. The account closes against the measured work once Engineering has its measurement book. | needs WTR, SWM*, ENG*, SLM*, PRK* |
+| INV-FR-011 | Fuel | Partly | Should | Small | By card, coupon or the city's own tank, compared with the distance run, and unusual use is looked into. The distance comes from the tracked trips of Water's tankers; other vehicles use the meter reading until Solid Waste has vehicle tracking. | nothing else |
+| INV-FR-012 | PPE and uniforms | Partly | Must | Small | What each kind of work is due, what was given and when the next falls due. Workers are kept here or loaded from a file until Payroll and HR is built. | nothing else |
 
 ### 3.18 FNC Fire NOC
 
@@ -573,7 +566,7 @@ The order follows the plan's phases, and finishes partly built modules before st
 
 ### Stage D: Phase 3 (build 2027-07-06 to 2027-12-17)
 
-Inventory, then Engineering (road register first), Street Lights, Solid Waste, Parks. GRV-FR-013 (Solid Waste linkage) and the last part of BPM-FR-024 (building waste plans) are built with Solid Waste.
+Inventory is built. Engineering is next (road register first), then Street Lights, Solid Waste and Parks. What is left of INV-FR-004, 008 and 011 is built with them, and of 012 with Payroll and HR (Stage E). The live connection of INV-FR-005 waits for access to GeM. GRV-FR-013 (Solid Waste linkage) and the last part of BPM-FR-024 (building waste plans) are built with Solid Waste.
 
 ### Stage E: Phase 4 (build 2027-11-05 to 2028-04-19)
 
@@ -583,4 +576,4 @@ PTX-FR-033, WTR-FR-032 and the last part of GRV-FR-022 wait for the Document Man
 
 ### Next pick
 
-Batches 1 to 10 and 12 to 19 are built, so Phase 1 is finished except for Document Management, its outside connections (batch 11) and the parts that wait for later modules. Phase 2 has only its outside connections left (batch 20). Next is Phase 3, starting with Inventory (Stage D).
+Batches 1 to 10 and 12 to 19 are built, so Phase 1 is finished except for Document Management, its outside connections (batch 11) and the parts that wait for later modules. Phase 2 has only its outside connections left (batch 20). Phase 3 has begun: Inventory is built, and Engineering is next (Stage D).

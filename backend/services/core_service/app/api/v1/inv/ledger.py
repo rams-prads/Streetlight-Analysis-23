@@ -125,6 +125,11 @@ def usable(day: Optional[datetime.date] = None):
     return (InvStock.state == "GOOD") & ((InvStock.expires_on.is_(None)) | (InvStock.expires_on >= (day or today())))
 
 
+def apart(day: Optional[datetime.date] = None):
+    """Set apart or past its last day. A tool with its own number is neither: the tool register looks after it."""
+    return (InvStock.state == "LOCKED") | ((InvStock.state == "GOOD") & (InvStock.expires_on < (day or today())))
+
+
 async def free_by_store(db: AsyncSession, tenant_id: str, item_ids: Sequence[str]) -> Dict[Tuple[str, str], Dict[str, Decimal]]:
     """(item, store) -> what is usable, what is kept aside and what is free. `onHand` is everything that lies there, locked and expired stock too."""
     ids = list(item_ids) or [""]
@@ -145,6 +150,12 @@ async def free_total(db: AsyncSession, tenant_id: str, item_ids: Sequence[str]) 
     for (item_id, _), row in (await free_by_store(db, tenant_id, item_ids)).items():
         out[item_id] += row["free"]
     return out
+
+
+async def numbered(db: AsyncSession, tenant_id: str, item_ids: Sequence[str]) -> Dict[str, Decimal]:
+    """Tools with a number of their own. They are not free to give away, but the city has them, so they count when a level is judged."""
+    rows = (await db.execute(select(InvStock.item_id, func.sum(InvStock.quantity)).where(InvStock.tenant_id == tenant_id, InvStock.item_id.in_(list(item_ids) or [""]), InvStock.state == "TOOL").group_by(InvStock.item_id))).all()
+    return {i: qty(n) for i, n in rows}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -256,13 +267,13 @@ async def change_shelf(db: AsyncSession, ctx: InvContext, item: InvItem, store: 
         await _write(db, ctx, item, "SHELF", store.id, take, ZERO, why, bin_id=to_bin, lot_no=row.lot_no, expires_on=row.expires_on)
 
 
-async def lock_up(db: AsyncSession, ctx: InvContext, item: InvItem, row: InvStock, quantity: Decimal, reason: str, why: Why, *, unlock: bool = False) -> None:
-    """Sets stock apart so that it is not given out, or puts it back."""
+async def lock_up(db: AsyncSession, ctx: InvContext, item: InvItem, row: InvStock, quantity: Decimal, reason: str, why: Why, *, unlock: bool = False, tool: bool = False) -> None:
+    """Sets stock apart so that it is not given out, or puts it back. `tool`: into the tool register, or out of it."""
     quantity = qty(quantity)
     if quantity <= 0 or quantity > row.quantity:
         raise bad_request(f"Only {amount(row.quantity, item.unit)} lies there.")
     row.quantity = qty(row.quantity - quantity)
-    await _put(db, ctx, item, row.store_id, quantity, bin_id=row.bin_id, lot_no=row.lot_no, expires_on=row.expires_on, state="GOOD" if unlock else "LOCKED", since=row.since, locked_for=reason[:200])
+    await _put(db, ctx, item, row.store_id, quantity, bin_id=row.bin_id, lot_no=row.lot_no, expires_on=row.expires_on, state="GOOD" if unlock else "TOOL" if tool else "LOCKED", since=row.since, locked_for=reason[:200])
     await _write(db, ctx, item, "LOCK", row.store_id, quantity if unlock else -quantity, ZERO, why, bin_id=row.bin_id, lot_no=row.lot_no, expires_on=row.expires_on)
 
 

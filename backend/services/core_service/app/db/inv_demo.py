@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.module_kit import days_ago, today
 from app.db.inv_demo_buy import Buying
+from app.db.inv_demo_care import Care
 from app.db.inv_models import InvCounter, InvItem, InvSlipLine, InvStock, InvStore, InvTransferLine
 from app.db.inv_seed import COMMISSIONER, CREW, KEEPER, OFFICER, TENANT, WATER_OFFICER
 from app.db.models import User, Ward
@@ -51,7 +52,7 @@ ZONES = {"WGL": ("PIPE110", "COUP110", "CLAMP110", "BROOM", "GARBBAG", "PHENYL",
 #: what is left at the end, so that the lists have something to show; the rest ends where its use leaves it
 LEFT = {"MANHOLE": 4, "HYPO": 0, "DRIVER70": 0, "CLAMP110": 9, "ALUM": 350, "LED70": 38, "GLOVES": 210, "COLDMIX": 32, "TYRE": 7, "SEAL40": 6}
 #: items used so rarely that they lie still
-SLOW = {"BRICK": 1400, "SEWER150": 150, "RAINCOAT": 240}
+SLOW = {"BRICK": 1400, "SEWER150": 150}
 
 
 def _whole(n: Decimal) -> Decimal:
@@ -217,7 +218,7 @@ async def _to_zones(s: Sample) -> None:
             await s.move("CEN", zone, lines, "Monthly stock for the zone")
 
 
-async def _six_months(s: Sample, buy: Buying) -> None:
+async def _six_months(s: Sample, buy: Buying, care: Care) -> None:
     turn = 0
     for week in range(WEEKS, 0, -1):
         for n in range(5):
@@ -240,12 +241,13 @@ async def _six_months(s: Sample, buy: Buying) -> None:
             if week > 3:
                 for code, item in s.items.items():
                     free = await s.free(code)
-                    if code not in SLOW and free <= min(item.reorder_qty, s.full(code, "0.8") * Decimal("0.75")):
+                    if code not in SLOW and not item.is_asset and free <= min(item.reorder_qty, s.full(code, "0.8") * Decimal("0.75")):
                         wants[code] = _whole(s.full(code, "0.8") - free)
         await buy.restock(week * 7 - 5, wants)
         with days_ago(week * 7 - 5):
             if week % 4 == 0:
                 await _to_zones(s)
+        await care.week(week)
         await s.db.commit()
 
 
@@ -334,10 +336,12 @@ async def seed_demo(db: AsyncSession) -> None:
         await db.commit()
     with days_ago(WEEKS * 7 + 20):
         await buy.contracts()
-    await _six_months(s, buy)
+    care = Care(s)
+    await _six_months(s, buy, care)
     await _levels(s)
     await _join(s)
     await _today(s)
     await buy.today()
+    await care.today()
     moves = await db.scalar(select(func.count()).select_from(InvStock).where(InvStock.tenant_id == TENANT, InvStock.quantity > 0))
     logger.info("Stores: six months of sample work; %d lots on the shelves.", moves)

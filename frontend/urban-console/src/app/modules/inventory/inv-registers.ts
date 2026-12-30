@@ -5,6 +5,7 @@ import { dateText, plural, timeText } from '../../shared/format/pj-format';
 import { Ask, AskField, RegisterApi, RegisterChoice, RegisterSpec, fact } from '../../shared/register';
 import { PjTone } from '../../shared/ui';
 import { BUY_LISTS, InvBuyList } from './inv-buying';
+import { InvCareList, careLists } from './inv-care';
 import { NEED_HELP, NEED_TEXT, STANDING, can, count, expiryText, lastsText, num, qty, requestTag, rupees } from './inv-utils';
 
 export type InvPaperKind = 'slip' | 'transfer' | 'order';
@@ -28,7 +29,7 @@ const at = (v: string) => `${dateText(v)}, ${timeText(v).replace(" ", "\u00a0")}
 const DAYS: RegisterChoice[] = [{ key: 'since', label: 'From', kind: 'date', options: [] }, { key: 'until', label: 'Until', kind: 'date', options: [] }];
 const path = (...parts: string[]) => `/${parts.map(encodeURIComponent).join('/')}`;
 
-export type InvList = InvBuyList | 'requests' | 'slips' | 'at-jobs' | 'items' | 'stores' | 'stock' | 'moves' | 'corrections' | 'ledger' | 'activity' | 'messages';
+export type InvList = InvBuyList | InvCareList | 'requests' | 'slips' | 'at-jobs' | 'items' | 'stores' | 'stock' | 'moves' | 'corrections' | 'ledger' | 'activity' | 'messages';
 
 const storeOptions = (o: InvOptions, mine = false) => o.stores.filter((s) => !mine || s.mine).map((s) => ({ value: s.code, text: s.name }));
 const storeFilter = (o: InvOptions): RegisterChoice => ({ key: 'store', label: 'Store', options: storeOptions(o) });
@@ -181,6 +182,7 @@ const TRANSFER_TONE: Record<string, PjTone> = { SENT: 'info', SHORT: 'pending', 
 
 const LISTS: Record<InvList, (o: InvOptions, h: InvHooks) => RegisterSpec<any>> = {
   ...BUY_LISTS,
+  ...careLists({ writeOff: writeOffAsk, send: sendAsk, file: fileField }),
   requests: (o, h): RegisterSpec<InvRequestRow> => {
     const all = can(o, 'request.view'), decides = can(o, 'request.approve');
     const groups = [
@@ -290,7 +292,7 @@ const LISTS: Record<InvList, (o: InvOptions, h: InvHooks) => RegisterSpec<any>> 
   corrections: (o, h) => ({
     path: '/corrections', label: 'Corrections', one: 'correction', many: 'corrections', placeholder: 'Number, item or reason', icon: 'ri-scales-line', emptyHeading: 'Nothing here', emptyText: 'Damaged, expired or missing stock is asked for here from its shelf, and approved by someone else.', exports: true,
     groups: [{ value: 'ASKED', text: 'To decide', count: tally('asked') }, { value: 'APPROVED', text: 'Approved', count: tally('approved') }, { value: 'REFUSED', text: 'Refused', count: tally('refused') }, { ...ALL, count: tally('all') }],
-    id: (x) => x['correctionNo'], title: (x) => `${x['kindText']}: ${x['name']}`, tag: (x) => (x['state'] === 'ASKED' ? { tone: 'pending', text: x['needs'] === 'COMMISSIONER' ? 'For the Commissioner' : 'For the stores officer' } : x['state'] === 'APPROVED' ? { tone: 'done', text: 'Approved' } : { tone: 'problem', text: 'Refused' }),
+    id: (x) => x['correctionNo'], title: (x) => `${x['kindText']}: ${x['name']}`, tag: (x) => (x['state'] === 'ASKED' ? { tone: 'pending', text: x['mayDecide'] ? 'For you to decide' : x['needs'] === 'COMMISSIONER' ? 'For the Commissioner' : 'For an officer' } : x['state'] === 'APPROVED' ? { tone: 'done', text: 'Approved' } : { tone: 'problem', text: 'Refused' }),
     columns: [
       { head: 'Item', text: (x) => x['name'], noteHead: 'Number', note: (x) => x['correctionNo'] }, { head: 'What happened', text: (x) => x['kindText'], noteHead: 'Reason', note: (x) => x['reason'] }, { head: 'Change', text: (x) => (x['quantity'] > 0 ? '+' : '−') + qty(Math.abs(x['quantity']), x['unit']), num: true },
       ...(can(o, 'value.view') ? [{ head: 'Worth', text: (x: Row) => rupees(Math.abs(x['value'] ?? x['estValue'] ?? 0)), num: true, from: 'md' as const }] : []), { head: 'Asked by', text: (x) => x['askedBy'], noteHead: 'Store', note: (x) => x['store'], from: 'lg' },
@@ -332,7 +334,7 @@ const LISTS: Record<InvList, (o: InvOptions, h: InvHooks) => RegisterSpec<any>> 
 
 /** Where a record named elsewhere is seen: a page of its own, or its list searched for it. */
 export function linkOf(page: string, no: string): string {
-  const own: Record<string, string> = { request: 'requests', item: 'items', store: 'stores', purchase: 'purchases', order: 'orders', receipt: 'receipts' };
+  const own: Record<string, string> = { request: 'requests', item: 'items', store: 'stores', purchase: 'purchases', order: 'orders', receipt: 'receipts', vehicle: 'vehicles', worker: 'workers', tool: 'tools', count: 'counts', disposal: 'disposals' };
   if (page === 'plan') return 'plan/year';
   if (own[page]) return `${own[page]}/${no}`;
   const list: Record<string, string> = { slip: 'slips?view=all', transfer: 'moves?view=all', corrections: 'corrections?state=' };

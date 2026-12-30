@@ -154,7 +154,7 @@ def _settings(db: AsyncSession) -> None:
             "DRIVER": months(("UNIFORM", 2, 12), ("VEST", 1, 12))}
     values: Dict[str, Any] = {
         "integrationLinks": links, "departments": [{**d, "function": function[d["code"]]} for d in D["departments"]],
-        "accounts": {**D["accounts"], "stock": "4301001", "use": "2308001", "opening": "3101001", "bank": "4502101", "fund": "GEN", "function": "PWR", "penalty": "PENALTY", "byCategory": [{"category": "FUEL", "stock": "4301001", "use": "2301001"}]},
+        "accounts": {**D["accounts"], "stock": "4301001", "use": "2308001", "opening": "3101001", "bank": "4502101", "scrapIncome": "1808001", "fund": "GEN", "function": "PWR", "penalty": "PENALTY", "byCategory": [{"category": "FUEL", "stock": "4301001", "use": "2301001"}]},
         "gear": [{**g, "items": gear[g["kind"]]} for g in D["gear"]],
     }
     for key, value in values.items():

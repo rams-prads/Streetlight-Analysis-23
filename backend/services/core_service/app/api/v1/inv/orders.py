@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.core.inv_calc import NIL, amount, qty, with_gst
+from app.core.inv_calc import NIL, amount, qty, qty_text, with_gst
 from app.core.module_kit import bad_request, commas, conflict, counted, day_text, not_found, page, paginate, today, utcnow
 from app.db.inv_buy_models import InvOrder, InvOrderDue, InvOrderLine, InvPurchase, InvQuote, InvQuoteLine, InvReceipt, InvReceiptLine
 from app.db.inv_models import InvItem, InvRequest, InvRequestLine
@@ -228,7 +228,7 @@ async def remind(db: AsyncSession, ctx: InvContext, o: InvOrder, *, nightly: boo
     if o.state not in LIVE or due is None:
         raise conflict("Nothing is still to come on this order.")
     late = (today() - due).days
-    text = (f"Order {o.order_no} was due on {day_text(due)} and is {counted(late, 'day')} late. Deliver at once. A penalty of {o.percent_a_week:g}% a week applies." if late > 0 else f"Order {o.order_no} is due on {day_text(due)}.")
+    text = (f"Order {o.order_no} was due on {day_text(due)} and is {counted(late, 'day')} late. Deliver at once. A penalty of {qty_text(o.percent_a_week)}% a week applies." if late > 0 else f"Order {o.order_no} is due on {day_text(due)}.")
     v = (await vendors_of(db, ctx.tenant_id, [o.vendor_id])).get(o.vendor_id)
     sent = await tell(db, ctx.tenant_id, v.mobile if v else None, text, ref=("ORDER", o.order_no), once=f"late:{o.order_no}:{due}" if nightly else f"asked:{o.order_no}:{today()}")
     if sent:

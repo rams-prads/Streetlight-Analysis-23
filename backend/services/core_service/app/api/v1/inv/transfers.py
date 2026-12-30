@@ -13,7 +13,7 @@ from app.db.session import get_read_db, get_write_db
 from app.schemas.inv import ArrivedIn, ReasonIn, TransferIn, TransitLossIn
 
 from .common import InvContext, audit, bins_of, get_setting, history, inv_context, items_of, load_bin, load_item, load_store, new_doc_no, note, people, stores_of
-from .corrections import AFTER, ask_correction
+from .corrections import AFTER, ask_correction, decider
 from .ledger import Why, lock_items, lost_on_the_way, send_away, take_in
 from .requests import fill_waiting
 
@@ -154,7 +154,7 @@ async def report_lost(no: str, p: TransitLossIn, ctx: InvContext = Depends(inv_c
     c = await ask_correction(db, ctx, kind="TRANSIT", item=item, quantity=-p.quantity, reason=p.reason, lot_no=row.lot_no, expires_on=row.expires_on, ref=("TRANSFER", t.transfer_no), line_id=row.id)
     note(db, ctx, "TRANSFER", t.transfer_no, f"{amount(p.quantity, item.unit)} of {item.name} reported lost: {p.reason}")
     await db.commit()
-    return {"correctionNo": c.correction_no, "message": f"{c.correction_no} is with {'the Commissioner' if c.needs == 'COMMISSIONER' else 'the stores officer'}."}
+    return {"correctionNo": c.correction_no, "message": f"{c.correction_no} is with {decider(ctx, c)}."}
 
 
 @router.post("/transfers/{no}/cancel")

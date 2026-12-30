@@ -1,7 +1,7 @@
 """What Inventory and Stores is sent (SRS Module 17). Money and quantities are Decimal; items, stores and shelves go by their codes; a paper is the name the upload gave it."""
 import datetime
 from decimal import Decimal
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
@@ -424,3 +424,235 @@ class InspectIn(CamelModel):
 class SentBackIn(CamelModel):
     on: datetime.date
     note: Optional[str] = Field(None, max_length=300)
+
+
+# ---- vehicles and fuel ------------------------------------------------------------------------------------------------
+
+
+class VehicleIn(CamelModel):
+    reg_no: str = Field(min_length=2, max_length=20, pattern=r"^[0-9A-Za-z][0-9A-Za-z \-]*$")
+    name: str = Field(min_length=3, max_length=120)
+    kind: str
+    department: str
+    fuel: str
+    meter: Literal["KM", "HOURS"] = "KM"
+    normal: Decimal = Field(gt=0, le=1000, max_digits=7, decimal_places=2)
+    tank_litres: Decimal = Quantity()
+    card_no: Optional[str] = Field(None, max_length=40)
+    month_limit: Optional[Decimal] = Field(None, gt=0, max_digits=13, decimal_places=3)
+    driver: Optional[str] = Field(None, max_length=150)
+    water_vehicle: Optional[str] = Field(None, max_length=20)
+    is_active: bool = True
+
+
+class FillIn(CamelModel):
+    how: Literal["CARD", "COUPON", "STORE"]
+    filled_on: datetime.date
+    litres: Decimal = Quantity()
+    amount: Optional[Decimal] = Field(None, gt=0, max_digits=15, decimal_places=2)
+    coupon_no: Optional[str] = Field(None, max_length=40)
+    slip_no: Optional[str] = Field(None, max_length=40)
+    pump: Optional[str] = Field(None, max_length=150)
+    store: Optional[str] = None
+    full_tank: bool = True
+    reading: Optional[Decimal] = Field(None, ge=0, max_digits=11, decimal_places=1)
+    no_reading_because: Optional[str] = Field(None, min_length=5, max_length=200)
+    new_meter: bool = False
+    driver: Optional[str] = Field(None, max_length=150)
+    papers: List[str] = Field(default_factory=list, max_length=3)
+    client_key: Optional[str] = Field(None, max_length=60)
+
+    @model_validator(mode="after")
+    def _complete(self):
+        if self.how == "STORE" and not self.store:
+            raise ValueError("Choose the store the fuel comes from.")
+        if self.how == "COUPON" and not self.coupon_no:
+            raise ValueError("Give the number of the coupon.")
+        if self.how == "CARD" and not self.slip_no:
+            raise ValueError("Give the number of the pump’s bill.")
+        if self.how != "STORE" and self.amount is None:
+            raise ValueError("Give the amount on the pump’s bill.")
+        if self.reading is None and not self.no_reading_because:
+            raise ValueError("Give the meter reading, or say why there is none.")
+        return self
+
+
+class LookIn(CamelModel):
+    outcome: Literal["EXPLAINED", "REPAIR", "RECOVER"]
+    note: str = Field(min_length=5, max_length=500)
+
+
+# ---- workers, safety gear and tools -----------------------------------------------------------------------------------
+
+class WorkerIn(CamelModel):
+    worker_no: str = Field(min_length=1, max_length=30, pattern=CODE)
+    name: str = Field(min_length=3, max_length=150)
+    kind: Optional[str] = None
+    department: str
+    ward_id: Optional[str] = None
+    mobile: Optional[str] = Field(None, pattern=MOBILE)
+    sizes: Optional[str] = Field(None, max_length=100)
+    joined_on: datetime.date
+    left_on: Optional[datetime.date] = None
+
+    @model_validator(mode="after")
+    def _days(self):
+        if self.left_on and self.left_on < self.joined_on:
+            raise ValueError("The last day is before the first.")
+        return self
+
+
+class GearLine(CamelModel):
+    item: str
+    quantity: Decimal = Quantity()
+
+
+class GearIn(CamelModel):
+    store: str
+    lines: List[GearLine] = Field(min_length=1, max_length=20)
+    early_because: Optional[str] = Field(None, min_length=5, max_length=300)
+    client_key: Optional[str] = Field(None, max_length=60)
+
+
+class ToolsIn(CamelModel):
+    """Gives tools that lie in a store a number each. `serials`: the maker's numbers, as far as they are known."""
+    stock_id: str
+    how_many: int = Field(ge=1, le=100)
+    serials: List[str] = Field(default_factory=list, max_length=100)
+    price: Optional[Decimal] = Field(None, gt=0, max_digits=15, decimal_places=2)
+
+
+class LendIn(CamelModel):
+    worker: str
+    due_on: Optional[datetime.date] = None
+    job_ref: Optional[str] = Field(None, max_length=250)
+
+
+class ToolBackIn(CamelModel):
+    damaged: bool = False
+    note: Optional[str] = Field(None, max_length=300)
+    papers: List[str] = Field(default_factory=list, max_length=3)
+
+    @model_validator(mode="after")
+    def _what(self):
+        if self.damaged and len(self.note or "") < 5:
+            raise ValueError("Say what is broken.")
+        return self
+
+
+class PapersIn(ReasonIn):
+    papers: List[str] = Field(default_factory=list, max_length=5)
+
+
+class RecoveredIn(CamelModel):
+    how: Literal["PAY", "CASH", "WAIVED"]
+    reference: str = Field(min_length=3, max_length=300)
+
+
+# ---- counts -----------------------------------------------------------------------------------------------------------
+
+class CountIn(CamelModel):
+    """`YEARLY`: everything in the store. `CYCLE`: what is due. `SPOT`: what the officer chooses."""
+    kind: Literal["YEARLY", "CYCLE", "SPOT"]
+    store: str
+    due_on: datetime.date
+    counter: Optional[str] = None
+    category: Optional[str] = None
+    bin: Optional[str] = None
+    items: List[str] = Field(default_factory=list, max_length=100)
+
+
+class CountedIn(CamelModel):
+    line_id: str
+    counted: Decimal = Field(ge=0, max_digits=13, decimal_places=3)
+    note: Optional[str] = Field(None, max_length=300)
+
+
+class FoundIn(CamelModel):
+    item: str
+    bin: Optional[str] = None
+    lot_no: Optional[str] = Field(None, max_length=40)
+    expires_on: Optional[datetime.date] = None
+    counted: Decimal = Quantity()
+    note: Optional[str] = Field(None, max_length=300)
+
+
+class AgainIn(CamelModel):
+    line_ids: List[str] = Field(min_length=1, max_length=500)
+
+
+class SettleLine(CamelModel):
+    line_id: str
+    reason: str = Field(min_length=5, max_length=500)
+
+
+class SettleIn(CamelModel):
+    lines: List[SettleLine] = Field(min_length=1, max_length=500)
+
+
+# ---- disposal ---------------------------------------------------------------------------------------------------------
+
+Way = Literal["AUCTION", "RECYCLER", "DESTROY"]
+
+
+class DisposalLineIn(CamelModel):
+    """One of: stock on a shelf, a tool with a number, or an asset in Finance's register."""
+    stock_id: Optional[str] = None
+    quantity: Optional[Decimal] = Field(None, gt=0, max_digits=13, decimal_places=3)
+    tool_no: Optional[str] = None
+    asset_id: Optional[str] = None
+    reserve: Decimal = Field(Decimal(0), ge=0, max_digits=15, decimal_places=2)
+
+    @model_validator(mode="after")
+    def _one(self):
+        if sum(1 for x in (self.stock_id, self.tool_no, self.asset_id) if x) != 1:
+            raise ValueError("Each line is stock, a tool or an asset.")
+        if self.stock_id and self.quantity is None:
+            raise ValueError("Give the quantity.")
+        return self
+
+
+class DisposalIn(CamelModel):
+    title: str = Field(min_length=5, max_length=200)
+    why: Literal["SURPLUS", "WORN_OUT", "OBSOLETE", "SCRAP", "EXPIRED"]
+    reason: str = Field(min_length=10, max_length=1000)
+    way: Way
+    lines: List[DisposalLineIn] = Field(min_length=1, max_length=100)
+    papers: List[str] = Field(default_factory=list, max_length=5)
+
+
+class ReserveIn(CamelModel):
+    line_no: int = Field(ge=1)
+    reserve: Decimal = Money()
+
+
+class BoardIn(DecideIn):
+    met_on: Optional[datetime.date] = None
+    members: List[MemberIn] = Field(default_factory=list, max_length=15)
+    way: Optional[Way] = None
+    lines: List[ReserveIn] = Field(default_factory=list, max_length=100)
+    papers: List[str] = Field(default_factory=list, max_length=5)
+
+
+class SoldLine(CamelModel):
+    line_no: int = Field(ge=1)
+    amount: Decimal = Money()
+
+
+class SoldIn(CamelModel):
+    sale_ref: str = Field(min_length=2, max_length=80)
+    sold_on: datetime.date
+    buyer: str = Field(min_length=3, max_length=200)
+    buyer_permit: Optional[str] = Field(None, max_length=80)
+    permit_until: Optional[datetime.date] = None
+    lines: List[SoldLine] = Field(min_length=1, max_length=100)
+    papers: List[str] = Field(default_factory=list, max_length=5)
+
+
+class LeftIn(CamelModel):
+    left_on: datetime.date
+    paid_ref: Optional[str] = Field(None, max_length=80)
+    paid_on: Optional[datetime.date] = None
+    vehicle_no: Optional[str] = Field(None, max_length=20)
+    certificate_no: Optional[str] = Field(None, max_length=80)
+    papers: List[str] = Field(default_factory=list, max_length=5)
