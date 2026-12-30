@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.trl.siting import _around
 from app.core import geo
-from app.core.module_kit import bad_request, conflict, page, paginate, today, utcnow
+from app.core.module_kit import bad_request, conflict, local_day, page, paginate, today, utcnow
 from app.core.ptx_calc import add_months
 from app.db.fnc_models import FncApplication
 from app.db.fnc_safety_models import FncAudit, FncBuilding, FncCase, FncFinding, FncFire, FncHistory, FncMessage, FncVisit
@@ -100,14 +100,14 @@ async def rate(db: AsyncSession, s: Dict[str, Any], b: FncBuilding, by: str = "F
     if b.state == "GONE":
         b.visit_due = b.audit_due = None
         return
-    b.visit_due = add_months(b.visited_on or b.added_at.date(), int(s["visits"]["everyMonths"][new]))
+    b.visit_due = add_months(b.visited_on or local_day(b.added_at), int(s["visits"]["everyMonths"][new]))
     months, repeat = audit_months(s, b), len(fires) >= int(s["fires"]["repeat"])
     if repeat and (b.audited_on is None or b.audited_on < fires[0].date()):
         b.audit_due = min(b.audit_due or day, day)  # it has burnt again: an audit now, not at the next turn (SRS FNC-FR-016)
     elif months is None:
         b.audit_due = None
     else:
-        b.audit_due = add_months(b.audited_on or b.added_at.date(), months)
+        b.audit_due = add_months(b.audited_on or local_day(b.added_at), months)
 
 
 async def find_road(db: AsyncSession, b: FncBuilding) -> None:
@@ -172,8 +172,8 @@ async def keep_building(db: AsyncSession, s: Dict[str, Any], a: FncApplication, 
         b.owner_name, b.owner_mobile, b.owner_username = a.applicant_name, a.applicant_mobile or b.owner_mobile, a.applicant_username or b.owner_username
         if e is not None:
             b.part, b.beds, b.licence_no = e.part, e.beds, e.licence_no or b.licence_no
-        if a.inspected_at is not None and (b.visited_on is None or a.inspected_at.date() > b.visited_on):
-            b.visited_on = a.inspected_at.date()
+        if a.inspected_at is not None and (b.visited_on is None or local_day(a.inspected_at) > b.visited_on):
+            b.visited_on = local_day(a.inspected_at)
         if b.road_width_m is None:
             await find_road(db, b)
     await rate(db, s, b, by)

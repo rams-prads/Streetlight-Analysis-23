@@ -4,8 +4,8 @@ joined, and the job goes to the crew on duty for the ward with the right skill. 
 the person who called says whether it is fixed. Complaints that came through Grievance are answered there; the ones made to Water
 directly are answered here.
 
-The service-level table, crews and skills are data. Stores (I-14), HR's roster (I-15) and Engineering's road repairs (I-31) have
-no module yet, so the materials, the roster and the road repair are kept here.
+The service-level table, crews and skills are data. Material given by Stores (I-14) joins the complaint's list by itself; what a crew
+brought along is added by hand. HR's roster (I-15) and Engineering's road repairs (I-31) have no module yet, so they are kept here.
 """
 import datetime
 import re
@@ -405,7 +405,10 @@ async def add_work(db: AsyncSession, ctx: WaterContext, c: WaterComplaint, item:
     kind = (await call_types(db, ctx.tenant_id)).get(item.get("callCode") or "")
     used = (await db.execute(select(WaterCallMaterial).where(WaterCallMaterial.complaint_id == c.id).order_by(WaterCallMaterial.added_at))).scalars().all()
     item["firstSteps"] = kind.first_steps if kind else None
-    item["materials"] = [{"id": m.id, "item": m.item, "quantity": f"{m.quantity.normalize():f}", "unit": m.unit, "addedBy": m.added_by, "addedAt": m.added_at} for m in used]
+    from app.db.inv_models import InvSlip, InvSlipLine
+    slips = dict((await db.execute(select(InvSlipLine.job_row_id, InvSlip.slip_no).join(InvSlip, InvSlip.id == InvSlipLine.slip_id)
+                                   .where(InvSlip.tenant_id == ctx.tenant_id, InvSlipLine.job_row_id.in_([m.id for m in used] or [""])))).all())
+    item["materials"] = [{"id": m.id, "item": m.item, "quantity": f"{m.quantity.normalize():f}", "unit": m.unit, "addedBy": m.added_by, "addedAt": m.added_at, "slipNo": slips.get(m.id)} for m in used]
     item["joined"] = [{"complaintNo": o.complaint_no, "complainantName": o.complainant_name, "ticketNo": k.ticket_no, "createdAt": o.created_at}
                       for o, k in await joined_to(db, c, open_only=False)]
     return item
@@ -667,6 +670,10 @@ async def remove_material(complaint_no: str, material_id: str, ctx: WaterContext
     ctx.require("complaint.work")
     c = await load_complaint(db, ctx, complaint_no)
     ctx.ensure_scope(c.ward_id)
+    from app.api.v1.inv.issues import from_stores
+    slip = await from_stores(db, ctx.tenant_id, material_id)
+    if slip:
+        raise bad_request(f"This came from the stores on slip {slip}. Take back what was not used at the store, and it leaves the list.")
     m = await db.scalar(select(WaterCallMaterial).where(WaterCallMaterial.id == material_id, WaterCallMaterial.complaint_id == c.id))
     if m is None:
         raise not_found("That line was not found.")

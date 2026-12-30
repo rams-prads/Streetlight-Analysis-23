@@ -7,6 +7,7 @@ import { WaterService } from '../../../../core/services/water.service';
 import { WaterI18nService } from '../../../../core/services/water-i18n.service';
 import { IconComponent } from '../../../../shared/components/icon/icon.component';
 import { FieldComponent, MiniMapComponent, TagComponent } from '../../../../shared/ui';
+import { InvJobMaterialComponent } from '../../../inventory/parts/inv-job-material.component';
 import { PtxOutcome, PtxOutcomeComponent } from '../../../property-tax/shared/ptx-register';
 import { callName, callPriorityText, callPriorityTone, hoursText, metresBetween, plural, whenText } from '../../call-utils';
 import { compressPhoto, currentPosition, dataUrlToBlob, errorText } from '../../water-utils';
@@ -29,7 +30,7 @@ const STEPS: { [action: string]: string } = {
 @Component({
   selector: 'app-water-complaint-work',
   standalone: true,
-  imports: [FormsModule, IconComponent, FieldComponent, MiniMapComponent, TagComponent, PtxOutcomeComponent, WaterPhotoComponent],
+  imports: [FormsModule, IconComponent, InvJobMaterialComponent, FieldComponent, MiniMapComponent, TagComponent, PtxOutcomeComponent, WaterPhotoComponent],
   templateUrl: './water-complaint-work.component.html',
   styles: ['.wtr-first { margin: 0; white-space: pre-line; }'],
 })

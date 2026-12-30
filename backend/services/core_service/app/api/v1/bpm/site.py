@@ -11,7 +11,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
-from app.core.module_kit import counted, today, utcnow
+from app.core.module_kit import counted, local_day, today, utcnow
 from app.core.ptx_calc import money
 from app.core.tpl_calc import document_code
 
@@ -171,7 +171,7 @@ def rain_view(r: Any, s: Dict[str, Any], staff: bool = True) -> Dict[str, Any]:
            "late": r.state == "ASKED" and r.due_at is not None and r.due_at < now, "daysLeft": (r.due_at - now).days if r.state == "ASKED" and r.due_at else None, "inspectedAt": _iso(r.inspected_at), "inspectedBy": r.inspected_by, "awayM": r.away_m, "photos": loads(r.photos_json, []),
            "built": [{**p, "en": name_of(kinds, p["kind"])} for p in loads(r.built_json, None) or []], "remark": r.remark, "certificateNo": r.certificate_no, "verifyCode": r.verify_code,
            "seal": document_code("RAINWATER", r.certificate_no, f"{r.holds_m3:g}|{r.valid_to}") if r.certificate_no else None, "issuedAt": _iso(r.issued_at), "validTo": r.valid_to, "seasonOn": r.season_on,
-           "checkDue": r.state == "CERTIFIED" and (r.season_on or r.issued_at.date()) < season, "ranOut": r.state == "CERTIFIED" and r.valid_to is not None and r.valid_to < day}
+           "checkDue": r.state == "CERTIFIED" and (r.season_on or local_day(r.issued_at)) < season, "ranOut": r.state == "CERTIFIED" and r.valid_to is not None and r.valid_to < day}
     if staff:
         out.update(ownerMobile=r.owner_mobile, taxTold=r.tax_told, taxNote=r.tax_note)
     return out

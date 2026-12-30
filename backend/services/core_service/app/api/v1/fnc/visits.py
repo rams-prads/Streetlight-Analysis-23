@@ -13,7 +13,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import geo
-from app.core.module_kit import bad_request, conflict, counted, day_text, forbidden, not_found, page, paginate, today, utcnow
+from app.core.module_kit import bad_request, conflict, counted, day_text, forbidden, local_day, not_found, page, paginate, today, utcnow
 from app.db.fnc_models import FncApplication
 from app.db.fnc_safety_models import FncBuilding, FncFinding, FncFire, FncVisit
 from app.db.session import get_read_db, get_write_db
@@ -263,7 +263,7 @@ async def decide(no: str, p: DecideIn, ctx: Ctx = Depends(fnc_ctx), db: AsyncSes
     due = today() + datetime.timedelta(days=int(s["deficiencyDays"].get(b.grade, 30)))
     n = await settle(db, found, tenant_id=ctx.tenant_id, building_no=b.building_no, app_no=None, source="VISIT", source_no=v.visit_no, due=due, by=v.person or ctx.name)
     if v.purpose != "RECHECK":
-        b.visited_on = v.at.date()
+        b.visited_on = local_day(v.at)
         for x in (await db.execute(select(FncVisit).where(FncVisit.tenant_id == ctx.tenant_id, FncVisit.building_no == b.building_no, FncVisit.purpose == "PERIODIC", FncVisit.state == "DUE", FncVisit.id != v.id))).scalars().all():
             x.state = "CANCELLED"  # it has just been looked at from top to bottom
     if v.purpose == "AFTER_FIRE" and v.fire_no:

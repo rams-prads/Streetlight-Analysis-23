@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.module_kit import bad_request, conflict, dumps, loads, today
+from app.core.module_kit import bad_request, conflict, dumps, loads, local_day, today
 from app.core.ptx_calc import document_code
 from app.core.trl_calc import (
     FeeError, concession_applies, licence_year_of, registration_needed, temporary_days, temporary_fee, udyam_problem, work_out,
@@ -327,7 +327,7 @@ async def checks_for(db: AsyncSession, app: TrlApplication, cat: Optional[TrlTra
         visit = await db.scalar(select(TrlApplicationNote).where(TrlApplicationNote.application_id == app.id, TrlApplicationNote.kind == "INSPECTION")
                                 .order_by(TrlApplicationNote.created_at.desc()).limit(1))
         if visit is not None:
-            out.append(_check("ok", "Inspection", f"Inspected: see the note of {_day(visit.created_at.date())} by {visit.author_label}."))
+            out.append(_check("ok", "Inspection", f"Inspected: see the note of {_day(local_day(visit.created_at))} by {visit.author_label}."))
         else:
             out.append(_check("wait", "Inspection", "No inspection note yet."))
     return out

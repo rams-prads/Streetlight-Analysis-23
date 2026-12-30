@@ -369,7 +369,7 @@ export interface WaterComplaint {
   roadRestoredAt?: string | null;
   returned?: boolean;
   firstSteps?: string | null;
-  materials?: { id: string; item: string; quantity: string; unit: string; addedBy: string; addedAt: string }[];
+  materials?: { id: string; item: string; quantity: string; unit: string; addedBy: string; addedAt: string; slipNo?: string | null }[];
   joined?: { complaintNo: string; complainantName: string | null; ticketNo: string | null; createdAt: string }[];
 }
 

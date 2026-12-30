@@ -22,7 +22,7 @@ from app.api.v1.tpl.check import spot_by_number
 from app.api.v1.tpl.layouts import held
 from app.core import geo
 from app.core.config import settings as app_settings
-from app.core.module_kit import bad_request, conflict, not_found, page, paginate, today, utcnow
+from app.core.module_kit import bad_request, conflict, local_day, not_found, page, paginate, today, utcnow
 from app.core.tpl_calc import document_code
 from app.db.bpm_models import BpmApplication
 from app.db.bpm_site_models import BpmDetail, BpmProfessional
@@ -357,7 +357,7 @@ async def record_rera(no: str, p: ReraIn, ctx: Ctx = Depends(bpm_ctx), db: Async
         raise conflict("This building does not need a RERA registration.")
     if d.rera_no is not None:
         raise conflict(f"It is already registered as {d.rera_no}.")
-    if p.on > today() or p.on < a.approved_at.date():
+    if p.on > today() or p.on < local_day(a.approved_at):
         raise bad_request("The day of registration has to be between the permit and today.")
     number = p.number.strip().upper()
     if await db.scalar(select(BpmDetail.app_no).where(BpmDetail.tenant_id == ctx.tenant_id, BpmDetail.rera_no == number)):

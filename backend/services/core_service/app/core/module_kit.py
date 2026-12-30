@@ -58,6 +58,11 @@ def days_ago(days: int) -> Iterator[None]:
         _AGO.reset(token)
 
 
+def local_day(at: datetime.datetime) -> datetime.date:
+    """The city's day a stored UTC time falls on: before half past five in the morning it is not the day UTC says."""
+    return (at + BUSINESS_UTC_OFFSET).date()
+
+
 def today() -> datetime.date:
     """Business date in the city's local time (IST by default); timestamps are stored in UTC."""
     return (utcnow() + BUSINESS_UTC_OFFSET).date()

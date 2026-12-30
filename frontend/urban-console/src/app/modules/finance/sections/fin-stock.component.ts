@@ -51,7 +51,7 @@ export class FinStockComponent extends FinRegisterScreen implements OnInit {
   readonly control = signal<any>(null);
   readonly controlRows = computed<PjSummaryRow[]>(() => (this.control()?.rows || []).map((r: any) => ({
     label: `${r.code} ${r.name}`,
-    value: `Books ${moneyExact(r.books)} · valuation ${moneyExact(r.valuation)}${r.unposted ? ' · issues not yet posted ' + moneyExact(r.unposted) : ''}${r.difference ? ' · differs by ' + moneyExact(r.difference) : ''}`,
+    value: `Books ${moneyExact(r.books)} · valuation ${moneyExact(r.valuation)}${r.unposted ? ' · issues not yet posted ' + moneyExact(r.unposted) : ''}${r.notBilled ? ' · received, no bill passed yet ' + moneyExact(r.notBilled) : ''}${r.difference ? ' · differs by ' + moneyExact(r.difference) : ''}`,
   })));
   readonly list = this.register('/stock/items');
   readonly columns: FinColumn[] = [

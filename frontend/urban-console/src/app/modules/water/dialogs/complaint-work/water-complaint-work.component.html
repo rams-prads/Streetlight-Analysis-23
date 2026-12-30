@@ -126,14 +126,16 @@
       </section>
     }
 
+    @if (!c.joinedTo && can('complaint.work')) { <app-inv-job-material jobType="WATER_COMPLAINT" [jobRef]="c.complaintNo" [open]="open(c)" (asked)="load()" /> }
+
     @if (c.materials?.length || c.joined?.length) {
       <section class="ptx-home-panel wtr-section">
         @if (c.materials?.length) {
           <h3 class="wtr-block-title">Materials used</h3>
           <ul class="wtr-lines">
             @for (m of c.materials; track m.id) {
-              <li><span>{{ m.item }}</span><b>{{ m.quantity }} {{ m.unit }}</b>
-                @if (open(c) && can('complaint.work')) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="removeMaterial(m.id)" [disabled]="busy()" [attr.aria-label]="'Remove ' + m.item">Remove</button> }</li>
+              <li><span>{{ m.item }}@if (m.slipNo) { <span class="ptx-cell-note">From the stores, slip {{ m.slipNo }}</span> }</span><b>{{ m.quantity }} {{ m.unit }}</b>
+                @if (open(c) && !m.slipNo && can('complaint.work')) { <button type="button" class="pj-btn pj-btn-tertiary" (click)="removeMaterial(m.id)" [disabled]="busy()" [attr.aria-label]="'Remove ' + m.item">Remove</button> }</li>
             }
           </ul>
         }

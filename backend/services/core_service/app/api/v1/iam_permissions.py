@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.fin import common as fin_common
+from app.api.v1.inv import common as inv_common
 from app.api.v1.ptx import common as ptx_common
 from app.api.v1.trl import common as trl_common
 from app.api.v1.tpl import common as tpl_common
@@ -33,6 +34,7 @@ _MODULES: Dict[str, Tuple[Callable[[], Dict[str, Set[str]]], Callable[[], Set[st
     "TRL": (trl_common.permission_catalog, trl_common.role_catalog, trl_common.ADMIN),
     "UCH": (uch_common.permission_catalog, uch_common.role_catalog, uch_common.ADMIN),
     "TPL": (tpl_common.permission_catalog, tpl_common.role_catalog, tpl_common.ADMIN),
+    "INV": (inv_common.permission_catalog, inv_common.role_catalog, inv_common.ADMIN),
 }
 
 

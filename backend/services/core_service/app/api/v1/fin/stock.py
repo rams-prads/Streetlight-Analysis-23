@@ -1,12 +1,12 @@
 """
-Inventory valuation (FIN-F18, interface I-13). Stores (Module 17) is not built, so goods receipts, issues and counts arrive as a
-file or the same call. Each is valued at the weighted average when recorded. Receipts reach the books through the supplier's
-bill, charged to the stock account; issues and count differences are taken from stock to expense by a voucher for approval; and
-the valuation is checked against the ledger.
+Inventory valuation (FIN-F18, interface I-13). Stores (Module 17) sends each movement with its value as it happens (record_move). A city
+that does not use Stores loads goods receipts, issues and counts as a file, valued at the weighted average when recorded. Receipts reach
+the books through the supplier's bill, charged to the stock account; issues and count differences are taken from stock to expense by a
+voucher for approval; and the valuation is checked against the ledger.
 """
 import datetime
 from decimal import Decimal
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
@@ -121,6 +121,24 @@ async def get_item(item_id: str, ctx: FinContext = Depends(fin_context), db: Asy
                        "voucher": voucher_ref(vouchers.get(m.voucher_id)), "unposted": _unposted(m, vouchers)} for m in recent]}
 
 
+async def kept_by_stores(db: AsyncSession, tenant_id: str) -> Set[str]:
+    """Items the Stores module has taken over: it sends their movements itself."""
+    from app.db.inv_models import InvItem
+    return set((await db.execute(select(InvItem.fin_item_id).where(InvItem.tenant_id == tenant_id, InvItem.fin_item_id.is_not(None)))).scalars().all())
+
+
+async def record_move(db: AsyncSession, tenant_id: str, actor: str, *, item_id: str, kind: str, quantity: Decimal, value: Decimal, reference: str,
+                      function_code: Optional[str] = None) -> FinStockMove:
+    """One movement from Stores, at the value Stores worked out. Signed: what comes in is positive. The caller commits."""
+    function = await db.scalar(select(FinFunction.id).where(FinFunction.tenant_id == tenant_id, FinFunction.code == function_code)) if function_code else None
+    number = await db.scalar(select(func.max(FinStockMove.number)).where(FinStockMove.tenant_id == tenant_id)) or 0
+    row = FinStockMove(tenant_id=tenant_id, item_id=item_id, number=number + 1, move_date=today(), kind=kind, quantity=quantity, value=money(value), reference=reference[:80],
+                       function_id=function, created_by=actor)
+    db.add(row)
+    await db.flush()
+    return row
+
+
 async def load_moves(db: AsyncSession, ctx: FinContext, csv: str) -> int:
     """Records movements from Stores in the order given. Every row is checked first; nothing is recorded unless all are right."""
     try:
@@ -134,6 +152,7 @@ async def load_moves(db: AsyncSession, ctx: FinContext, csv: str) -> int:
     held = {i.id: _held([m for m in moves if m.item_id == i.id]) for i in items.values()}
     seen = {(m.item_id, m.kind, m.reference.lower()) for m in moves}
     number = max((m.number for m in moves), default=0)
+    kept = await kept_by_stores(db, ctx.tenant_id)
     new, errors = [], []
     for line, r in enumerate(rows, start=2):
         item, kind = items.get(r["item"].upper()), r["type"].upper()
@@ -146,6 +165,8 @@ async def load_moves(db: AsyncSession, ctx: FinContext, csv: str) -> int:
             continue
         if item is None:
             errors.append(f"Row {line}: item {r['item'] or '(blank)'} is not set up.")
+        elif item.id in kept:
+            errors.append(f"Row {line}: {item.code} is kept in Stores, which sends its movements here by itself.")
         elif kind not in ("RECEIPT", "ISSUE", "COUNT"):
             errors.append(f"Row {line}: type is RECEIPT, ISSUE or COUNT.")
         elif not r["reference"]:
@@ -252,9 +273,12 @@ async def control(ctx: FinContext = Depends(fin_context), db: AsyncSession = Dep
         .where(FinVoucherLine.tenant_id == ctx.tenant_id, FinVoucher.status == "POSTED", FinVoucherLine.account_head_id.in_(list(by_head) or [""]))
         .group_by(FinVoucherLine.account_head_id))).all())
     heads = await named(db, FinAccountHead, list(by_head))
+    from app.api.v1.inv.matching import not_billed
+    unbilled = await not_billed(db, ctx.tenant_id)  # in the stores already, in the books once the supplier's bill is passed
     out = []
     for head_id, row in by_head.items():
         books = money(nets.get(head_id) or 0)
         out.append({"code": heads[head_id].code, "name": heads[head_id].name, "books": float(books), "valuation": float(row["valuation"]),
-                    "unposted": float(row["unposted"]), "difference": float(books - row["unposted"] - row["valuation"])})
+                    "unposted": float(row["unposted"]), "notBilled": float(unbilled.get(head_id, ZERO)),
+                    "difference": float(books - row["unposted"] + unbilled.get(head_id, ZERO) - row["valuation"])})
     return {"rows": sorted(out, key=lambda x: x["code"]), "agrees": all(x["difference"] == 0 for x in out)}

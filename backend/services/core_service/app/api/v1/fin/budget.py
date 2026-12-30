@@ -677,19 +677,29 @@ async def add_commitment(payload: CommitmentIn, ctx: FinContext = Depends(fin_co
     return (await commitment_dicts(db, ctx, rows))[0]
 
 
-@router.post("/commitments/{commitment_id}/close")
-async def close_commitment(commitment_id: str, payload: ReasonBody, ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_write_db)):
-    """Releases whatever the bills have not used: the order is complete, cancelled or reduced."""
-    ctx.require("commitments.manage")
+async def release_commitment(db: AsyncSession, ctx: FinContext, commitment_id: str, reason: str) -> bool:
+    """Lets go of what the bills have not used. False while a bill against the order still waits to be passed."""
     c = await db.scalar(select(FinCommitment).where(FinCommitment.tenant_id == ctx.tenant_id, FinCommitment.id == commitment_id).with_for_update())
     if c is None:
         raise not_found("This order was not found.")
     if c.status != "OPEN":
-        raise conflict("This order is already closed.")
+        return True
     if await db.scalar(select(FinBill.id).where(FinBill.commitment_id == c.id, FinBill.status == "SUBMITTED").limit(1)):
+        return False
+    c.status, c.close_reason = "CLOSED", reason
+    audit(db, ctx, "COMMITMENT_CLOSED", "commitment", c.id, None, {"reason": reason})
+    await db.flush()
+    return True
+
+
+@router.post("/commitments/{commitment_id}/close")
+async def close_commitment(commitment_id: str, payload: ReasonBody, ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_write_db)):
+    """Releases whatever the bills have not used: the order is complete, cancelled or reduced."""
+    ctx.require("commitments.manage")
+    if await db.scalar(select(FinCommitment.status).where(FinCommitment.tenant_id == ctx.tenant_id, FinCommitment.id == commitment_id)) == "CLOSED":
+        raise conflict("This order is already closed.")
+    if not await release_commitment(db, ctx, commitment_id, payload.reason):
         raise conflict("A bill against this order is waiting to be passed. Decide it first.")
-    c.status, c.close_reason = "CLOSED", payload.reason
-    audit(db, ctx, "COMMITMENT_CLOSED", "commitment", c.id, None, {"reason": payload.reason})
     await db.commit()
-    rows = (await db.execute(commitment_query(ctx).where(FinCommitment.id == c.id))).all()
+    rows = (await db.execute(commitment_query(ctx).where(FinCommitment.id == commitment_id))).all()
     return (await commitment_dicts(db, ctx, rows))[0]

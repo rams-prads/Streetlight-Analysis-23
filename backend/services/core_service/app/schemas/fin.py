@@ -285,6 +285,7 @@ class BillFigures(CamelModel):
     # only the figures the preparer changed (and any hand-entered recovery); the rest are as the rules work them out
     deductions: Optional[List[BillDeductionIn]] = None
     recoveries: Optional[List[BillRecoveryIn]] = None
+    grn_ref: Optional[str] = Field(None, max_length=80)  # the goods received notes it pays for
 
 
 class BillIn(BillFigures):
@@ -292,7 +293,6 @@ class BillIn(BillFigures):
     invoice_date: datetime.date
     received_date: datetime.date
     narration: str = Field(..., min_length=5, max_length=500)
-    grn_ref: Optional[str] = Field(None, max_length=80)
     document_ref: Optional[str] = Field(None, max_length=120)
     adjust_reason: Optional[str] = Field(None, max_length=500)
     over_budget_reason: Optional[str] = Field(None, max_length=500)

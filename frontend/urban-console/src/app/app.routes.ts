@@ -70,6 +70,19 @@ export function tplPage(segments: UrlSegment[]): UrlMatchResult | null {
   return { consumed: segments, posParams };
 }
 
+/** Pages of the stores: modules/inv/:section with an optional :view (a request's number, an item's or a store's code). */
+export function invPage(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length < 3 || segments.length > 4 || segments[0].path !== 'modules' || segments[1].path !== 'inv') return null;
+  const posParams: { [name: string]: UrlSegment } = { section: segments[2] };
+  if (segments.length === 4) posParams['view'] = segments[3];
+  return { consumed: segments, posParams };
+}
+
+/** A label scanned in a store: s/i/ITEM, s/b/STORE/SHELF or s/t/TOOL. */
+export function invLabel(segments: UrlSegment[]): UrlMatchResult | null {
+  return segments[0]?.path === 's' && (segments.length === 3 || segments.length === 4) ? { consumed: segments } : null;
+}
+
 /** Town Planning's pages for anyone: public/planning/:section, with a paper's number after `paper`. */
 export function tplPublicPage(segments: UrlSegment[]): UrlMatchResult | null {
   if (segments.length < 2 || segments.length > 4 || segments[0].path !== 'public' || segments[1].path !== 'planning') return null;
@@ -182,6 +195,14 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./modules/town-planning/tpl-shell.component').then((m) => m.TplShellComponent),
   },
+  // Module 17 - Inventory and Stores (lazy loaded)
+  { path: 'modules/inv', redirectTo: 'modules/inv/home', pathMatch: 'full' },
+  {
+    matcher: invPage,
+    canActivate: [authGuard],
+    loadComponent: () => import('./modules/inventory/inv-shell.component').then((m) => m.InvShellComponent),
+  },
+  { matcher: invLabel, loadComponent: () => import('./modules/inventory/inv-link').then((m) => m.InvLinkComponent) },
   // Module 3 - Citizen Service Desk & Grievance (lazy loaded)
   { path: 'modules/grv', redirectTo: 'modules/grv/overview', pathMatch: 'full' },
   {

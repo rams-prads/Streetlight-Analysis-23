@@ -56,7 +56,17 @@
         <input class="pj-input fin-amount" type="number" min="0" step="0.01" name="gst" [(ngModel)]="form.gstAmount" (ngModelChange)="figuresChanged()" />
       </pj-field>
       @if (form.billType === 'SUPPLY') {
-        <pj-field label="Goods received note"><input class="pj-input" name="grn" maxlength="80" [(ngModel)]="form.grnRef" /></pj-field>
+        @if (goods(); as list) {
+          <fieldset class="pj-choices fin-wide fin-goods"><legend>Which goods it is for</legend>
+            <p class="fin-note">The stores accepted these, and no bill pays for them yet.</p>
+            @for (g of list; track g.receiptNo) {
+              <label class="pj-choice"><input type="checkbox" [name]="'g' + g.receiptNo" [checked]="chosen(g.receiptNo)" (change)="pickGoods(g.receiptNo)" />
+                <span>{{ money(g.value) }}, came on {{ date(g.cameOn) }}<small class="pj-choice-help">{{ g.receiptNo }}, challan {{ g.challanNo }}@if (g.penalty) {, {{ g.lateDays }} {{ g.lateDays === 1 ? 'day' : 'days' }} late, penalty {{ money(g.penalty) }}}</small></span></label>
+            } @empty { <p class="fin-problem">The stores have accepted nothing on this order that is still to be paid for.</p> }
+          </fieldset>
+        } @else {
+          <pj-field label="Goods received note"><input class="pj-input" name="grn" maxlength="80" [(ngModel)]="form.grnRef" (ngModelChange)="figuresChanged()" /></pj-field>
+        }
       }
       <pj-field label="File or measurement book reference" [optional]="true"><input class="pj-input" name="doc" maxlength="120" [(ngModel)]="form.documentRef" /></pj-field>
       <pj-field class="fin-wide" label="What it is for"><input class="pj-input" name="narration" maxlength="500" [(ngModel)]="form.narration" autocomplete="off" /></pj-field>
@@ -102,11 +112,14 @@
       <h2 class="fin-subhead">What will be paid</h2>
       @if (previewProblem()) { <p class="fin-problem" role="alert">{{ previewProblem() }}</p> }
       @if (preview(); as p) {
+        @if (p.goods; as g) {
+          @if (g.problem) { <p class="fin-problem" role="alert">{{ g.problem }}</p> } @else { <p class="fin-match"><app-icon name="ri-checkbox-circle-line" [size]="20"></app-icon> The order, the goods accepted and this invoice agree.</p> }
+        }
         <ul class="fin-panel-lines">
           <li><div><b>Bill</b></div><div class="fin-panel-amount">{{ money(p.gross) }}</div></li>
           @for (d of p.deductions; track d.ruleId) {
             <li>
-              <div><b>Less {{ d.name }}</b><span class="fin-note">{{ d.category === 'OTHER' ? 'Entered by hand' : d.rate + '% of ' + money(d.base) + ' = ' + money(d.computed) }}</span></div>
+              <div><b>Less {{ d.name }}</b><span class="fin-note">{{ d.category === 'OTHER' ? (p.goods && p.goods.ruleId === d.ruleId ? 'The goods came ' + p.goods.lateDays + (p.goods.lateDays === 1 ? ' day late' : ' days late') : 'Entered by hand') : d.rate + '% of ' + money(d.base) + ' = ' + money(d.computed) }}</span></div>
               @if (d.category === 'OTHER') { <div class="fin-panel-amount">{{ money(d.amount) }}</div> }
               @else { <input class="pj-input fin-amount fin-figure" type="number" min="0" step="0.01" [value]="d.amount" [attr.aria-label]="d.name" (change)="setDeduction(d.ruleId, $any($event.target).valueAsNumber)" /> }
             </li>

@@ -163,7 +163,7 @@ async def save_bill_setup(payload: BillSetupIn, ctx: FinContext = Depends(fin_co
 # Working a bill out
 # ------------------------------------------------------------------------------------------------
 
-async def work_out(db: AsyncSession, ctx: FinContext, p: BillFigures, exclude_bill: Optional[str] = None) -> Dict:
+async def work_out(db: AsyncSession, ctx: FinContext, p: BillFigures, exclude_bill: Optional[str] = None, strict: bool = True) -> Dict:
     """Checks the lines, the order and the imprest, and works out deductions, advance recovery and the net amount."""
     vendor = await load_vendor(db, ctx, p.vendor_id)
     if vendor.status == "BLOCKED":
@@ -189,6 +189,10 @@ async def work_out(db: AsyncSession, ctx: FinContext, p: BillFigures, exclude_bi
     gst = money(p.gst_amount)
     if gst > gross:
         raise bad_request("The GST cannot be more than the bill.")
+
+    # goods the stores ordered are paid for as the stores accepted them (SRS INV-FR-007)
+    from app.api.v1.inv.matching import match_bill
+    goods = await match_bill(db, ctx.tenant_id, bill_type=p.bill_type, commitment_id=p.commitment_id, grn_ref=p.grn_ref, gross=money(gross), exclude=exclude_bill, strict=strict)
 
     commitment = None
     if p.commitment_id:
@@ -233,6 +237,8 @@ async def work_out(db: AsyncSession, ctx: FinContext, p: BillFigures, exclude_bi
         computed = deduction_amount(rule.rate, base, commitment.amount if commitment else base, rule.threshold)
         if computed > 0:
             proposed[rule.id] = {"rule": rule, "base": base, "computed": computed, "amount": computed}
+    if goods and goods["ruleId"] in rules:  # the penalty for goods that came late
+        proposed[goods["ruleId"]] = {"rule": rules[goods["ruleId"]], "base": goods["accepted"], "computed": goods["penalty"], "amount": goods["penalty"]}
     changed = False
     if p.deductions is not None:
         given = {}
@@ -276,7 +282,7 @@ async def work_out(db: AsyncSession, ctx: FinContext, p: BillFigures, exclude_bi
     if net < 0:
         raise bad_request("The deductions and recoveries are more than the bill.")
     return {"vendor": vendor, "commitment": commitment, "imprest": imprest, "gross": money(gross), "gst": gst, "deductions": deductions,
-            "recoveries": recoveries, "deducted": money(deducted), "recovered": money(recovered), "net": net, "changed": changed}
+            "recoveries": recoveries, "deducted": money(deducted), "recovered": money(recovered), "net": net, "changed": changed, "goods": goods}
 
 
 def _wanted(fund_id: str, lines, commitment_id: Optional[str]) -> Dict:
@@ -301,7 +307,7 @@ async def preview_bill(payload: BillFigures, bill_id: Optional[str] = Query(None
                        ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
     """What the rules would deduct and recover, what would be paid, and how the budget stands."""
     ctx.require("bills.prepare")
-    w = await work_out(db, ctx, payload, bill_id)
+    w = await work_out(db, ctx, payload, bill_id, strict=False)
     wanted = _wanted(payload.fund_id, payload.lines, payload.commitment_id)
     mode = await get_setting(db, ctx.tenant_id, "budget.overspend")
     return {"gross": float(w["gross"]), "net": float(w["net"]), "deducted": float(w["deducted"]), "recovered": float(w["recovered"]),
@@ -310,7 +316,7 @@ async def preview_bill(payload: BillFigures, bill_id: Optional[str] = Query(None
                             "suggested": float(r["suggested"]), "amount": float(r["amount"])} for r in w["recoveries"]],
             "changed": w["changed"], "overspend": mode,
             "budget": await shortfalls(db, ctx, wanted, bill_id) if mode != "OFF" and wanted else [],
-            "order": w["commitment"].number if w["commitment"] else None,
+            "order": w["commitment"].number if w["commitment"] else None, "goods": w["goods"],
             "checklist": await checklist_for(db, ctx.tenant_id, payload.bill_type)}
 
 
@@ -454,6 +460,14 @@ async def detail(db: AsyncSession, ctx: FinContext, bill: FinBill) -> Dict:
                     "return": bill.status == "SUBMITTED" and ctx.can("bills.pass") and bill.prepared_by != ctx.username}}
 
 
+@router.get("/bills/goods")
+async def goods_to_pay(commitment_id: str = Query(..., alias="commitmentId"), bill_id: Optional[str] = Query(None, alias="billId"), ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
+    """What the stores have accepted on an order and no other bill pays for. `order` is empty when the stores did not place it."""
+    from app.api.v1.inv.matching import to_pay
+    ctx.require("bills.view")
+    return await to_pay(db, ctx.tenant_id, commitment_id, bill_id)
+
+
 @router.get("/bills/{bill_id}")
 async def get_bill(bill_id: str, ctx: FinContext = Depends(fin_context), db: AsyncSession = Depends(get_read_db)):
     ctx.require("bills.view")
@@ -468,6 +482,8 @@ async def _store(db: AsyncSession, ctx: FinContext, bill: Optional[FinBill], p: 
     if p.received_date > today() or p.invoice_date > p.received_date:
         raise bad_request("The invoice is dated on or before the day it was received, and that is no later than today.")
     own = bill.id if bill else None
+    from app.api.v1.inv.matching import hold_receipts
+    await hold_receipts(db, ctx.tenant_id, p.grn_ref)
     w = await work_out(db, ctx, p, own)
     if w["changed"] and not (p.adjust_reason or "").strip():
         raise bad_request("A deduction or recovery differs from what the rules work out. Say why.")
@@ -517,7 +533,7 @@ async def _stored(db: AsyncSession, bill: FinBill):
     deductions = (await db.execute(select(FinBillDeduction).where(FinBillDeduction.bill_id == bill.id))).scalars().all()
     recoveries = (await db.execute(select(FinAdvanceRecovery).where(FinAdvanceRecovery.bill_id == bill.id))).scalars().all()
     figures = BillFigures(bill_type=bill.bill_type, vendor_id=bill.vendor_id, commitment_id=bill.commitment_id, imprest_id=bill.imprest_id,
-                          fund_id=bill.fund_id, gst_amount=bill.gst_amount,
+                          fund_id=bill.fund_id, gst_amount=bill.gst_amount, grn_ref=bill.grn_ref,
                           lines=[{"account_head_id": x.account_head_id, "function_id": x.function_id, "ward_id": x.ward_id, "amount": x.amount}
                                  for x in lines],
                           deductions=[{"rule_id": d.rule_id, "amount": d.amount} for d in deductions],

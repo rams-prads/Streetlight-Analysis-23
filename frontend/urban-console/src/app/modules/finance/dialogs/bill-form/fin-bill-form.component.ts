@@ -4,12 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { Subject, forkJoin, of } from 'rxjs';
 import { catchError, debounceTime, map, switchMap } from 'rxjs/operators';
 import {
-  FinAccess, FinAdvance, FinBill, FinBillPreview, FinBillType, FinCodeName, FinCommitment, FinHead, FinRule, FinVendor, FinWard,
+  FinAccess, FinAdvance, FinBill, FinBillPreview, FinBillType, FinCodeName, FinCommitment, FinGoods, FinHead, FinRule, FinVendor, FinWard,
 } from '../../../../core/models/fin.model';
 import { FinService } from '../../../../core/services/fin.service';
 import { IconComponent } from '../../../../shared/components/icon/icon.component';
 import { PageHeaderComponent } from '../../../../shared/frame/page-header.component';
-import { moneyExact } from '../../../../shared/format/pj-format';
+import { dateText, moneyExact } from '../../../../shared/format/pj-format';
 import { ConfirmationComponent, ErrorStateComponent, FieldComponent, PjPage, SkeletonComponent } from '../../../../shared/ui';
 import { errorText, todayIso } from '../../fin-utils';
 import { FinHeadPickerComponent } from '../head-picker/fin-head-picker.component';
@@ -57,6 +57,8 @@ export class FinBillFormComponent implements OnInit {
   readonly otherRules = signal<FinRule[]>([]);
   readonly orders = signal<FinCommitment[]>([]);
   readonly imprests = signal<FinAdvance[]>([]);
+  /** Goods the stores accepted on this order and nobody has billed; null when the order is not one the stores placed. */
+  readonly goods = signal<FinGoods[] | null>(null);
   readonly vendor = signal<FinVendor | null>(null);
   readonly lines = signal<Line[]>([]);
   readonly preview = signal<FinBillPreview | null>(null);
@@ -75,6 +77,7 @@ export class FinBillFormComponent implements OnInit {
   penaltyRule = '';
   penaltyAmount: number | null = null;
   money = moneyExact;
+  date = dateText;
 
   readonly types = computed(() => TYPES.filter((t) => t.value !== 'IMPREST' || this.access().permissions.includes('advances.view')));
   readonly gross = computed(() => Math.round(this.lines().reduce((s, l) => s + (l.amount || 0), 0) * 100) / 100);
@@ -96,6 +99,11 @@ export class FinBillFormComponent implements OnInit {
       }),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe((r) => {
+      const g = r?.p?.goods;
+      if (g?.ruleId && g.ruleId === this.penaltyRule) {  // the stores work this one out: it is not entered by hand as well
+        this.penaltyRule = '';
+        this.penaltyAmount = null;
+      }
       this.preview.set(r?.p || null);
       this.previewProblem.set(r?.problem || '');
     });
@@ -149,6 +157,7 @@ export class FinBillFormComponent implements OnInit {
     this.penaltyRule = other?.ruleId || '';
     this.penaltyAmount = other?.amount || null;
     this.changedDeductions.set(Object.fromEntries(b.deductions.filter((d) => d.category !== 'OTHER' && d.amount !== d.computed).map((d) => [d.ruleId, d.amount])));
+    this.loadGoods();
     if (b.adjustReason) this.changedRecoveries.set(Object.fromEntries(b.recoveries.map((x) => [x.advanceId, x.amount])));
     this.loadChoices();
   }
@@ -175,6 +184,7 @@ export class FinBillFormComponent implements OnInit {
   pickVendor(v: FinVendor | null): void {
     this.vendor.set(v);
     this.form.commitmentId = this.form.imprestId = '';
+    this.noGoods();
     this.changedDeductions.set({});
     this.changedRecoveries.set({});
     this.loadChoices();
@@ -183,6 +193,7 @@ export class FinBillFormComponent implements OnInit {
 
   pickType(): void {
     this.form.commitmentId = this.form.imprestId = '';
+    this.noGoods();
     this.changedDeductions.set({});
     this.loadChoices();
     this.figuresChanged();
@@ -220,6 +231,38 @@ export class FinBillFormComponent implements OnInit {
       this.form.fundId = o.fundId;
       this.lines.update((l) => l.map((x) => ({ ...x, ...this.fromOrder(o) })));
     }
+    this.noGoods();
+    this.loadGoods(true);
+    this.figuresChanged();
+  }
+
+  private noGoods(): void {
+    if (this.goods()) this.form.grnRef = '';
+    this.goods.set(null);
+  }
+
+  /** `take`: with one delivery to pay for, there is nothing to choose. */
+  private loadGoods(take = false): void {
+    const id = this.form.commitmentId;
+    if (this.form.billType !== 'SUPPLY' || !id) return;
+    this.fin.get<{ order: string | null; receipts: FinGoods[] }>('/bills/goods', { commitmentId: id, ...(this.editId() ? { billId: this.editId() } : {}) }).pipe(catchError(() => of(null))).subscribe((r) => {
+      if (this.form.commitmentId !== id) return;
+      this.goods.set(r?.order ? r.receipts : null);
+      if (take && r?.order && r.receipts.length === 1) this.pickGoods(r.receipts[0].receiptNo);
+    });
+  }
+
+  chosen(no: string): boolean {
+    return this.form.grnRef.split(', ').includes(no);
+  }
+
+  /** The invoice is expected to come to what was accepted, so the amounts are filled in; they can still be corrected. */
+  pickGoods(no: string): void {
+    const now = this.form.grnRef.split(', ').filter((x) => /^GRN-/.test(x)), all = now.includes(no) ? now.filter((x) => x !== no) : [...now, no];
+    const taken = (this.goods() || []).filter((g) => all.includes(g.receiptNo)), sum = (of: (g: FinGoods) => number) => Math.round(taken.reduce((s, g) => s + of(g), 0) * 100) / 100;
+    this.form.grnRef = taken.map((g) => g.receiptNo).join(', ');
+    this.form.gstAmount = sum((g) => g.gst) || null;
+    if (this.lines().length === 1) this.lines.update((l) => l.map((x) => ({ ...x, amount: sum((g) => g.value) || null })));
     this.figuresChanged();
   }
 
@@ -259,7 +302,7 @@ export class FinBillFormComponent implements OnInit {
     const recoveries = Object.entries(this.changedRecoveries()).map(([advanceId, amount]) => ({ advanceId, amount }));
     return {
       billType: this.form.billType, vendorId: this.vendor()!.id, commitmentId: this.form.commitmentId || null, imprestId: this.form.imprestId || null,
-      fundId: this.form.fundId, gstAmount: this.form.gstAmount || 0,
+      fundId: this.form.fundId, gstAmount: this.form.gstAmount || 0, grnRef: this.form.grnRef || null,
       lines: lines.map((l) => ({ accountHeadId: l.head!.id, functionId: l.functionId, wardId: l.wardId || null, amount: l.amount, description: l.description || null })),
       deductions: deductions.length ? deductions : null, recoveries: recoveries.length ? recoveries : null,
     };
@@ -295,6 +338,7 @@ export class FinBillFormComponent implements OnInit {
     this.saved.set(null);
     this.form = this.blank();
     this.vendor.set(null);
+    this.goods.set(null);
     this.preview.set(null);
     this.changedDeductions.set({});
     this.changedRecoveries.set({});

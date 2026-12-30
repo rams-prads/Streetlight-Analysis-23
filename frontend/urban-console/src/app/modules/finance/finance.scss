@@ -13,6 +13,8 @@ app-finance-shell { display: flex; flex-direction: column; flex: 1; min-height: 
 .fin-pad { padding: var(--pj-space-5); display: flex; flex-direction: column; gap: var(--pj-space-3); }
 .fin-narrow { max-width: var(--pj-reading-width); }
 .fin-problem { margin: 0; padding: var(--pj-space-3); background: var(--pj-problem-bg); color: var(--pj-problem-ink); border-radius: var(--pj-radius-sm); }
+.fin-match { display: flex; align-items: center; gap: var(--pj-space-2); margin: 0; padding: var(--pj-space-3); background: var(--pj-done-bg); color: var(--pj-done-ink); border-radius: var(--pj-radius-sm); }
+.fin-goods > p { margin: 0 0 var(--pj-space-1); }
 .fin-subhead { margin: var(--pj-space-3) 0 0; font-size: var(--pj-text-body); }
 
 // ---- account picker -------------------------------------------------------------------------------------------------------

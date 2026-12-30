@@ -48,6 +48,10 @@ export class TplService {
     return this.track(this.http.put<T>(`${this.base}${path}`, body, { headers: this.headers() }));
   }
 
+  delete<T = any>(path: string): Observable<T> {
+    return this.track(this.http.delete<T>(`${this.base}${path}`, { headers: this.headers() }));
+  }
+
   upload(blob: Blob, name: string): Observable<{ ref: string }> {
     const form = new FormData();
     form.append('file', blob, name);

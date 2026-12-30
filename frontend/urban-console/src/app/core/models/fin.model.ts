@@ -682,6 +682,9 @@ export interface FinBill extends FinBillRow {
   can: { edit: boolean; submit: boolean; discard: boolean; pass: boolean; return: boolean };
 }
 
+/** Goods the stores accepted and no bill pays for yet. */
+export interface FinGoods { receiptNo: string; cameOn: string; challanNo: string; value: number; gst: number; penalty: number; lateDays: number }
+
 export interface FinBillPreview {
   gross: number;
   net: number;
@@ -693,6 +696,8 @@ export interface FinBillPreview {
   overspend: 'BLOCK' | 'ESCALATE' | 'OFF';
   budget: FinBudgetCheck[];
   order: string | null;
+  /** What the stores say about a bill for goods they ordered. */
+  goods?: { orderNo: string; receipts: string[]; accepted: number; difference: number | null; penalty: number; lateDays: number; ruleId: string | null; problem: string | null } | null;
   checklist: string[];
 }
 

@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.ptx.occupancy import open_by_link
 from app.api.v1.tpl.link import plan_at, remember, remembered, rights_of
-from app.core.module_kit import bad_request, commas
+from app.core.module_kit import BUSINESS_UTC_OFFSET, bad_request, commas
 from app.core.tpl_calc import document_code
 from app.db.bpm_models import BpmApplication
 from app.db.bpm_site_models import BpmDetail, BpmRain
@@ -422,13 +422,13 @@ async def dashboard(ctx: Ctx = Depends(bpm_ctx), db: AsyncSession = Depends(get_
     post_checks = [a for a in rows if a.route == "INSTANT" and a.status in ("APPROVED", "CONSTRUCTION") and '"POST_CHECKED"' not in (a.events_json or "")]
     approved = [a for a in rows if a.approved_at]
     sw_days = [(a.approved_at - a.fee_paid_at).total_seconds() / 86400 for a in approved if a.route == "SINGLE_WINDOW" and a.fee_paid_at]
-    months = []
+    months, local = [], lambda at: at + BUSINESS_UTC_OFFSET
     for i in range(5, -1, -1):
-        y, m = now.year, now.month - i
+        y, m = local(now).year, local(now).month - i
         while m <= 0:
             m, y = m + 12, y - 1
-        months.append({"month": f"{y}-{m:02d}", "received": sum(1 for a in rows if a.created_at.year == y and a.created_at.month == m),
-                       "approved": sum(1 for a in approved if a.approved_at.year == y and a.approved_at.month == m)})
+        months.append({"month": f"{y}-{m:02d}", "received": sum(1 for a in rows if (local(a.created_at).year, local(a.created_at).month) == (y, m)),
+                       "approved": sum(1 for a in approved if (local(a.approved_at).year, local(a.approved_at).month) == (y, m))})
     noc_names = {n["code"]: n["en"] for n in s["nocs"]} | {n["code"]: n["en"] for a in rows for n in loads(a.nocs_json, [])}
     asked = [(a, r) for a in rows if a.status in ("SCRUTINY", "INSPECTION", "APPROVED", "CONSTRUCTION") for r in more[a.app_no].requests if r.state == "ASKED"]
     stages = [n for a in rows if a.status == "CONSTRUCTION" for n in more[a.app_no].notices if n.state == "WAITING"]

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.module_kit import bad_request, page, paginate, today, utcnow
+from app.core.module_kit import BUSINESS_UTC_OFFSET, bad_request, page, paginate, today, utcnow
 from app.core.ptx_calc import money
 from app.db.bpm_models import BpmApplication
 from app.db.bpm_work_models import BpmLedger, BpmNocRequest
@@ -43,7 +43,8 @@ async def report(from_: Optional[datetime.date] = Query(None, alias="from"), to:
     if start > end:
         raise bad_request("The first day has to come before the last.")
     s, t, now = await settings_of(db, ctx.tenant_id), ctx.tenant_id, utcnow()
-    lo, hi = datetime.datetime.combine(start, datetime.time.min), datetime.datetime.combine(end + DAY, datetime.time.min)
+    # the city's days, on times kept in UTC
+    lo, hi = datetime.datetime.combine(start, datetime.time.min) - BUSINESS_UTC_OFFSET, datetime.datetime.combine(end + DAY, datetime.time.min) - BUSINESS_UTC_OFFSET
 
     def within(at: Optional[datetime.datetime]) -> bool:
         return at is not None and lo <= at < hi

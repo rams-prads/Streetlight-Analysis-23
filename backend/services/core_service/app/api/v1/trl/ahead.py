@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.module_kit import bad_request, conflict, dumps, loads, today
+from app.core.module_kit import bad_request, conflict, dumps, loads, local_day, today
 from app.core.trl_calc import FeeError, licence_year_of, working_json, year_end, year_label, year_start  # noqa: F401
 from app.db.session import get_read_db, get_write_db
 from app.db.trl_models import TrlEstablishment, TrlLedger, TrlLicenceYear, TrlSetting, TrlTradeCategory
@@ -61,7 +61,7 @@ async def start_years(db: AsyncSession, tenant_id: str, now: datetime.date) -> i
             row = TrlLicenceYear(tenant_id=tenant_id, establishment_id=est.id, year=p.year)
             db.add(row)
         row.outcome, row.fee, row.late_percent, row.late_fee, row.paid = "ON_TIME", p.fee, 0, 0, p.fee
-        row.paid_on, row.receipt_no, row.pay_mode, row.schedule_id, row.working_json = p.created_at.date(), p.receipt_no, p.pay_mode, p.schedule_id, p.working_json
+        row.paid_on, row.receipt_no, row.pay_mode, row.schedule_id, row.working_json = local_day(p.created_at), p.receipt_no, p.pay_mode, p.schedule_id, p.working_json
         common = dict(tenant_id=tenant_id, establishment_id=est.id, ward_id=est.ward_id, entry_date=now, created_by="system", reference_no=p.receipt_no)
         fee, gst = Decimal(str(p.fee)), Decimal(str(p.gst))
         parts = [("LICENCE_FEE", fee, f"Licence fee for {year_label(p.year)}, {est.name}")] + ([("GST", gst, f"GST on the licence fee for {year_label(p.year)}, {est.name}")] if gst > 0 else [])

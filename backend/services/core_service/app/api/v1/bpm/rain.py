@@ -13,7 +13,7 @@ from pydantic import Field
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.module_kit import bad_request, conflict, not_found, page, paginate, today, utcnow
+from app.core.module_kit import bad_request, conflict, local_day, not_found, page, paginate, today, utcnow
 from app.db.bpm_models import BpmApplication
 from app.db.bpm_site_models import BpmRain
 from app.db.ptx_models import PtxProperty
@@ -191,7 +191,7 @@ def _can(ctx: Ctx, r: BpmRain, s: Dict[str, Any]) -> Dict[str, bool]:
     alone = r.app_no is None
     look = on_site(ctx, r.username)
     return {"inspect": look and (r.state == "STOPPED" or (alone and r.state in ("ASKED", "FIX"))), "ask": alone and not ctx.staff and r.username == ctx.username and r.state in ("FIX", "STOPPED"),
-            "season": look and r.state == "CERTIFIED" and (r.season_on or r.issued_at.date()) < season_start(s, today())}
+            "season": look and r.state == "CERTIFIED" and (r.season_on or local_day(r.issued_at)) < season_start(s, today())}
 
 
 @router.get("/rain")

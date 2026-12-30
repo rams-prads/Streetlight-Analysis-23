@@ -13,7 +13,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.grv.handoff import relay, tickets_of
-from app.core.module_kit import bad_request, conflict, not_found, page, paginate, today, utcnow
+from app.core.module_kit import bad_request, conflict, local_day, not_found, page, paginate, today, utcnow
 from app.core.uch_calc import HALF_PAISA, ZERO, add_months, money, month_start, inr
 from app.db.session import get_read_db, get_write_db
 from app.db.uch_models import UchBill, UchCase, UchConcession, UchDispute, UchLedger, UchNotice, UchReceipt, UchUser
@@ -73,7 +73,7 @@ async def _overdue(db: AsyncSession, ctx: UchContext, only: Optional[List[str]] 
         if oldest is None or oldest.due_date >= day:
             continue
         days = (day - oldest.due_date).days
-        mine = [n for n in sent[uid] if n.sent_at.date() >= oldest.due_date]
+        mine = [n for n in sent[uid] if local_day(n.sent_at) >= oldest.due_date]
         done = {n.step for n in mine}
         step = next((s for s in steps if s["code"] not in done), None)
         waits = mine[-1].answer_by if mine and mine[-1].answer_by >= day else None
